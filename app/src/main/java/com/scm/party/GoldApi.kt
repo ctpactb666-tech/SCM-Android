@@ -1,0 +1,40 @@
+package com.scm.party
+
+import android.content.Context
+import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.URL
+import javax.net.ssl.HttpsURLConnection
+import java.io.ByteArrayOutputStream
+
+internal val GOLD_SERVER = BuildConfig.PARTY_API_BASE.trimEnd('/')
+internal fun json(vararg pairs: Pair<String, Any?>) = JSONObject().apply { pairs.forEach { (k,v) -> put(k,v ?: JSONObject.NULL) } }
+internal fun JSONObject.rows(key: String): List<JSONObject> = optJSONArray(key)?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
+internal fun JSONObject.str(key: String): String = if(isNull(key)) "" else optString(key)
+internal data class GoldResponse(val bytes: ByteArray, val mime: String) { fun json() = JSONObject(bytes.toString(Charsets.UTF_8)) }
+internal fun java.io.InputStream.goldRead(max: Int): ByteArray {
+    val out=ByteArrayOutputStream(); val b=ByteArray(65536)
+    while(true) { val n=read(b); if(n<0)break; require(out.size()+n<=max){"Файл слишком большой"};out.write(b,0,n) }
+    return out.toByteArray()
+}
+internal suspend fun goldHttp(path: String, token: String? = null, data: JSONObject? = null, raw: ByteArray? = null, max: Int = 4*1024*1024): GoldResponse = withContext(Dispatchers.IO) {
+    require(path.startsWith("/") && !path.startsWith("//"))
+    val c=URL(GOLD_SERVER+path).openConnection() as HttpsURLConnection
+    try {
+        c.instanceFollowRedirects=false;c.useCaches=false;c.connectTimeout=15000;c.readTimeout=if(raw!=null)120000 else 30000
+        token?.let { c.setRequestProperty("Authorization","Bearer $it") }
+        val body=raw ?: data?.toString()?.toByteArray(Charsets.UTF_8)
+        if(body!=null){c.requestMethod="POST";c.doOutput=true;c.setRequestProperty("Content-Type",if(raw!=null)"application/octet-stream" else "application/json; charset=utf-8");c.setFixedLengthStreamingMode(body.size);c.outputStream.use{it.write(body)}}
+        val status=c.responseCode
+        if(status !in 200..299)throw ApiError(status,runCatching { JSONObject(c.errorStream.use{it.goldRead(8192)}.toString(Charsets.UTF_8)).optString("error") }.getOrDefault("").take(300))
+        GoldResponse(c.inputStream.use{it.goldRead(max)},c.contentType?.substringBefore(';').orEmpty())
+    }finally{c.disconnect()}
+}
+internal suspend fun gold(path:String,token:String?=null,data:JSONObject?=null)=goldHttp(path,token,data).json()
+internal suspend fun goldAction(token:String,group:String,action:String,data:JSONObject=JSONObject())=gold("/$group/$action",token,data)
+internal fun goldVault(ctx: Context) = TokenVault(ctx,"scm_gold_session")
+internal fun goldError(e:Exception):String = if(e is ApiError) when(e.status){401->"Сеанс недействителен. Войдите заново.";403->"Доступ запрещён: ${e.detail}";429->"Слишком много запросов. Повторите позже.";else->"Сервер: ${e.detail.ifBlank{ "HTTP ${e.status}" }}"} else "Не удалось выполнить запрос. Проверьте связь. Если операция изменяла данные, сначала обновите их."
+internal fun enc(s:String)=java.net.URLEncoder.encode(s,"UTF-8")
+internal suspend fun goldFile(ctx:Context,uri:Uri,max:Int)=withContext(Dispatchers.IO){ctx.contentResolver.openInputStream(uri)?.use{it.goldRead(max)}?:error("Не удалось открыть файл")}

@@ -1,0 +1,472 @@
+package com.scm.party
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextAlign
+import org.json.JSONObject
+
+private val LocalScmLight = compositionLocalOf { false }
+private val scmDarkGold = Color(0xFFF8E08A)
+private val scmDeepGold = Color(0xFFD4AF37)
+
+@Composable
+internal fun ScmTheme(light: Boolean, content: @Composable () -> Unit) {
+    val scheme = if (light) lightColorScheme(
+        primary = Color(0xFF00683E), onPrimary = Color.White,
+        primaryContainer = Color(0xFFCEEFDB), onPrimaryContainer = Color(0xFF00351E),
+        secondary = Color(0xFF785600), onSecondary = Color.White,
+        secondaryContainer = Color(0xFFF7E6AF), onSecondaryContainer = Color(0xFF4C3500),
+        background = Color(0xFFF1F5F2), onBackground = Color(0xFF18251E),
+        surface = Color(0xFFFFFFFF), onSurface = Color(0xFF18251E),
+        surfaceVariant = Color(0xFFE3EBE6), onSurfaceVariant = Color(0xFF42534A),
+        outline = Color(0xFF77877D)
+    ) else darkColorScheme(
+        primary = scmDarkGold, onPrimary = Color(0xFF211600),
+        primaryContainer = Color(0xFF10472D), onPrimaryContainer = Color(0xFFB2F5CD),
+        secondary = scmDarkGold, onSecondary = Color(0xFF211600),
+        secondaryContainer = Color(0xFF403319), onSecondaryContainer = scmDarkGold,
+        background = Color(0xFF0A0A0A), onBackground = Color(0xFFF8F5EB),
+        surface = Color(0xFF0A2119), onSurface = Color(0xFFF8F5EB),
+        surfaceVariant = Color(0xFF12372A), onSurfaceVariant = Color(0xFFCEDBD0),
+        outline = Color(0xFF827044), error = Color(0xFFFFAAA0), errorContainer = Color(0xFF49231F)
+    )
+    CompositionLocalProvider(LocalScmLight provides light) {
+        MaterialTheme(colorScheme = scheme, shapes = Shapes(
+            small = RoundedCornerShape(10.dp), medium = RoundedCornerShape(14.dp),
+            large = RoundedCornerShape(20.dp), extraLarge = RoundedCornerShape(24.dp)
+        ), content = content)
+    }
+}
+
+@Composable
+private fun panelBorder() = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = if (LocalScmLight.current) .42f else .75f))
+
+@Composable
+internal fun ScmCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val shape = MaterialTheme.shapes.medium
+    val light = LocalScmLight.current
+    Surface(modifier = if(light) modifier else modifier.border(1.dp,metalEdge(),shape), shape = shape,
+        border = if(light) panelBorder() else null, color = c.surface) {
+        Column(Modifier.background(if(light) Brush.verticalGradient(listOf(c.surfaceVariant,c.surface)) else emeraldFill()), content = content)
+    }
+}
+
+@Composable
+internal fun ScmButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+                       content: @Composable RowScope.() -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val light = LocalScmLight.current
+    val shape = MaterialTheme.shapes.small
+    val gradient = enabled && !light
+    val interaction = remember { MutableInteractionSource() }
+    val pressedModifier = modifier.then(scmPress(interaction)).heightIn(min = 48.dp)
+    val styled = if (gradient) pressedModifier.shadow(3.dp,shape).clip(shape)
+        .background(goldFill()).border(1.dp,metalEdge(),shape) else pressedModifier
+    Button(onClick = onClick, modifier = styled, enabled = enabled, shape = shape, interactionSource=interaction,
+        colors = ButtonDefaults.buttonColors(containerColor = if (gradient) Color.Transparent else c.secondary,
+            contentColor = if (light) c.onSecondary else Color(0xFF211600)),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp), content = content)
+}
+
+@Composable
+internal fun ScmOutline(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+                        content: @Composable RowScope.() -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    OutlinedButton(onClick = onClick, modifier = modifier.then(scmPress(interaction)).heightIn(min = 48.dp), enabled = enabled, interactionSource=interaction,
+        shape = MaterialTheme.shapes.small, border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = if(enabled) .7f else .22f)),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.secondary), contentPadding=PaddingValues(horizontal=10.dp,vertical=10.dp), content = content)
+}
+
+@Composable
+internal fun ScmGlyph(icon: Int, modifier: Modifier = Modifier) {
+    Icon(painterResource(icon), null, modifier.then(Modifier.size(22.dp)).then(if(LocalScmLight.current) Modifier else Modifier.scmMetalIcon()), tint = if(LocalScmLight.current) MaterialTheme.colorScheme.secondary else Color.White)
+}
+
+@Composable
+internal fun ScmActionTile(title: String, subtitle: String, icon: Int, enabled: Boolean = true, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val shape = MaterialTheme.shapes.medium
+    val light = LocalScmLight.current
+    Surface(onClick = onClick, enabled = enabled, interactionSource=interaction,
+        modifier = Modifier.fillMaxWidth().then(scmPress(interaction)).then(if(light)Modifier else Modifier.border(1.dp,metalEdge(),shape)), shape = shape,
+        border = if(light)panelBorder() else null, color = c.surface) {
+        Row(Modifier.then(if(light)Modifier else Modifier.background(emeraldFill())).padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            ScmGoldMedallion(icon,diameter=42)
+            Column(Modifier.weight(1f)) {
+                Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
+                if(subtitle.isNotBlank())Text(subtitle, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+            }
+            Icon(painterResource(R.drawable.ic_scm_arrow), null, Modifier.size(20.dp), tint = if (enabled) c.secondary else c.onSurfaceVariant.copy(alpha = .38f))
+        }
+    }
+}
+
+private fun pageIcon(page: ScmPage) = when (page) {
+    ScmPage.HOME -> R.drawable.ic_scm_home
+    ScmPage.COLLECTIONS -> R.drawable.ic_scm_calendar
+    ScmPage.CHAT -> R.drawable.ic_scm_chat
+    ScmPage.NOTIFICATIONS -> R.drawable.ic_scm_notification
+    ScmPage.PROFILE -> R.drawable.ic_scm_profile
+    ScmPage.STAFF -> R.drawable.ic_scm_staff
+}
+
+@Composable
+private fun ScmNavIcon(page:ScmPage,unreadChats:Int,selected:Boolean){
+    BadgedBox(badge={if(page==ScmPage.CHAT&&unreadChats>0)Badge(containerColor=GoldMid,contentColor=Color(0xFF211600)){Text(if(unreadChats>99)"99+" else unreadChats.toString())}}){
+        Icon(painterResource(pageIcon(page)),null,Modifier.size(23.dp).then(scmSelectedIcon(selected)).then(if(selected&&!LocalScmLight.current) Modifier.scmMetalIcon() else Modifier))
+    }
+}
+
+@Composable
+internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Boolean, canRefresh: Boolean, connectionLabel: String,
+                      onPage: (ScmPage) -> Unit, onRefresh: () -> Unit, onNotifications: () -> Unit,
+                      unreadChats: Int = 0, routeKey: Any? = page, content: @Composable ColumnScope.() -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val pages = mainNavigation()
+    val configuration = LocalConfiguration.current
+    val wide = useSideNavigation(configuration.screenWidthDp, configuration.screenHeightDp)
+    val bg = if (LocalScmLight.current) listOf(colors.background, colors.surfaceVariant, colors.background)
+             else listOf(Color(0xFF07291C), Color(0xFF050B08), Color(0xFF071E13))
+    Box(Modifier.fillMaxSize()) {
+    if(!LocalScmLight.current) ScmAtmosphere(Modifier.matchParentSize())
+    Column(Modifier.fillMaxSize().then(if(LocalScmLight.current)Modifier.background(Brush.verticalGradient(bg)) else Modifier).safeDrawingPadding().imePadding()) {
+        Surface(color = colors.surface) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Image(painterResource(R.drawable.scm_logo), "Логотип SCM Party", Modifier.size(42.dp))
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text("SCM Party", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = colors.secondary)
+                    Text(connectionLabel, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                }
+                if (connected) IconButton(onClick = onNotifications) {
+                    Icon(painterResource(R.drawable.ic_scm_notification), "Уведомления и разрешения", tint = colors.secondary)
+                }
+                IconButton(enabled = !busy && canRefresh, onClick = onRefresh) {
+                    Icon(painterResource(R.drawable.ic_scm_refresh), "Обновить данные", tint = if (!busy && canRefresh) colors.secondary else colors.onSurface.copy(alpha = .38f))
+                }
+            }
+        }
+        HorizontalDivider(color = colors.secondary.copy(alpha = .45f))
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.secondary)
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            Row(Modifier.fillMaxSize()) {
+                if (connected && wide) Surface(Modifier.width(104.dp).fillMaxHeight(), color = colors.surface) {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        pages.forEach { item -> NavigationRailItem(selected = page == item || (page == ScmPage.STAFF && item == ScmPage.PROFILE) || (page == ScmPage.NOTIFICATIONS && item == ScmPage.PROFILE), enabled = !busy, onClick = { onPage(item) },
+                            colors = NavigationRailItemDefaults.colors(selectedIconColor = colors.secondary, selectedTextColor = colors.secondary, indicatorColor = colors.secondaryContainer),
+                            icon = { ScmNavIcon(item,unreadChats,page == item || (page in listOf(ScmPage.STAFF,ScmPage.NOTIFICATIONS) && item == ScmPage.PROFILE)) }, label = { Text(item.label, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall) }) }
+                    }
+                }
+                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+                    key(page,routeKey) {
+                        Column(Modifier.widthIn(max = 960.dp).fillMaxWidth().then(scmReveal(routeKey)).then(if(page==ScmPage.CHAT && connected) Modifier.fillMaxHeight() else Modifier.verticalScroll(rememberScrollState()))
+                        .padding(horizontal = if (wide) 24.dp else 12.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp), content = content) }
+                }
+            }
+        }
+        if (connected) BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (!wide) Column {
+                HorizontalDivider(color = colors.secondary.copy(alpha = .45f))
+                NavigationBar(containerColor = colors.surface, tonalElevation = 0.dp) {
+                    pages.forEach { item -> NavigationBarItem(selected = page == item || (page == ScmPage.STAFF && item == ScmPage.PROFILE) || (page == ScmPage.NOTIFICATIONS && item == ScmPage.PROFILE), enabled = !busy, onClick = { onPage(item) },
+                        colors = NavigationBarItemDefaults.colors(selectedIconColor = colors.secondary, selectedTextColor = colors.secondary, indicatorColor = colors.secondaryContainer),
+                        icon = { ScmNavIcon(item,unreadChats,page == item || (page in listOf(ScmPage.STAFF,ScmPage.NOTIFICATIONS) && item == ScmPage.PROFILE)) }, label = { Text(navLabel(item, pages.size, configuration.screenWidthDp), fontSize = 10.sp, textAlign = TextAlign.Center, maxLines = 2) }) }
+                }
+            }
+        }
+    }
+    }
+}
+
+@Composable
+internal fun ScmSection(title: String, subtitle: String = "") {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+        if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+internal fun ScmBanner(message: String, failure: Boolean = false) {
+    val colors = MaterialTheme.colorScheme
+    Surface(shape = MaterialTheme.shapes.medium, color = if (failure) colors.errorContainer else colors.primaryContainer,
+        contentColor = if (failure) colors.onErrorContainer else colors.onPrimaryContainer, modifier = Modifier.fillMaxWidth()) {
+        Text(message, Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+internal fun ScmBalance(data: JSONObject) {
+    val c = MaterialTheme.colorScheme
+    ScmCard(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Surface(shape = RoundedCornerShape(50), color = c.secondaryContainer) { Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) { ScmGlyph(R.drawable.ic_scm_coins) } }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Е-баланс", style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant)
+                Text(if (data.isNull("balance")) "Недоступен" else "${data.optString("balance")} Е", style = MaterialTheme.typography.headlineMedium, color = c.secondary, fontWeight = FontWeight.Bold)
+                Text("Общий баланс Android и Telegram", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ScmProfile(data: JSONObject, token: String?) {
+    val c = MaterialTheme.colorScheme
+    ScmCard(Modifier.fillMaxWidth()) { Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        ScmAvatar(token, data.avatarRef(), 76.dp, R.drawable.scm_logo)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            ScmName(data.optString("nickname").ifBlank { "Участник SCM" }, data.optString("role"))
+            Text(data.optString("tag"), color = c.secondary)
+            ScmPill(staffRoleLabel(data.optString("role")))
+            Text("Активный профиль: ${data.optString("active_nickname")} · ${data.optString("active_tag")}", style = MaterialTheme.typography.bodySmall)
+        }
+    } }
+}
+
+@Composable
+internal fun ScmPill(label: String, positive: Boolean = false) {
+    val c = MaterialTheme.colorScheme
+    Surface(color = if (positive) c.primaryContainer else c.secondaryContainer, contentColor = if(positive) c.onPrimaryContainer else c.onSecondaryContainer, shape = RoundedCornerShape(50)) {
+        Text(label, Modifier.padding(horizontal = 10.dp, vertical = 5.dp), style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+@Composable
+internal fun ScmRoundStatus(open: Boolean) {
+    val c = MaterialTheme.colorScheme
+    val statusColor by animateColorAsState(if (open) c.primaryContainer else c.surfaceVariant, tween(180), label = "roundStatus")
+    val statusText by animateColorAsState(if (open) c.onPrimaryContainer else c.onSurfaceVariant, tween(180), label = "roundStatusText")
+    Surface(color = statusColor, shape = RoundedCornerShape(50), contentColor = statusText) {
+        Text(if (open) "Открыт" else "Закрыт", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+@Composable
+internal fun ScmRoundHeader(item: JSONObject) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ScmGlyph(R.drawable.ic_scm_crown)
+        Text("Сбор №${item.optInt("slot")}", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        ScmRoundStatus(item.optBoolean("open"))
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ScmGlyph(R.drawable.ic_scm_calendar)
+        Text("Начало: ${item.optString("time").ifBlank { "Не назначено" }}", style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+internal fun ScmFreePlaces(item: JSONObject, compact: Boolean = false) {
+    if (!item.optBoolean("open")) return
+    val places = item.optJSONObject("places")
+    val c = MaterialTheme.colorScheme
+    if (places == null) {
+        Text("Свободные места: данные недоступны", style = MaterialTheme.typography.bodySmall)
+        return
+    }
+    Text("Свободные места", style = MaterialTheme.typography.labelLarge, color = c.secondary)
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        val categories = listOf(Triple("dealer", "Дилеры", R.drawable.ic_scm_crown),
+            Triple("guest", "Гости", R.drawable.ic_scm_guests), Triple("ruby", "За алмазы", R.drawable.ic_scm_diamond))
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (compact && useCompactPlaces(maxWidth.value.toInt(), LocalDensity.current.fontScale)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    for ((key, label, icon) in categories) {
+                        val free = places.optInt(key, -1)
+                        Surface(Modifier.weight(1f), shape = MaterialTheme.shapes.small, color = c.surfaceVariant) {
+                            Column(Modifier.padding(horizontal = 4.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                ScmGlyph(icon)
+                                Text(label, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+                                Text(placeCountLabel(free), fontWeight = FontWeight.Bold, color = if (free > 0) c.primary else c.onSurfaceVariant, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
+                }
+            } else Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                for ((key, label, icon) in categories) {
+                    val free = places.optInt(key, -1)
+                    Surface(shape = MaterialTheme.shapes.small, color = c.surfaceVariant) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ScmGlyph(icon)
+                            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            Text(placeCountLabel(free), color = if (free > 0) c.primary else c.onSurfaceVariant, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+        if (places.has("tickets")) Text("Осталось билетов: ${places.optInt("tickets")}", style = MaterialTheme.typography.bodySmall)
+        if (places.optInt("dealer_seats") > places.optInt("dealer")) Text("Дилерские места ограничены остатком билетов", style = MaterialTheme.typography.bodySmall)
+        val guestMode = places.optString("guest_mode")
+        if (guestMode in listOf("e", "legacy")) Text("Из них за Е / пропуск: ${places.optInt("paid_guest")}", style = MaterialTheme.typography.bodySmall)
+        if (guestMode == "random") Text("Гости: рандомайзер", style = MaterialTheme.typography.bodySmall)
+        if (guestMode == "none") Text("Гостевой набор отключён", style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+internal fun ScmName(name: String, staffRole: String?) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (isStaffRole(staffRole)) Icon(
+            painterResource(if (staffRole == "superadmin") R.drawable.ic_scm_crown else R.drawable.ic_scm_staff),
+            contentDescription = staffRoleLabel(staffRole), modifier = Modifier.size(20.dp),
+            tint = GoldMid)
+        Text(name.ifBlank { "Участник" }, modifier = Modifier.weight(1f, fill = false), fontWeight = FontWeight.SemiBold,
+            maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+internal fun ScmParticipant(name: String, tag: String, role: String, source: String, staffRole: String? = null, avatarRef: String? = null, token: String? = null) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        ScmAvatar(token, avatarRef, 40.dp, when(role) {
+            "donat" -> R.drawable.ic_scm_crown; "ruby" -> R.drawable.ic_scm_diamond; else -> R.drawable.ic_scm_profile
+        })
+        Column(Modifier.weight(1f)) {
+            ScmName(name, staffRole)
+            Text(tag, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(roleLabel(role), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+        }
+        ScmPill(if(source in listOf("android", "telegram")) sourceLabel(source) else "Не указан", source == "android")
+    }
+}
+
+@Composable
+internal fun ScmHomeRounds(data: JSONObject, onOpen: (Int) -> Unit) {
+    val rounds = data.optJSONArray("collections").objects()
+    if (rounds.isEmpty()) Text("Данные сборов пока недоступны")
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (useRoundColumns(maxWidth.value.toInt())) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            rounds.forEach { item -> ScmRoundPreview(item, Modifier.weight(1f), onOpen) }
+        } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            rounds.forEach { item -> ScmRoundPreview(item, Modifier.fillMaxWidth(), onOpen) }
+        }
+    }
+}
+
+@Composable
+private fun ScmRoundPreview(item: JSONObject, modifier: Modifier, onOpen: (Int) -> Unit) {
+    val slot = item.optInt("slot")
+    ScmCard(modifier) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ScmRoundHeader(item)
+            ScmFreePlaces(item, compact = true)
+            val own = item.optJSONArray("own_entries")?.length() ?: 0
+            Text(if (own > 0) "Есть ваша заявка" else "Нет вашей заявки", style = MaterialTheme.typography.bodySmall)
+            item.optJSONArray("roster")?.let { Text("Участников в списке: ${it.length()}", style = MaterialTheme.typography.labelMedium) }
+            ScmButton(onClick = { onOpen(slot) }, modifier = Modifier.fillMaxWidth()) { Text("Открыть сбор") }
+        }
+    }
+}
+
+@Composable
+internal fun ScmDialog(onDismissRequest: () -> Unit, confirmButton: @Composable () -> Unit,
+                       dismissButton: (@Composable () -> Unit)? = null,
+                       title: (@Composable () -> Unit)? = null, text: (@Composable () -> Unit)? = null, wide: Boolean = false) {
+    val c = MaterialTheme.colorScheme
+    val width = dialogWidth(LocalConfiguration.current.screenWidthDp, wide).dp
+    AlertDialog(onDismissRequest = onDismissRequest, confirmButton = confirmButton, dismissButton = dismissButton,
+        modifier = Modifier.width(width).then(scmReveal(Unit,5f)).border(1.dp,metalEdge(),MaterialTheme.shapes.large), properties = DialogProperties(usePlatformDefaultWidth = false),
+        title = title, text = text, shape = MaterialTheme.shapes.large,
+        containerColor = c.surface, titleContentColor = c.secondary, textContentColor = c.onSurface, tonalElevation = 0.dp)
+}
+
+@Composable
+internal fun ScmRoleCard(title: String, subtitle: String, availability: String, icon: Int,
+                         available: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
+        color = c.surfaceVariant.copy(alpha = .65f), border = panelBorder()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(shape = MaterialTheme.shapes.small, color = c.secondaryContainer) {
+                    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { ScmGlyph(icon) }
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    if(subtitle.isNotBlank())Text(subtitle, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                }
+            }
+            Text(availability, color = if (available) c.primary else c.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
+            content()
+        }
+    }
+}
+
+@Composable
+internal fun ScmReceiptStatus(status: String) {
+    val c = MaterialTheme.colorScheme
+    val positive = status in listOf("approved", "redeemed_e", "not_required")
+    Surface(shape = MaterialTheme.shapes.small,
+        color = if (status == "rejected") c.errorContainer else if (positive) c.primaryContainer else c.secondaryContainer,
+        contentColor = if (status == "rejected") c.onErrorContainer else if (positive) c.onPrimaryContainer else c.onSecondaryContainer) {
+        Text(receiptLabel(status), Modifier.padding(horizontal = 12.dp, vertical = 7.dp), style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+@Composable
+internal fun ScmStaffTabs(receipts: Boolean, participantCount: Int, receiptCount: Int, busy: Boolean, onSelect: (Boolean) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (review in listOf(false, true)) {
+            val label = if (review) "Чеки ($receiptCount)" else "Участники ($participantCount)"
+            if (review == receipts) ScmButton(onClick = { onSelect(review) }, enabled = !busy, modifier = Modifier.weight(1f)) { Text(label) }
+            else ScmOutline(onClick = { onSelect(review) }, enabled = !busy, modifier = Modifier.weight(1f)) { Text(label) }
+        }
+    }
+    if (receipts) Text("Проверка заявок и докупок", color = c.secondary, style = MaterialTheme.typography.labelLarge)
+}
+
+@Composable
+internal fun ScmSettingSwitch(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    ScmCard(Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(title, fontWeight = FontWeight.SemiBold)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(checked = checked, onCheckedChange = onChange, colors = SwitchDefaults.colors(checkedThumbColor=GoldLight, checkedTrackColor=Color(0xFF236B43), checkedBorderColor=GoldMid, uncheckedThumbColor=Color(0xFF9CADA1), uncheckedTrackColor=Color(0xFF26392E), uncheckedBorderColor=GoldDeep))
+        }
+    }
+}
+
+/** Actions use the original server snapshots and are composed only while expanded. */
+@Composable
+internal fun ScmParticipantActions(participant: JSONObject, busy: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    if (!hasParticipantActions(participant.optJSONObject("review") != null, participant.optJSONObject("transfer") != null, participant.optJSONObject("removal") != null)) return
+    var expanded by remember(participant) { mutableStateOf(false) }
+    ScmOutline(onClick = { expanded = !expanded }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+        Text(if (expanded) "Скрыть действия" else "Действия участника")
+    }
+    if (expanded) Column(Modifier.fillMaxWidth().then(scmReveal(Unit,6f)), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
+}

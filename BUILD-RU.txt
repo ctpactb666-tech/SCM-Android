@@ -1,0 +1,54 @@
+ВАЖНО: клиент 0.57.0-alpha использует только новый API /api/party/android из server-patch 0.54.
+Не устанавливать старый server-patch из Android 0.32 поверх нового сервера.
+Для тестового сервера задайте в android/gradle.properties: scmPartyApiBase=https://ВАШ-ТЕСТОВЫЙ-ХОСТ/api/party/android
+Включать SCM_PARTY_ANDROID_ENABLED=1 только на тестовом Bothost после резервной копии.
+После обновления с 0.32 потребуется снова подтвердить вход через SCM Bot.
+
+SCM Party Android — локальная сборка 0.57.0-alpha
+
+Требования: Python 3.9+, JDK 17 (или 21), Gradle 8.9 в PATH,
+Android SDK Platform 35, Android SDK Build-Tools 35.0.0.
+На Windows SDK обычно устанавливается в %LOCALAPPDATA%\Android\Sdk.
+При необходимости укажите ANDROID_HOME; ANDROID_SDK_ROOT должен совпадать.
+JAVA_HOME должен указывать на выбранный JDK. Если Android Studio создала
+local.properties, временно переместите его за пределы проекта для CLI-сборки.
+Для первого запуска необходим доступ к Google Maven, Maven Central и Gradle Plugin Portal.
+
+Windows: из папки android выполните в CMD:
+  Build-APK.cmd check
+  Build-APK.cmd debug
+Linux/macOS:
+  python3 tools/build_apk.py check
+  python3 tools/build_apk.py debug
+Debug — только для локального теста. Не публиковать его на сервере обновлений.
+
+Постоянный ключ: если ранее уже использовался release-ключ SCM Party, используйте
+именно его. Не создавайте второй. Для первой установки создайте новый ключ
+ОДИН РАЗ вне папки исходников, например в отдельной защищённой папке:
+  keytool -genkeypair -keystore scm-release.p12 -storetype PKCS12 -alias scm-party -keyalg RSA -keysize 3072 -validity 10000
+Keytool запросит пароль и сведения о сертификате. Не передавайте пароль в командной строке.
+  keytool -list -v -keystore scm-release.p12 -alias scm-party
+Сохраните отпечаток SHA-256 сертификата. Сделайте защищённую резервную копию
+ключа; не загружайте закрытый ключ на Bothost, GitHub или в архив исходников.
+
+Для release задайте переменные в текущем CMD (значения замените своими):
+  set "SCM_RELEASE_KEYSTORE=C:\SCM-keys\scm-release.p12"
+  set "SCM_RELEASE_KEY_ALIAS=scm-party"
+  set "SCM_APK_SIGNER_SHA256=ВАШ_ОТПЕЧАТОК_SHA256"
+  Build-APK.cmd release
+Пароли хранилища и ключа будут запрошены без отображения в интерактивном терминале.
+Для неинтерактивной сборки используйте защищённые переменные окружения
+SCM_RELEASE_STORE_PASSWORD и SCM_RELEASE_KEY_PASSWORD. Не храните их в репозитории.
+На Linux задайте те же переменные через export и запустите:
+  python3 tools/build_apk.py release
+
+Инструмент проверяет версию Gradle, JDK и наличие SDK; после сборки проверяет
+подпись с apksigner verify, пакет, versionCode, versionName и debuggable с aapt.
+Release обязан совпадать с заданным отпечатком постоянного сертификата.
+Успешный APK и JSON с SHA-256, размером и отпечатком сохраняются в android/dist.
+Сборка не публикуется автоматически. Сначала требуется проверка на телефоне.
+На сервере обновлений установить SCM_APK_SIGNER_SHA256 в тот же отпечаток.
+Для Push требуется корректный app/google-services.json для com.scm.party и
+серверная конфигурация Firebase. Без файла сборка возможна, но Push не настроен.
+
+Актуальный результат проверки: VALIDATION.md.

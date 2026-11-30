@@ -1,0 +1,35 @@
+package com.scm.party
+fun checkStaffAccess(): Int {
+    var count=0
+    fun verify(ok:Boolean) { check(ok); count++ }
+    val admin=staffIdentity(1,"admin","session-a")!!
+    val root=staffIdentity(1,"superadmin","session-a")!!
+    val other=staffIdentity(2,"admin","session-a")!!
+    val newSession=staffIdentity(1,"admin","session-b")!!
+    verify(staffIdentity(0,"admin","session-a")==null)
+    verify(staffIdentity(1,"user","session-a")==null)
+    verify(staffIdentity(1,"admin",null)==null)
+    verify(staffIdentity(1,"admin","")==null)
+    verify(!StaffAccess().allows(admin))
+    val pending=StaffAccess().begin(admin)
+    verify(!pending.allows(admin))
+    val granted=pending.success(pending.serial,true)
+    verify(granted.allows(admin))
+    verify(!granted.allows(root))
+    verify(!granted.allows(other))
+    verify(!granted.allows(newSession))
+    verify(!granted.allows(null))
+    verify(!granted.background().allows(admin))
+    verify(!granted.lock().allows(admin))
+    verify(!pending.success(pending.serial,false).allows(admin))
+    verify(!pending.fail(pending.serial).allows(admin))
+    verify(!pending.lock().success(pending.serial,true).allows(admin))
+    val second=pending.begin(root)
+    verify(!second.success(pending.serial,true).allows(admin))
+    verify(second.success(second.serial,true).allows(root))
+    verify(second.fail(pending.serial)==second)
+    verify(pending.background()==pending)
+    verify(!admin.toString().contains("session-a"))
+    verify(granted.fail(granted.serial)==granted)
+    return count
+}

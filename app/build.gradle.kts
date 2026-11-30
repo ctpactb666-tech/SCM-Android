@@ -1,0 +1,49 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+// Optional public Firebase client configuration. No service-account key in APK.
+if (file("google-services.json").exists()) apply(plugin = "com.google.gms.google-services")
+android {
+    namespace = "com.scm.party"
+    compileSdk = 35
+    buildToolsVersion = "35.0.0"
+    defaultConfig {
+        applicationId = "com.scm.party"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = 57
+        versionName = "0.57.0-alpha"
+        val apiBase = providers.gradleProperty("scmPartyApiBase").orElse("https://bot-1787818964-2094-ivan-amen.bothost.tech/api/party/android").get()
+        require(apiBase.matches(Regex("https://[A-Za-z0-9.-]+/api/party/android/?")))
+        buildConfigField("String", "PARTY_API_BASE", "\"$apiBase\"")
+    }
+    val signingPath = System.getenv("SCM_RELEASE_KEYSTORE")
+    if (!signingPath.isNullOrBlank()) {
+        signingConfigs.create("scmRelease") {
+            storeFile = file(signingPath)
+            storePassword = requireNotNull(System.getenv("SCM_RELEASE_STORE_PASSWORD"))
+            keyAlias = requireNotNull(System.getenv("SCM_RELEASE_KEY_ALIAS"))
+            keyPassword = requireNotNull(System.getenv("SCM_RELEASE_KEY_PASSWORD"))
+        }
+        buildTypes.getByName("release").signingConfig = signingConfigs.getByName("scmRelease")
+    }
+    buildFeatures { compose = true; buildConfig = true }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    kotlinOptions { jvmTarget = "17" }
+}
+dependencies {
+    implementation(platform("androidx.compose:compose-bom:2024.10.01"))
+    implementation("androidx.activity:activity-compose:1.9.3")
+    implementation("androidx.fragment:fragment-ktx:1.8.5")
+    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("androidx.biometric:biometric:1.1.0")
+    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
+    implementation("com.google.firebase:firebase-messaging:24.1.0")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.animation:animation")
+    implementation("androidx.compose.ui:ui")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+}

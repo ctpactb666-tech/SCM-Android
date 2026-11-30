@@ -1,0 +1,121 @@
+package com.scm.party
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+import java.net.URL
+import javax.net.ssl.HttpsURLConnection
+
+internal data class ReceiptBytes(val bytes: ByteArray, val mime: String)
+internal data class ReceiptPage(val image: Bitmap, val pages: Int)
+
+internal suspend fun downloadReceipt(server: String, token: String, snapshot: JSONObject): ReceiptBytes = withContext(Dispatchers.IO) {
+    val connection = URL(server + "/admin/receipt/preview").openConnection() as HttpsURLConnection
+    try {
+        connection.instanceFollowRedirects = false
+        connection.connectTimeout = 12000
+        connection.readTimeout = 45000
+        connection.requestMethod = "POST"
+        connection.doOutput = true
+        connection.setRequestProperty("Authorization", "Bearer $token")
+        connection.setRequestProperty("Content-Type", "application/json")
+        connection.outputStream.use { it.write(snapshot.toString().toByteArray(Charsets.UTF_8)) }
+        check(connection.responseCode == 200) { "Чек недоступен (HTTP ${connection.responseCode})" }
+        val mime = connection.contentType.orEmpty().substringBefore(';')
+        require(mime in listOf("image/jpeg", "image/png", "image/webp", "application/pdf"))
+        val output = java.io.ByteArrayOutputStream()
+        connection.inputStream.use { input ->
+            val buffer = ByteArray(65536)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                require(output.size() + count <= 10 * 1024 * 1024) { "Чек превышает 10 МБ" }
+                output.write(buffer, 0, count)
+            }
+        }
+        ReceiptBytes(output.toByteArray(), mime)
+    } finally { connection.disconnect() }
+}
+
+internal suspend fun renderReceipt(context: Context, proof: ReceiptBytes, index: Int): ReceiptPage = withContext(Dispatchers.IO) {
+    if (proof.mime != "application/pdf") {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(proof.bytes, 0, proof.bytes.size, bounds)
+        require(bounds.outWidth > 0 && bounds.outHeight > 0)
+        var sample = 1
+        while (bounds.outWidth / sample > 2400 || bounds.outHeight / sample > 4800) sample *= 2
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        ReceiptPage(requireNotNull(BitmapFactory.decodeByteArray(proof.bytes, 0, proof.bytes.size, opts)), 1)
+    } else {
+        val file = File.createTempFile("receipt_", ".pdf", context.cacheDir)
+        try {
+            file.writeBytes(proof.bytes)
+            val fd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+            val renderer = try { PdfRenderer(fd) } catch (e: Exception) { fd.close(); throw e }
+            renderer.use { pdf ->
+                require(pdf.pageCount in 1..100 && index in 0 until pdf.pageCount)
+                pdf.openPage(index).use { page ->
+                    val scale = minOf(1800f / page.width, 3000f / page.height, 3f)
+                    val bitmap = Bitmap.createBitmap((page.width * scale).toInt().coerceAtLeast(1), (page.height * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+                    bitmap.eraseColor(android.graphics.Color.WHITE)
+                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    ReceiptPage(bitmap, pdf.pageCount)
+                }
+            }
+        } finally { file.delete() }
+    }
+}
+
+@Composable
+internal fun ReceiptDialog(context: Context, proof: ReceiptBytes, name: String, details: String, busy: Boolean, onDismiss: () -> Unit, onDecision: (Boolean) -> Unit) {
+    var index by remember(proof) { mutableIntStateOf(0) }
+    var page by remember(proof) { mutableStateOf<ReceiptPage?>(null) }
+    var error by remember(proof) { mutableStateOf("") }
+    var decision by remember(proof) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(proof, index) {
+        page = null; error = ""
+        try { page = renderReceipt(context, proof, index) }
+        catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; error = "Не удалось открыть страницу чека" }
+    }
+    ScmDialog(onDismissRequest = { if (!busy) onDismiss() }, wide = true, title = { Text("Проверка подтверждения") },
+        text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ScmCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(name, style = MaterialTheme.typography.titleMedium)
+                ScmReceiptStatus("pending")
+                Text(details)
+            } }
+            if (error.isNotEmpty()) ScmBanner(error, failure = true)
+            if (page == null && error.isEmpty()) { Text("Загрузка страницы чека…"); LinearProgressIndicator(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.secondary) }
+            page?.let { rendered ->
+                Image(rendered.image.asImageBitmap(), "Подтверждение оплаты", Modifier.fillMaxWidth().then(scmReveal(index,0f)))
+                if (rendered.pages > 1) Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    TextButton(enabled = index > 0 && !busy, onClick = { index-- }) { Text("Назад") }
+                    Text("${index + 1}/${rendered.pages}")
+                    TextButton(enabled = index + 1 < rendered.pages && !busy, onClick = { index++ }) { Text("Далее") }
+                }
+            }
+            Text("Сверьте сумму, дату и исполнение операции. Подтверждение фиксирует ответственного администратора.")
+            if (decision != null) Text(if (decision == true) "Подтвердить выбранный чек?" else "Отклонить выбранный чек?")
+            if (decision == null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(modifier = Modifier.weight(1f), enabled = !busy && page != null, onClick = { decision = false }, colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Отклонить") }
+                ScmButton(modifier = Modifier.weight(1f), enabled = !busy && page != null, onClick = { decision = true }) { Text("Принять") }
+            }
+        } },
+        confirmButton = { if (decision != null) ScmButton(enabled = !busy, onClick = { onDecision(decision!!) }) { Text("Подтвердить решение") } },
+        dismissButton = { TextButton(enabled = !busy, onClick = { if (decision != null) decision = null else onDismiss() }) { Text(if (decision != null) "Назад" else "Закрыть") } })
+}
