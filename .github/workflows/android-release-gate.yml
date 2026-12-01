@@ -95,23 +95,24 @@ jobs:
   stage-for-owner:
     needs: release-gate
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: SCM-Party-Android-signed-release
           path: candidate
       - name: Transfer verified APK to private owner catalogue
-        env:
-          SCM_RELEASE_CI_TOKEN: ${{ secrets.SCM_RELEASE_CI_TOKEN }}
         run: |
           set -eu
-          if [ -z "$SCM_RELEASE_CI_TOKEN" ]; then
-            echo "::warning::Private catalogue upload is not configured. The signed APK is available in artifacts; no public release was made."
-            echo "Private upload not configured; owner must import the APK manually." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
           python3 - <<'PY'
-          import hashlib,json,os,pathlib,urllib.parse,urllib.request,urllib.error
+          import hashlib,json,os,pathlib,re,urllib.parse,urllib.request,urllib.error
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          opener=urllib.request.build_opener(NoRedirect())
           directory=pathlib.Path('candidate')
           files=list(directory.rglob('*.json'))
           assert len(files)==1, 'Expected one release metadata file'
@@ -119,16 +120,38 @@ jobs:
           file=files[0].parent/pathlib.Path(info['file']).name
           raw=file.read_bytes()
           assert len(raw)==info['size'] and hashlib.sha256(raw).hexdigest()==info['sha256']
+          # Request an ephemeral audience-bound identity only in this post-gate job.
+          audience='scm-party-android-candidate:1477951696'
+          oidc_url=os.environ['ACTIONS_ID_TOKEN_REQUEST_URL']
+          parts=urllib.parse.urlsplit(oidc_url)
+          assert parts.scheme=='https'
+          q=urllib.parse.parse_qsl(parts.query,keep_blank_values=True)
+          q=[(k,v) for k,v in q if k!='audience']+[('audience',audience)]
+          oidc_url=urllib.parse.urlunsplit(parts._replace(query=urllib.parse.urlencode(q)))
+          identity=urllib.request.Request(oidc_url,headers={'Authorization':'Bearer '+os.environ['ACTIONS_ID_TOKEN_REQUEST_TOKEN']})
+          try:
+              with opener.open(identity,timeout=25) as response:
+                  oidc=json.load(response)['value']
+          except Exception:
+              raise SystemExit('Could not obtain GitHub Actions OIDC identity') from None
+          assert isinstance(oidc,str) and oidc.count('.')==2 and len(oidc)<=16384
+          print('::add-mask::'+oidc,flush=True)
           query=urllib.parse.urlencode(dict(confirm='true',version_code=info['version_code'],version_name=info['version_name'],notes='Signed GitHub candidate '+os.environ['GITHUB_SHA'][:12]))
           url='https://bot-1787818964-2094-ivan-amen.bothost.tech/api/party/android/apk/upload?'+query
-          req=urllib.request.Request(url,data=raw,headers={'Content-Type':'application/octet-stream','X-SCM-Candidate-Token':os.environ['SCM_RELEASE_CI_TOKEN']},method='POST')
-          class NoRedirect(urllib.request.HTTPRedirectHandler):
-              def redirect_request(self,*args,**kwargs): return None
+          req=urllib.request.Request(url,data=raw,headers={'Content-Type':'application/octet-stream','X-SCM-GitHub-OIDC':oidc},method='POST')
           try:
-              with urllib.request.build_opener(NoRedirect()).open(req,timeout=240) as res:
+              with opener.open(req,timeout=240) as res:
                   result=json.load(res)
                   assert result.get('candidate') is True and result['release']['sha256']==info['sha256']
           except urllib.error.HTTPError as exc:
-              raise SystemExit(f'Private candidate upload failed: HTTP {exc.code}') from None
+              try:
+                  error=json.loads(exc.read(4096)).get('error','unknown')
+                  if not isinstance(error,str) or not re.fullmatch(r'[a-z_]{1,64}',error): error='unknown'
+              except Exception: error='unknown'
+              raise SystemExit(f'Private candidate upload failed: HTTP {exc.code} ({error})') from None
+          except Exception:
+              raise SystemExit('Bothost candidate transfer could not be confirmed') from None
           print('Verified candidate staged for owner only.')
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as summary:
+              summary.write('Signed APK transferred to private owner catalogue. No public release was made.\n')
           PY
