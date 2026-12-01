@@ -158,7 +158,7 @@ import org.json.JSONObject
     val ctx=LocalContext.current
     var allowed by remember{mutableStateOf(ScmNotifications.allowed(ctx))}
     GoldEntryFrame(footer={
-        ScmButton(done,Modifier.fillMaxWidth(),allowed){Text("Продолжить",fontWeight=FontWeight.Bold);Spacer(Modifier.width(8.dp));ScmGlyph(R.drawable.ic_scm_arrow)}
+        ScmButton(done,Modifier.fillMaxWidth(),allowed){Text("Продолжить",fontWeight=FontWeight.Bold);Spacer(Modifier.width(8.dp));Icon(painterResource(R.drawable.ic_scm_arrow),null,Modifier.size(18.dp))}
         Text(if(allowed)"Обязательные доступы готовы" else "Разрешите уведомления",Modifier.fillMaxWidth(),textAlign=TextAlign.Center,color=if(allowed)Color(0xFF81E7A8)else GoldLight,style=MaterialTheme.typography.labelMedium)
         val progress by androidx.compose.animation.core.animateFloatAsState(if(allowed)1f else 0f, androidx.compose.animation.core.tween(280), label="setupProgress")
         LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)),color=GoldMid,trackColor=Color(0xFF233D2B))
@@ -182,23 +182,43 @@ import org.json.JSONObject
 }
 @Composable private fun GoldMetric(label:String,value:String,icon:Int,modifier:Modifier){ScmCard(modifier){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){ScmGlyph(icon);Text(label,Modifier.weight(1f),style=MaterialTheme.typography.labelMedium)};Text(value,style=MaterialTheme.typography.headlineSmall,color=GoldLight,fontWeight=FontWeight.Bold)}}}
 @Composable internal fun GoldRound(row:JSONObject,open:()->Unit){ScmCard(Modifier.fillMaxWidth()){
-    Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGoldMedallion(R.drawable.ic_scm_crown,diameter=38);Column(Modifier.weight(1f)){Text("Сбор №${row.optInt("slot")}",fontWeight=FontWeight.Bold);Text(if(row.optInt("slot")==1)"Дневной" else "Вечерний",style=MaterialTheme.typography.labelSmall)};ScmRoundStatus(row.optBoolean("open"))}
-        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGlyph(R.drawable.ic_scm_calendar);Text("Начало: ${row.str("time").ifBlank{"Не назначено"}}")}
-        val cap=row.optJSONObject("capacity")
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val places=listOf("dealer" to "Дилеры","sponsor" to "Спонсоры","guest" to "Гости")
-            if(maxWidth < 330.dp || LocalDensity.current.fontScale > 1.2f) {
-                Column(verticalArrangement=Arrangement.spacedBy(8.dp)) { places.forEach { (key,label) ->
-                    val c=cap?.optJSONObject(key)
-                    ScmCapacity(label,c?.takeIf{it.has("occupied")}?.optInt("occupied"),c?.takeIf{it.has("limit")}?.optInt("limit"),Modifier.fillMaxWidth())
-                } }
-            } else Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){places.forEach{(key,label)->val c=cap?.optJSONObject(key);ScmCapacity(label,c?.takeIf{it.has("occupied")}?.optInt("occupied"),c?.takeIf{it.has("limit")}?.optInt("limit"),Modifier.weight(1f))}}
-        }
-        ScmButton(open,Modifier.fillMaxWidth()){Text(if(row.optBoolean("open"))"Участвовать" else "Информация")}
+    Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
+        GoldRoundSummary(row)
+        ScmButton(open,Modifier.fillMaxWidth()){Text(if(row.optBoolean("open"))"Участвовать" else "Информация",fontWeight=FontWeight.Bold)}
     }
 }}
-
+@Composable internal fun GoldRoundSummary(row:JSONObject){
+    val cap=row.optJSONObject("capacity")
+    val active=row.optBoolean("open")
+    val roles=listOf(Triple("dealer","Дилеры",R.drawable.ic_scm_crown),Triple("sponsor","Спонсоры",R.drawable.ic_scm_diamond),Triple("guest","Гости",R.drawable.ic_scm_guests))
+    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        ScmGoldMedallion(R.drawable.ic_scm_calendar,diameter=40)
+        Column(Modifier.weight(1f)){Text("Сбор №${row.optInt("slot")}",fontWeight=FontWeight.Bold,color=GoldLight,style=MaterialTheme.typography.titleMedium);Text(if(row.optInt("slot")==1)"Дневной" else "Вечерний",style=MaterialTheme.typography.bodySmall)}
+        ScmRoundStatus(active)
+    }
+    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        ScmGlyph(R.drawable.ic_scm_calendar);Text("Начало: ${row.str("time").ifBlank{"Не назначено"}}",style=MaterialTheme.typography.bodyMedium)
+    }
+    if(active && cap!=null){
+        val counters=roles.mapNotNull{cap.optJSONObject(it.first)}
+        if(counters.size==roles.size&&counters.all{it.has("occupied")&&it.has("limit")}){
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGlyph(R.drawable.ic_scm_guests);Text("Участников: ${counters.sumOf{it.optInt("occupied")}} / ${counters.sumOf{it.optInt("limit")}}",style=MaterialTheme.typography.bodyMedium)}
+        }
+        val mode=when(row.str("guest_mode")){"e","legacy"->"За ебалы";"random"->"Рандомайзер";"none"->"Без гостей";else->"Не указан"}
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGlyph(R.drawable.ic_scm_settings);Text("Режим гостей: $mode",style=MaterialTheme.typography.bodySmall)}
+        HorizontalDivider(color=GoldMid.copy(alpha=.3f))
+        Text("Свободные места",color=GoldLight,style=MaterialTheme.typography.labelLarge)
+        roles.forEach{(key,label,icon)->
+            val counter=cap.optJSONObject(key)
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                ScmGlyph(icon)
+                ScmCapacity(label,counter?.takeIf{it.has("occupied")}?.optInt("occupied"),counter?.takeIf{it.has("limit")}?.optInt("limit"),Modifier.weight(1f))
+                Text(counter?.takeIf{it.has("free")}?.optInt("free")?.toString()?:"—",color=GoldLight,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
+            }
+        }
+        cap.optJSONObject("ticket")?.takeIf{it.has("free")}?.let{Text("Осталось билетов: ${it.optInt("free")}",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+    }else if(active)Text("Данные о местах пока недоступны",style=MaterialTheme.typography.bodySmall)
+}
 @Composable private fun GoldRoundGrid(rows:List<JSONObject>,open:(Int)->Unit){
     if(rows.isEmpty()) ScmBanner("Данные сборов пока недоступны")
     BoxWithConstraints(Modifier.fillMaxWidth()){

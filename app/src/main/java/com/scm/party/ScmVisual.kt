@@ -213,6 +213,6 @@ internal data class ScmTileSpec(val title:String,val subtitle:String,val icon:In
     Column(Modifier.fillMaxWidth().padding(vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
         ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(40.dp))
         Text("SCM Party",color=GoldLight,fontFamily=FontFamily.Serif,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.headlineMedium)
-        Text(subtitle,color=Color(0xFFF8F5EB),textAlign=TextAlign.Center,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleLarge)
+        Text(subtitle,color=GoldLight,textAlign=TextAlign.Center,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleLarge)
     }
 }

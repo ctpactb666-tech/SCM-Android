@@ -103,7 +103,7 @@ internal fun ScmOutline(onClick: () -> Unit, modifier: Modifier = Modifier, enab
     val interaction = remember { MutableInteractionSource() }
     OutlinedButton(onClick = onClick, modifier = modifier.then(scmPress(interaction)).heightIn(min = 48.dp), enabled = enabled, interactionSource=interaction,
         shape = MaterialTheme.shapes.small, border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = if(enabled) .7f else .22f)),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.secondary), contentPadding=PaddingValues(horizontal=10.dp,vertical=10.dp), content = content)
+        colors = ButtonDefaults.outlinedButtonColors(containerColor=if(LocalScmLight.current)Color.Transparent else EmeraldBlack,contentColor = MaterialTheme.colorScheme.secondary), contentPadding=PaddingValues(horizontal=10.dp,vertical=10.dp), content = content)
 }
 
 @Composable
@@ -183,7 +183,7 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         pages.forEach { item -> NavigationRailItem(selected = page == item || (page == ScmPage.STAFF && item == ScmPage.PROFILE) || (page == ScmPage.NOTIFICATIONS && item == ScmPage.PROFILE), enabled = !busy, onClick = { onPage(item) },
-                            colors = NavigationRailItemDefaults.colors(selectedIconColor = colors.secondary, selectedTextColor = colors.secondary, indicatorColor = colors.secondaryContainer),
+                            colors = NavigationRailItemDefaults.colors(selectedIconColor = colors.secondary, selectedTextColor = colors.secondary, indicatorColor = colors.secondaryContainer, unselectedIconColor=colors.secondary.copy(alpha=.75f),unselectedTextColor=colors.onSurfaceVariant),
                             icon = { ScmNavIcon(item,unreadChats,page == item || (page in listOf(ScmPage.STAFF,ScmPage.NOTIFICATIONS) && item == ScmPage.PROFILE)) }, label = { Text(item.label, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall) }) }
                     }
                 }
@@ -200,7 +200,7 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
                 HorizontalDivider(color = colors.secondary.copy(alpha = .45f))
                 NavigationBar(containerColor = colors.surface, tonalElevation = 0.dp) {
                     pages.forEach { item -> NavigationBarItem(selected = page == item || (page == ScmPage.STAFF && item == ScmPage.PROFILE) || (page == ScmPage.NOTIFICATIONS && item == ScmPage.PROFILE), enabled = !busy, onClick = { onPage(item) },
-                        colors = NavigationBarItemDefaults.colors(selectedIconColor = colors.secondary, selectedTextColor = colors.secondary, indicatorColor = colors.secondaryContainer),
+                        colors = NavigationBarItemDefaults.colors(selectedIconColor = colors.secondary, selectedTextColor = colors.secondary, indicatorColor = colors.secondaryContainer, unselectedIconColor=colors.secondary.copy(alpha=.75f),unselectedTextColor=colors.onSurfaceVariant),
                         icon = { ScmNavIcon(item,unreadChats,page == item || (page in listOf(ScmPage.STAFF,ScmPage.NOTIFICATIONS) && item == ScmPage.PROFILE)) }, label = { Text(navLabel(item, pages.size, configuration.screenWidthDp), fontSize = 10.sp, textAlign = TextAlign.Center, maxLines = 2) }) }
                 }
             }

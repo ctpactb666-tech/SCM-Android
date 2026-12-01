@@ -13,8 +13,8 @@ android {
         applicationId = "com.scm.party"
         minSdk = 26
         targetSdk = 35
-        versionCode = 60
-        versionName = "0.60.0-alpha"
+        versionCode = 61
+        versionName = "0.61.0-alpha"
         val apiBase = providers.gradleProperty("scmPartyApiBase").orElse("https://bot-1787818964-2094-ivan-amen.bothost.tech/api/party/android").get()
         require(apiBase.matches(Regex("https://[A-Za-z0-9.-]+/api/party/android/?")))
         buildConfigField("String", "PARTY_API_BASE", "\"$apiBase\"")

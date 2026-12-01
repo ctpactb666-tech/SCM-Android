@@ -24,7 +24,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     suspend fun task(f:suspend ()->Unit){if(busy)return;busy=true;try{f();error=""}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
     LaunchedEffect(token,slot,section,page,noRegistration){data=null;proof=null;proofRow=null;task{load()}}
     fun open(s:String){section=s;page=0;data=null;error=""}
-    ScmSection("Панель управления",staffRoleLabel(role));if(error.isNotBlank())ScmBanner(error,true)
+    ScmSection("Панель администратора");ScmCard(Modifier.fillMaxWidth()){Row(Modifier.fillMaxWidth().padding(10.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGoldMedallion(if(role=="superadmin")R.drawable.ic_scm_crown else R.drawable.ic_scm_staff,diameter=38);Column(Modifier.weight(1f)){Text(staffRoleLabel(role),color=GoldLight,fontWeight=androidx.compose.ui.text.font.FontWeight.Bold);Text("Управление SCM Party",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}};if(error.isNotBlank())ScmBanner(error,true)
     if(section.isBlank()){
         ScmTileGrid(buildList{
             add(ScmTileSpec("Участники и списки","Добавление и перенос",R.drawable.ic_scm_guests){open("roster")})
