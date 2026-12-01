@@ -1,0 +1,143 @@
+package com.scm.party
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.widget.VideoView
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.*
+import org.json.JSONObject
+import java.io.File
+import java.security.MessageDigest
+
+private const val ART_MAX=16*1024*1024
+private data class ArtworkBytes(val bytes:ByteArray,val mime:String)
+
+@Composable internal fun GoldArtworkLayer(token:String,slot:Int,modifier:Modifier=Modifier,draft:Boolean=false,preview:JSONObject?=null){
+    var media by remember(token,slot,draft){mutableStateOf<ArtworkBytes?>(null)}
+    LaunchedEffect(token,slot,draft,preview?.str("revision")){
+        var revision=""
+        while(true){
+            try{
+                val info=if(draft)preview else goldAction(token,"artwork","status",json("slot" to slot)).optJSONObject("active")
+                val next=info?.str("revision").orEmpty()
+                if(next!=revision){
+                    if(next.isBlank()){media=null;revision=""}
+                    else{
+                        val res=goldHttp("/artwork/"+(if(draft)"draft_media" else "active_media"),token,json("slot" to slot,"revision" to next),max=ART_MAX)
+                        val hash=withContext(Dispatchers.Default){MessageDigest.getInstance("SHA-256").digest(res.bytes).joinToString(""){"%02x".format(it.toInt() and 255)}}
+                        require(hash==next)
+                        media=ArtworkBytes(res.bytes,res.mime);revision=next
+                    }
+                }
+            }catch(e:CancellationException){throw e}catch(_:Exception){}
+            if(draft)break
+            delay(15000)
+        }
+    }
+    media?.let{value->key(value){ArtworkPreview(value,modifier)}}
+}
+@Composable private fun ArtworkPreview(media:ArtworkBytes,modifier:Modifier){
+    val ctx=LocalContext.current
+    val motion=LocalScmMotion.current
+    var bitmap by remember(media){mutableStateOf<Bitmap?>(null)}
+    var file by remember(media){mutableStateOf<File?>(null)}
+    LaunchedEffect(media){
+        withContext(Dispatchers.IO){
+            if(media.mime=="video/mp4"){
+                val f=File.createTempFile("scm-artwork-",".mp4",ctx.cacheDir)
+                try{
+                    f.writeBytes(media.bytes)
+                    val retriever=MediaMetadataRetriever()
+                    val frame=try{retriever.setDataSource(f.absolutePath);if(android.os.Build.VERSION.SDK_INT>=27)retriever.getScaledFrameAtTime(0,MediaMetadataRetriever.OPTION_CLOSEST_SYNC,960,540) else retriever.getFrameAtTime(0,MediaMetadataRetriever.OPTION_CLOSEST_SYNC)}catch(_:Exception){null}finally{retriever.release()}
+                    withContext(Dispatchers.Main){bitmap=frame;file=f}
+                }finally{if(file!=f)f.delete()}
+            }else{
+                val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
+                BitmapFactory.decodeByteArray(media.bytes,0,media.bytes.size,bounds)
+                var sample=1
+                while(maxOf(bounds.outWidth,bounds.outHeight)/sample>1600)sample*=2
+                val decoded=BitmapFactory.decodeByteArray(media.bytes,0,media.bytes.size,BitmapFactory.Options().apply{inSampleSize=sample})
+                withContext(Dispatchers.Main){bitmap=decoded}
+            }
+        }
+    }
+    DisposableEffect(file){val current=file;onDispose{current?.delete()}}
+    Box(modifier){
+        bitmap?.let{Image(it.asImageBitmap(),"Оформление сбора",Modifier.fillMaxSize(),contentScale=ContentScale.Crop)}
+        val video=file
+        if(motion&&video!=null){
+            var player by remember(video){mutableStateOf<VideoView?>(null)}
+            var failed by remember(video){mutableStateOf(false)}
+            if(!failed)AndroidView(factory={context->VideoView(context).apply{
+                player=this
+                setVideoURI(Uri.fromFile(video))
+                setOnPreparedListener{mp->mp.isLooping=true;mp.setVolume(0f,0f);start()}
+                setOnErrorListener{_,_,_->failed=true;true}
+            }},modifier=Modifier.fillMaxSize())
+            DisposableEffect(video){onDispose{player?.stopPlayback()}}
+        }
+    }
+}
+
+@Composable internal fun GoldArtworkAdmin(token:String){
+    val ctx=LocalContext.current;val scope=rememberCoroutineScope()
+    var slot by remember{mutableIntStateOf(1)}
+    var data by remember(slot){mutableStateOf<JSONObject?>(null)}
+    var busy by remember{mutableStateOf(false)}
+    var error by remember{mutableStateOf("")}
+    var status by remember{mutableStateOf("")}
+    var confirm by remember{mutableStateOf<String?>(null)}
+    suspend fun load(){data=goldAction(token,"artwork","status",json("slot" to slot))}
+    suspend fun task(f:suspend ()->Unit){if(busy)return;busy=true;error="";try{f()}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
+    LaunchedEffect(token,slot){task{load()}}
+    val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null)scope.launch{task{
+        val raw=goldFile(ctx,uri,ART_MAX)
+        data=goldHttp("/artwork/upload?slot=$slot",token,raw=raw).json()
+        status="Черновик загружен. Пока его видите только вы."
+    }}}
+    ScmSection("Оформление сборов","Отдельное фото или видео для каждого сбора")
+    ScmTabStrip(listOf("Сбор №1","Сбор №2"),slot-1,!busy){slot=it+1;status=""}
+    Text("Активное оформление",color=GoldLight)
+    ScmRoundArtwork(slot,token=token)
+    ScmOutline({picker.launch(arrayOf("image/jpeg","image/png","video/mp4"))},Modifier.fillMaxWidth(),!busy){Text("Загрузить фото или MP4")}
+    Text("Фото до 6 МБ, видео до 16 МБ. Видео без звука, в цикле; при отключённой анимации — статичный кадр.",style=MaterialTheme.typography.bodySmall)
+    data?.optJSONObject("draft")?.let{draft->
+        Text("Предпросмотр · только суперадмин",color=GoldLight)
+        Box(Modifier.fillMaxWidth().height(155.dp)){ScmRoundArtwork(slot,Modifier.matchParentSize(),showLabel=false);GoldArtworkLayer(token,slot,Modifier.matchParentSize(),true,draft)}
+        ScmButton({confirm="activate"},Modifier.fillMaxWidth(),!busy){Text("Активировать для всех")}
+        ScmOutline({confirm="discard"},Modifier.fillMaxWidth(),!busy){Text("Удалить черновик")}
+    }
+    if(data?.optJSONObject("active")!=null)ScmOutline({confirm="reset"},Modifier.fillMaxWidth(),!busy){Text("Вернуть стандартный фон")}
+    if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+    if(error.isNotBlank())ScmBanner(error,true)
+    if(status.isNotBlank())ScmBanner(status)
+    confirm?.let{action->ScmDialog(onDismissRequest={confirm=null},title={Text(if(action=="activate")"Применить для всех?" else "Удалить медиа?")},text={Text(if(action=="activate")"Старое активное медиа будет удалено. Новый фон появится у участников." else "Выбранный файл будет удалён с сервера.")},confirmButton={ScmButton({scope.launch{task{
+        val kind=if(action=="reset")"active" else "draft"
+        val revision=data?.optJSONObject(kind)?.str("revision").orEmpty()
+        data=goldAction(token,"artwork",action,json("slot" to slot,"revision" to revision,"confirm" to true))
+        status=if(action=="activate")"Фон активирован для всех" else "Медиа удалено"
+        confirm=null
+    }}},enabled=!busy){Text("Подтвердить")}},dismissButton={TextButton(onClick={confirm=null}){Text("Отмена")}})}
+}
+@Composable internal fun GoldArchivedProof(context:android.content.Context,proof:ReceiptBytes){
+    var index by remember(proof){mutableIntStateOf(0)}
+    var page by remember(proof){mutableStateOf<ReceiptPage?>(null)}
+    var error by remember(proof){mutableStateOf(false)}
+    LaunchedEffect(proof,index){page=null;error=false;try{page=renderReceipt(context,proof,index)}catch(e:CancellationException){throw e}catch(_:Exception){error=true}}
+    if(error)ScmBanner("Не удалось открыть страницу. Можно сохранить исходный документ.",true)
+    else if(page==null)LinearProgressIndicator(Modifier.fillMaxWidth())
+    page?.let{p->Image(p.image.asImageBitmap(),"Архивный чек",Modifier.fillMaxWidth().heightIn(max=340.dp),contentScale=ContentScale.Fit);if(p.pages>1)Row{TextButton(enabled=index>0,onClick={index--}){Text("Назад")};Text("${index+1}/${p.pages}");TextButton(enabled=index+1<p.pages,onClick={index++}){Text("Далее")}}}
+}

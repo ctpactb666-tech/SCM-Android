@@ -56,6 +56,7 @@ import org.json.JSONObject
     var verified by remember { mutableStateOf(false) }
     var actorId by remember { mutableLongStateOf(0) }
     var unreadChats by remember { mutableIntStateOf(0) }
+    var staffSection by remember(token){mutableStateOf("")}
     var pendingStaffNotice by remember(token){mutableStateOf<StaffNoticeTarget?>(null)}
     var availableVersion by remember(token){mutableStateOf("")}
     var authHealth by remember { mutableStateOf<Boolean?>(null) }
@@ -88,7 +89,7 @@ import org.json.JSONObject
         }catch(e:CancellationException){throw e}catch(e:Exception){if(token==current)walletError=goldError(e)}
     }
     fun updateIdentity(value:JSONObject){identityRevision++;identityData=value}
-    fun openPage(p:ScmPage){if(p!=ScmPage.STAFF){if(!staffAccess.retainOnNavigation(staffIdentity(actorId,role,token)))lockStaff();pendingStaffNotice=null};page=p;sub="";slot=0;error=""}
+    fun openPage(p:ScmPage){if(p!=ScmPage.STAFF){if(!staffAccess.retainOnNavigation(staffIdentity(actorId,role,token)))lockStaff();pendingStaffNotice=null};page=p;sub="";slot=0;error="";staffSection=""}
     LaunchedEffect(Unit){delay(if(motion)650 else 180);splash=false}
     LaunchedEffect(token,foreground,configured){if(token==null&&foreground&&configured){authHealth=null;try{val status=gold("/health");authHealth=status.optBoolean("enabled")&&status.optBoolean("auth_ready")}catch(e:CancellationException){throw e}catch(e:ApiError){authHealth=if(e.status in listOf(404,405,503))false else null}catch(_:Exception){authHealth=null}}}
     LaunchedEffect(token,foreground,configured){if(token!=null&&foreground&&configured){refresh();GoldPush.schedule(ctx);while(true){delay(30000);refresh()}}}
@@ -133,7 +134,7 @@ import org.json.JSONObject
                 // The approved home screen uses four primary tiles; the full round list lives in Сборы.
                 if(isStaffRole(role))ScmActionTile("Панель управления",staffRoleLabel(role),R.drawable.ic_scm_staff){openPage(ScmPage.STAFF)}
             }
-            ScmPage.COLLECTIONS->{if(sub=="events"){ScmSection("Мероприятия","Анонсы дневного и вечернего сборов");val upcoming=h.rows("collections");if(upcoming.isEmpty())ScmBanner("Расписание пока не опубликовано.");GoldRoundGrid(upcoming){sub="";slot=it}}else if(slot==0){ScmSection("Сборы","Дневной и вечерний");ScmTabStrip(listOf("Актуальные","Архив","Мои"),collectionTab){collectionTab=it};when(collectionTab){0->{GoldRoundGrid(h.rows("collections")){slot=it};if(isStaffRole(role))ScmOutline({openPage(ScmPage.STAFF)},Modifier.fillMaxWidth()){ScmGlyph(R.drawable.ic_scm_menu);Spacer(Modifier.width(6.dp));Text("Управление сборами")}};1->{ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){Text("Архив сборов",color=GoldLight,fontWeight=FontWeight.Bold);Text("История завершённых сборов пока не предоставляется Android API.",color=MaterialTheme.colorScheme.onSurfaceVariant)}};if(role=="superadmin")ScmActionTile("Архив чеков и отчёты","В административной панели",R.drawable.ic_scm_receipt){openPage(ScmPage.STAFF)}};2->{GoldMyReceipts(t);GoldOwnStats(t)}}}else{h.rows("collections").firstOrNull{it.optInt("slot")==slot}?.let{GoldCollection(t,it,role){scope.launch{refresh()}}}}}
+            ScmPage.COLLECTIONS->{if(sub=="events"){ScmSection("Мероприятия","Анонсы дневного и вечернего сборов");val upcoming=h.rows("collections");if(upcoming.isEmpty())ScmBanner("Расписание пока не опубликовано.");GoldRoundGrid(upcoming,t){sub="";slot=it}}else if(slot==0){ScmSection("Сборы","Дневной и вечерний");ScmTabStrip(listOf("Актуальные","Архив","Мои"),collectionTab){collectionTab=it};when(collectionTab){0->{GoldRoundGrid(h.rows("collections"),t){slot=it};if(isStaffRole(role))ScmOutline({openPage(ScmPage.STAFF)},Modifier.fillMaxWidth()){ScmGlyph(R.drawable.ic_scm_menu);Spacer(Modifier.width(6.dp));Text("Управление сборами")}};1->{ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){Text("Архив сборов",color=GoldLight,fontWeight=FontWeight.Bold);Text("История завершённых сборов пока не предоставляется Android API.",color=MaterialTheme.colorScheme.onSurfaceVariant)}};if(role=="superadmin")ScmActionTile("Архив чеков и отчёты","Просмотр документов",R.drawable.ic_scm_receipt){openPage(ScmPage.STAFF);staffSection="archive"}};2->{GoldMyReceipts(t);GoldOwnStats(t)}}}else{h.rows("collections").firstOrNull{it.optInt("slot")==slot}?.let{GoldCollection(t,it,role){scope.launch{refresh()}}}}}
             ScmPage.CHAT->GoldChats(t,role,foreground)
             ScmPage.PROFILE,ScmPage.NOTIFICATIONS->{
                 when(sub){
@@ -151,7 +152,7 @@ import org.json.JSONObject
                     else->{ScmSection("Мой профиль");GoldIdentity(t,h,identityData,onChanged=::updateIdentity);GoldBalance(wallet,walletError);ScmActionTile("Мои участия и история","Текущие заявки и статистика",R.drawable.ic_scm_calendar){sub="participation"};ScmActionTile("Мои чеки","Статусы подтверждений",R.drawable.ic_scm_receipt){sub="receipts"};ScmActionTile("Рейтинг и статистика","История участия",R.drawable.ic_scm_ranking){sub="rating"};ScmActionTile("Настройки приложения","Уведомления, разрешения и обновления",R.drawable.ic_scm_settings){sub="settings"};if(isStaffRole(role))ScmActionTile("Панель управления",staffRoleLabel(role),R.drawable.ic_scm_staff){openPage(ScmPage.STAFF)};OutlinedButton(onClick={scope.launch{busy=true;try{gold("/auth/logout",t,JSONObject());clear()}catch(e:Exception){error=goldError(e)}finally{busy=false}}},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=!busy,border=androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.error),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("Выйти из аккаунта")}}
                 }
             }
-            ScmPage.STAFF->{val identity=staffIdentity(actorId,role,t);if(identity==null)Text("Доступ запрещён")else if(staffAccess.allows(identity))GoldStaff(t,role!!,notice=pendingStaffNotice,back={openPage(ScmPage.HOME)},moderation={openPage(ScmPage.CHAT)},notifications={openPage(ScmPage.PROFILE);sub="notifications"}){scope.launch{refresh()}}else{ScmSection("Защищённый раздел","Подтвердите доступ на устройстве");if(staffAuthMessage.isNotBlank())ScmBanner(staffAuthMessage,true);ScmButton({authenticate(identity)},Modifier.fillMaxWidth(),staffAccess.pending==null){Text("Отпечаток пальца или PIN")}}}
+            ScmPage.STAFF->{val identity=staffIdentity(actorId,role,t);if(identity==null)Text("Доступ запрещён")else if(staffAccess.allows(identity))GoldStaff(t,role!!,notice=pendingStaffNotice,initialSection=staffSection,onSectionChanged={staffSection=it},back={openPage(ScmPage.HOME)},moderation={openPage(ScmPage.CHAT)},notifications={openPage(ScmPage.PROFILE);sub="notifications"}){scope.launch{refresh()}}else{ScmSection("Защищённый раздел","Подтвердите доступ на устройстве");if(staffAuthMessage.isNotBlank())ScmBanner(staffAuthMessage,true);ScmButton({authenticate(identity)},Modifier.fillMaxWidth(),staffAccess.pending==null){Text("Отпечаток пальца или PIN")}}}
         }
     }
 }
@@ -220,7 +221,7 @@ import org.json.JSONObject
     if(failure.isNotBlank())ScmBanner(if(data!=null)"Последние полученные данные. Обновление временно недоступно." else failure,true)
 }
 @Composable private fun GoldMetric(label:String,value:String,icon:Int,modifier:Modifier){ScmCard(modifier){Row(Modifier.padding(10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){ScmGlyph(icon,Modifier.size(27.dp));Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){Text(label,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant);Text(value,style=MaterialTheme.typography.titleMedium,color=Color(0xFFF8F5EB),fontWeight=FontWeight.Bold)}}}}
-@Composable internal fun GoldRound(row:JSONObject,open:()->Unit){ScmCard(Modifier.fillMaxWidth()){
+@Composable internal fun GoldRound(row:JSONObject,token:String?=null,open:()->Unit){ScmCard(Modifier.fillMaxWidth()){
     Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
         val cap=row.optJSONObject("capacity")
         val active=row.optBoolean("open")
@@ -231,7 +232,7 @@ import org.json.JSONObject
         BoxWithConstraints(Modifier.fillMaxWidth()){
             val thumbnail=maxWidth>=282.dp&&LocalDensity.current.fontScale<=1.2f
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp),verticalAlignment=Alignment.CenterVertically){
-                if(thumbnail)ScmRoundArtwork(slot,Modifier.width(82.dp).height(94.dp),showLabel=false)
+                if(thumbnail)ScmRoundArtwork(slot,Modifier.width(82.dp).height(94.dp),showLabel=false,token=token)
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
                     Text("Сбор №$slot · ${if(slot==1)"Дневной" else "Вечерний"}",fontWeight=FontWeight.Bold,color=GoldLight,style=MaterialTheme.typography.titleSmall)
                     ScmRoundStatus(active)
@@ -290,13 +291,13 @@ import org.json.JSONObject
         cap.optJSONObject("ticket")?.takeIf{it.has("free")}?.let{Text("Осталось билетов: ${it.optInt("free")} из ${it.optInt("limit")}",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
     }else if(active)Text("Данные о местах пока недоступны",style=MaterialTheme.typography.bodySmall)
 }
-@Composable private fun GoldRoundGrid(rows:List<JSONObject>,open:(Int)->Unit){
+@Composable private fun GoldRoundGrid(rows:List<JSONObject>,token:String,open:(Int)->Unit){
     if(rows.isEmpty()) ScmBanner("Данные сборов пока недоступны")
     BoxWithConstraints(Modifier.fillMaxWidth()){
         val wide=maxWidth>=680.dp && LocalDensity.current.fontScale<=1.2f
         if(wide) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
-            rows.forEach{r->Column(Modifier.weight(1f)){GoldRound(r){open(r.optInt("slot"))}}}
-        }else Column(verticalArrangement=Arrangement.spacedBy(10.dp)){rows.forEach{r->GoldRound(r){open(r.optInt("slot"))}}}
+            rows.forEach{r->Column(Modifier.weight(1f)){GoldRound(r,token){open(r.optInt("slot"))}}}
+        }else Column(verticalArrangement=Arrangement.spacedBy(10.dp)){rows.forEach{r->GoldRound(r,token){open(r.optInt("slot"))}}}
     }
 }
 

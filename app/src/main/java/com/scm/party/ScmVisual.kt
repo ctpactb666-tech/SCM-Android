@@ -206,7 +206,7 @@ internal data class ScmTileSpec(val title:String,val subtitle:String,val icon:In
 }
 
 // Native vector-style lounge artwork. No downloaded photos or fabricated event data.
-@Composable internal fun ScmRoundArtwork(slot:Int,modifier:Modifier=Modifier.fillMaxWidth().height(132.dp),showLabel:Boolean=true){
+@Composable internal fun ScmRoundArtwork(slot:Int,modifier:Modifier=Modifier.fillMaxWidth().height(132.dp),showLabel:Boolean=true,token:String?=null){
     val shape=MaterialTheme.shapes.medium
     Box(modifier.clip(shape).border(1.dp,metalEdge(),shape)){
         Canvas(Modifier.matchParentSize()){
@@ -237,6 +237,7 @@ internal data class ScmTileSpec(val title:String,val subtitle:String,val icon:In
             }
             drawRect(Brush.verticalGradient(0f to Color(0x66000000),.45f to Color.Transparent,1f to Color(0x77000000)))
         }
+        if(token!=null)GoldArtworkLayer(token,slot,Modifier.matchParentSize())
         if(showLabel)Surface(Modifier.align(Alignment.BottomStart).padding(8.dp),shape=RoundedCornerShape(6.dp),color=Color(0xDD06140C),contentColor=GoldLight){
             Text(if(slot==1)"ДНЕВНОЙ СБОР" else "ВЕЧЕРНИЙ СБОР",Modifier.padding(horizontal=8.dp,vertical=4.dp),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)
         }
