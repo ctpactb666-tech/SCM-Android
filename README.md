@@ -1,8 +1,13 @@
-# SCM Party Android 0.57.0-alpha
+# SCM Party Android 0.58.0-alpha
 
 Kotlin / Jetpack Compose, Android 8.0+ (API 26), package `com.scm.party`.
 Дизайн Gold Emerald. Сборы №1/№2, профиль, чеки, текстовый чат, поддержка и администрирование.
 Игры, банк, кликер и SCM City в приложение не входят.
+
+## Исправления 0.58
+- Проверка разрешения на уведомления непосредственно перед отправкой, обработка отзыва доступа, повторная доставка при неудаче.
+- Expedited WorkManager только на Android 12+; на более старых версиях обычная фоновая задача.
+- CI использует предустановленный Android SDK, публикует полный отчёт Lint.
 
 ## Исправления 0.57
 - Исправлены четыре ошибки настоящей Kotlin/Compose-компиляции: области ColumnScope в чатах, метка возврата регистрации, размер логотипа заставки.
@@ -15,7 +20,7 @@ Kotlin / Jetpack Compose, Android 8.0+ (API 26), package `com.scm.party`.
 JDK 17, Gradle 8.9, Android SDK 35 / Build Tools 35.0.0.
 `python3 tools/build_apk.py debug` — установочный тестовый APK.
 `gradle :app:assembleDebug :app:lintDebug` — сборка и Android Lint.
-Workflow GitHub Actions запускается только вручную; автоматически проверки не запускаются.
+Workflow GitHub Actions запускается при push в main и вручную. APK проверяется до загрузки артефакта; Android Lint выполняется отдельно.
 Инструкция постоянной release-подписи: [BUILD-RU.txt](BUILD-RU.txt).
 
 ## Сервер и ограничения готовности
