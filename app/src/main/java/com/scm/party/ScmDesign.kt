@@ -378,11 +378,14 @@ internal fun ScmName(name: String, staffRole: String?) {
 @Composable internal fun ScmTelegramContact(username:String,uid:Long){
     val ctx=LocalContext.current
     val handle=username.trim().removePrefix("@").takeIf{it.matches(Regex("[A-Za-z0-9_]{5,32}"))}
+    fun open(uri:String){
+        try{ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(uri)))}
+        catch(_:Exception){android.widget.Toast.makeText(ctx,"Не удалось открыть Telegram. Скопируйте ID или имя.",android.widget.Toast.LENGTH_SHORT).show()}
+    }
     if(handle!=null)ScmCopyText("@"+handle,"Telegram")
-    if(handle!=null||uid>0)ScmOutline({
-        val uri=if(handle!=null)android.net.Uri.parse("https://t.me/$handle") else android.net.Uri.parse("tg://user?id=$uid")
-        try{ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,uri))}catch(_:Exception){android.widget.Toast.makeText(ctx,"Не удалось открыть Telegram",android.widget.Toast.LENGTH_SHORT).show()}
-    },Modifier.fillMaxWidth()){Text("Открыть личный чат Telegram")}
+    if(uid>0)ScmOutline({open("tg://user?id=$uid")},Modifier.fillMaxWidth()){Text("Открыть личный чат по Telegram ID")}
+    if(handle!=null)ScmOutline({open("https://t.me/$handle")},Modifier.fillMaxWidth()){Text("Открыть по @username")}
+    if(uid>0||handle!=null)Text("Если Telegram не находит аккаунт, попробуйте другой способ. Имя пользователя может измениться; открытие по ID зависит от Telegram.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable

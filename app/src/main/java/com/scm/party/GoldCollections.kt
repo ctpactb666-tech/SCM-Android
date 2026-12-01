@@ -113,7 +113,7 @@ import androidx.core.content.FileProvider
     }
     if(tab==2)GoldMyReceipts(token,slot)
     }
-    selectedParticipant?.let{r->GoldRosterProfile(r,isStaffRole(role)){selectedParticipant=null}}
+    selectedParticipant?.let{r->GoldRosterProfile(r,isStaffRole(role),token){selectedParticipant=null}}
     ownProof?.let{proof->GoldOwnReceiptDialog(ctx,proof){ownProof=null}}
     confirm?.let{(a,p)->ScmDialog(onDismissRequest={confirm=null},title={Text("Подтвердить участие")},text={Text(if(a=="guest_e")"Будет списано ${p.optLong("cost")} Е. Участие не чаще одного раза в 14 суток." else "Будет использован выбранный пропуск.")},confirmButton={ScmButton({confirm=null;scope.launch{operation{goldAction(token,"collections",a,p);changed();load()}}},enabled=!busy){Text("Подтвердить")}},dismissButton={TextButton(onClick={confirm=null}){Text("Отмена")}})}
     paid?.let{(r,top)->ScmDialog(onDismissRequest={paid=null;quote=null},title={Text(if(top)"Докупка" else "Участие: ${roleLabel(r)}")},text={Column{OutlinedTextField(quantity,{quantity=it.filter(Char::isDigit).take(6)},label={Text(if(r=="donat")"Количество билетов" else "Количество алмазов")},singleLine=true);if(!top)currentRound.optJSONObject("terms")?.let{terms->Text("Минимум: ${terms.optInt(if(r=="donat")"min_tickets" else "min_diamonds")}")};Text("Цена и доступность проверяются на сервере.")}},confirmButton={ScmButton(enabled=!busy&&quantity.toIntOrNull()?.let{it>0}==true,onClick={scope.launch{operation{val p=base();if(top&&slot==2){p.put("quantity",quantity.toInt());quote=goldAction(token,"payment","topup_quote",p).put("client_topup",true)}else{p.put("role",r).put("amount",quantity.toInt()).put("topup",top);quote=goldAction(token,"payment","quote",p)};paid=null}}}){Text("Рассчитать")}})}
@@ -140,12 +140,13 @@ import androidx.core.content.FileProvider
     GoldDetailLine(R.drawable.ic_scm_coins,"Стоимость гостевого участия",when(mode){"none"->"Гости отключены";"random"->"Рандомайзер";"e","legacy"->row.optLong("guest_cost_e",0).takeIf{it>0}?.let{"$it Е"}?:"Не указана";else->"Уточняется"})
 }
 
-@Composable internal fun GoldRosterProfile(r:JSONObject,staff:Boolean,onClose:()->Unit){
+@Composable internal fun GoldRosterProfile(r:JSONObject,staff:Boolean,token:String,onClose:()->Unit){
     ScmDialog(onDismissRequest=onClose,title={Text("Профиль участника")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
         ScmParticipant(r.str("nick"),r.str("tag"),r.str("role"),r.str("source"),staffRole=r.str("staff_role"))
         if(staff){
             if(r.str("name").isNotBlank()){Text("Имя");ScmCopyText(r.str("name"),"Имя")}
             if(r.optLong("telegram_uid")>0){Text("Telegram ID");ScmCopyText(r.optLong("telegram_uid").toString(),"Telegram ID");ScmTelegramContact(r.str("username"),r.optLong("telegram_uid"))}
+            if(r.optLong("user_id")!=0L)GoldStaffContact(token,r.optLong("user_id"))
             if(r.str("status").isNotBlank())Text(r.str("status"))
             if(r.optInt("amount")>0&&r.str("role")!="guest")Text((if(r.str("role")=="donat")"Билетов: " else "Алмазов: ")+r.optInt("amount"))
         }
