@@ -38,6 +38,15 @@ internal fun shortlistCopy(ctx:Context,tag:String):Boolean{
         true
     }.getOrDefault(false)
 }
+internal fun shortlistRoleDetails(row:JSONObject):String{
+    val role=row.str("role")
+    val title=when(role){"donat"->"Дилер";"ruby"->"Спонсор";"guest"->"Гость";else->roleLabel(role)}
+    val counts=mutableListOf<String>()
+    if(row.has("tickets")&&!row.isNull("tickets")&&(role=="donat"||row.optInt("tickets")>0))counts.add("Билеты: ${row.optInt("tickets")}")
+    if(row.has("diamonds")&&!row.isNull("diamonds")&&(role=="ruby"||row.optInt("diamonds")>0))counts.add("Алмазы: ${row.optInt("diamonds")}")
+    if(counts.isEmpty()&&role in listOf("donat","ruby"))counts.add("Количество не сохранено")
+    return (listOf(title)+counts).joinToString(" · ")
+}
 internal fun shortlistText(data:JSONObject,tagsOnly:Boolean=false):String{
     val rows=data.rows("participants")
     if(tagsOnly)return rows.filter{!it.optBoolean("done")}.map{it.str("tag")}.filter{it.isNotBlank()&&it!="—"}.joinToString("\n")
@@ -48,7 +57,7 @@ internal fun shortlistText(data:JSONObject,tagsOnly:Boolean=false):String{
             val group=rows.filter{it.str("role")==kind}
             if(group.isEmpty())continue
             append("\n").append(roleLabel(kind)).append("\n")
-            for(r in group)append(if(r.optBoolean("done"))"[x] " else "[ ] ").append(r.str("nick")).append(" — ").append(r.str("tag")).append("\n")
+            for(r in group)append(if(r.optBoolean("done"))"[x] " else "[ ] ").append(r.str("nick")).append(" — ").append(r.str("tag")).append(" · ").append(shortlistRoleDetails(r)).append("\n")
         }
     }
 }
@@ -130,12 +139,12 @@ internal object GoldOverlayPreference {
                 val done=r.optBoolean("done")
                 ScmCard(Modifier.fillMaxWidth().alpha(if(done).45f else 1f)){Column(Modifier.padding(8.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
-                        Column(Modifier.weight(1f)){Text(r.str("nick"),color=GoldLight);Text(r.str("tag").ifBlank{"Тег не указан"});Text(roleLabel(r.str("role")),style=MaterialTheme.typography.bodySmall)}
+                        Column(Modifier.weight(1f)){Text(r.str("nick"),color=GoldLight);Text(r.str("tag").ifBlank{"Тег не указан"});Text(shortlistRoleDetails(r),style=MaterialTheme.typography.bodySmall)}
                         Checkbox(checked=done,enabled=!busy&&d.str("round").isNotBlank(),onCheckedChange={value->scope.launch{task{
                             goldAction(token,"collections","shortlist_mark",json("slot" to slot,"round" to d.str("round"),"uid" to r.optLong("uid"),"done" to value));load()
                         }}})
                     }
-                    ScmOutline({shortlistCopy(ctx,r.str("tag"))},Modifier.fillMaxWidth(),!done&&!busy&&r.str("tag").isNotBlank()&&r.str("tag")!="—"){Text(if(done)"Добавлен" else "Копировать тег")}
+                    ScmOutline({shortlistCopy(ctx,r.str("tag"))},Modifier.align(androidx.compose.ui.Alignment.End),!done&&!busy&&r.str("tag").isNotBlank()&&r.str("tag")!="—"){Text(if(done)"Добавлен" else "Копировать тег")}
                 }}
             }
         }
