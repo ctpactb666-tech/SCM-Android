@@ -5,8 +5,6 @@ import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.widget.VideoView
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -94,9 +92,9 @@ private data class ArtworkBytes(val bytes:ByteArray,val mime:String)
     }
 }
 
-@Composable internal fun GoldArtworkAdmin(token:String){
+@Composable internal fun GoldArtworkAdmin(token:String,selection:Pair<Int,Uri>?,onConsumed:()->Unit,pick:(Int)->Unit){
     val ctx=LocalContext.current;val scope=rememberCoroutineScope()
-    var slot by remember{mutableIntStateOf(1)}
+    var slot by remember{mutableIntStateOf(selection?.first?:1)}
     var data by remember(slot){mutableStateOf<JSONObject?>(null)}
     var busy by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf("")}
@@ -104,17 +102,22 @@ private data class ArtworkBytes(val bytes:ByteArray,val mime:String)
     var confirm by remember{mutableStateOf<String?>(null)}
     suspend fun load(){data=goldAction(token,"artwork","status",json("slot" to slot))}
     suspend fun task(f:suspend ()->Unit){if(busy)return;busy=true;error="";try{f()}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
-    LaunchedEffect(token,slot){task{load()}}
-    val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null)scope.launch{task{
-        val raw=goldFile(ctx,uri,ART_MAX)
-        data=goldHttp("/artwork/upload?slot=$slot",token,raw=raw).json()
-        status="Черновик загружен. Пока его видите только вы."
-    }}}
+    LaunchedEffect(token,slot,selection){
+        if(selection!=null){
+            if(slot!=selection.first){slot=selection.first;return@LaunchedEffect}
+            task{
+                val raw=goldFile(ctx,selection.second,ART_MAX)
+                data=goldHttp("/artwork/upload?slot=$slot",token,raw=raw).json()
+                status="Черновик загружен. Пока его видите только вы."
+            }
+            onConsumed()
+        }else task{load()}
+    }
     ScmSection("Оформление сборов","Отдельное фото или видео для каждого сбора")
     ScmTabStrip(listOf("Сбор №1","Сбор №2"),slot-1,!busy){slot=it+1;status=""}
     Text("Активное оформление",color=GoldLight)
     key(data?.optJSONObject("active")?.str("revision")){ScmRoundArtwork(slot,token=token)}
-    ScmOutline({picker.launch(arrayOf("image/jpeg","image/png","video/mp4"))},Modifier.fillMaxWidth(),!busy){Text("Загрузить фото или MP4")}
+    ScmOutline({pick(slot)},Modifier.fillMaxWidth(),!busy){Text("Загрузить фото или MP4")}
     Text("Фото до 6 МБ, видео до 16 МБ. Видео без звука, в цикле; при отключённой анимации — статичный кадр.",style=MaterialTheme.typography.bodySmall)
     data?.optJSONObject("draft")?.let{draft->
         Text("Предпросмотр · только суперадмин",color=GoldLight)

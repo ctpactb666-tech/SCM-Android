@@ -62,9 +62,15 @@ import org.json.JSONObject
     var authHealth by remember { mutableStateOf<Boolean?>(null) }
     val scope=rememberCoroutineScope()
     var logoutNotice by remember{mutableStateOf("")}
+    var artworkRequest by remember{mutableStateOf<Pair<String,Int>?>(null)}
+    var artworkSelection by remember(token){mutableStateOf<Pair<Int,Uri>?>(null)}
+    val artworkPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+        val request=artworkRequest;artworkRequest=null
+        if(uri!=null&&request!=null&&request.first==token){artworkSelection=request.second to uri;staffSection="artwork"}
+    }
     val profile=home?.optJSONObject("profile")
     val role=profile?.str("role")
-    fun clear(){lockStaff();actorId=0;unreadChats=0;vault.clear();GoldPush.clear(ctx);token=null;home=null;verified=false;challenge=null;page=ScmPage.HOME;sub="";slot=0;error=""}
+    fun clear(){artworkRequest=null;artworkSelection=null;lockStaff();actorId=0;unreadChats=0;vault.clear();GoldPush.clear(ctx);token=null;home=null;verified=false;challenge=null;page=ScmPage.HOME;sub="";slot=0;error=""}
     suspend fun logout(){val current=token;busy=true;logoutNotice="";clear();try{if(current!=null)gold("/auth/logout",current,JSONObject())}catch(e:CancellationException){throw e}catch(e:Exception){logoutNotice="Вы вышли на этом устройстве. Сервер не подтвердил завершение сеанса."}finally{busy=false}}
     suspend fun refresh(){
         val current=token?:return
@@ -155,7 +161,7 @@ import org.json.JSONObject
                     else->{ScmSection("Мой профиль");GoldIdentity(t,h,identityData,onChanged=::updateIdentity);GoldBalance(wallet,walletError);ScmActionTile("Мои участия и история","Текущие заявки и статистика",R.drawable.ic_scm_calendar){sub="participation"};ScmActionTile("Мои чеки","Статусы подтверждений",R.drawable.ic_scm_receipt){sub="receipts"};ScmActionTile("Рейтинг и статистика","История участия",R.drawable.ic_scm_ranking){sub="rating"};ScmActionTile("Настройки приложения","Уведомления, разрешения и обновления",R.drawable.ic_scm_settings){sub="settings"};if(isStaffRole(role))ScmActionTile("Панель управления",staffRoleLabel(role),R.drawable.ic_scm_staff){openPage(ScmPage.STAFF)};OutlinedButton(onClick={scope.launch{logout()}},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=!busy,border=androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.error),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("Выйти из аккаунта")}}
                 }
             }
-            ScmPage.STAFF->{val identity=staffIdentity(actorId,role,t);if(identity==null)Text("Доступ запрещён")else if(staffAccess.allows(identity))GoldStaff(t,role!!,notice=pendingStaffNotice,initialSection=staffSection,onSectionChanged={staffSection=it},back={openPage(ScmPage.HOME)},moderation={openPage(ScmPage.CHAT)},notifications={openPage(ScmPage.PROFILE);sub="notifications"}){scope.launch{refresh()}}else{ScmSection("Защищённый раздел","Подтвердите доступ на устройстве");if(staffAuthMessage.isNotBlank())ScmBanner(staffAuthMessage,true);ScmButton({authenticate(identity)},Modifier.fillMaxWidth(),staffAccess.pending==null){Text("Отпечаток пальца или PIN")}}}
+            ScmPage.STAFF->{val identity=staffIdentity(actorId,role,t);if(identity==null)Text("Доступ запрещён")else if(staffAccess.allows(identity))GoldStaff(t,role!!,notice=pendingStaffNotice,initialSection=staffSection,onSectionChanged={staffSection=it},artworkSelection=artworkSelection,onArtworkConsumed={artworkSelection=null},pickArtwork={selectedSlot->artworkRequest=t to selectedSlot;artworkPicker.launch(arrayOf("image/jpeg","image/png","video/mp4"))},back={openPage(ScmPage.HOME)},moderation={openPage(ScmPage.CHAT)},notifications={openPage(ScmPage.PROFILE);sub="notifications"}){scope.launch{refresh()}}else{ScmSection("Защищённый раздел","Подтвердите доступ на устройстве");if(staffAuthMessage.isNotBlank())ScmBanner(staffAuthMessage,true);ScmButton({authenticate(identity)},Modifier.fillMaxWidth(),staffAccess.pending==null){Text("Отпечаток пальца или PIN")}}}
         }
     }
 }
