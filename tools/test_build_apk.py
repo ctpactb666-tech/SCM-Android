@@ -52,20 +52,8 @@ class BuildChecks(unittest.TestCase):
         code,name=b.version_info()
         self.assertGreater(code,0)
         self.assertLessEqual(code,2147483647)
-        self.assertRegex(name,r'^[A-Za-z0-9._+-]{1,40}
-    def test_sdk_conflict(self):
-        with self.assertRaises(b.BuildError): b.sdk_path({'ANDROID_HOME':'/x','ANDROID_SDK_ROOT':'/y'})
-    def test_sdk_same(self): self.assertEqual(b.sdk_path({'ANDROID_HOME':'/x','ANDROID_SDK_ROOT':'/x'}), Path('/x').resolve())
-    def test_digest(self):
-        with tempfile.TemporaryDirectory() as d:
-            p=Path(d)/'a'; p.write_bytes(b'abc')
-            self.assertEqual(b.digest(p),'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad')
-    def test_missing_tools(self):
-        with tempfile.TemporaryDirectory() as d, patch.object(b.shutil,'which',return_value=None):
-            with self.assertRaisesRegex(b.BuildError,'Missing prerequisites'): b.preflight({'ANDROID_HOME':d},'check')
+        self.assertRegex(name,r'^[A-Za-z0-9._+-]{1,40}$')
 
-if __name__=='__main__': unittest.main()
-)
     def test_sdk_conflict(self):
         with self.assertRaises(b.BuildError): b.sdk_path({'ANDROID_HOME':'/x','ANDROID_SDK_ROOT':'/y'})
     def test_sdk_same(self): self.assertEqual(b.sdk_path({'ANDROID_HOME':'/x','ANDROID_SDK_ROOT':'/x'}), Path('/x').resolve())
