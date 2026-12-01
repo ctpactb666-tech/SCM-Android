@@ -119,3 +119,20 @@ internal fun ReceiptDialog(context: Context, proof: ReceiptBytes, name: String, 
         confirmButton = { if (decision != null) ScmButton(enabled = !busy, onClick = { onDecision(decision!!) }) { Text("Подтвердить решение") } },
         dismissButton = { TextButton(enabled = !busy, onClick = { if (decision != null) decision = null else onDismiss() }) { Text(if (decision != null) "Назад" else "Закрыть") } })
 }
+
+@Composable internal fun GoldOwnReceiptDialog(context:Context,proof:ReceiptBytes,onClose:()->Unit){
+    var index by remember(proof){mutableIntStateOf(0)}
+    var rendered by remember(proof){mutableStateOf<ReceiptPage?>(null)}
+    var failed by remember(proof){mutableStateOf(false)}
+    LaunchedEffect(proof,index){
+        rendered=null;failed=false
+        try{rendered=renderReceipt(context,proof,index)}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){failed=true}
+    }
+    ScmDialog(onDismissRequest=onClose,wide=true,title={Text("Отправленный чек")},text={
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())){
+            if(failed)ScmBanner("Не удалось открыть чек",true)
+            else if(rendered==null)LinearProgressIndicator(Modifier.fillMaxWidth())
+            rendered?.let{p->Image(p.image.asImageBitmap(),"Ваш чек",Modifier.fillMaxWidth());if(p.pages>1)Row{TextButton(enabled=index>0,onClick={index--}){Text("Назад")};Text("${index+1}/${p.pages}");TextButton(enabled=index+1<p.pages,onClick={index++}){Text("Далее")}}}
+        }
+    },confirmButton={TextButton(onClick=onClose){Text("Закрыть")}})
+}

@@ -89,7 +89,7 @@ private val goldAvatarCache=android.util.LruCache<String,Bitmap>(16)
             GoldAvatar(token,user?.str("avatar_version").orEmpty(),size=if(editable)76.dp else 64.dp)
             Column(Modifier.weight(1f)){
                 ScmName(profile.str("nickname"),profile.str("role"))
-                Text(profile.str("tag"),color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodySmall)
+                ScmCopyText(profile.str("tag"),"Игровой тег")
                 user?.optLong("uid")?.takeIf{it>0}?.let{Text("ID: $it",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
                 if(user!=null)Text("● Онлайн",color=Color(0xFF71E9A1),style=MaterialTheme.typography.labelSmall)
                 GoldRoleBadge(profile.str("role"))

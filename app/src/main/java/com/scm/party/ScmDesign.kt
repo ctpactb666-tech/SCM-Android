@@ -12,6 +12,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -364,6 +366,25 @@ internal fun ScmName(name: String, staffRole: String?) {
     }
 }
 
+@Composable internal fun ScmCopyText(value:String,label:String,modifier:Modifier=Modifier){
+    val ctx=LocalContext.current
+    if(value.isNotBlank()&&value!="—")Text(value,modifier.clickable{
+        val clipboard=ctx.getSystemService(android.content.ClipboardManager::class.java)
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText(label,value))
+        android.widget.Toast.makeText(ctx,"Скопировано: $label",android.widget.Toast.LENGTH_SHORT).show()
+    }.padding(vertical=4.dp),color=GoldLight,style=MaterialTheme.typography.bodyMedium)
+}
+
+@Composable internal fun ScmTelegramContact(username:String,uid:Long){
+    val ctx=LocalContext.current
+    val handle=username.trim().removePrefix("@").takeIf{it.matches(Regex("[A-Za-z0-9_]{5,32}"))}
+    if(handle!=null)ScmCopyText("@"+handle,"Telegram")
+    if(handle!=null||uid>0)ScmOutline({
+        val uri=if(handle!=null)android.net.Uri.parse("https://t.me/$handle") else android.net.Uri.parse("tg://user?id=$uid")
+        try{ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,uri))}catch(_:Exception){android.widget.Toast.makeText(ctx,"Не удалось открыть Telegram",android.widget.Toast.LENGTH_SHORT).show()}
+    },Modifier.fillMaxWidth()){Text("Открыть личный чат Telegram")}
+}
+
 @Composable
 internal fun ScmParticipant(name: String, tag: String, role: String, source: String, staffRole: String? = null, avatarRef: String? = null, token: String? = null) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -375,8 +396,8 @@ internal fun ScmParticipant(name: String, tag: String, role: String, source: Str
                 Icon(painterResource(when(role){"donat"->R.drawable.ic_scm_crown;"ruby"->R.drawable.ic_scm_diamond;else->R.drawable.ic_scm_profile}),null,Modifier.size(16.dp),tint=if(role=="ruby")Color(0xFF84DFFF)else GoldMid)
                 Text(roleLabel(role), style=MaterialTheme.typography.labelMedium,color=if(role=="ruby")Color(0xFF84DFFF)else GoldLight)
             }
-            ScmName(name, staffRole)
-            if(tag.isNotBlank())Text(tag, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            ScmCopyText(name,"Игровой ник")
+            ScmCopyText(tag,"Игровой тег")
         }
         ScmPill(if(source in listOf("android", "telegram")) sourceLabel(source) else "Не указан", source == "android")
     }

@@ -7,12 +7,15 @@ internal data class StaffIdentity(val userId: Long, val role: String, private va
 internal fun staffIdentity(userId: Long, role: String?, session: String?): StaffIdentity? =
     if (userId > 0 && isStaffRole(role) && !session.isNullOrBlank()) StaffIdentity(userId, role!!, session) else null
 
-internal data class StaffAccess(val grant: StaffIdentity? = null, val pending: StaffIdentity? = null, val serial: Long = 0) {
-    fun allows(identity: StaffIdentity?) = identity != null && grant == identity
+internal const val STAFF_TRUST_MS = 10 * 60 * 1000L
+internal fun staffClock() = System.nanoTime() / 1_000_000L
+internal data class StaffAccess(val grant: StaffIdentity? = null, val pending: StaffIdentity? = null, val serial: Long = 0, val expiresAt: Long = 0) {
+    fun allows(identity: StaffIdentity?, now:Long=staffClock()) = identity != null && grant == identity && now < expiresAt
+    fun retainOnNavigation(identity:StaffIdentity?,now:Long=staffClock()) = identity?.role == "superadmin" && allows(identity,now)
     fun begin(identity: StaffIdentity) = StaffAccess(pending = identity, serial = serial + 1)
-    fun success(ticket: Long, foreground: Boolean): StaffAccess =
+    fun success(ticket: Long, foreground: Boolean, now:Long=staffClock()): StaffAccess =
         if (ticket != serial || pending == null) this
-        else if (!foreground) lock() else StaffAccess(grant = pending, serial = serial)
+        else if (!foreground) lock() else StaffAccess(grant = pending, serial = serial, expiresAt = now + STAFF_TRUST_MS)
     fun fail(ticket: Long): StaffAccess = if (ticket == serial && pending != null) lock() else this
     fun lock() = StaffAccess(serial = serial + 1)
     // System credential UI may itself temporarily stop the Activity. Never
