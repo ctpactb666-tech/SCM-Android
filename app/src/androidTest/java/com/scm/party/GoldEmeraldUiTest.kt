@@ -151,6 +151,8 @@ class GoldEmeraldUiTest {
         rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
             GoldEntryFrame("tiles"){
                 Row{ScmHeaderActions({target="telegram"},{target="notifications"})}
+                ScmServerStatus(true)
+                ScmServerStatus(false)
                 ScmBrandHeader("Главная")
                 ScmTileGrid(listOf(
                     ScmTileSpec("Сборы","Запись",R.drawable.ic_scm_gold_calendar){target="rounds"},
@@ -160,6 +162,8 @@ class GoldEmeraldUiTest {
                 ScmActionTile("Оформление","Gold Emerald",R.drawable.ic_scm_settings){target="appearance"}
             }
         }}}
+        rule.onNodeWithText("Подключён").assertExists()
+        rule.onNodeWithText("Отключён").assertExists()
         rule.onNodeWithContentDescription("Основной чат SCM в Telegram").performScrollTo().performClick()
         rule.runOnIdle{assertEquals("telegram",target)}
         rule.onNodeWithContentDescription("Уведомления и разрешения").performClick()
