@@ -727,7 +727,7 @@ class MainActivity : FragmentActivity() {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             if (splash) {
                 ScmStartup(foreground)
-            } else ScmShell(page, dashboard?.optString("role"), dashboard != null, busy || refreshing, token != null, connectionMessage(connectionState),
+            } else ScmShell(page, dashboard?.optString("role"), dashboard != null, busy || refreshing, token != null, connectionState == ConnectionState.ONLINE,
                 onPage = { next -> if (!busy) { if (next != ScmPage.STAFF) lockStaff(); page=permittedPage(next,dashboard?.optString("role")); selectedSlot=0 } },
                 onRefresh = { scope.launch { if(!busy) { busy=true; try { refresh() } finally { busy=false } } } },
                 onNotifications = { if (!busy) { lockStaff(); page=ScmPage.NOTIFICATIONS } }) {

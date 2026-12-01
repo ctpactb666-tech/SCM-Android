@@ -191,6 +191,17 @@ class GoldEmeraldUiTest {
         rule.onNodeWithText("Использовать PIN телефона").performScrollTo().performClick()
         rule.runOnIdle{assertEquals("device",chosen)}
         check(validStaffPin("0123")&&!validStaffPin("123")&&!validStaffPin("12a4"))
+        val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+        val uid=java.security.SecureRandom().nextLong().ushr(1).coerceAtLeast(1)
+        val store=StaffPinStore(ctx)
+        check(!store.has(uid))
+        check(store.create(uid,"0123")==null)
+        check(store.has(uid))
+        check(store.create(uid,"9999")!=null)
+        check(store.verify(uid,"0123")==null)
+        repeat(5){check(store.verify(uid,"9999")!=null)}
+        check(StaffPinStore(ctx).verify(uid,"0123")!=null)
+
     }
 
     @Test fun verifiedProfileFourRows(){
