@@ -56,13 +56,29 @@ internal fun overlaySettings(ctx:Context){
     try{ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+ctx.packageName)))}
     catch(_:Exception){ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))}
 }
-@Composable internal fun GoldOverlayPermission(){
+internal object GoldOverlayPreference {
+    private fun prefs(ctx:Context)=ctx.getSharedPreferences("scm_overlay_preferences",Context.MODE_PRIVATE)
+    fun enabled(ctx:Context,uid:Long)=uid>0&&prefs(ctx).getBoolean("enabled_$uid",false)
+    fun set(ctx:Context,uid:Long,value:Boolean){
+        if(uid<=0)return
+        prefs(ctx).edit().putBoolean("enabled_$uid",value).apply()
+        if(!value)ctx.stopService(Intent(ctx,GoldRosterOverlay::class.java))
+    }
+}
+@Composable internal fun GoldOverlayPermission(uid:Long){
+    if(uid<=0)return
     val ctx=LocalContext.current
     var allowed by remember{mutableStateOf(Settings.canDrawOverlays(ctx))}
     LaunchedEffect(Unit){while(true){allowed=Settings.canDrawOverlays(ctx);kotlinx.coroutines.delay(1000)}}
-    ScmActionTile("Поверх других приложений",if(allowed)"Разрешено · игровой список" else "Разрешить игровой оверлей",R.drawable.ic_scm_staff){overlaySettings(ctx)}
+    var enabled by remember(uid){mutableStateOf(GoldOverlayPreference.enabled(ctx,uid))}
+    LaunchedEffect(uid){while(true){enabled=GoldOverlayPreference.enabled(ctx,uid);kotlinx.coroutines.delay(1000)}}
+    ScmSettingSwitch("Игровой оверлей","Плавающий список участников поверх игры",enabled){value->
+        GoldOverlayPreference.set(ctx,uid,value);enabled=value
+        if(value&&!allowed)overlaySettings(ctx)
+    }
+    if(enabled)ScmActionTile("Поверх других приложений",if(allowed)"Разрешено" else "Требуется разрешение Android",R.drawable.ic_scm_staff){overlaySettings(ctx)}
 }
-@Composable internal fun GoldShortlists(token:String,role:String){
+@Composable internal fun GoldShortlists(token:String,role:String,uid:Long){
     if(!isStaffRole(role))return
     val ctx=LocalContext.current;val scope=rememberCoroutineScope()
     var slot by remember(token){mutableIntStateOf(1)}
@@ -102,11 +118,12 @@ internal fun overlaySettings(ctx:Context){
         if(rows.isEmpty())Text("Нет подтверждённых участников.")
         if(rows.isNotEmpty()){
             ScmButton({
-                if(!Settings.canDrawOverlays(ctx)){overlaySettings(ctx)}
-                else try{ContextCompat.startForegroundService(ctx,Intent(ctx,GoldRosterOverlay::class.java).putExtra("slot",slot).putExtra("round",d.str("round")))}
+                if(!GoldOverlayPreference.enabled(ctx,uid)){error="Включите игровой оверлей в настройках ниже."}
+                else if(!Settings.canDrawOverlays(ctx)){overlaySettings(ctx)}
+                else try{ContextCompat.startForegroundService(ctx,Intent(ctx,GoldRosterOverlay::class.java).putExtra("slot",slot).putExtra("round",d.str("round")).putExtra("actor",uid))}
                 catch(_:Exception){error="Не удалось открыть игровой список. Проверьте разрешения."}
             },Modifier.fillMaxWidth(),!busy&&d.str("round").isNotBlank()){Text("Отобразить список поверх игры")}
-            GoldOverlayPermission()
+            GoldOverlayPermission(uid)
             ScmOutline({shortlistCopy(ctx,shortlistText(d,true))},Modifier.fillMaxWidth(),!busy&&rows.any{!it.optBoolean("done")&&it.str("tag").isNotBlank()}){Text("Копировать оставшиеся теги")}
             ScmOutline({export=shortlistText(d);save.launch("SCM-slot-$slot-list.txt")},Modifier.fillMaxWidth(),!busy){Text("Скачать список TXT")}
             rows.forEach{r->

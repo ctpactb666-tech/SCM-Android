@@ -16,6 +16,7 @@ import org.json.JSONObject
 internal class GoldRosterOverlay:Service(){
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     private var session:String?=null
+    private var actor=0L
     private var slot=0
     private var round=""
     private var list:JSONObject?=null
@@ -46,13 +47,14 @@ internal class GoldRosterOverlay:Service(){
         if(intent==null||!Settings.canDrawOverlays(this)){stopSelf();return START_NOT_STICKY}
         val token=goldVault(this).read()
         val s=intent.getIntExtra("slot",0);val key=intent.getStringExtra("round").orEmpty()
-        if(token.isNullOrBlank()||s !in 1..2||key.length !in 1..128){stopSelf();return START_NOT_STICKY}
+        val uid=intent.getLongExtra("actor",0)
+        if(token.isNullOrBlank()||!GoldOverlayPreference.enabled(this,uid)||s !in 1..2||key.length !in 1..128){stopSelf();return START_NOT_STICKY}
         val manager=getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel("scm_roster_overlay","SCM · Игровой список",NotificationManager.IMPORTANCE_LOW).apply{lockscreenVisibility=Notification.VISIBILITY_SECRET})
         val stop=PendingIntent.getService(this,8101,Intent(this,GoldRosterOverlay::class.java).setAction("stop"),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val notice=Notification.Builder(this,"scm_roster_overlay").setSmallIcon(R.drawable.ic_scm_notification).setContentTitle("SCM Party").setContentText("Игровой список открыт").setOngoing(true).setVisibility(Notification.VISIBILITY_SECRET).addAction(Notification.Action.Builder(null,"Закрыть",stop).build()).build()
         try{startForeground(8100,notice)}catch(_:Exception){stopSelf();return START_NOT_STICKY}
-        job?.cancel();removeWindow();session=token;slot=s;round=key;list=null;marking=false;minimized=false;savedScroll=0
+        job?.cancel();removeWindow();session=token;actor=uid;slot=s;round=key;list=null;marking=false;minimized=false;savedScroll=0
         job=scope.launch{
             try{
                 val started=SystemClock.elapsedRealtime()
@@ -60,6 +62,8 @@ internal class GoldRosterOverlay:Service(){
                     if(!allowed()){stopSelf();return@launch}
                     if(!marking){
                         try{
+                            val identity=goldAction(token,"chat","profile")
+                            if(identity.optLong("uid")!=actor||!isStaffRole(identity.str("role"))){stopSelf();return@launch}
                             val d=goldAction(token,"collections","shortlist",json("slot" to slot,"round" to round))
                             if(!allowed()||d.str("round")!=round||d.optInt("slot")!=slot){stopSelf();return@launch}
                             val changed=list?.toString()!=d.toString();list=d
@@ -72,7 +76,7 @@ internal class GoldRosterOverlay:Service(){
         }
         return START_NOT_STICKY
     }
-    private fun allowed()=Settings.canDrawOverlays(this)&&session!=null&&goldVault(this).read()==session&&!getSystemService(KeyguardManager::class.java).isKeyguardLocked
+    private fun allowed()=GoldOverlayPreference.enabled(this,actor)&&Settings.canDrawOverlays(this)&&session!=null&&goldVault(this).read()==session&&!getSystemService(KeyguardManager::class.java).isKeyguardLocked
     private fun dp(n:Int)=(n*resources.displayMetrics.density+.5f).toInt()
     private fun border(bg:Int,r:Int=12)=GradientDrawable().apply{setColor(bg);cornerRadius=dp(r).toFloat();setStroke(dp(1),gold)}
     private fun label(text:String,size:Float=14f,color:Int=Color.WHITE)=TextView(this).apply{this.text=text;textSize=size;setTextColor(color);setPadding(dp(4),dp(4),dp(4),dp(4))}
