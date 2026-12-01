@@ -39,21 +39,73 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
     val side=minOf(src.width,src.height);val cropped=Bitmap.createBitmap(src,(src.width-side)/2,(src.height-side)/2,side,side);val scaled=Bitmap.createScaledBitmap(cropped,256,256,true)
     val out=ByteArrayOutputStream();scaled.compress(Bitmap.CompressFormat.JPEG,85,out);val bytes=out.toByteArray();require(bytes.size<=256*1024);Base64.encodeToString(bytes,Base64.NO_WRAP)
 }
+private val goldAvatarCache=android.util.LruCache<String,Bitmap>(16)
 @Composable internal fun GoldAvatar(token:String,version:String,uid:Long?=null,room:String?=null,size:Dp=44.dp){
-    val bitmap by produceState<Bitmap?>(null,token,version,uid,room){value=null;if(version.isNotBlank()){try{val req=if(uid!=null&&room!=null)json("uid" to uid,"room" to room)else JSONObject();val res=goldAction(token,"chat","avatar_get",req);val raw=Base64.decode(res.str("avatar"),Base64.DEFAULT);value=withContext(Dispatchers.Default){BitmapFactory.decodeByteArray(raw,0,raw.size)}}catch(e:CancellationException){throw e}catch(_:Exception){value=null}}}
+    val cacheKey=remember(token,version,uid,room){java.security.MessageDigest.getInstance("SHA-256").digest("$token:$version:$uid:$room".toByteArray()).joinToString(""){"%02x".format(it.toInt() and 255)}}
+    val bitmap by produceState<Bitmap?>(if(version.isBlank())null else goldAvatarCache.get(cacheKey),cacheKey){
+        value=if(version.isBlank())null else goldAvatarCache.get(cacheKey)
+        if(version.isNotBlank()&&value==null)repeat(3){
+            if(value!=null)return@produceState
+            try{val req=if(uid!=null&&room!=null)json("uid" to uid,"room" to room)else JSONObject()
+                val res=goldAction(token,"chat","avatar_get",req)
+                if(res.str("avatar_version")==version){
+                    val raw=Base64.decode(res.str("avatar"),Base64.DEFAULT)
+                    value=withContext(Dispatchers.Default){BitmapFactory.decodeByteArray(raw,0,raw.size)}
+                    value?.let{goldAvatarCache.put(cacheKey,it)}
+                }
+            }catch(e:CancellationException){throw e}catch(_:Exception){}
+            if(value==null)kotlinx.coroutines.delay(1500)
+        }
+    }
     Box(Modifier.size(size).clip(CircleShape).border(2.dp,metalEdge(),CircleShape),contentAlignment=Alignment.Center){val b=bitmap;if(b!=null)Image(b.asImageBitmap(),"Аватар",Modifier.fillMaxSize().then(scmReveal(version,0f)),contentScale=ContentScale.Crop)else Image(painterResource(R.drawable.scm_avatar_default),"Аватар по умолчанию",Modifier.fillMaxSize(),contentScale=ContentScale.Crop)}
 }
-@Composable internal fun GoldIdentity(token:String,home:JSONObject,editable:Boolean=false){
-    val ctx=LocalContext.current;val scope=rememberCoroutineScope();var user by remember(token){mutableStateOf<JSONObject?>(null)};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)}
-    suspend fun load(){user=goldAction(token,"chat","profile")}
-    LaunchedEffect(token){try{load()}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}}
-    val picker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->if(uri!=null)scope.launch{busy=true;try{goldAction(token,"chat","avatar_set",json("avatar" to goldAvatarBytes(ctx,uri)));load();error=""}catch(e:Exception){error=goldError(e)}finally{busy=false}}}
+@Composable internal fun GoldIdentity(token:String,home:JSONObject,user:JSONObject?,editable:Boolean=false,onChanged:(JSONObject)->Unit={}){
+    val ctx=LocalContext.current;val scope=rememberCoroutineScope()
+    var error by remember(token){mutableStateOf("")};var status by remember(token){mutableStateOf("")}
+    var busy by remember(token){mutableStateOf(false)};var confirmRemove by remember(token){mutableStateOf(false)}
+    suspend fun save(value:String?){
+        busy=true;error="";status=""
+        try{
+            val saved=goldAction(token,"chat","avatar_set",json("avatar" to value))
+            val version=saved.str("avatar_version")
+            // Confirm server persistence, not just the local image picker result.
+            val stored=goldAction(token,"chat","avatar_get")
+            check(stored.str("avatar_version")==version && (if(value==null)stored.isNull("avatar") else stored.str("avatar").isNotBlank())){"Сервер не подтвердил сохранение фотографии"}
+            val updated=JSONObject((user?:JSONObject()).toString()).put("avatar_version",if(version.isBlank())JSONObject.NULL else version)
+            onChanged(updated)
+            status=if(value==null)"Аватар удалён" else "Аватар сохранён на сервере"
+        }catch(e:CancellationException){throw e}catch(e:Exception){error=if(e is ApiError)goldError(e) else e.message?.take(160) ?: "Не удалось сохранить аватар"}finally{busy=false}
+    }
+    val picker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->
+        if(uri!=null)scope.launch{
+            try{val bytes=goldAvatarBytes(ctx,uri);save(bytes)}catch(e:CancellationException){throw e}catch(e:Exception){error=e.message?.take(160)?:"Не удалось открыть фотографию"}
+        }
+    }
     val profile=home.optJSONObject("profile")?:JSONObject()
-    ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){GoldAvatar(token,user?.str("avatar_version").orEmpty(),size=if(editable)76.dp else 64.dp);Column(Modifier.weight(1f)){ScmName(profile.str("nickname"),profile.str("role"));Text(profile.str("tag"),color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodySmall);user?.optLong("uid")?.takeIf{it>0}?.let{Text("ID: $it",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)};GoldRoleBadge(profile.str("role"))}};if(editable){ScmOutline({picker.launch("image/*")},Modifier.fillMaxWidth(),!busy){Text("Выбрать аватарку")};ScmOutline({scope.launch{busy=true;try{goldAction(token,"chat","avatar_set",json("avatar" to null));load()}catch(e:Exception){error=goldError(e)}finally{busy=false}}},Modifier.fillMaxWidth(),!busy){Text("Удалить аватарку")}};if(error.isNotBlank())ScmBanner(error,true)}}
+    ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+            GoldAvatar(token,user?.str("avatar_version").orEmpty(),size=if(editable)76.dp else 64.dp)
+            Column(Modifier.weight(1f)){
+                ScmName(profile.str("nickname"),profile.str("role"))
+                Text(profile.str("tag"),color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodySmall)
+                user?.optLong("uid")?.takeIf{it>0}?.let{Text("ID: $it",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+                if(user!=null)Text("● Онлайн",color=Color(0xFF71E9A1),style=MaterialTheme.typography.labelSmall)
+                GoldRoleBadge(profile.str("role"))
+            }
+        }
+        if(editable){
+            ScmOutline({picker.launch("image/*")},Modifier.fillMaxWidth(),!busy){Text(if(user?.str("avatar_version").isNullOrBlank())"Выбрать аватарку" else "Заменить аватарку")}
+            if(!user?.str("avatar_version").isNullOrBlank())ScmOutline({confirmRemove=true},Modifier.fillMaxWidth(),!busy){Text("Удалить аватарку")}
+            if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+            if(status.isNotBlank())ScmBanner(status)
+        }
+        if(error.isNotBlank())ScmBanner(error,true)
+    }}
+    if(confirmRemove)ScmDialog(onDismissRequest={confirmRemove=false},title={Text("Удалить аватарку?")},text={Text("Вместо фотографии будет показан стандартный значок SCM.")},confirmButton={TextButton(onClick={confirmRemove=false;scope.launch{save(null)}}){Text("Удалить")}},dismissButton={TextButton(onClick={confirmRemove=false}){Text("Отмена")}})
 }
 @Composable internal fun GoldRating(token:String){var result by remember(token){mutableStateOf<JSONObject?>(null)};var category by remember{mutableStateOf("all")};var error by remember{mutableStateOf("")};LaunchedEffect(token,category){try{result=goldAction(token,"reports","rating",json("category" to category,"limit" to 50));error=""}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}};ScmSection("Рейтинг участников");listOf("all" to "Общий","donat" to "Дилеры","ruby" to "Спонсоры","guest" to "Гости").chunked(2).forEach{items->Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){items.forEach{(key,label)->ScmOutline({category=key},Modifier.weight(1f)){Text(if(category==key)"✓ $label" else label)}}}};if(error.isNotBlank())ScmBanner(error,true);result?.optJSONObject("mine")?.let{ScmBanner("Ваше место: ${it.optInt("rank")}")};result?.rows("rows")?.forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){Text("${r.optInt("rank")}. ${r.str("name")}");Text("Дилер: ${r.optInt("donat")} · Спонсор: ${r.optInt("ruby")} · Гость: ${r.optInt("guest")}")}}}}
 @Composable internal fun GoldMyReceipts(token:String,slot:Int?=null){var rows by remember{mutableStateOf<List<JSONObject>?>(null)};var error by remember{mutableStateOf("")};LaunchedEffect(token){try{rows=goldAction(token,"receipts","mine").rows("receipts").filter{slot==null||it.optInt("slot")==slot}}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}};ScmSection("Мои чеки");if(error.isNotBlank())ScmBanner(error,true);if(rows?.isEmpty()==true)Text("Нет чеков в текущих сборах");rows.orEmpty().forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){Text("Сбор №${r.optInt("slot")} · ${roleLabel(r.str("role"))}");ScmReceiptStatus(r.str("status"));Text("Билеты: ${r.optInt("tickets")} · Алмазы: ${r.optInt("diamonds")}")}}}}
-@Composable internal fun GoldNoticeSettings(token:String){var data by remember{mutableStateOf<JSONObject?>(null)};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};val scope=rememberCoroutineScope();val ctx=LocalContext.current;suspend fun load(){data=goldAction(token,"chat","notifications")};LaunchedEffect(token){try{load()}catch(e:Exception){error=goldError(e)}};ScmSection("Уведомления");GoldPermissionRows();ScmBanner(GoldPush.deliveryStatus(ctx));ScmOutline({ctx.startActivity(GoldPush.channelSettings(ctx))},Modifier.fillMaxWidth()){Text("Звук и показ на экране · Android")};val settings=data?.optJSONObject("settings");listOf("chat" to "Новые сообщения","support" to "Поддержка","receipts" to "Статусы чеков","collection_opened" to "Открытие сборов","reminder_30" to "За 30 минут","reminder_15" to "За 15 минут","reminder_10" to "За 10 минут","updates" to "Новые версии","sound" to "Звук","lockscreen_preview" to "Текст на заблокированном экране").forEach{(k,label)->if(settings!=null)ScmSettingSwitch(label,"",settings.optBoolean(k)){v->if(!busy)scope.launch{busy=true;try{goldAction(token,"chat","notification_settings_set",json(k to v));load()}catch(e:Exception){error=goldError(e)}finally{busy=false}}}};ScmOutline({GoldPush.test(ctx)},Modifier.fillMaxWidth()){Text("Проверить уведомление")};if(error.isNotBlank())ScmBanner(error,true);ScmSection("Входящие");data?.rows("notifications")?.forEach{n->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){Text(n.str("title"),color=MaterialTheme.colorScheme.secondary);Text(n.str("body"));if(!n.optBoolean("read"))TextButton(onClick={scope.launch{try{goldAction(token,"chat","notification_ack",json("id" to n.str("id")));load()}catch(e:Exception){error=goldError(e)}}}){Text("Прочитано")}}}}}
+@Composable internal fun GoldNoticeSettings(token:String){var data by remember{mutableStateOf<JSONObject?>(null)};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};val scope=rememberCoroutineScope();val ctx=LocalContext.current;suspend fun load(){data=goldAction(token,"chat","notifications")};LaunchedEffect(token){try{load()}catch(e:Exception){error=goldError(e)}};ScmSection("Уведомления");GoldPermissionRows();ScmBanner(GoldPush.deliveryStatus(ctx));val settings=data?.optJSONObject("settings");ScmSection("Звуки уведомлений","Выберите мелодию и вибрацию для каждого типа");GoldPush.soundCategories().forEach{(kind,label)->ScmActionTile(label,"Мелодия, вибрация и показ",R.drawable.ic_scm_sound){GoldPush.channels(ctx);ctx.startActivity(GoldPush.channelSettings(ctx,kind))};ScmOutline({GoldPush.test(ctx,kind,settings?.optBoolean("sound",true)?:true,settings?.optBoolean("lockscreen_preview",false)?:false)},Modifier.fillMaxWidth()){Text("Прослушать: $label")}};listOf("chat" to "Новые сообщения","support" to "Поддержка","receipts" to "Статусы чеков","collection_opened" to "Открытие сборов","reminder_30" to "За 30 минут","reminder_15" to "За 15 минут","reminder_10" to "За 10 минут","updates" to "Новые версии","sound" to "Звук","lockscreen_preview" to "Текст на заблокированном экране").forEach{(k,label)->if(settings!=null)ScmSettingSwitch(label,"",settings.optBoolean(k)){v->if(!busy)scope.launch{busy=true;try{goldAction(token,"chat","notification_settings_set",json(k to v));load()}catch(e:Exception){error=goldError(e)}finally{busy=false}}}};ScmOutline({GoldPush.test(ctx,sound=settings?.optBoolean("sound",true)?:true,preview=settings?.optBoolean("lockscreen_preview",false)?:false)},Modifier.fillMaxWidth()){Text("Проверить уведомление")};if(error.isNotBlank())ScmBanner(error,true);ScmSection("Входящие");data?.rows("notifications")?.forEach{n->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){Text(n.str("title"),color=MaterialTheme.colorScheme.secondary);Text(n.str("body"));if(!n.optBoolean("read"))TextButton(onClick={scope.launch{try{goldAction(token,"chat","notification_ack",json("id" to n.str("id")));load()}catch(e:Exception){error=goldError(e)}}}){Text("Прочитано")}}}}}
 
 @Composable internal fun GoldOwnStats(token:String){
     var data by remember(token){mutableStateOf<JSONObject?>(null)}

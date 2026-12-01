@@ -209,7 +209,7 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
                 }
             }
         }
-        if (connected) Box(Modifier.fillMaxWidth()) {
+        if (connected && !(page==ScmPage.CHAT && WindowInsets.ime.getBottom(LocalDensity.current)>0)) Box(Modifier.fillMaxWidth()) {
             if (!wide) Column {
                 HorizontalDivider(color = colors.secondary.copy(alpha = .45f))
                 NavigationBar(containerColor = colors.surface, tonalElevation = 0.dp) {

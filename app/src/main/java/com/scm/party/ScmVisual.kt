@@ -89,10 +89,10 @@ internal fun emeraldFill() = Brush.verticalGradient(0f to Color(0xFF23442A),.10f
             val end=Offset(w*(i-1)/6f,-h*.10f)
             val spread=scale*(.032f+(i%3)*.018f)
             val beam=Path().apply{moveTo(focus.x,focus.y);lineTo(end.x-spread,end.y);lineTo(end.x+spread,end.y);close()}
-            drawPath(beam,Brush.linearGradient(listOf(Color.Transparent,Color(0x262BD64A),Color.Transparent),start=focus,end=end))
+            drawPath(beam,Brush.linearGradient(listOf(Color.Transparent,Color(0x162BD64A),Color.Transparent),start=focus,end=end))
             if(i%2==0){
                 drawLine(Brush.linearGradient(listOf(Color.Transparent,Color(0x3039DE5B),Color.Transparent),start=focus,end=end),focus,end,4.dp.toPx())
-                drawLine(Brush.linearGradient(listOf(Color.Transparent,Color(0x9949F875),Color.Transparent),start=focus,end=end),focus,end,.65.dp.toPx())
+                drawLine(Brush.linearGradient(listOf(Color.Transparent,Color(0x6249F875),Color.Transparent),start=focus,end=end),focus,end,.65.dp.toPx())
             }
         }
         for(i in 0..25){
@@ -104,7 +104,7 @@ internal fun emeraldFill() = Brush.verticalGradient(0f to Color(0xFF23442A),.10f
         }
         if(city){
             val horizon=h-minOf(18.dp.toPx(),h*.04f)
-            val cityHeight=minOf(h*.14f,scale*.31f)
+            val cityHeight=minOf(h*.085f,scale*.23f)
             val glow=Offset(w*.5f,horizon-cityHeight*.12f)
             drawCircle(Brush.radialGradient(listOf(Color(0xC2F6B926),Color(0x667E4E07),Color.Transparent),center=glow,radius=scale*.54f),scale*.54f,glow)
             // Layered skyline, illuminated roofs and reflections. Always anchored to bottom.
@@ -174,11 +174,11 @@ internal data class ScmTileSpec(val title:String,val subtitle:String,val icon:In
         val fontScale=LocalDensity.current.fontScale
         val columns=if((maxWidth>=680.dp || (dense&&maxWidth>=300.dp))&&fontScale<=1.15f)3 else if(maxWidth>=288.dp&&fontScale<=1.3f)2 else 1
         Column(verticalArrangement=Arrangement.spacedBy(9.dp)){
-            tiles.chunked(columns).forEach{group->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)){
+            tiles.chunked(columns).forEach{group->Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(9.dp)){
                 group.forEach{tile->
                     val source=remember{MutableInteractionSource()}
-                    Surface(onClick=tile.action,interactionSource=source,modifier=Modifier.weight(1f).then(scmPress(source)).heightIn(min=if(dense)96.dp else 112.dp).shadow(3.dp,MaterialTheme.shapes.medium).border(1.dp,metalEdge(),MaterialTheme.shapes.medium),shape=MaterialTheme.shapes.medium,color=EmeraldBlack,contentColor=Color(0xFFF8F5EB)){
-                        Column(Modifier.fillMaxWidth().heightIn(min=if(dense)96.dp else 112.dp).background(emeraldFill()).scmPanelLight().padding(if(dense)7.dp else 11.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp,Alignment.CenterVertically)){
+                    Surface(onClick=tile.action,interactionSource=source,modifier=Modifier.weight(1f).fillMaxHeight().then(scmPress(source)).heightIn(min=if(dense)88.dp else 104.dp).shadow(3.dp,MaterialTheme.shapes.medium).border(1.dp,metalEdge(),MaterialTheme.shapes.medium),shape=MaterialTheme.shapes.medium,color=EmeraldBlack,contentColor=Color(0xFFF8F5EB)){
+                        Column(Modifier.fillMaxWidth().fillMaxHeight().heightIn(min=if(dense)88.dp else 104.dp).background(emeraldFill()).scmPanelLight().padding(if(dense)7.dp else 11.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp,Alignment.CenterVertically)){
                             Box(Modifier.size(if(dense)40.dp else 54.dp).background(Brush.radialGradient(listOf(Color(0x33F6C34C),Color.Transparent))),contentAlignment=Alignment.Center){ScmGlyph(tile.icon,Modifier.size(if(dense)32.dp else 44.dp))}
                             Text(tile.title,color=Color(0xFFF8F5EB),fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center,style=MaterialTheme.typography.titleSmall)
                             if(tile.subtitle.isNotBlank()&&!dense)Text(tile.subtitle,color=MaterialTheme.colorScheme.onSurfaceVariant,textAlign=TextAlign.Center,style=MaterialTheme.typography.labelSmall)
