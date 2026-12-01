@@ -1,0 +1,33 @@
+name: SCM Party Android release gate
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: scm-android-release-gate-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  debug:
+    uses: ./.github/workflows/android-debug.yml
+  ui:
+    uses: ./.github/workflows/android-ui-audit.yml
+  signed-candidate:
+    needs: debug
+    uses: ./.github/workflows/android-release.yml
+    secrets: inherit
+  release-gate:
+    if: always()
+    needs: [debug, ui, signed-candidate]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all Android checks
+        env:
+          DEBUG: ${{ needs.debug.result }}
+          UI: ${{ needs.ui.result }}
+          SIGNED: ${{ needs.signed-candidate.result }}
+        run: |
+          printf 'Debug: %s\nUI: %s\nSigned candidate: %s\n' "$DEBUG" "$UI" "$SIGNED"
+          test "$DEBUG" = success && test "$UI" = success && test "$SIGNED" = success
+          echo "Android CI passed; real device, production database and deployment approval remain external."

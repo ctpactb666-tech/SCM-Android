@@ -1,8 +1,7 @@
 name: SCM Party Android UI audit
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
+  workflow_call:
 permissions:
   contents: read
 concurrency:
@@ -45,13 +44,13 @@ jobs:
           disable-animations: true
           script: |
             mkdir -p ui-audit
-            adb wait-for-device
-            if [ "${{ matrix.screen }}" = wide ]; then adb shell wm size 1080x1200; adb shell wm density 160; fi
-            adb logcat -c
+            timeout 60s adb wait-for-device
+            if [ "${{ matrix.screen }}" = wide ]; then timeout 30s adb shell wm size 1080x1200; timeout 30s adb shell wm density 160; fi
+            timeout 20s adb logcat -c || true
             status=0
-            gradle --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx1536m :app:connectedDebugAndroidTest || status=$?
-            adb logcat -d > ui-audit/logcat.txt || true
-            adb pull /sdcard/Android/data/com.scm.party/files/ui-audit/. ui-audit/ || true
+            timeout 12m gradle --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx1536m :app:connectedDebugAndroidTest --info || status=$?
+            timeout 30s adb logcat -d > ui-audit/logcat.txt || true
+            timeout 60s adb pull /sdcard/Android/data/com.scm.party/files/ui-audit/. ui-audit/ || true
             if [ "$status" -eq 0 ]; then test -s ui-audit/01-authorization.png && test -s ui-audit/04-main-tiles.png || status=1; fi
             exit "$status"
       - uses: actions/upload-artifact@v4
@@ -61,4 +60,5 @@ jobs:
           path: |
             ui-audit/
             app/build/reports/androidTests/
+            app/build/outputs/androidTest-results/
           if-no-files-found: warn

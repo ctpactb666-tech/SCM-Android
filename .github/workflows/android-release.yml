@@ -1,6 +1,20 @@
 name: SCM Party Android signed release
 on:
   workflow_dispatch:
+  workflow_call:
+    secrets:
+      SCM_RELEASE_KEYSTORE_BASE64:
+        required: true
+      SCM_RELEASE_STORE_PASSWORD:
+        required: true
+      SCM_RELEASE_KEY_ALIAS:
+        required: true
+      SCM_RELEASE_KEY_PASSWORD:
+        required: true
+      SCM_APK_SIGNER_SHA256:
+        required: true
+      SCM_FIREBASE_CONFIG_BASE64:
+        required: false
 permissions:
   contents: read
 jobs:
