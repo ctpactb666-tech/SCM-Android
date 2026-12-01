@@ -172,11 +172,27 @@ class MainActivity : FragmentActivity() {
         staffAccess = staffAccess.background()
         super.onStop()
     }
-    private fun authenticateStaff(identity: StaffIdentity) {
+    private var credentialTicket:Long?=null
+    private val credentialLauncher=registerForActivityResult(ActivityResultContracts.StartActivityForResult()){result->
+        val ticket=credentialTicket
+        credentialTicket=null
+        if(ticket!=null&&staffAccess.serial==ticket&&staffAccess.pending!=null){
+            if(result.resultCode==android.app.Activity.RESULT_OK)staffAccess=staffAccess.success(ticket,lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+            else{staffAccess=staffAccess.fail(ticket);staffAuthMessage="Ввод кода отменён"}
+        }
+    }
+    @Suppress("DEPRECATION")
+    private fun authenticateStaff(identity: StaffIdentity, credential:Boolean=false) {
         if (staffAccess.pending != null) return
-        val flags = if (android.os.Build.VERSION.SDK_INT >= 30)
-            BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
-        else BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        if(credential){
+            val manager=getSystemService(android.app.KeyguardManager::class.java)
+            val intent=manager?.createConfirmDeviceCredentialIntent("Управление SCM Party","Подтвердите PIN, пароль или графический ключ устройства")
+            if(intent==null){staffAuthMessage="Сначала настройте защиту экрана Android.";return}
+            staffAccess=staffAccess.begin(identity);credentialTicket=staffAccess.serial;staffAuthMessage=""
+            try{credentialLauncher.launch(intent)}catch(_:Exception){staffAccess=staffAccess.lock();credentialTicket=null;staffAuthMessage="Не удалось открыть ввод кода устройства."}
+            return
+        }
+        val flags = BiometricManager.Authenticators.BIOMETRIC_STRONG
         if (BiometricManager.from(this).canAuthenticate(flags) != BiometricManager.BIOMETRIC_SUCCESS) {
             staffAuthMessage = "Настройте отпечаток пальца или защиту экрана (PIN, пароль) в Android."
             return
@@ -201,7 +217,7 @@ class MainActivity : FragmentActivity() {
             prompt.authenticate(BiometricPrompt.PromptInfo.Builder()
                 .setTitle("Управление SCM Party")
                 .setSubtitle("Подтвердите доступ к административной панели")
-                .setAllowedAuthenticators(flags).build())
+                .setAllowedAuthenticators(flags).setNegativeButtonText("Отмена").build())
         } catch (e: Exception) {
             staffAccess = staffAccess.fail(ticket)
             staffPrompt = null
