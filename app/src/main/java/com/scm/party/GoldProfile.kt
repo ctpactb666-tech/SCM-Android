@@ -142,7 +142,7 @@ private val goldAvatarCache=android.util.LruCache<String,Bitmap>(16)
     val scope=rememberCoroutineScope();val ctx=LocalContext.current
     suspend fun load(){data=goldAction(token,"chat","notifications");error=""}
     suspend fun task(f:suspend ()->Unit){if(busy)return;busy=true;try{f();error=""}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
-    LaunchedEffect(token){while(true){if(!busy)try{load()}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)};kotlinx.coroutines.delay(8000)}}
+    LaunchedEffect(token){while(true){task{load()};kotlinx.coroutines.delay(if(error.isBlank())8000 else 20000)}}
     val settings=data?.optJSONObject("settings")
     val rows=data?.rows("notifications").orEmpty()
     val unread=rows.count{!it.optBoolean("read")}

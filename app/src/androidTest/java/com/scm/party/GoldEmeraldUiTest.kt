@@ -240,6 +240,8 @@ class GoldEmeraldUiTest {
             GoldEntryFrame("staff-modes"){GoldStaffMenu("superadmin",advanced,{if(it=="super")advanced=true else selected=it},{advanced=false})}
         }}}
         rule.onNodeWithText("Управление сборами").assertExists()
+        rule.onNodeWithText("Модерация чата").assertExists()
+        rule.onNodeWithText("Уведомления").assertExists()
         rule.onNodeWithText("Релизы приложения").assertDoesNotExist()
         rule.onNodeWithText("Режим суперадминистратора").performScrollTo().performClick()
         rule.onNodeWithText("Релизы приложения").performScrollTo()

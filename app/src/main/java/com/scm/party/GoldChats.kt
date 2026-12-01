@@ -204,12 +204,12 @@ import org.json.JSONArray
         Column(Modifier.fillMaxWidth().heightIn(max=420.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()),verticalArrangement=Arrangement.spacedBy(7.dp)){
             ScmTabStrip(listOf("Сообщения","Участники","Журнал"),moderationTab){tab->moderationTab=tab;if(tab==2){audit=null;scope.launch{try{audit=goldAction(token,"chat","audit",body()).rows("audit")}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}}}}
             when(moderationTab){
-                0->{ScmActionTile("Очистить чат","Удалить все сообщения комнаты",R.drawable.ic_scm_delete,!busy){moderation=false;confirm="clear" to body("confirm" to true)}
+                0->{ScmActionTile("Очистить чат","Удалить все сообщения комнаты",R.drawable.ic_scm_broom,!busy){moderation=false;confirm="clear" to body("confirm" to true)}
                     Text("Выберите сообщение для удаления или закрепления",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     messages.takeLast(30).asReversed().forEach{m->ScmActionTile(m.str("nickname"),m.str("body").take(80),R.drawable.ic_scm_chat,!busy){moderation=false;selected=m}}
                 }
                 1->{Text("Авторы загруженных сообщений",style=MaterialTheme.typography.labelMedium,color=GoldLight)
-                    messages.filter{it.optLong("uid")>0}.distinctBy{it.optLong("uid")}.forEach{m->ScmActionTile(m.str("nickname"),"Мут и действия с сообщением",R.drawable.ic_scm_profile,!busy){moderation=false;selected=m}}
+                    messages.filter{it.optLong("uid")>0}.distinctBy{it.optLong("uid")}.forEach{m->ScmActionTile(m.str("nickname"),"Мут и действия с сообщением",R.drawable.ic_scm_mute,!busy){moderation=false;selected=m}}
                 }
                 2->{val rows=audit
                     if(rows==null)Text("Загрузка журнала…")else if(rows.isEmpty())Text("Записей нет")

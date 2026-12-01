@@ -503,7 +503,7 @@ internal fun ScmSettingSwitch(title: String, subtitle: String, checked: Boolean,
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1f)) {
                 Text(title, fontWeight = FontWeight.SemiBold)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if(subtitle.isNotBlank())Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Switch(checked = checked, onCheckedChange = onChange, colors = SwitchDefaults.colors(checkedThumbColor=GoldLight, checkedTrackColor=Color(0xFF236B43), checkedBorderColor=GoldMid, uncheckedThumbColor=Color(0xFF9CADA1), uncheckedTrackColor=Color(0xFF26392E), uncheckedBorderColor=GoldDeep))
         }
