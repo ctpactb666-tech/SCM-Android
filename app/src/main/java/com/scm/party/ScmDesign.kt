@@ -162,12 +162,14 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
     var menuOpen by remember { mutableStateOf(false) }
     val configuration = LocalConfiguration.current
     val wide = useSideNavigation(configuration.screenWidthDp, configuration.screenHeightDp)
+    val chatKeyboard = page==ScmPage.CHAT && WindowInsets.ime.getBottom(LocalDensity.current)>0
+    val compactChat = connected && page==ScmPage.CHAT && (chatKeyboard || (wide && configuration.screenHeightDp<480))
     val bg = if (LocalScmLight.current) listOf(colors.background, colors.surfaceVariant, colors.background)
              else listOf(Color(0xFF07291C), Color(0xFF050B08), Color(0xFF071E13))
     Box(Modifier.fillMaxSize()) {
     if(!LocalScmLight.current) ScmAtmosphere(Modifier.matchParentSize(),city=page!=ScmPage.CHAT)
     Column(Modifier.fillMaxSize().then(if(LocalScmLight.current)Modifier.background(Brush.verticalGradient(bg)) else Modifier).safeDrawingPadding().imePadding()) {
-        Surface(color = colors.surface,contentColor=colors.onSurface) {
+        if(!compactChat) Surface(color = colors.surface,contentColor=colors.onSurface) {
             Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF102C1D),EmeraldBlack))).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if(onBack!=null)IconButton(onClick=onBack){Icon(painterResource(R.drawable.ic_scm_back),"Назад",tint=colors.secondary)}
                 else if(connected)Box {
@@ -191,11 +193,11 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
                 }
             }
         }
-        HorizontalDivider(color = colors.secondary.copy(alpha = .45f))
+        if(!compactChat) HorizontalDivider(color = colors.secondary.copy(alpha = .45f))
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.secondary)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             Row(Modifier.fillMaxSize()) {
-                if (connected && wide) Surface(Modifier.width(104.dp).fillMaxHeight(), color = colors.surface) {
+                if (connected && wide && !chatKeyboard) Surface(Modifier.width(if(compactChat)80.dp else 104.dp).fillMaxHeight(), color = colors.surface) {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         pages.forEach { item -> NavigationRailItem(selected = page == item || (page == ScmPage.STAFF && item == ScmPage.PROFILE) || (page == ScmPage.NOTIFICATIONS && item == ScmPage.PROFILE), enabled = !busy, onClick = { onPage(item) },
@@ -206,8 +208,8 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
                 Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
                     key(page,routeKey) {
                         Column(Modifier.widthIn(max = 960.dp).fillMaxWidth().then(scmReveal(routeKey)).then(if(page==ScmPage.CHAT && connected) Modifier.fillMaxHeight() else Modifier.verticalScroll(rememberScrollState()))
-                        .padding(horizontal = if (wide) 24.dp else 12.dp, vertical = 9.dp),
-                        verticalArrangement = Arrangement.spacedBy(9.dp), content = content) }
+                        .padding(horizontal = if(compactChat)8.dp else if (wide) 24.dp else 12.dp, vertical = if(compactChat)4.dp else 9.dp),
+                        verticalArrangement = Arrangement.spacedBy(if(page==ScmPage.CHAT)4.dp else 9.dp), content = content) }
                 }
             }
         }
