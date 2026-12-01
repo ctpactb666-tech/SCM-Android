@@ -53,6 +53,7 @@ import org.json.JSONObject
     var actorId by remember { mutableLongStateOf(0) }
     var unreadChats by remember { mutableIntStateOf(0) }
     var availableVersion by remember(token){mutableStateOf("")}
+    var authHealth by remember { mutableStateOf<Boolean?>(null) }
     val scope=rememberCoroutineScope()
     val profile=home?.optJSONObject("profile")
     val role=profile?.str("role")
@@ -60,6 +61,7 @@ import org.json.JSONObject
     suspend fun refresh(){val current=token?:return;try{val h=gold("/home",current);val identity=goldAction(current,"chat","profile");if(token==current){home=h;actorId=identity.optLong("uid");error=""}}catch(e:CancellationException){throw e}catch(e:Exception){if(e is ApiError && (e.status==401 || (e.status==403 && e.detail=="access_denied")))clear() else home=null;error=goldError(e)}}
     fun openPage(p:ScmPage){if(p!=ScmPage.STAFF)lockStaff();page=p;sub="";slot=0;error=""}
     LaunchedEffect(Unit){delay(if(motion)650 else 180);splash=false}
+    LaunchedEffect(token,foreground,configured){if(token==null&&foreground&&configured){authHealth=null;try{val status=gold("/health");authHealth=status.optBoolean("enabled")&&status.optBoolean("auth_ready")}catch(e:CancellationException){throw e}catch(e:ApiError){authHealth=if(e.status in listOf(404,405,503))false else null}catch(_:Exception){authHealth=null}}}
     LaunchedEffect(token,foreground,configured){if(token!=null&&foreground&&configured){refresh();GoldPush.schedule(ctx);while(true){delay(30000);refresh()}}}
     LaunchedEffect(token,foreground,page){
         val t=token?:return@LaunchedEffect
@@ -79,8 +81,8 @@ import org.json.JSONObject
         if(error.isNotEmpty()&&token!=null)ScmBanner(error,true)
         if(verified && home!=null){ScmHeroMark(R.drawable.ic_scm_check,true);Text("Авторизация выполнена!",Modifier.fillMaxWidth(),textAlign=TextAlign.Center,color=GoldLight,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleLarge);Text("Профиль загружен из SCM Bot",Modifier.fillMaxWidth(),textAlign=TextAlign.Center,color=MaterialTheme.colorScheme.onSurfaceVariant);ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGlyph(R.drawable.ic_scm_profile);Text("Игрок: ${profile?.str("nickname").orEmpty()}")};HorizontalDivider(color=GoldMid.copy(alpha=.35f));Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGlyph(R.drawable.ic_scm_crown);Text("Роль: ${staffRoleLabel(role)}")}}};token?.let{GoldBalance(it)};ScmButton({verified=false},Modifier.fillMaxWidth()){Text("Войти в приложение",fontWeight=FontWeight.Bold)}}
         else if(token!=null){ScmSection("Проверка регистрации","Подключение к SCM Bot");ScmButton({scope.launch{refresh()}},Modifier.fillMaxWidth()){Text("Проверить подключение")};ScmOutline({scope.launch{try{gold("/auth/logout",token,JSONObject());clear()}catch(e:Exception){error=goldError(e)}}},Modifier.fillMaxWidth()){Text("Выйти из аккаунта")}}
-        else {GoldAuthContent(busy,error,challenge?.str("verification_code"),onEnter={
-            scope.launch{busy=true;error="";try{val c=challenge?:gold("/auth/begin",data=JSONObject()).also{challenge=it};val u=Uri.parse(c.str("telegram_url"));require(u.scheme=="https"&&u.host=="t.me"&&u.userInfo==null&&u.port==-1&&u.fragment==null&&u.pathSegments.size==1);ctx.startActivity(Intent(Intent.ACTION_VIEW,u))}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
+        else {if(authHealth!=null&&error.isBlank())Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){if(authHealth==true){ScmReadyMark();Spacer(Modifier.width(6.dp));Text("Сервер готов к авторизации",color=Color(0xFF81E7A8),style=MaterialTheme.typography.labelSmall)}else{ScmGlyph(R.drawable.ic_scm_warning,Modifier.size(16.dp));Spacer(Modifier.width(6.dp));Text("Android API пока недоступен",color=GoldLight,style=MaterialTheme.typography.labelSmall)}};GoldAuthContent(busy,error,challenge?.str("verification_code"),onEnter={
+            scope.launch{busy=true;error="";try{val c=challenge?:gold("/auth/begin",data=JSONObject()).also{challenge=it;authHealth=true};val u=Uri.parse(c.str("telegram_url"));require(u.scheme=="https"&&u.host=="t.me"&&u.userInfo==null&&u.port==-1&&u.fragment==null&&u.pathSegments.size==1);ctx.startActivity(Intent(Intent.ACTION_VIEW,u))}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
         },onReset={challenge=null;error=""})}
 
     };return}

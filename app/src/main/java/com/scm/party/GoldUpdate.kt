@@ -119,10 +119,11 @@ private suspend fun publishRelease(ctx:Context,token:String,uri:Uri,notes:String
     var activation by remember(token){mutableStateOf<JSONObject?>(null)}
     var activationCode by remember(token){mutableStateOf("")}
     var activationError by remember(token){mutableStateOf("")}
-    suspend fun activationStatus(){try{activation=goldAction(token,"chat","release_activation_status");activationError=""}catch(e:CancellationException){throw e}catch(e:Exception){activation=null;activationError=goldError(e)}}
+    var ownerDenied by remember(token){mutableStateOf(false)}
+    suspend fun activationStatus(){try{activation=goldAction(token,"chat","release_activation_status");ownerDenied=false;activationError=""}catch(e:CancellationException){throw e}catch(e:Exception){activation=null;activationCode="";history=null;uploadFile=null;ownerDenied=e is ApiError&&e.status==403;activationError=if(ownerDenied)"" else goldError(e)}}
     suspend fun latest(){if(role=="superadmin"){activationStatus();releaseReady=try{gold("/health").takeIf{it.has("release_ready")}?.optBoolean("release_ready")}catch(e:CancellationException){throw e}catch(_:Exception){null}};val r=latestRelease(token);release=r;downloaded=if(r!=null)withContext(Dispatchers.IO){cachedApk(ctx,r).takeIf{validFile(ctx,it,r)}}else null;checked=true}
     suspend fun task(f:suspend ()->Unit){if(busy)return;busy=true;error="";success="";try{f()}catch(e:CancellationException){throw e}catch(e:Exception){error=if(e is IllegalArgumentException||e is IllegalStateException)e.message.orEmpty().ifBlank{goldError(e)}else goldError(e)}finally{busy=false;progress=-1}}
-    LaunchedEffect(token){task{latest()}}
+    LaunchedEffect(token,role){if(role!="superadmin"){activation=null;activationCode="";history=null;uploadFile=null;ownerDenied=false};task{latest()}}
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uploadFile=it}
     ScmSection("Обновления SCM Party","Установлена ${BuildConfig.VERSION_NAME}")
     if(BuildConfig.DEBUG)ScmBanner("Тестовая сборка. Для обновления без переустановки необходима первая релизная версия с постоянным сертификатом.")
@@ -146,7 +147,7 @@ private suspend fun publishRelease(ctx:Context,token:String,uri:Uri,notes:String
             }}},modifier=Modifier.fillMaxWidth()){Text("Установить обновление")}}
         }
     }}
-    if(role=="superadmin"){
+    if(role=="superadmin"&&!ownerDenied){
         ScmSection("Управление релизами","Публикация только после подтверждения")
         if(activationError.isNotBlank())ScmBanner(activationError,true)
         val grant=activation
@@ -156,7 +157,7 @@ private suspend fun publishRelease(ctx:Context,token:String,uri:Uri,notes:String
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGoldMedallion(R.drawable.ic_scm_lock,diameter=42);Text("Секрет",color=GoldLight,style=MaterialTheme.typography.titleLarge)}
                 Text("Одноразовая активация владельца SCM. После проверки поле исчезнет.",style=MaterialTheme.typography.bodySmall)
                 OutlinedTextField(activationCode,{activationCode=it.trim().take(43)},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Код активации")},visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(),keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Password),enabled=!busy)
-                ScmButton(enabled=!busy&&activationCode.matches(Regex("[A-Za-z0-9_-]{43}")),modifier=Modifier.fillMaxWidth(),onClick={scope.launch{task{val result=goldAction(token,"chat","release_activate",json("code" to activationCode));require(result.optBoolean("activated")){"Активация не подтверждена"};activation=result;activationCode="";success="Управление обновлениями подключено";activationStatus()}}}){Text("Активировать")}
+                ScmButton(enabled=!busy&&activationCode.matches(Regex("[A-Za-z0-9_-]{43}")),modifier=Modifier.fillMaxWidth(),onClick={scope.launch{task{val result=goldAction(token,"chat","release_activate",json("code" to activationCode));require(result.optBoolean("activated")){"Активация не подтверждена"};activation=result;activationCode="";success="Управление обновлениями подключено"}}}){Text("Активировать")}
             }}
         }else if(grant!=null)ScmBanner("Активация не настроена на сервере.",true)
         if(grant?.optBoolean("activated")==true){
