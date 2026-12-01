@@ -41,7 +41,7 @@ jobs:
           api-level: 34
           arch: x86_64
           profile: pixel_2
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 3072 -cores 2
+          emulator-options: -no-window -gpu swangle -no-snapshot -noaudio -no-boot-anim -memory 3072 -cores 2
           disable-animations: true
           script: bash tools/ui_audit.sh ${{ matrix.screen }} ${{ matrix.case }}
       - uses: actions/upload-artifact@v4
