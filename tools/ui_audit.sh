@@ -6,6 +6,8 @@ case "$2" in
   collectionCardAndSelectedTabs) screenshot=03-collection.png ;;
   mainTilesAndSettings) screenshot=04-main-tiles.png ;;
   staffUnlockSeparateChoices) screenshot=05-staff-unlock.png ;;
+  verifiedProfileFourRows) screenshot=06-verified-profile.png ;;
+  rosterActionsUseAvailableWidth) screenshot=07-roster-actions.png ;;
   *) exit 2 ;;
 esac
 mkdir -p ui-audit

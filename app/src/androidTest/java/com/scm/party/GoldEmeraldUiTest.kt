@@ -121,4 +121,37 @@ class GoldEmeraldUiTest {
         rule.onNodeWithText("Войти по PIN или паролю").performScrollTo().performClick()
         rule.runOnIdle{assertEquals("pin",chosen)}
     }
+
+    @Test fun verifiedProfileFourRows(){
+        var entered=0
+        rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
+            GoldEntryFrame("verified"){GoldVerifiedContent("SCM Test","Администратор",JSONObject("""{"balance":12500,"passes":[{}, {}, {}]}""")){entered++}}
+        }}}
+        rule.onNodeWithText("Игрок: SCM Test").assertExists()
+        rule.onNodeWithText("Роль: Администратор").assertExists()
+        rule.onNodeWithText("Баланс:",substring=true).assertExists()
+        rule.onNodeWithText("Пропуски: 3 шт.").assertExists()
+        rule.onNodeWithText("Войти в приложение").performScrollTo()
+        shot("06-verified-profile")
+        rule.onNodeWithText("Войти в приложение").performClick()
+        rule.runOnIdle{assertEquals(1,entered)}
+    }
+
+    @Test fun rosterActionsUseAvailableWidth(){
+        var action=""
+        rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
+            GoldEntryFrame("roster"){
+                ScmSection("Участники")
+                ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp)){
+                    ScmParticipant("SCM Test","test1","donat","android",staffRole="user")
+                    GoldRosterActions(true,true,{action="remove"},{action="move"})
+                }}
+            }
+        }}}
+        rule.onNodeWithText("Удалить").assertIsDisplayed()
+        rule.onNodeWithText("Перенести").assertIsDisplayed()
+        shot("07-roster-actions")
+        rule.onNodeWithText("Перенести").performClick()
+        rule.runOnIdle{assertEquals("move",action)}
+    }
 }
