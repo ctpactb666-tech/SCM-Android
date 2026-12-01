@@ -3,6 +3,10 @@ package com.scm.party
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
@@ -49,6 +53,8 @@ import org.json.JSONArray
     suspend fun action(a:String,p:JSONObject){if(busy)return;busy=true;try{goldAction(token,"chat",a,p);selected=null;if(a in listOf("archive","delete_room")){back();changed();return};if(a in listOf("send","edit")){input="";reply=null;edit=null};reload();changed()}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e);if(e is ApiError&&e.status in listOf(401,403,404)){messages=emptyList();selected=null}}finally{busy=false}}
     LaunchedEffect(id,foreground,query,before){if(!foreground)return@LaunchedEffect;while(true){if(!busy)try{reload()}catch(e:CancellationException){throw e}catch(e:Exception){if(e is ApiError&&e.status==404&&e.detail=="not_found"){back();changed();return@LaunchedEffect};error=goldError(e);if(e is ApiError&&e.status in listOf(401,403))messages=emptyList()};delay(5000)}}
     val motion=LocalScmMotion.current
+    val configuration=LocalConfiguration.current
+    val compactHeight=configuration.screenHeightDp<480
     val last=messages.lastOrNull()?.optLong("id")?:0
     var previousLast by remember(id){mutableLongStateOf(0)}
     LaunchedEffect(last,before,query){
@@ -59,22 +65,24 @@ import org.json.JSONArray
             previousLast=last
         } else previousLast=0
     }
-    Row(verticalAlignment=Alignment.CenterVertically){IconButton(onClick=back){ScmGlyph(R.drawable.ic_scm_back)};ScmGoldMedallion(if(room.str("kind")=="support")R.drawable.ic_scm_support else R.drawable.ic_scm_chat,diameter=38);Spacer(Modifier.width(8.dp));Column(Modifier.weight(1f)){Text(room.str("title"),style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.secondary);Text(if(room.has("members_count"))"Участников: ${room.optInt("members_count")}" else "Текстовый чат",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)};IconButton(onClick={searchOpen=!searchOpen}){Icon(painterResource(R.drawable.ic_scm_search),"Поиск по чату",tint=GoldLight)};if(isStaffRole(role)&&room.str("kind") in listOf("public","closed","private")&&id!="scm")IconButton(onClick={manage=true}){Icon(painterResource(R.drawable.ic_scm_settings),"Настройки комнаты",tint=GoldLight)}}
+    Row(verticalAlignment=Alignment.CenterVertically){IconButton(onClick=back){ScmGlyph(R.drawable.ic_scm_back)};ScmGoldMedallion(if(room.str("kind")=="support")R.drawable.ic_scm_support else R.drawable.ic_scm_chat,diameter=if(compactHeight)28 else 34);Spacer(Modifier.width(8.dp));Column(Modifier.weight(1f)){Text(room.str("title"),style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.secondary,maxLines=1,overflow=TextOverflow.Ellipsis);if(!compactHeight)Text(if(room.has("members_count"))"Участников: ${room.optInt("members_count")}" else "Текстовый чат",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)};if(compactHeight&&isStaffRole(role))IconButton(onClick={moderation=true;moderationTab=0},enabled=!busy){Icon(painterResource(R.drawable.ic_scm_staff),"Модерация чата",tint=GoldLight)};IconButton(onClick={searchOpen=!searchOpen}){Icon(painterResource(R.drawable.ic_scm_search),"Поиск по чату",tint=GoldLight)};if(isStaffRole(role)&&room.str("kind") in listOf("public","closed","private")&&id!="scm")IconButton(onClick={manage=true}){Icon(painterResource(R.drawable.ic_scm_settings),"Настройки комнаты",tint=GoldLight)}}
     if(error.isNotBlank())ScmBanner(error,true)
     if(searchOpen||query.isNotBlank())Row(verticalAlignment=Alignment.CenterVertically){OutlinedTextField(search,{search=it.take(100)},modifier=Modifier.weight(1f),singleLine=true,placeholder={Text("Поиск")});TextButton(onClick={query=search.trim();before=0}){Text("Найти")}}
     if(query.isNotBlank()||before>0)TextButton(onClick={query="";search="";before=0}){Text("К новым сообщениям")}
     if(pinned>0)Text("Закреплено: сообщение №$pinned",color=MaterialTheme.colorScheme.secondary)
-    if(isStaffRole(role))ScmOutline({moderation=true;moderationTab=0},Modifier.fillMaxWidth(),!busy){ScmGlyph(R.drawable.ic_scm_staff);Spacer(Modifier.width(6.dp));Text("Модерация чата")}
+    if(isStaffRole(role)&&!compactHeight)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){TextButton(onClick={moderation=true;moderationTab=0},enabled=!busy,contentPadding=PaddingValues(horizontal=8.dp,vertical=0.dp)){Icon(painterResource(R.drawable.ic_scm_staff),null,Modifier.size(17.dp));Spacer(Modifier.width(4.dp));Text("Модерация чата",style=MaterialTheme.typography.labelMedium)}}
     if(next>0)TextButton(onClick={before=next}){Text("Предыдущие сообщения")}
-    LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=list,verticalArrangement=Arrangement.spacedBy(8.dp)){
+    LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=list,verticalArrangement=Arrangement.spacedBy(4.dp),contentPadding=PaddingValues(vertical=4.dp)){
         items(messages,key={it.optLong("id")}){m->
             val own=uid>0&&m.optLong("uid")==uid
             val shape=RoundedCornerShape(topStart=12.dp,topEnd=12.dp,bottomStart=if(own)12.dp else 4.dp,bottomEnd=if(own)4.dp else 12.dp)
+            BoxWithConstraints(Modifier.fillMaxWidth()){
+            val bubbleMax=(maxWidth * if(own) .80f else .76f).coerceAtMost(420.dp)
             Row(Modifier.fillMaxWidth().then(scmReveal(m.optLong("id"),4f)),horizontalArrangement=if(own)Arrangement.End else Arrangement.Start,verticalAlignment=Alignment.Top){
-                if(!own){GoldAvatar(token,m.str("avatar_version"),m.optLong("uid"),id,34.dp);Spacer(Modifier.width(7.dp))}
-                Surface(Modifier.widthIn(max=480.dp).fillMaxWidth(if(own).84f else .93f).border(1.dp,if(own)Color(0xFFAA8A38)else Color(0xFF65562E),shape),shape=shape,color=if(own)Color(0xFF15492C)else Color(0xFF0E291B),contentColor=Color(0xFFF8F5EB)){
-                    Column(Modifier.background(if(own)androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF215436),Color(0xFF10321F))) else emeraldFill()).padding(horizontal=9.dp,vertical=6.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
-                        Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){ScmName(if(own)"Вы" else m.str("nickname"),m.str("current_role"));if(m.optBoolean("online")&&!own)Text("онлайн",color=Color(0xFF71E9A1),style=MaterialTheme.typography.labelSmall)};IconButton(enabled=!busy,onClick={selected=m},modifier=Modifier.size(40.dp)){ScmGlyph(R.drawable.ic_scm_more)}}
+                if(!own){GoldAvatar(token,m.str("avatar_version"),m.optLong("uid"),id,28.dp);Spacer(Modifier.width(5.dp))}
+                Surface(Modifier.widthIn(max=bubbleMax).width(IntrinsicSize.Max).border(1.dp,if(own)Color(0xFFAA8A38)else Color(0xFF65562E),shape),shape=shape,color=if(own)Color(0xFF15492C)else Color(0xFF0E291B),contentColor=Color(0xFFF8F5EB)){
+                    Column(Modifier.background(if(own)androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF215436),Color(0xFF10321F))) else emeraldFill()).padding(horizontal=8.dp,vertical=4.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){Column(Modifier.weight(1f,fill=false)){ScmName(if(own)"Вы" else m.str("nickname"),m.str("current_role"));if(m.optBoolean("online")&&!own)Text("онлайн",color=Color(0xFF71E9A1),style=MaterialTheme.typography.labelSmall)};IconButton(enabled=!busy,onClick={selected=m},modifier=Modifier.size(32.dp)){Icon(painterResource(R.drawable.ic_scm_more),"Действия с сообщением",Modifier.size(16.dp),tint=GoldLight)}}
                         if(!m.isNull("reply_to"))Text("↳ Ответ на сообщение №${m.optLong("reply_to")}",style=MaterialTheme.typography.labelSmall,color=GoldLight)
                         Text(m.str("body"),style=MaterialTheme.typography.bodyMedium)
                         m.optJSONObject("reactions")?.takeIf{it.length()>0}?.let{r->r.keys().asSequence().toList().chunked(3).forEach{group->Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){group.forEach{emoji->Surface(shape=RoundedCornerShape(8.dp),color=EmeraldBlack,contentColor=GoldLight){Text("$emoji ${r.optInt(emoji)}",Modifier.padding(horizontal=6.dp,vertical=3.dp),style=MaterialTheme.typography.labelSmall)}}}}}
@@ -85,8 +93,20 @@ import org.json.JSONArray
             }
         }
     }
+    }
     (reply?:edit)?.let{Row(verticalAlignment=Alignment.CenterVertically){Text(if(edit!=null)"Редактирование" else "Ответ: ${it.str("nickname")}",Modifier.weight(1f));TextButton(onClick={reply=null;edit=null;input=""}){Text("Отмена")}}}
-    ScmCard(Modifier.fillMaxWidth()){Row(Modifier.padding(5.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){OutlinedTextField(input,{input=it.take(2000)},modifier=Modifier.weight(1f),maxLines=3,shape=RoundedCornerShape(14.dp),textStyle=MaterialTheme.typography.bodyMedium,placeholder={Text("Написать сообщение…",style=MaterialTheme.typography.bodyMedium)});ScmButton(modifier=Modifier.width(54.dp),enabled=!busy&&input.isNotBlank()&&uid>0,onClick={val p=body("body" to input.trim());val a=if(edit!=null){p.put("id",edit!!.optLong("id"));"edit"}else{reply?.let{p.put("reply_to",it.optLong("id"))};"send"};scope.launch{action(a,p)}}){Icon(painterResource(R.drawable.ic_scm_send),"Отправить",Modifier.size(22.dp))}}}
+    val composerShape=RoundedCornerShape(16.dp)
+    Surface(Modifier.fillMaxWidth().border(1.dp,GoldMid.copy(alpha=.65f),composerShape),shape=composerShape,color=EmeraldBlack){
+        Row(Modifier.padding(horizontal=7.dp,vertical=2.dp),verticalAlignment=Alignment.Bottom,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+            val inputColor=MaterialTheme.colorScheme.onSurface
+            BasicTextField(value=input,onValueChange={input=it.take(2000)},modifier=Modifier.weight(1f).heightIn(min=44.dp),
+                textStyle=MaterialTheme.typography.bodyMedium.copy(color=inputColor),cursorBrush=SolidColor(GoldLight),maxLines=if(compactHeight)2 else 4,
+                decorationBox={inner->Box(Modifier.fillMaxWidth().padding(horizontal=5.dp,vertical=9.dp),contentAlignment=Alignment.CenterStart){if(input.isEmpty())Text("Сообщение…",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant);inner()}})
+            IconButton(modifier=Modifier.size(48.dp),enabled=!busy&&input.isNotBlank()&&uid>0,onClick={
+                val p=body("body" to input.trim());val a=if(edit!=null){p.put("id",edit!!.optLong("id"));"edit"}else{reply?.let{p.put("reply_to",it.optLong("id"))};"send"};scope.launch{action(a,p)}
+            },colors=IconButtonDefaults.iconButtonColors(contentColor=GoldLight,disabledContentColor=GoldLight.copy(alpha=.35f))){Icon(painterResource(R.drawable.ic_scm_send),"Отправить",Modifier.size(23.dp))}
+        }
+    }
     selected?.let{m->val mid=m.optLong("id");val own=m.optLong("uid")==uid;ScmDialog(onDismissRequest={selected=null},title={Text(m.str("nickname"))},text={Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())){Text(m.str("body"));Column{listOf("👍","❤️","😂","🔥","👑","👎").chunked(3).forEach{group->Row(Modifier.fillMaxWidth()){group.forEach{emoji->TextButton(modifier=Modifier.weight(1f),onClick={scope.launch{action("reaction",body("id" to mid,"emoji" to emoji,"add" to true))}}){Text(emoji)}}}}};TextButton(onClick={reply=m;edit=null;selected=null}){Text("Ответить")};if(own)TextButton(onClick={edit=m;reply=null;input=m.str("body");selected=null}){Text("Редактировать")};if(own||isStaffRole(role))TextButton(onClick={selected=null;confirm="delete" to body("id" to mid)}){Text("Удалить сообщение",color=MaterialTheme.colorScheme.error)};if(isStaffRole(role)){TextButton(onClick={scope.launch{action("pin",body("id" to mid))}}){Text("Закрепить / открепить")};if(!own){TextButton(onClick={selected=null;confirm="mute" to body("uid" to m.optLong("uid"),"seconds" to 1800)}){Text("Мут на 30 минут")};TextButton(onClick={scope.launch{action("mute",body("uid" to m.optLong("uid"),"seconds" to 0))}}){Text("Снять мут")}}}}},confirmButton={TextButton(onClick={selected=null}){Text("Закрыть")}})}
     confirm?.let{(a,p)->ScmDialog(onDismissRequest={confirm=null},title={Text(when(a){"clear"->"Очистить весь выбранный чат?";"delete_room"->"Удалить комнату навсегда?";"archive"->"Скрыть комнату для всех?";else->"Подтвердите действие"})},text={Text(if(a=="delete_room")"Сообщения, реакции и участники комнаты будут удалены. Восстановление из приложения невозможно." else "Действие будет применено на сервере к этой комнате.")},confirmButton={ScmButton({confirm=null;scope.launch{action(a,p)}}){Text("Подтвердить")}},dismissButton={TextButton(onClick={confirm=null}){Text("Отмена")}})}
     if(moderation&&isStaffRole(role))ScmDialog(onDismissRequest={moderation=false},title={Text("Модерация чата")},text={
