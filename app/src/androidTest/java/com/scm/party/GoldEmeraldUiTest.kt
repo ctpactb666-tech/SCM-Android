@@ -144,11 +144,13 @@ class GoldEmeraldUiTest {
     @Test fun mainTilesAndSettings(){
         assertEquals("Август 2026",SCM_FOUNDATION)
         assertEquals("https://t.me/walt",SCM_WALT_LINK)
+        assertEquals("https://t.me/c/3786224111/327246",SCM_MAIN_TOPIC)
         check(SCM_DEFAULT_HISTORY.contains("Уверенно в будущее"))
         check(SCM_DEFAULT_HISTORY.length>1000)
         var target=""
         rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
             GoldEntryFrame("tiles"){
+                Row{ScmHeaderActions({target="telegram"},{target="notifications"})}
                 ScmBrandHeader("Главная")
                 ScmTileGrid(listOf(
                     ScmTileSpec("Сборы","Запись",R.drawable.ic_scm_gold_calendar){target="rounds"},
@@ -158,6 +160,10 @@ class GoldEmeraldUiTest {
                 ScmActionTile("Оформление","Gold Emerald",R.drawable.ic_scm_settings){target="appearance"}
             }
         }}}
+        rule.onNodeWithContentDescription("Основной чат SCM в Telegram").performScrollTo().performClick()
+        rule.runOnIdle{assertEquals("telegram",target)}
+        rule.onNodeWithContentDescription("Уведомления и разрешения").performClick()
+        rule.runOnIdle{assertEquals("notifications",target)}
         rule.onNodeWithText("Сборы").performScrollTo().performClick()
         rule.runOnIdle{assertEquals("rounds",target)}
         shot("04-main-tiles")

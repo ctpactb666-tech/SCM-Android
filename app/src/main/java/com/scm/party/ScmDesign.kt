@@ -153,11 +153,36 @@ private fun ScmNavIcon(page:ScmPage,unreadChats:Int,selected:Boolean){
     }
 }
 
+internal const val SCM_MAIN_TOPIC = "https://t.me/c/3786224111/327246"
+
+private fun openScmMainTopic(ctx:android.content.Context){
+    // Prefer Telegram's private topic deep link; retain the exact HTTPS link as fallback.
+    val links=listOf("tg://privatepost?channel=3786224111&post=327246",SCM_MAIN_TOPIC)
+    for(link in links){
+        try{
+            ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(link)))
+            return
+        }catch(_:android.content.ActivityNotFoundException){}catch(_:SecurityException){}
+    }
+    android.widget.Toast.makeText(ctx,"Не удалось открыть группу SCM в Telegram",android.widget.Toast.LENGTH_SHORT).show()
+}
+
+@Composable internal fun ScmHeaderActions(onTelegram:()->Unit,onNotifications:()->Unit){
+    val tint=MaterialTheme.colorScheme.secondary
+    IconButton(onClick=onTelegram){
+        Icon(painterResource(R.drawable.ic_scm_telegram),"Основной чат SCM в Telegram",Modifier.size(24.dp),tint=tint)
+    }
+    IconButton(onClick=onNotifications){
+        Icon(painterResource(R.drawable.ic_scm_notification),"Уведомления и разрешения",Modifier.size(24.dp),tint=tint)
+    }
+}
+
 @Composable
 internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Boolean, canRefresh: Boolean, connectionLabel: String,
                       onPage: (ScmPage) -> Unit, onRefresh: () -> Unit, onNotifications: () -> Unit,
                       unreadChats: Int = 0, routeKey: Any? = page, onBack: (() -> Unit)? = null, screenTitle: String? = null, content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val ctx=LocalContext.current
     val pages = mainNavigation()
     var menuOpen by remember { mutableStateOf(false) }
     val configuration = LocalConfiguration.current
@@ -182,12 +207,10 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
                     }
                 } else ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(36.dp))
                 Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                    if(screenTitle!=null){Text(screenTitle,Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=colors.onSurface,maxLines=2,textAlign=TextAlign.Center)}else{Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(22.dp));Text("SCM Party", style = MaterialTheme.typography.titleLarge, fontFamily=FontFamily.Serif,fontWeight = FontWeight.Bold, color = colors.secondary,maxLines=1)};Text(connectionLabel, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,maxLines=1)}
+                    if(screenTitle!=null){Text(screenTitle,Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=colors.onSurface,maxLines=2,textAlign=TextAlign.Center)}else{Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(22.dp));Text("SCM Party", style = if(configuration.screenWidthDp<360)MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, fontFamily=FontFamily.Serif,fontWeight = FontWeight.Bold, color = colors.secondary,maxLines=1,overflow=TextOverflow.Ellipsis)};Text(connectionLabel, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,maxLines=1)}
                 }
                 if (connected && screenTitle!=null)Spacer(Modifier.width(48.dp))
-                if (connected && screenTitle==null) IconButton(onClick = onNotifications) {
-                    Icon(painterResource(R.drawable.ic_scm_notification), "Уведомления и разрешения", tint = colors.secondary)
-                }
+                if (connected && screenTitle==null) ScmHeaderActions({openScmMainTopic(ctx)},onNotifications)
                 if(!connected)IconButton(enabled = !busy && canRefresh, onClick = onRefresh) {
                     Icon(painterResource(R.drawable.ic_scm_refresh), "Обновить данные", tint = if (!busy && canRefresh) colors.secondary else colors.onSurface.copy(alpha = .38f))
                 }
