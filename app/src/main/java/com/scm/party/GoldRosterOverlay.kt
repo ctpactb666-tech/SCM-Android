@@ -27,6 +27,9 @@ internal class GoldRosterOverlay:Service(){
     private var heightDp=390
     private var textPercent=100
     private val scaledTexts=mutableListOf<Pair<TextView,Float>>()
+    private val scaledCards=mutableListOf<LinearLayout>()
+    private val scaledButtons=mutableListOf<Button>()
+    private val scaledChecks=mutableListOf<CheckBox>()
     private val displayPrefs by lazy{getSharedPreferences("scm_overlay_display",Context.MODE_PRIVATE)}
     private fun saveDisplay(){displayPrefs.edit().putInt("width_$actor",widthDp).putInt("height_$actor",heightDp).putInt("text_$actor",textPercent).apply()}
     private var window:View?=null
@@ -85,7 +88,14 @@ internal class GoldRosterOverlay:Service(){
     private fun dp(n:Int)=(n*resources.displayMetrics.density+.5f).toInt()
     private fun border(bg:Int,r:Int=12)=GradientDrawable().apply{setColor(bg);cornerRadius=dp(r).toFloat();setStroke(dp(1),gold)}
     private fun label(text:String,size:Float=14f,color:Int=Color.WHITE)=TextView(this).apply{this.text=text;textSize=size;setTextColor(color);setPadding(dp(4),dp(4),dp(4),dp(4))}
-    private fun scaledLabel(text:String,size:Float,color:Int=Color.WHITE)=label(text,size*textPercent/100f,color).also{scaledTexts.add(it to size)}
+    private fun scaledDp(n:Int)=dp((n*textPercent/100f).toInt().coerceAtLeast(1))
+    private fun scaledLabel(text:String,size:Float,color:Int=Color.WHITE)=label(text,size*textPercent/100f,color).also{scaledTexts.add(it to size);it.setPadding(scaledDp(2),scaledDp(1),scaledDp(2),scaledDp(1))}
+    private fun applyCardScale(){
+        scaledTexts.forEach{(view,size)->view.textSize=size*textPercent/100f;view.setPadding(scaledDp(2),scaledDp(1),scaledDp(2),scaledDp(1))}
+        scaledCards.forEach{view->view.setPadding(scaledDp(5),scaledDp(3),scaledDp(5),scaledDp(3));(view.layoutParams as? LinearLayout.LayoutParams)?.let{it.bottomMargin=scaledDp(4);view.layoutParams=it}}
+        scaledButtons.forEach{view->view.textSize=11f*textPercent/100f;view.minHeight=scaledDp(34).coerceAtLeast(dp(32));view.minimumHeight=view.minHeight;view.minWidth=0;view.minimumWidth=0;view.setPadding(scaledDp(9),scaledDp(3),scaledDp(9),scaledDp(3))}
+        scaledChecks.forEach{view->val scale=(textPercent/100f).coerceIn(.8f,1.3f);view.scaleX=scale;view.scaleY=scale}
+    }
     private fun button(text:String,action:()->Unit)=Button(this).apply{this.text=text;isAllCaps=false;textSize=12f;setTextColor(gold);background=border(ink,8);minHeight=dp(36);minimumHeight=dp(36);setPadding(dp(6),dp(4),dp(6),dp(4));setOnClickListener{action()}}
     private fun bounds():Pair<Int,Int>{
         if(Build.VERSION.SDK_INT>=30){val b=wm.currentWindowMetrics.bounds;return b.width() to b.height()}
@@ -125,7 +135,7 @@ internal class GoldRosterOverlay:Service(){
     private fun fill(){
         val root=content?:return
         if(!minimized)savedScroll=scroll?.scrollY?:savedScroll
-        root.removeAllViews();scroll=null;progress=null;scaledTexts.clear()
+        root.removeAllViews();scroll=null;progress=null;scaledTexts.clear();scaledCards.clear();scaledButtons.clear();scaledChecks.clear()
         if(minimized){
             val badge=label("♛ SCM",13f,gold).apply{gravity=Gravity.CENTER;contentDescription="Развернуть игровой список"}
             root.addView(badge,LinearLayout.LayoutParams(-1,-1));drag(badge){minimized=false;sizeWindow();fill()}
@@ -146,7 +156,7 @@ internal class GoldRosterOverlay:Service(){
         scaleRow.addView(scaleValue,LinearLayout.LayoutParams(dp(70),-2))
         val seek=SeekBar(this).apply{max=70;progress=textPercent-80;contentDescription="Размер текста списка";progressTintList=android.content.res.ColorStateList.valueOf(gold);thumbTintList=android.content.res.ColorStateList.valueOf(gold)}
         seek.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
-            override fun onProgressChanged(bar:SeekBar?,value:Int,fromUser:Boolean){if(!fromUser)return;textPercent=value+80;scaleValue.text="Aa $textPercent%";scaledTexts.forEach{(view,size)->view.textSize=size*textPercent/100f}}
+            override fun onProgressChanged(bar:SeekBar?,value:Int,fromUser:Boolean){if(!fromUser)return;textPercent=value+80;scaleValue.text="Aa $textPercent%";applyCardScale()}
             override fun onStartTrackingTouch(bar:SeekBar?){}
             override fun onStopTrackingTouch(bar:SeekBar?){saveDisplay()}
         })
@@ -158,17 +168,21 @@ internal class GoldRosterOverlay:Service(){
             val done=r.optBoolean("done")
             val row=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=border(ink,8);alpha=if(done).42f else 1f;setPadding(dp(5),dp(3),dp(5),dp(3))}
             val top=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL}
-            val names=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;addView(scaledLabel(r.str("nick"),14f,gold));addView(scaledLabel(r.str("tag").ifBlank{"Тег не указан"},13f))}
+            val names=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL
+                addView(scaledLabel(r.str("nick"),14f,gold))
+                addView(scaledLabel(r.str("tag").ifBlank{"Тег не указан"},13f))
+                addView(scaledLabel(shortlistRoleDetails(r),12f,gold))
+            }
             top.addView(names,LinearLayout.LayoutParams(0,-2,1f))
             val cb=CheckBox(this).apply{isChecked=done;contentDescription="Добавлен: "+r.str("nick");buttonTintList=android.content.res.ColorStateList.valueOf(gold);isEnabled=!marking;setOnCheckedChangeListener{_,value->mark(r,value)}}
-            top.addView(cb);row.addView(top)
+            top.addView(cb);scaledChecks.add(cb);row.addView(top)
             row.addView(button(if(done)"Добавлен" else "Копировать тег"){
                 if(!allowed()||marking){stopSelf();return@button}
                 if(!r.optBoolean("done"))shortlistCopy(this,r.str("tag"))
-            }.apply{isEnabled=!done&&!marking&&r.str("tag").isNotBlank()&&r.str("tag")!="—"},LinearLayout.LayoutParams(-1,dp(36)))
-            body.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(5)})
+            }.apply{isEnabled=!done&&!marking&&r.str("tag").isNotBlank()&&r.str("tag")!="—";scaledButtons.add(this)},LinearLayout.LayoutParams(-2,-2).apply{gravity=Gravity.END})
+            body.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(4)});scaledCards.add(row)
         }
-        sv.addView(body);root.addView(sv,LinearLayout.LayoutParams(-1,0,1f));sv.post{sv.scrollTo(0,savedScroll)}
+        applyCardScale();sv.addView(body);root.addView(sv,LinearLayout.LayoutParams(-1,0,1f));sv.post{sv.scrollTo(0,savedScroll)}
     }
     private fun mark(row:JSONObject,value:Boolean){
         if(marking||!allowed())return
@@ -185,6 +199,6 @@ internal class GoldRosterOverlay:Service(){
         }
     }
     override fun onConfigurationChanged(newConfig:android.content.res.Configuration){super.onConfigurationChanged(newConfig);sizeWindow()}
-    private fun removeWindow(){window?.let{runCatching{wm.removeViewImmediate(it)}};window=null;content=null;params=null;scroll=null;scaledTexts.clear()}
+    private fun removeWindow(){window?.let{runCatching{wm.removeViewImmediate(it)}};window=null;content=null;params=null;scroll=null;scaledTexts.clear();scaledCards.clear();scaledButtons.clear();scaledChecks.clear()}
     override fun onDestroy(){scope.cancel();removeWindow();runCatching{unregisterReceiver(screenReceiver)};stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy()}
 }
