@@ -116,7 +116,11 @@ private suspend fun publishRelease(ctx:Context,token:String,uri:Uri,notes:String
     var notes by remember{mutableStateOf("")};var uploadFile by remember{mutableStateOf<Uri?>(null)}
     var downloaded by remember{mutableStateOf<File?>(null)};var progress by remember{mutableIntStateOf(-1)}
     var releaseReady by remember(token){mutableStateOf<Boolean?>(null)}
-    suspend fun latest(){if(role=="superadmin"){releaseReady=try{gold("/health").takeIf{it.has("release_ready")}?.optBoolean("release_ready")}catch(e:CancellationException){throw e}catch(_:Exception){null}};val r=latestRelease(token);release=r;downloaded=if(r!=null)withContext(Dispatchers.IO){cachedApk(ctx,r).takeIf{validFile(ctx,it,r)}}else null;checked=true}
+    var activation by remember(token){mutableStateOf<JSONObject?>(null)}
+    var activationCode by remember(token){mutableStateOf("")}
+    var activationError by remember(token){mutableStateOf("")}
+    suspend fun activationStatus(){try{activation=goldAction(token,"chat","release_activation_status");activationError=""}catch(e:CancellationException){throw e}catch(e:Exception){activation=null;activationError=goldError(e)}}
+    suspend fun latest(){if(role=="superadmin"){activationStatus();releaseReady=try{gold("/health").takeIf{it.has("release_ready")}?.optBoolean("release_ready")}catch(e:CancellationException){throw e}catch(_:Exception){null}};val r=latestRelease(token);release=r;downloaded=if(r!=null)withContext(Dispatchers.IO){cachedApk(ctx,r).takeIf{validFile(ctx,it,r)}}else null;checked=true}
     suspend fun task(f:suspend ()->Unit){if(busy)return;busy=true;error="";success="";try{f()}catch(e:CancellationException){throw e}catch(e:Exception){error=if(e is IllegalArgumentException||e is IllegalStateException)e.message.orEmpty().ifBlank{goldError(e)}else goldError(e)}finally{busy=false;progress=-1}}
     LaunchedEffect(token){task{latest()}}
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uploadFile=it}
@@ -144,11 +148,24 @@ private suspend fun publishRelease(ctx:Context,token:String,uri:Uri,notes:String
     }}
     if(role=="superadmin"){
         ScmSection("Управление релизами","Публикация только после подтверждения")
+        if(activationError.isNotBlank())ScmBanner(activationError,true)
+        val grant=activation
+        if(grant?.optBoolean("activated")==true){ScmCard(Modifier.fillMaxWidth()){Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmReadyMark();Text("Управление обновлениями активировано",Modifier.weight(1f),color=GoldLight)}}}
+        else if(grant?.optBoolean("configured")==true){
+            ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGoldMedallion(R.drawable.ic_scm_lock,diameter=42);Text("Секрет",color=GoldLight,style=MaterialTheme.typography.titleLarge)}
+                Text("Одноразовая активация владельца SCM. После проверки поле исчезнет.",style=MaterialTheme.typography.bodySmall)
+                OutlinedTextField(activationCode,{activationCode=it.trim().take(43)},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Код активации")},visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(),keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Password),enabled=!busy)
+                ScmButton(enabled=!busy&&activationCode.matches(Regex("[A-Za-z0-9_-]{43}")),modifier=Modifier.fillMaxWidth(),onClick={scope.launch{task{val result=goldAction(token,"chat","release_activate",json("code" to activationCode));require(result.optBoolean("activated")){"Активация не подтверждена"};activation=result;activationCode="";success="Управление обновлениями подключено";activationStatus()}}}){Text("Активировать")}
+            }}
+        }else if(grant!=null)ScmBanner("Активация не настроена на сервере.",true)
+        if(grant?.optBoolean("activated")==true){
         ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){Text("Серверная проверка подписи",color=GoldLight);ScmPill(when(releaseReady){true->"Настроена";false->"Не настроена";null->"Статус недоступен"},releaseReady==true);if(releaseReady!=true)Text("Администратору сервера необходимо настроить публичный отпечаток сертификата и инструменты проверки.",style=MaterialTheme.typography.bodySmall)}}
         OutlinedTextField(notes,{notes=it.take(1000)},label={Text("Описание изменений")},modifier=Modifier.fillMaxWidth())
         ScmOutline({picker.launch(arrayOf("application/vnd.android.package-archive","application/octet-stream"))},Modifier.fillMaxWidth(),!busy&&!BuildConfig.DEBUG&&releaseReady==true){Text("Выбрать подписанный APK")}
         ScmOutline({scope.launch{task{history=goldAction(token,"chat","release_history").rows("releases")}}},Modifier.fillMaxWidth(),!busy){Text("История релизов")}
         history?.forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp)){Text(r.str("version_name"),color=GoldLight);Text(r.str("notes"),style=MaterialTheme.typography.bodySmall)}}}
+        }
     }
-    uploadFile?.let{uri->ScmDialog(onDismissRequest={if(!busy)uploadFile=null},title={Text("Опубликовать обновление?")},text={Text("APK проверяется по пакету, сертификату и версии. После подтверждения новая версия станет доступна пользователям.")},confirmButton={ScmButton(enabled=!busy,onClick={scope.launch{task{publishRelease(ctx,token,uri,notes);uploadFile=null;latest();success="Выпуск опубликован"}}}){Text("Опубликовать")}},dismissButton={TextButton(enabled=!busy,onClick={uploadFile=null}){Text("Отмена")}})}
+    uploadFile?.takeIf{role=="superadmin"&&activation?.optBoolean("activated")==true}?.let{uri->ScmDialog(onDismissRequest={if(!busy)uploadFile=null},title={Text("Опубликовать обновление?")},text={Text("APK проверяется по пакету, сертификату и версии. После подтверждения новая версия станет доступна пользователям.")},confirmButton={ScmButton(enabled=!busy,onClick={scope.launch{task{publishRelease(ctx,token,uri,notes);uploadFile=null;latest();success="Выпуск опубликован"}}}){Text("Опубликовать")}},dismissButton={TextButton(enabled=!busy,onClick={uploadFile=null}){Text("Отмена")}})}
 }

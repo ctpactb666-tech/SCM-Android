@@ -285,7 +285,7 @@ internal data class ScmTileSpec(val title:String,val subtitle:String,val icon:In
 }
 
 @Composable internal fun ScmReadyMark(){
-    Box(Modifier.size(24.dp).clip(CircleShape).background(Brush.radialGradient(listOf(Color(0xFF2DC85C),Color(0xFF0A6E32)))).border(1.dp,Color(0xFF79ED9E),CircleShape),contentAlignment=Alignment.Center){
+    Box(Modifier.size(24.dp).clip(CircleShape).background(Brush.radialGradient(listOf(Color(0xFF4BE575),Color(0xFF169447),Color(0xFF0A6E32)))).border(1.dp,Color(0xFF79ED9E),CircleShape),contentAlignment=Alignment.Center){
         Icon(painterResource(R.drawable.ic_scm_check),"Доступно",Modifier.size(17.dp),tint=Color.White)
     }
 }
