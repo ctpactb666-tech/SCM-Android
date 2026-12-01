@@ -77,12 +77,13 @@ import androidx.core.content.FileProvider
                 if(state.optBoolean("has_receipt"))ScmOutline({scope.launch{operation{val media=goldHttp("/receipts/own_media",token,json("slot" to slot,"uid" to o?.optLong("profile_id")),max=20*1024*1024);ownProof=ReceiptBytes(media.bytes,media.mime)}}},Modifier.fillMaxWidth(),!busy){Text("Посмотреть отправленный чек")}
             }}
         }
+        val full=roundRecruitmentFull(currentRound)
+        if(full)ScmBanner("Все места заняты. Новые заявки недоступны. Ранее созданные заявки остаются доступны по своему статусу.")
+        if(isNew&&!full){
         ScmSection("Дилер","Билеты")
         ScmActionTile("Купить билеты",if(isNew&&state?.optBoolean("can_dealer")==true)"Выбрать количество билетов" else if(isNew)"Места или билеты недоступны" else "Недоступно при текущей заявке",R.drawable.ic_scm_receipt,canAct&&isNew&&state?.optBoolean("can_dealer")==true){paid="donat" to false;quantity=""}
-        if(phase=="confirmed"&&currentRole=="donat")ScmOutline({paid="donat" to true;quantity=""},Modifier.fillMaxWidth(),canAct&&state?.optBoolean("can_topup")==true){Text("Докупить билеты")}
         ScmSection("Спонсор","Алмазы")
         ScmActionTile("Участвовать за алмазы",if(isNew&&state?.optBoolean("can_sponsor")==true)"Выбрать количество алмазов" else if(isNew)"Места недоступны" else "Недоступно при текущей заявке",R.drawable.ic_scm_diamond,canAct&&isNew&&state?.optBoolean("can_sponsor")==true){paid="ruby" to false;quantity=""}
-        if(phase=="confirmed"&&currentRole=="ruby")ScmOutline({paid="ruby" to true;quantity=""},Modifier.fillMaxWidth(),canAct&&state?.optBoolean("can_topup")==true){Text("Добавить алмазы")}
         ScmSection("Гость","Е-баллы или пропуск")
         if(o!=null){
             val available=isNew&&o.optInt("available")>0&&o.str("wait_message").isBlank()&&o.str("round").isNotBlank()
@@ -91,6 +92,8 @@ import androidx.core.content.FileProvider
             ScmButton(enabled=canAct&&available&&o.optLong("cost")>0&&o.optLong("balance")>=o.optLong("cost"),onClick={confirm="guest_e" to json("slot" to slot,"round" to o.str("round"),"profile_id" to o.optLong("profile_id"),"cost" to o.optLong("cost"),"confirm" to true)},modifier=Modifier.fillMaxWidth()){Text("Участвовать за ${o.optLong("cost")} Е")}
             o.rows("passes").forEach{pass->ScmOutline(enabled=canAct&&available,onClick={confirm="guest_pass" to json("slot" to slot,"round" to o.str("round"),"profile_id" to o.optLong("profile_id"),"pass_id" to pass.optLong("id"),"confirm" to true)},modifier=Modifier.fillMaxWidth()){Text("Использовать пропуск: ${pass.str("title")}")}}
         }
+        }
+        if(phase=="confirmed"&&state?.optBoolean("can_topup")==true&&currentRole in listOf("donat","ruby"))ScmOutline({paid=currentRole to true;quantity=""},Modifier.fillMaxWidth(),canAct){Text(if(currentRole=="donat")"Докупить билеты" else "Добавить алмазы")}
         if(state?.optBoolean("can_resume")==true&&draft==null)ScmButton({scope.launch{operation{draft=goldAction(token,"payment","draft",base().put("consent",true))}}},Modifier.fillMaxWidth(),!busy){Text(if(phase=="rejected")"Отправить исправленный чек" else "Продолжить отправку чека")}
         topups.orEmpty().forEach{p->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){Text("Докупка №${p.optLong("topup_id")}");ScmReceiptStatus(p.str("status"));if(p.str("status") in listOf("awaiting_receipt","rejected"))ScmOutline({scope.launch{operation{draft=goldAction(token,"payment","topup_draft",base().put("topup_id",p.optLong("topup_id")).put("consent",true))}}},Modifier.fillMaxWidth(),canAct){Text(if(p.str("status")=="rejected")"Отправить исправленный чек" else "Отправить чек")}}}}
     } else ScmBanner("Сбор закрыт. Участие недоступно.")

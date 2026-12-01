@@ -36,38 +36,33 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
         val prefix=if(target.topupId>0)"topup_" else ""
         task{val request=json("slot" to target.slot,"round" to d.str("round"),"receipt_token" to row.str("receipt_token")).apply{if(target.topupId>0)put("topup_id",target.topupId)else put("uid",target.uid)};val media=goldHttp("/receipts/${prefix}media",token,request,max=20*1024*1024);proofRow=request;proof=ReceiptBytes(media.bytes,media.mime)}
     }
-    fun open(s:String){noticeHandled=true;section=s;onSectionChanged(s);page=0;data=null;error=""}
-    if(section.isBlank())ScmSection("Панель администратора");ScmCard(Modifier.fillMaxWidth()){Row(Modifier.fillMaxWidth().padding(10.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGoldMedallion(if(role=="superadmin")R.drawable.ic_scm_crown else R.drawable.ic_scm_staff,diameter=38);Column(Modifier.weight(1f)){Text(staffRoleLabel(role),color=GoldLight,fontWeight=androidx.compose.ui.text.font.FontWeight.Bold);Text("Управление SCM Party",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}};if(error.isNotBlank())ScmBanner(error,true)
+    fun open(s:String){if(s=="moderation"){moderation();return};if(s=="notifications"){notifications();return};noticeHandled=true;section=s;onSectionChanged(s);page=0;data=null;error=""}
+    if(section.isBlank())ScmSection("Рабочая панель");ScmCard(Modifier.fillMaxWidth()){Row(Modifier.fillMaxWidth().padding(10.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGoldMedallion(if(role=="superadmin")R.drawable.ic_scm_crown else R.drawable.ic_scm_staff,diameter=38);Column(Modifier.weight(1f)){Text(staffRoleLabel(role),color=GoldLight,fontWeight=androidx.compose.ui.text.font.FontWeight.Bold);Text("Управление SCM Party",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}};if(error.isNotBlank())ScmBanner(error,true)
+    val rootSections=setOf("super","reports","discipline","artwork","releases","audit","archive","security")
     if(section.isBlank()){
-        ScmSection("Сборы и заявки")
-        ScmTileGrid(buildList{
-            add(ScmTileSpec("Управление сборами","Создание и запуск",R.drawable.ic_scm_calendar){createRound=true})
-            add(ScmTileSpec("Участники и списки","Добавление и перенос",R.drawable.ic_scm_guests){open("roster")})
-            add(ScmTileSpec("Проверка чеков","Оба сбора",R.drawable.ic_scm_receipt){open("receipts")})
-            add(ScmTileSpec("Докупки №2","Дополнительные чеки",R.drawable.ic_scm_ticket){slot=2;open("topup")})
-            add(ScmTileSpec("Настройки сборов","Места и режимы",R.drawable.ic_scm_settings){open("settings")})
-            add(ScmTileSpec("Время и реквизиты","Текущий сбор",R.drawable.ic_scm_calendar){open("live")})
-        },dense=true)
-        ScmSection("Участники и общение")
-        ScmTileGrid(buildList{
-            add(ScmTileSpec("Пользователи","Блокировки и права",R.drawable.ic_scm_staff){open("users")})
-            add(ScmTileSpec("Модерация чата","Выбор комнаты",R.drawable.ic_scm_chat){moderation()})
-            add(ScmTileSpec("Уведомления","Настройки доставки",R.drawable.ic_scm_notification){notifications()})
-        },dense=true)
-        ScmSection("Архив и управление")
-        ScmTileGrid(buildList{
-            add(ScmTileSpec("Архив чеков","Сохранённые документы",R.drawable.ic_scm_folder){open("archive")})
-            add(ScmTileSpec("Журнал действий","История операций",R.drawable.ic_scm_log){open("audit")})
-            if(role=="superadmin"){
-                add(ScmTileSpec("Отчёты","PDF и реестры",R.drawable.ic_scm_ranking){open("reports")})
-                add(ScmTileSpec("Дисциплина","Выговоры",R.drawable.ic_scm_warning){open("discipline")})
-                add(ScmTileSpec("Оформление сборов","Фото и видео",R.drawable.ic_scm_settings){open("artwork")})
-                add(ScmTileSpec("Управление релизами","Подписанные APK",R.drawable.ic_scm_download){open("releases")})
-            }
-        },dense=true)
-        ScmOutline(back,Modifier.fillMaxWidth()){ScmGlyph(R.drawable.ic_scm_home);Spacer(Modifier.width(8.dp));Text("Назад в приложение")}
+        GoldStaffMenu(role, false, {open(it)}, back)
+    }else if(section=="super"&&role=="superadmin"){
+        GoldStaffMenu(role,true,{open(it)},{open("")})
+    }else if(section=="rounds"){
+        ScmSection("Управление сборами","Выберите действие")
+        ScmTileGrid(listOf(
+            ScmTileSpec("Создать сбор","Мастер подготовки",R.drawable.ic_scm_calendar){createRound=true},
+            ScmTileSpec("Участники","Списки, перенос, завершение",R.drawable.ic_scm_guests){open("roster")},
+            ScmTileSpec("Места и режимы","Лимиты, билеты и гости",R.drawable.ic_scm_settings){open("settings")},
+            ScmTileSpec("Время и реквизиты","Текущий сбор",R.drawable.ic_scm_ticket){open("live")}
+        ))
+        ScmOutline({open("")},Modifier.fillMaxWidth()){Text("Назад в панель")}
+    }else if(section=="proofs"){
+        ScmSection("Чеки и заявки","Оба сбора и докупки")
+        ScmActionTile("Проверка чеков","Выберите сбор №1 или №2",R.drawable.ic_scm_receipt){open("receipts")}
+        ScmActionTile("Докупки №2","Дополнительные заявки",R.drawable.ic_scm_ticket){slot=2;open("topup")}
+        ScmOutline({open("")},Modifier.fillMaxWidth()){Text("Назад в панель")}
+    }else{
+        val parent=if(section in listOf("roster","settings","live"))"rounds" else if(section in listOf("receipts","topup"))"proofs" else if(section in rootSections&&role=="superadmin")"super" else ""
+        ScmOutline({open(parent)},Modifier.fillMaxWidth()){ScmGlyph(R.drawable.ic_scm_back);Spacer(Modifier.width(6.dp));Text("Назад в раздел")}
+        if(section in listOf("roster","settings","live","receipts","reports"))ScmTabStrip(listOf("Сбор №1","Сбор №2"),slot-1,!busy){slot=it+1}
+        if(section !in listOf("artwork","releases"))ScmOutline({scope.launch{task{load()}}},Modifier.fillMaxWidth(),!busy){Text("Обновить")}
     }
-    else {ScmOutline({open("")},Modifier.fillMaxWidth()){ScmGlyph(R.drawable.ic_scm_back);Spacer(Modifier.width(6.dp));Text("Панель управления")};if(section in listOf("roster","settings","live","receipts","reports"))ScmTabStrip(listOf("Сбор №1","Сбор №2"),slot-1,!busy){slot=it+1};ScmOutline({scope.launch{task{load()}}},Modifier.fillMaxWidth(),!busy){Text("Обновить")}}
     Column(Modifier.fillMaxWidth().then(scmReveal(section,6f)),verticalArrangement=Arrangement.spacedBy(9.dp)){
     when(section){
         "roster"->{roundInfo?.let{info->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){GoldRoundSummary(info);GoldRoundTerms(info)}}};data?.let{d->val round=d.optJSONArray("rounds")?.optString(slot-1).orEmpty();val target=d.optJSONArray("rounds")?.optString(2-slot).orEmpty();d.rows("participants").forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp)){ScmParticipant(r.str("nick"),r.str("tag"),r.str("role"),r.str("source"),staffRole=r.str("staff_role"));Text(r.str("status"));if(r.str("role")!="guest")Text((if(r.str("role")=="donat")"Билетов: " else "Алмазов: ")+r.optInt("amount"));ScmOutline({rosterProfile=r},Modifier.fillMaxWidth()){Text("Открыть профиль")};val p=base().put("round",round).put("uid",r.optLong("user_id")).put("role",r.str("role")).put("amount",r.optInt("amount")).put("status",r.str("raw_status")).put("confirm",true);GoldRosterActions(!busy,target.isNotBlank(),{command=StaffCommand("collections","remove",p,"Удалить участника с положенным возвратом?")},{command=StaffCommand("collections","move",JSONObject(p.toString()).put("target_round",target),"Перенести в сбор №${3-slot}?")})}}};if(slot==2&&!d.optBoolean("open"))ScmOutline({scope.launch{task{val q=goldAction(token,"collections","open_preview",base());command=StaffCommand("collections","open_round",base().put("revision",q.str("revision")).put("confirm",true),"Открыть подготовленный сбор №2? ${q.str("time")}")}}},Modifier.fillMaxWidth(),!busy){Text("Открыть подготовленный сбор №2")};if(round.isNotBlank()&&d.optBoolean("open")){ScmButton({manualRound=round},Modifier.fillMaxWidth(),!busy){Text("Добавить участника")};ScmOutline({command=StaffCommand("collections","random_draw",base().put("round",round).put("confirm",true),"Запустить рандомайзер?")},Modifier.fillMaxWidth(),!busy){Text("Рандомайзер")};for((a,label) in listOf("cancel_round" to "Отменить сбор с возвратами","finish_round" to "Завершить сбор"))ScmOutline({reason="";command=StaffCommand("collections",a,base().put("round",round).put("confirm",true).put("manual_refunds_ack",true),label)},Modifier.fillMaxWidth(),!busy){Text(label)}}}}
@@ -161,4 +156,36 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             ScmOutline(move,Modifier.fillMaxWidth(),enabled&&canMove){Text("Перенести")}
         }
     }
+}
+
+@Composable internal fun GoldStaffMenu(role:String,advanced:Boolean,open:(String)->Unit,back:()->Unit){
+    if(!isStaffRole(role))return
+    val root=role=="superadmin"
+    if(advanced&&!root)return
+    ScmSection(if(advanced)"Суперадминистратор" else "Режим модератора",if(advanced)"Расширенные инструменты и безопасность" else "Ежедневная работа со сборами")
+    if(advanced){
+        ScmTileGrid(listOf(
+            ScmTileSpec("Пользователи и права","Блокировки, назначения",R.drawable.ic_scm_staff){open("users")},
+            ScmTileSpec("Архив чеков","Документы",R.drawable.ic_scm_folder){open("archive")},
+            ScmTileSpec("Отчёты","PDF и реестры",R.drawable.ic_scm_ranking){open("reports")},
+            ScmTileSpec("Дисциплина","Выговоры",R.drawable.ic_scm_warning){open("discipline")},
+            ScmTileSpec("Оформление сборов","Фото и видео",R.drawable.ic_scm_settings){open("artwork")},
+            ScmTileSpec("Релизы приложения","Закрытые APK",R.drawable.ic_scm_download){open("releases")},
+            ScmTileSpec("Журнал действий","История операций",R.drawable.ic_scm_log){open("audit")}
+        ),dense=true)
+    }else{
+        ScmTileGrid(listOf(
+            ScmTileSpec("Управление сборами","Создание и запуск",R.drawable.ic_scm_calendar){open("rounds")},
+            ScmTileSpec("Чеки и заявки","Проверка и докупки",R.drawable.ic_scm_receipt){open("proofs")},
+            ScmTileSpec("Пользователи","Поиск и контакты",R.drawable.ic_scm_guests){open("users")},
+            ScmTileSpec("Модерация чата","Сообщения и комнаты",R.drawable.ic_scm_chat){open("moderation")},
+            ScmTileSpec("Уведомления","Заявки и настройки",R.drawable.ic_scm_notification){open("notifications")}
+        ))
+        if(!root){
+            ScmActionTile("Архив чеков","Сохранённые документы",R.drawable.ic_scm_folder){open("archive")}
+            ScmActionTile("Журнал действий","История операций",R.drawable.ic_scm_log){open("audit")}
+        }
+        if(root)ScmButton({open("super")},Modifier.fillMaxWidth()){ScmGlyph(R.drawable.ic_scm_crown);Spacer(Modifier.width(8.dp));Text("Режим суперадминистратора")}
+    }
+    ScmOutline(back,Modifier.fillMaxWidth()){ScmGlyph(R.drawable.ic_scm_back);Spacer(Modifier.width(8.dp));Text(if(advanced)"Назад в режим модератора" else "Назад в приложение")}
 }

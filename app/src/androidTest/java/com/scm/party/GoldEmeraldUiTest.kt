@@ -171,4 +171,29 @@ class GoldEmeraldUiTest {
         rule.onNodeWithText("Прочитано").performScrollTo().performClick()
         rule.runOnIdle{assertEquals(1,acknowledged)}
     }
+    @Test fun fullRoundReadOnly(){
+        var opened=0
+        val r=JSONObject("""{"slot":2,"open":true,"time":"21:00","guest_mode":"e","available_roles":[],"capacity":{"dealer":{"occupied":9,"limit":9,"free":0},"sponsor":{"occupied":10,"limit":10,"free":0},"guest":{"occupied":1,"limit":1,"free":0},"ticket":{"free":0,"limit":20}}}""")
+        rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){GoldEntryFrame("full"){GoldRound(r){opened++}}}}}
+        rule.onNodeWithText("Сбор набран").assertExists()
+        rule.onNodeWithText("Участвовать").assertDoesNotExist()
+        rule.onNodeWithText("Информация и участники").performScrollTo()
+        shot("09-full-round")
+        rule.onNodeWithText("Информация и участники").performClick()
+        rule.runOnIdle{assertEquals(1,opened)}
+    }
+    @Test fun staffModesSeparate(){
+        var selected=""
+        rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
+            var advanced by remember{mutableStateOf(false)}
+            GoldEntryFrame("staff-modes"){GoldStaffMenu("superadmin",advanced,{if(it=="super")advanced=true else selected=it},{advanced=false})}
+        }}}
+        rule.onNodeWithText("Управление сборами").assertExists()
+        rule.onNodeWithText("Релизы приложения").assertDoesNotExist()
+        rule.onNodeWithText("Режим суперадминистратора").performScrollTo().performClick()
+        rule.onNodeWithText("Релизы приложения").performScrollTo()
+        shot("10-staff-modes")
+        rule.onNodeWithText("Релизы приложения").performClick()
+        rule.runOnIdle{assertEquals("releases",selected)}
+    }
 }

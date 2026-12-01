@@ -283,12 +283,12 @@ internal fun ScmPill(label: String, positive: Boolean = false) {
 }
 
 @Composable
-internal fun ScmRoundStatus(open: Boolean) {
+internal fun ScmRoundStatus(open: Boolean, full:Boolean=false) {
     val c = MaterialTheme.colorScheme
-    val statusColor by animateColorAsState(if (open) c.primaryContainer else c.surfaceVariant, tween(if(LocalScmMotion.current)180 else 0), label = "roundStatus")
-    val statusText by animateColorAsState(if (open) c.onPrimaryContainer else c.onSurfaceVariant, tween(if(LocalScmMotion.current)180 else 0), label = "roundStatusText")
+    val statusColor by animateColorAsState(if(full) Color(0xFF473A13) else if (open) c.primaryContainer else c.surfaceVariant, tween(if(LocalScmMotion.current)180 else 0), label = "roundStatus")
+    val statusText by animateColorAsState(if(full) GoldLight else if (open) c.onPrimaryContainer else c.onSurfaceVariant, tween(if(LocalScmMotion.current)180 else 0), label = "roundStatusText")
     Surface(color = statusColor, shape = RoundedCornerShape(50), contentColor = statusText) {
-        Text(if (open) "Идёт набор" else "Закрыт", Modifier.padding(horizontal = 9.dp, vertical = 5.dp), style = MaterialTheme.typography.labelSmall,fontWeight=FontWeight.SemiBold)
+        Text(if(full) "Сбор набран" else if (open) "Идёт набор" else "Закрыт", Modifier.padding(horizontal = 9.dp, vertical = 5.dp), style = MaterialTheme.typography.labelSmall,fontWeight=FontWeight.SemiBold)
     }
 }
 
