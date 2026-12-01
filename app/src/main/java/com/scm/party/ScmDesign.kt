@@ -153,24 +153,33 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
                       unreadChats: Int = 0, routeKey: Any? = page, content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
     val pages = mainNavigation()
+    var menuOpen by remember { mutableStateOf(false) }
     val configuration = LocalConfiguration.current
     val wide = useSideNavigation(configuration.screenWidthDp, configuration.screenHeightDp)
     val bg = if (LocalScmLight.current) listOf(colors.background, colors.surfaceVariant, colors.background)
              else listOf(Color(0xFF07291C), Color(0xFF050B08), Color(0xFF071E13))
     Box(Modifier.fillMaxSize()) {
-    if(!LocalScmLight.current) ScmAtmosphere(Modifier.matchParentSize())
+    if(!LocalScmLight.current) ScmAtmosphere(Modifier.matchParentSize(),city=page==ScmPage.HOME)
     Column(Modifier.fillMaxSize().then(if(LocalScmLight.current)Modifier.background(Brush.verticalGradient(bg)) else Modifier).safeDrawingPadding().imePadding()) {
         Surface(color = colors.surface,contentColor=colors.onSurface) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(36.dp))
-                Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text("SCM Party", style = MaterialTheme.typography.titleLarge, fontFamily=FontFamily.Serif,fontWeight = FontWeight.Bold, color = colors.secondary)
-                    Text(connectionLabel, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                if(connected)Box {
+                    IconButton(onClick={menuOpen=true}){Icon(painterResource(R.drawable.ic_scm_menu),"Меню",tint=colors.secondary)}
+                    DropdownMenu(expanded=menuOpen,onDismissRequest={menuOpen=false},containerColor=colors.surface){
+                        val items=if(isStaffRole(role))pages+ScmPage.STAFF else pages
+                        items.forEach { item -> DropdownMenuItem(text={Text(item.label,color=colors.onSurface)},leadingIcon={ScmGlyph(pageIcon(item))},onClick={menuOpen=false;onPage(item)}) }
+                        HorizontalDivider(color=colors.secondary.copy(alpha=.3f))
+                        DropdownMenuItem(text={Text("Обновить данные",color=colors.onSurface)},leadingIcon={ScmGlyph(R.drawable.ic_scm_refresh)},enabled=canRefresh&&!busy,onClick={menuOpen=false;onRefresh()})
+                    }
+                } else ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(36.dp))
+                Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(22.dp));Text("SCM Party", style = MaterialTheme.typography.titleLarge, fontFamily=FontFamily.Serif,fontWeight = FontWeight.Bold, color = colors.secondary,maxLines=1)}
+                    Text(connectionLabel, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,maxLines=1)
                 }
                 if (connected) IconButton(onClick = onNotifications) {
                     Icon(painterResource(R.drawable.ic_scm_notification), "Уведомления и разрешения", tint = colors.secondary)
                 }
-                IconButton(enabled = !busy && canRefresh, onClick = onRefresh) {
+                if(!connected)IconButton(enabled = !busy && canRefresh, onClick = onRefresh) {
                     Icon(painterResource(R.drawable.ic_scm_refresh), "Обновить данные", tint = if (!busy && canRefresh) colors.secondary else colors.onSurface.copy(alpha = .38f))
                 }
             }
