@@ -210,11 +210,15 @@ class MainActivity : FragmentActivity() {
     }
     private var notificationSlot by mutableStateOf(0)
     private var updateOpenSignal by mutableIntStateOf(0)
+    private var staffNotice by mutableStateOf<StaffNoticeTarget?>(null)
+    private var staffNoticeSequence=0
+    private fun readStaffNotice(intent:Intent){if(intent.getBooleanExtra("scm_staff_receipt",false)){val s=validCollectionSlot(intent.getIntExtra(ScmNotifications.EXTRA_SLOT,0));val uid=intent.getLongExtra("scm_target_uid",0);if(s in 1..2&&uid!=0L)staffNotice=StaffNoticeTarget(s,uid,intent.getLongExtra("scm_topup_id",0),++staffNoticeSequence)}}
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         if(intent.getBooleanExtra("scm_open_updates",false)) updateOpenSignal++
-        notificationSlot=validCollectionSlot(intent.getIntExtra(ScmNotifications.EXTRA_SLOT,0))
+        readStaffNotice(intent)
+        notificationSlot=if(intent.getBooleanExtra("scm_staff_receipt",false))0 else validCollectionSlot(intent.getIntExtra(ScmNotifications.EXTRA_SLOT,0))
     }
     override fun onResume() {
         super.onResume()
@@ -228,7 +232,8 @@ class MainActivity : FragmentActivity() {
             window.navigationBarColor = android.graphics.Color.TRANSPARENT
         }
         if(intent.getBooleanExtra("scm_open_updates",false)) updateOpenSignal++
-        notificationSlot=validCollectionSlot(intent.getIntExtra(ScmNotifications.EXTRA_SLOT,0))
+        readStaffNotice(intent)
+        notificationSlot=if(intent.getBooleanExtra("scm_staff_receipt",false))0 else validCollectionSlot(intent.getIntExtra(ScmNotifications.EXTRA_SLOT,0))
         ScmNotifications.channels(this)
         GoldPush.channels(this)
         val migration = getSharedPreferences("scm_gold_migration", Context.MODE_PRIVATE)
@@ -252,8 +257,8 @@ class MainActivity : FragmentActivity() {
                 }
             }
             ScmTheme(light) {
-                CompositionLocalProvider(LocalScmMotion provides motion){
-                    GoldParty(vault, foreground, notificationSlot, updateOpenSignal, staffAccess, staffAuthMessage, ::authenticateStaff, ::lockStaff, motion, { enabled -> motion=enabled;appearance.edit().putBoolean("motion",enabled).apply() })
+                CompositionLocalProvider(LocalScmMotion provides (motion&&foreground)){
+                    GoldParty(vault, foreground, notificationSlot, updateOpenSignal, staffNotice, staffAccess, staffAuthMessage, ::authenticateStaff, ::lockStaff, motion, { enabled -> motion=enabled;appearance.edit().putBoolean("motion",enabled).apply() })
                 }
             }
         }

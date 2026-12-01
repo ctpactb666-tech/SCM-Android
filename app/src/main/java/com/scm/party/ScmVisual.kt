@@ -77,7 +77,11 @@ internal fun emeraldFill() = Brush.verticalGradient(0f to Color(0xFF23442A),.10f
 
 // Static decoration, independent of content. Canvas scales to portrait, Fold and landscape.
 @Composable internal fun ScmAtmosphere(modifier: Modifier = Modifier, city: Boolean = false) {
+    val motion=LocalScmMotion.current
+    val phase=remember{Animatable(0f)}
+    LaunchedEffect(motion){if(motion){while(true){phase.animateTo(1f,tween(6500));phase.animateTo(0f,tween(6500))}}else phase.snapTo(0f)}
     Canvas(modifier) {
+        val drift=phase.value
         val w=size.width; val h=size.height
         if(w<=0f || h<=0f) return@Canvas
         val scale=minOf(w,h*.62f)
@@ -86,7 +90,7 @@ internal fun emeraldFill() = Brush.verticalGradient(0f to Color(0xFF23442A),.10f
         drawCircle(Brush.radialGradient(listOf(Color(0x401AC849),Color(0x17207137),Color.Transparent),center=focus,radius=scale*.72f),scale*.72f,focus)
         // Broad, feathered emerald spotlights instead of hard stripes.
         for(i in 0..8){
-            val end=Offset(w*(i-1)/6f,-h*.10f)
+            val end=Offset(w*((i-1)/6f+(drift-.5f)*.10f),-h*.10f)
             val spread=scale*(.032f+(i%3)*.018f)
             val beam=Path().apply{moveTo(focus.x,focus.y);lineTo(end.x-spread,end.y);lineTo(end.x+spread,end.y);close()}
             drawPath(beam,Brush.linearGradient(listOf(Color.Transparent,Color(0x162BD64A),Color.Transparent),start=focus,end=end))
@@ -98,7 +102,7 @@ internal fun emeraldFill() = Brush.verticalGradient(0f to Color(0xFF23442A),.10f
         for(i in 0..25){
             val x=w*((i*73+19)%101)/101f;val y=h*((i*37+7)%43)/100f
             val r=(if(i%5==0)1.7f else .6f).dp.toPx()
-            val pt=Offset(x,y)
+            val pt=Offset(x,y+(if(i%5==0)drift*9.dp.toPx() else 0f))
             if(i%5==0)drawCircle(Brush.radialGradient(listOf(Color(0x8839F560),Color.Transparent),center=pt,radius=r*7),r*7,pt)
             drawCircle(if(i%5==0)Color(0xFFD3FFC0)else Color(0x5562E795),r,pt)
         }

@@ -35,7 +35,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-@Composable internal fun GoldParty(vault:TokenVault, foreground:Boolean, notificationSlot:Int, updateSignal:Int, staffAccess:StaffAccess, staffAuthMessage:String, authenticate:(StaffIdentity)->Unit, lockStaff:()->Unit, motion:Boolean, onMotion:(Boolean)->Unit) {
+@Composable internal fun GoldParty(vault:TokenVault, foreground:Boolean, notificationSlot:Int, updateSignal:Int, staffNotice:StaffNoticeTarget?, staffAccess:StaffAccess, staffAuthMessage:String, authenticate:(StaffIdentity)->Unit, lockStaff:()->Unit, motion:Boolean, onMotion:(Boolean)->Unit) {
     val ctx=LocalContext.current
     val prefs=remember { ctx.getSharedPreferences("scm_gold_setup",Context.MODE_PRIVATE) }
     var configured by remember { mutableStateOf(prefs.getBoolean("done",false)) }
@@ -56,6 +56,7 @@ import org.json.JSONObject
     var verified by remember { mutableStateOf(false) }
     var actorId by remember { mutableLongStateOf(0) }
     var unreadChats by remember { mutableIntStateOf(0) }
+    var pendingStaffNotice by remember(token){mutableStateOf<StaffNoticeTarget?>(null)}
     var availableVersion by remember(token){mutableStateOf("")}
     var authHealth by remember { mutableStateOf<Boolean?>(null) }
     val scope=rememberCoroutineScope()
@@ -87,7 +88,7 @@ import org.json.JSONObject
         }catch(e:CancellationException){throw e}catch(e:Exception){if(token==current)walletError=goldError(e)}
     }
     fun updateIdentity(value:JSONObject){identityRevision++;identityData=value}
-    fun openPage(p:ScmPage){if(p!=ScmPage.STAFF)lockStaff();page=p;sub="";slot=0;error=""}
+    fun openPage(p:ScmPage){if(p!=ScmPage.STAFF){lockStaff();pendingStaffNotice=null};page=p;sub="";slot=0;error=""}
     LaunchedEffect(Unit){delay(if(motion)650 else 180);splash=false}
     LaunchedEffect(token,foreground,configured){if(token==null&&foreground&&configured){authHealth=null;try{val status=gold("/health");authHealth=status.optBoolean("enabled")&&status.optBoolean("auth_ready")}catch(e:CancellationException){throw e}catch(e:ApiError){authHealth=if(e.status in listOf(404,405,503))false else null}catch(_:Exception){authHealth=null}}}
     LaunchedEffect(token,foreground,configured){if(token!=null&&foreground&&configured){refresh();GoldPush.schedule(ctx);while(true){delay(30000);refresh()}}}
@@ -98,6 +99,8 @@ import org.json.JSONObject
     }
     LaunchedEffect(challenge,foreground){val c=challenge?:return@LaunchedEffect;if(!foreground)return@LaunchedEffect;while(challenge==c){try{val r=gold("/auth/exchange",data=json("challenge" to c.str("challenge"),"device_secret" to c.str("device_secret")));if(challenge!=c)break;if(r.str("status")=="approved"){val t=r.getString("access_token");vault.save(t);token=t;challenge=null;verified=true;error="";break}else if(r.str("status")=="pending")error=""}catch(e:CancellationException){throw e}catch(e:ApiError){if(e.status in listOf(401,403)){challenge=null;error=if(e.status==401)"Код входа истёк. Нажмите «Перейти в SCM Bot» ещё раз." else goldError(e);break}else error=goldError(e)}catch(e:Exception){error=goldError(e)};delay(3000)}}
     LaunchedEffect(notificationSlot){if(notificationSlot in 1..2){openPage(ScmPage.COLLECTIONS);slot=notificationSlot}}
+    LaunchedEffect(staffNotice,role){if(staffNotice!=null&&isStaffRole(role)){openPage(ScmPage.STAFF);pendingStaffNotice=staffNotice}}
+    LaunchedEffect(token,foreground,role){if(token!=null&&foreground&&isStaffRole(role))while(true){GoldPush.enqueue(ctx);delay(15000)}}
     LaunchedEffect(updateSignal){if(updateSignal>0){openPage(ScmPage.PROFILE);sub="updates"}}
     LaunchedEffect(token,foreground,configured){val t=token?:return@LaunchedEffect;if(!foreground||!configured)return@LaunchedEffect;while(true){try{val r=goldAction(t,"chat","release_latest",json("version_code" to BuildConfig.VERSION_CODE)).optJSONObject("release");availableVersion=r?.takeIf{it.optLong("version_code")>BuildConfig.VERSION_CODE}?.str("version_name").orEmpty()}catch(e:CancellationException){throw e}catch(_:Exception){availableVersion=""};delay(60000)}}
     fun goBack(){if(sub in listOf("notifications","updates","permissions","about","account","appearance","language"))sub="settings" else if(sub.isNotEmpty())sub="" else if(slot!=0)slot=0 else openPage(ScmPage.HOME)}
@@ -133,7 +136,7 @@ import org.json.JSONObject
             ScmPage.CHAT->GoldChats(t,role,foreground)
             ScmPage.PROFILE,ScmPage.NOTIFICATIONS->{
                 when(sub){
-                    "notifications"->GoldNoticeSettings(t)
+                    "notifications"->GoldNoticeSettings(t,isStaffRole(role)){target->openPage(ScmPage.STAFF);pendingStaffNotice=target}
                     "rating"->GoldRating(t)
                     "receipts"->GoldMyReceipts(t)
                     "participation"->{ScmSection("Мои участия","Текущие заявки и накопленная статистика");GoldMyReceipts(t);GoldOwnStats(t)}
@@ -147,7 +150,7 @@ import org.json.JSONObject
                     else->{ScmSection("Мой профиль");GoldIdentity(t,h,identityData,onChanged=::updateIdentity);GoldBalance(wallet,walletError);ScmActionTile("Мои участия и история","Текущие заявки и статистика",R.drawable.ic_scm_calendar){sub="participation"};ScmActionTile("Мои чеки","Статусы подтверждений",R.drawable.ic_scm_receipt){sub="receipts"};ScmActionTile("Рейтинг и статистика","История участия",R.drawable.ic_scm_ranking){sub="rating"};ScmActionTile("Настройки приложения","Уведомления, разрешения и обновления",R.drawable.ic_scm_settings){sub="settings"};if(isStaffRole(role))ScmActionTile("Панель управления",staffRoleLabel(role),R.drawable.ic_scm_staff){openPage(ScmPage.STAFF)};OutlinedButton(onClick={scope.launch{busy=true;try{gold("/auth/logout",t,JSONObject());clear()}catch(e:Exception){error=goldError(e)}finally{busy=false}}},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=!busy,border=androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.error),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("Выйти из аккаунта")}}
                 }
             }
-            ScmPage.STAFF->{val identity=staffIdentity(actorId,role,t);if(identity==null)Text("Доступ запрещён")else if(staffAccess.allows(identity))GoldStaff(t,role!!,back={openPage(ScmPage.HOME)},moderation={openPage(ScmPage.CHAT)},notifications={openPage(ScmPage.PROFILE);sub="notifications"}){scope.launch{refresh()}}else{ScmSection("Защищённый раздел","Подтвердите доступ на устройстве");if(staffAuthMessage.isNotBlank())ScmBanner(staffAuthMessage,true);ScmButton({authenticate(identity)},Modifier.fillMaxWidth(),staffAccess.pending==null){Text("Подтвердить доступ")}}}
+            ScmPage.STAFF->{val identity=staffIdentity(actorId,role,t);if(identity==null)Text("Доступ запрещён")else if(staffAccess.allows(identity))GoldStaff(t,role!!,notice=pendingStaffNotice,back={openPage(ScmPage.HOME)},moderation={openPage(ScmPage.CHAT)},notifications={openPage(ScmPage.PROFILE);sub="notifications"}){scope.launch{refresh()}}else{ScmSection("Защищённый раздел","Подтвердите доступ на устройстве");if(staffAuthMessage.isNotBlank())ScmBanner(staffAuthMessage,true);ScmButton({authenticate(identity)},Modifier.fillMaxWidth(),staffAccess.pending==null){Text("Подтвердить доступ")}}}
         }
     }
 }
