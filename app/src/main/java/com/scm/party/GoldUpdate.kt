@@ -70,7 +70,7 @@ private fun validFile(ctx:Context,file:File,r:Release):Boolean=file.isFile&&file
 private suspend fun downloadRelease(ctx:Context,token:String,r:Release,progress:(Int)->Unit):File=withContext(Dispatchers.IO){
     val dest=cachedApk(ctx,r)
     if(validFile(ctx,dest,r)){withContext(Dispatchers.Main){progress(100)};return@withContext dest}
-    val tmp=File.createTempFile("download-",".part",updatesDir(ctx))
+    val tmp=File.createTempFile("download-",".apk",updatesDir(ctx))
     val conn=URL("$GOLD_SERVER/apk/${r.sha}.apk").openConnection() as HttpsURLConnection
     try{
         conn.instanceFollowRedirects=false;conn.useCaches=false;conn.connectTimeout=15000;conn.readTimeout=60000

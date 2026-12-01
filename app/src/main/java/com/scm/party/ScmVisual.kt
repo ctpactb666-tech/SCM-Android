@@ -81,11 +81,12 @@ internal fun emeraldFill() = Brush.verticalGradient(0f to Color(0xFF193D27),.13f
         val w=size.width; val h=size.height
         if(w<=0f || h<=0f) return@Canvas
         drawRect(Brush.verticalGradient(0f to Color(0xFF02110A),.34f to Color(0xFF03190E),.76f to Color(0xFF020B06),1f to Color(0xFF010503)))
-        drawRect(Brush.radialGradient(listOf(Color(0x66329D65),Color(0x00102F20)),center=Offset(w*.48f,h*.05f),radius=w*.9f))
-        for(i in 0..9){
-            val x=w*(i-2)/7f
-            val ray=Path().apply{moveTo(w*.48f,-h*.08f);lineTo(x,h*.75f);lineTo(x+w*.10f,h*.75f);close()}
-            drawPath(ray,Brush.verticalGradient(listOf(Color(0x2537C67D),Color.Transparent),endY=h*.67f))
+        drawRect(Brush.radialGradient(listOf(Color(0x4D12743D),Color(0x19074621),Color.Transparent),center=Offset(w*.5f,h*.24f),radius=w*.85f))
+        for(i in 0..14){
+            val start=Offset(w*.5f,h*.47f)
+            val end=Offset(w*(i-3)/8f,-h*.12f)
+            drawLine(Brush.linearGradient(listOf(Color.Transparent,Color(0x1724AE4A),Color.Transparent),start=start,end=end),start,end,(2+(i%4)*2).dp.toPx())
+            if(i%3==0)drawLine(Brush.linearGradient(listOf(Color.Transparent,Color(0x5536D65B),Color.Transparent),start=start,end=end),start,end,.75.dp.toPx())
         }
         for(i in 0..31){
             val x=w*((i*73+19)%101)/101f;val y=h*((i*37+7)%73)/100f
@@ -94,14 +95,15 @@ internal fun emeraldFill() = Brush.verticalGradient(0f to Color(0xFF193D27),.13f
             if(i%7==0)drawCircle(Brush.radialGradient(listOf(Color(0x3369FF9B),Color.Transparent),center=Offset(x,y),radius=r*6),r*6,Offset(x,y))
         }
         if(city){
-            drawRect(Brush.radialGradient(listOf(Color(0x44E8AD35),Color.Transparent),center=Offset(w*.5f,h*.96f),radius=w*.65f))
-            val horizon=h*.965f;val unit=w/24f
+            drawRect(Brush.radialGradient(listOf(Color(0x77E8AD35),Color(0x22855514),Color.Transparent),center=Offset(w*.5f,h*.955f),radius=w*.36f))
+            val horizon=h*.952f;val unit=w/24f
             val heights=intArrayOf(3,5,2,7,4,9,5,12,8,4,7,10,5,3,8,4,6,3,5,8,4,2,6,3)
             heights.forEachIndexed{i,n->
-                val bh=n*h*.0048f;val x=i*unit
-                drawRect(Color(0xFF09140C),Offset(x,horizon-bh),Size(unit*.83f,bh))
-                drawLine(Color(0x80D4AF37),Offset(x,horizon-bh),Offset(x+unit*.83f,horizon-bh),.8.dp.toPx())
-                for(j in 1..n){if(j%3!=0)for(col in 0..1)drawRect(Color(0xB3F8CF70),Offset(x+unit*(.18f+col*.33f),horizon-j*h*.0042f),Size(unit*.13f,h*.0018f))}
+                val bh=n*minOf(h*.0065f,w*.012f);val x=i*unit
+                drawRect(Brush.horizontalGradient(listOf(Color(0xFF251B08),Color(0xFF100E06),Color(0xFF060A04)),startX=x,endX=x+unit*.83f),Offset(x,horizon-bh),Size(unit*.83f,bh))
+                drawLine(Color(0xCCDDAC42),Offset(x,horizon-bh),Offset(x,horizon),.7.dp.toPx())
+                drawLine(Color(0xFFFFCF57),Offset(x,horizon-bh),Offset(x+unit*.83f,horizon-bh),.8.dp.toPx())
+                for(j in 1..n){if(j%3!=0)for(col in 0..1)drawRect(Color(0xB3F8CF70),Offset(x+unit*(.18f+col*.33f),horizon-j*bh/(n+1)),Size(unit*.13f,minOf(h*.0018f,unit*.11f)))}
             }
             // Bridge cables, golden waterfront reflections and a crown-like central spire.
             val deck = horizon-h*.007f
@@ -112,7 +114,8 @@ internal fun emeraldFill() = Brush.verticalGradient(0f to Color(0xFF193D27),.13f
                 for(j in 1..4){val dx=w*.014f*j;drawLine(GoldMid.copy(alpha=.55f),Offset(tower,towerTop),Offset(tower-dx,deck),.6.dp.toPx());drawLine(GoldMid.copy(alpha=.55f),Offset(tower,towerTop),Offset(tower+dx,deck),.6.dp.toPx())}
             }
             for(i in 0..18){val x=w*i/18f;val len=w*(.012f+(i%4)*.009f);val y=horizon+h*(.012f+(i%5)*.012f);drawLine(GoldMid.copy(alpha=.14f),Offset(x,y),Offset(x+len,y),1.dp.toPx())}
-            drawLine(GoldMid,Offset(0f,horizon),Offset(w,horizon),1.dp.toPx())
+            drawLine(GoldMid.copy(alpha=.3f),Offset(0f,horizon),Offset(w,horizon),5.dp.toPx())
+            drawLine(GoldLight,Offset(0f,horizon),Offset(w,horizon),1.dp.toPx())
             drawRect(Brush.verticalGradient(listOf(Color(0x33D4AF37),Color.Transparent),startY=horizon,endY=h),Offset(0f,horizon),Size(w,h-horizon))
         }
     }
@@ -258,9 +261,9 @@ internal data class ScmTileSpec(val title:String,val subtitle:String,val icon:In
 
 @Composable internal fun ScmBrandHeader(subtitle:String){
     Column(Modifier.fillMaxWidth().padding(vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
-        ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(40.dp))
-        Text("SCM Party",color=GoldLight,fontFamily=FontFamily.Serif,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.headlineMedium)
-        Text(subtitle,color=GoldLight,textAlign=TextAlign.Center,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleLarge)
+        Box(Modifier.size(42.dp).background(Brush.radialGradient(listOf(Color(0x44FFD459),Color.Transparent))),contentAlignment=Alignment.Center){ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(36.dp))}
+        Text("SCM Party",color=GoldLight,fontFamily=FontFamily.Serif,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.headlineSmall)
+        Text(subtitle,color=Color(0xFFF8F5EB),textAlign=TextAlign.Center,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleLarge)
     }
 }
 

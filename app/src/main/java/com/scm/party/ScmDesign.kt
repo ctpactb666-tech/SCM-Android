@@ -85,7 +85,7 @@ internal fun ScmButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabl
                        content: @Composable RowScope.() -> Unit) {
     val c = MaterialTheme.colorScheme
     val light = LocalScmLight.current
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(24.dp)
     val gradient = enabled && !light
     val interaction = remember { MutableInteractionSource() }
     val pressedModifier = modifier.then(scmPress(interaction)).heightIn(min = 48.dp)
@@ -94,7 +94,7 @@ internal fun ScmButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabl
     Button(onClick = onClick, modifier = styled, enabled = enabled, shape = shape, interactionSource=interaction,
         colors = ButtonDefaults.buttonColors(containerColor = if (gradient) Color.Transparent else c.secondary,
             contentColor = if (light) c.onSecondary else Color(0xFF211600), disabledContainerColor=Color(0xFF3E422F),disabledContentColor=Color(0xFFD4CBA7)),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp), content = content)
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp), content = content)
 }
 
 @Composable
