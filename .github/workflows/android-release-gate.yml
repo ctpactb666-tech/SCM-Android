@@ -80,6 +80,7 @@ jobs:
           print('Verified matching signing certificates and increasing version codes')
           pathlib.Path('previous.apk').write_bytes(oldfile.read_bytes())
           pathlib.Path('candidate.apk').write_bytes(newfile.read_bytes())
+          pathlib.Path('upgrade-versions.txt').write_text(str(old['version_code'])+' '+str(new['version_code'])+'\n')
           PY
       - name: Enable KVM
         run: |

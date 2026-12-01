@@ -46,14 +46,25 @@ private fun openTon(ctx:Context,wallet:String,nano:Long,memo:String){
     var donating by remember{mutableStateOf(false)}
     var commenting by remember{mutableStateOf<JSONObject?>(null)}
     suspend fun reload(){data=goldAction(token,"chat","about_get")}
-    fun task(block:suspend ()->Unit){if(busy)return;scope.launch{busy=true;error="";try{block()}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}}
+    fun task(block:suspend ()->Unit){if(busy)return;busy=true;error="";scope.launch{try{block()}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}}
     LaunchedEffect(token){task{reload()};while(true){delay(15000);if(!busy&&data?.rows("own")?.any{it.str("status")=="pending"}==true)task{reload()}}}
     ScmBrandHeader("О приложении")
-    ScmBanner("SCM Party · ${BuildConfig.VERSION_NAME}")
+    ScmCard(Modifier.fillMaxWidth()){Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){ScmGoldMedallion(R.drawable.ic_scm_crown,diameter=46);Column(Modifier.weight(1f)){Text("Sunday City Mafia",color=GoldLight,style=MaterialTheme.typography.titleMedium);Text("Версия "+BuildConfig.VERSION_NAME,style=MaterialTheme.typography.bodySmall);Text("Официальное приложение сообщества",style=MaterialTheme.typography.labelSmall)}}}
     ScmActionTile("Поддержка","Личное обращение к администрации",R.drawable.ic_scm_support,onClick=onSupport)
-    if(error.isNotBlank())ScmBanner(error,true)
+    if(error.isNotBlank())ScmBanner("Не удалось обновить сведения. "+error,true)
     ScmOutline({task{reload()}},Modifier.fillMaxWidth(),!busy){Text("Обновить сведения")}
     if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+    if(data==null){
+        ScmSection("История SCM","Основные сведения")
+        ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+            Text("SCM Party создан по инициативе Марии. Проект вырос из Telegram-бота для сборов в Android-приложение с уведомлениями, чатами и игровым оверлеем.")
+            Text("Актуальная история, состав команды и благодарности загружаются с сервера.",style=MaterialTheme.typography.bodySmall)
+        }}
+        ScmActionTile("Мария","Инициатор проекта · @Scm_maria",R.drawable.ic_scm_crown){openContact(ctx,"@Scm_maria")}
+        ScmActionTile("Разработчик SCM","@Ivan_Amen",R.drawable.ic_scm_staff){openContact(ctx,"@Ivan_Amen")}
+        ScmSection("Благодарности","Данные временно недоступны")
+        ScmCard(Modifier.fillMaxWidth()){Text("Пожертвования и редактирование команды доступны после подключения к серверу.",Modifier.padding(12.dp),style=MaterialTheme.typography.bodySmall)}
+    }
     data?.let{d->
         ScmSection("История SCM","Sunday City Mafia")
         ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
@@ -64,14 +75,15 @@ private fun openTon(ctx:Context,wallet:String,nano:Long,memo:String){
         d.rows("team").forEach{r->
             ScmActionTile(r.str("name").ifBlank{r.str("contact")},r.str("role")+" · "+r.str("contact"),R.drawable.ic_scm_profile){openContact(ctx,r.str("contact"))}
         }
-        if(d.optBoolean("can_edit"))ScmOutline({editing=true},Modifier.fillMaxWidth(),!busy){Text("Редактировать историю и команду")}
+        if(d.optBoolean("can_edit"))ScmOutline({editing=true},Modifier.fillMaxWidth(),!busy&&error.isBlank()){Text("Редактировать историю и команду")}
         ScmSection("Добавь благодарности","Добровольная поддержка разработки")
         ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text("Пожертвования в TON не дают игровых преимуществ и не пополняют игровой баланс.",style=MaterialTheme.typography.bodySmall)
             Text(d.str("wallet"),style=MaterialTheme.typography.bodySmall)
             Text("Создайте платёж с уникальным кодом. Без него перевод не будет связан с вашим профилем.",style=MaterialTheme.typography.bodySmall)
+            if(error.isNotBlank())Text("Показаны последние полученные сведения.",style=MaterialTheme.typography.bodySmall)
             if(!d.optBoolean("automatic_ton"))ScmBanner("Автоматическая проверка ещё недоступна на сервере.",true)
-            ScmButton({donating=true},Modifier.fillMaxWidth(),!busy&&d.optBoolean("automatic_ton")){Text("Добавить благодарность")}
+            ScmButton({donating=true},Modifier.fillMaxWidth(),!busy&&error.isBlank()&&d.optBoolean("automatic_ton")){Text("Добавить благодарность")}
         }}
         ScmSection("Пожертвования","Последние подтверждённые переводы")
         if(d.rows("donations").isEmpty())Text("Пока нет подтверждённых пожертвований.")
