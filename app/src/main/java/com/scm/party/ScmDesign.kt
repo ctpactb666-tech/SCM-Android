@@ -150,7 +150,7 @@ private fun ScmNavIcon(page:ScmPage,unreadChats:Int,selected:Boolean){
 @Composable
 internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Boolean, canRefresh: Boolean, connectionLabel: String,
                       onPage: (ScmPage) -> Unit, onRefresh: () -> Unit, onNotifications: () -> Unit,
-                      unreadChats: Int = 0, routeKey: Any? = page, content: @Composable ColumnScope.() -> Unit) {
+                      unreadChats: Int = 0, routeKey: Any? = page, onBack: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
     val pages = mainNavigation()
     var menuOpen by remember { mutableStateOf(false) }
@@ -163,7 +163,8 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
     Column(Modifier.fillMaxSize().then(if(LocalScmLight.current)Modifier.background(Brush.verticalGradient(bg)) else Modifier).safeDrawingPadding().imePadding()) {
         Surface(color = colors.surface,contentColor=colors.onSurface) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                if(connected)Box {
+                if(onBack!=null)IconButton(onClick=onBack){Icon(painterResource(R.drawable.ic_scm_back),"Назад",tint=colors.secondary)}
+                else if(connected)Box {
                     IconButton(onClick={menuOpen=true}){Icon(painterResource(R.drawable.ic_scm_menu),"Меню",tint=colors.secondary)}
                     DropdownMenu(expanded=menuOpen,onDismissRequest={menuOpen=false},containerColor=colors.surface){
                         val items=if(isStaffRole(role))pages+ScmPage.STAFF else pages
@@ -199,8 +200,8 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
                 Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
                     key(page,routeKey) {
                         Column(Modifier.widthIn(max = 960.dp).fillMaxWidth().then(scmReveal(routeKey)).then(if(page==ScmPage.CHAT && connected) Modifier.fillMaxHeight() else Modifier.verticalScroll(rememberScrollState()))
-                        .padding(horizontal = if (wide) 24.dp else 12.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp), content = content) }
+                        .padding(horizontal = if (wide) 24.dp else 12.dp, vertical = 9.dp),
+                        verticalArrangement = Arrangement.spacedBy(9.dp), content = content) }
                 }
             }
         }
@@ -221,7 +222,7 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
 @Composable
 internal fun ScmSection(title: String, subtitle: String = "") {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
         if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -363,9 +364,12 @@ internal fun ScmParticipant(name: String, tag: String, role: String, source: Str
             "donat" -> R.drawable.ic_scm_crown; "ruby" -> R.drawable.ic_scm_diamond; else -> R.drawable.ic_scm_profile
         })
         Column(Modifier.weight(1f)) {
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                Icon(painterResource(when(role){"donat"->R.drawable.ic_scm_crown;"ruby"->R.drawable.ic_scm_diamond;else->R.drawable.ic_scm_profile}),null,Modifier.size(16.dp),tint=if(role=="ruby")Color(0xFF84DFFF)else GoldMid)
+                Text(roleLabel(role), style=MaterialTheme.typography.labelMedium,color=if(role=="ruby")Color(0xFF84DFFF)else GoldLight)
+            }
             ScmName(name, staffRole)
-            Text(tag, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(roleLabel(role), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+            if(tag.isNotBlank())Text(tag, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         ScmPill(if(source in listOf("android", "telegram")) sourceLabel(source) else "Не указан", source == "android")
     }

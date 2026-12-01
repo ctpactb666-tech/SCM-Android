@@ -68,7 +68,8 @@ import org.json.JSONObject
     LaunchedEffect(challenge,foreground){val c=challenge?:return@LaunchedEffect;if(!foreground)return@LaunchedEffect;while(challenge==c){try{val r=gold("/auth/exchange",data=json("challenge" to c.str("challenge"),"device_secret" to c.str("device_secret")));if(r.str("status")=="approved"){val t=r.getString("access_token");vault.save(t);token=t;challenge=null;verified=true;break}}catch(e:CancellationException){throw e}catch(e:ApiError){if(e.status in listOf(401,403)){challenge=null;error=goldError(e);break}else error=goldError(e)}catch(e:Exception){error=goldError(e)};delay(3000)}}
     LaunchedEffect(notificationSlot){if(notificationSlot in 1..2){openPage(ScmPage.COLLECTIONS);slot=notificationSlot}}
     LaunchedEffect(updateSignal){if(updateSignal>0){openPage(ScmPage.PROFILE);sub="updates"}}
-    BackHandler(enabled=home!=null && (page!=ScmPage.HOME||sub.isNotEmpty()||slot!=0)){if(sub in listOf("notifications","updates","permissions","about","account","appearance","language"))sub="settings" else if(sub.isNotEmpty())sub="" else if(slot!=0)slot=0 else openPage(ScmPage.HOME)}
+    fun goBack(){if(sub in listOf("notifications","updates","permissions","about","account","appearance","language"))sub="settings" else if(sub.isNotEmpty())sub="" else if(slot!=0)slot=0 else openPage(ScmPage.HOME)}
+    BackHandler(enabled=home!=null && (page!=ScmPage.HOME||sub.isNotEmpty()||slot!=0)){goBack()}
     if(splash){ScmStartup(foreground);return}
     if(!configured){GoldSetup{prefs.edit().putBoolean("done",true).apply();configured=true};return}
     if(home==null || token==null || verified){GoldEntryFrame(if(verified && home!=null) "verified" else if(token!=null) "connecting" else "auth") {
@@ -86,22 +87,21 @@ import org.json.JSONObject
     };return}
     val t=token!!;val h=home!!
     LaunchedEffect(role,actorId,page){if(page!=ScmPage.STAFF||!isStaffRole(role))lockStaff()}
-    ScmShell(page,role,true,busy,true,"Сервер: подключено",{openPage(it)},{scope.launch{refresh()}},{openPage(ScmPage.PROFILE);sub="notifications"},unreadChats=unreadChats,routeKey=Triple(page,sub,slot)) {
+    ScmShell(page,role,true,busy,true,"Сервер: подключено",{openPage(it)},{scope.launch{refresh()}},{openPage(ScmPage.PROFILE);sub="notifications"},unreadChats=unreadChats,routeKey=Triple(page,sub,slot),onBack=if(sub.isNotBlank()||slot!=0)({goBack()})else null) {
         if(error.isNotEmpty())ScmBanner(error,true)
         when(page){
             ScmPage.HOME->{GoldIdentity(t,h);GoldBalance(t)
                 ScmTileGrid(listOf(
-                    ScmTileSpec("Сборы","Запись и расписание",R.drawable.ic_scm_calendar){openPage(ScmPage.COLLECTIONS);collectionTab=0},
-                    ScmTileSpec("Чаты","SCM CHAT и поддержка",R.drawable.ic_scm_chat){openPage(ScmPage.CHAT)},
-                    ScmTileSpec("Участники","Рейтинг и статистика",R.drawable.ic_scm_guests){openPage(ScmPage.PROFILE);sub="rating"},
-                    ScmTileSpec("Профиль","Данные и настройки",R.drawable.ic_scm_profile){openPage(ScmPage.PROFILE)}))
+                    ScmTileSpec("Сборы","Запись и расписание",R.drawable.ic_scm_gold_calendar){openPage(ScmPage.COLLECTIONS);collectionTab=0},
+                    ScmTileSpec("Чаты","SCM CHAT и поддержка",R.drawable.ic_scm_gold_chat){openPage(ScmPage.CHAT)},
+                    ScmTileSpec("Участники","Рейтинг и статистика",R.drawable.ic_scm_gold_people){openPage(ScmPage.PROFILE);sub="rating"},
+                    ScmTileSpec("Профиль","Данные и настройки",R.drawable.ic_scm_gold_profile){openPage(ScmPage.PROFILE)}))
                 ScmSection("Активные сборы");GoldRoundGrid(h.rows("collections")){openPage(ScmPage.COLLECTIONS);collectionTab=0;slot=it}
                 if(isStaffRole(role))ScmActionTile("Панель управления",staffRoleLabel(role),R.drawable.ic_scm_staff){openPage(ScmPage.STAFF)}
             }
-            ScmPage.COLLECTIONS->{if(slot==0){ScmSection("Сборы","Дневной и вечерний");ScmTabStrip(listOf("Актуальные","Архив","Мои"),collectionTab){collectionTab=it};when(collectionTab){0->{GoldRoundGrid(h.rows("collections")){slot=it};if(isStaffRole(role))ScmOutline({openPage(ScmPage.STAFF)},Modifier.fillMaxWidth()){ScmGlyph(R.drawable.ic_scm_menu);Spacer(Modifier.width(6.dp));Text("Управление сборами")}};1->{ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){Text("Архив сборов",color=GoldLight,fontWeight=FontWeight.Bold);Text("История завершённых сборов пока не предоставляется Android API.",color=MaterialTheme.colorScheme.onSurfaceVariant)}};if(role=="superadmin")ScmActionTile("Архив чеков и отчёты","В административной панели",R.drawable.ic_scm_receipt){openPage(ScmPage.STAFF)}};2->{GoldMyReceipts(t);GoldOwnStats(t)}}}else{ScmOutline({slot=0}){Text("← Все сборы")};h.rows("collections").firstOrNull{it.optInt("slot")==slot}?.let{GoldCollection(t,it,role){scope.launch{refresh()}}}}}
+            ScmPage.COLLECTIONS->{if(slot==0){ScmSection("Сборы","Дневной и вечерний");ScmTabStrip(listOf("Актуальные","Архив","Мои"),collectionTab){collectionTab=it};when(collectionTab){0->{GoldRoundGrid(h.rows("collections")){slot=it};if(isStaffRole(role))ScmOutline({openPage(ScmPage.STAFF)},Modifier.fillMaxWidth()){ScmGlyph(R.drawable.ic_scm_menu);Spacer(Modifier.width(6.dp));Text("Управление сборами")}};1->{ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){Text("Архив сборов",color=GoldLight,fontWeight=FontWeight.Bold);Text("История завершённых сборов пока не предоставляется Android API.",color=MaterialTheme.colorScheme.onSurfaceVariant)}};if(role=="superadmin")ScmActionTile("Архив чеков и отчёты","В административной панели",R.drawable.ic_scm_receipt){openPage(ScmPage.STAFF)}};2->{GoldMyReceipts(t);GoldOwnStats(t)}}}else{h.rows("collections").firstOrNull{it.optInt("slot")==slot}?.let{GoldCollection(t,it,role){scope.launch{refresh()}}}}}
             ScmPage.CHAT->GoldChats(t,role,foreground)
             ScmPage.PROFILE,ScmPage.NOTIFICATIONS->{
-                if(sub.isNotEmpty())ScmOutline({sub=if(sub in listOf("notifications","updates","permissions","about","account","appearance","language"))"settings" else ""}){ScmGlyph(R.drawable.ic_scm_back);Text(if(sub in listOf("notifications","updates","permissions","about","account","appearance","language"))"Настройки" else "Профиль")}
                 when(sub){
                     "notifications"->GoldNoticeSettings(t)
                     "rating"->GoldRating(t)
