@@ -85,12 +85,12 @@ internal fun ScmButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabl
                        content: @Composable RowScope.() -> Unit) {
     val c = MaterialTheme.colorScheme
     val light = LocalScmLight.current
-    val shape = MaterialTheme.shapes.small
+    val shape = RoundedCornerShape(16.dp)
     val gradient = enabled && !light
     val interaction = remember { MutableInteractionSource() }
     val pressedModifier = modifier.then(scmPress(interaction)).heightIn(min = 48.dp)
     val styled = if (gradient) pressedModifier.shadow(3.dp,shape).clip(shape)
-        .background(goldFill()).border(1.dp,metalEdge(),shape) else pressedModifier
+        .background(goldFill()).border(1.dp,metalEdge(),shape).then(scmButtonGlint()) else pressedModifier
     Button(onClick = onClick, modifier = styled, enabled = enabled, shape = shape, interactionSource=interaction,
         colors = ButtonDefaults.buttonColors(containerColor = if (gradient) Color.Transparent else c.secondary,
             contentColor = if (light) c.onSecondary else Color(0xFF211600), disabledContainerColor=Color(0xFF3E422F),disabledContentColor=Color(0xFFD4CBA7)),
@@ -275,8 +275,8 @@ internal fun ScmPill(label: String, positive: Boolean = false) {
 @Composable
 internal fun ScmRoundStatus(open: Boolean) {
     val c = MaterialTheme.colorScheme
-    val statusColor by animateColorAsState(if (open) c.primaryContainer else c.surfaceVariant, tween(180), label = "roundStatus")
-    val statusText by animateColorAsState(if (open) c.onPrimaryContainer else c.onSurfaceVariant, tween(180), label = "roundStatusText")
+    val statusColor by animateColorAsState(if (open) c.primaryContainer else c.surfaceVariant, tween(if(LocalScmMotion.current)180 else 0), label = "roundStatus")
+    val statusText by animateColorAsState(if (open) c.onPrimaryContainer else c.onSurfaceVariant, tween(if(LocalScmMotion.current)180 else 0), label = "roundStatusText")
     Surface(color = statusColor, shape = RoundedCornerShape(50), contentColor = statusText) {
         Text(if (open) "Идёт набор" else "Закрыт", Modifier.padding(horizontal = 9.dp, vertical = 5.dp), style = MaterialTheme.typography.labelSmall,fontWeight=FontWeight.SemiBold)
     }

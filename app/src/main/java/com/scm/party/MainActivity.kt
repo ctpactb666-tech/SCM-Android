@@ -243,6 +243,8 @@ class MainActivity : FragmentActivity() {
         val vault = goldVault(this)
         setContent {
             var light by remember { mutableStateOf(false) }
+            val appearance=remember { getSharedPreferences("scm_appearance",Context.MODE_PRIVATE) }
+            var motion by remember { mutableStateOf(appearance.getBoolean("motion",true)) }
             SideEffect {
                 androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
                     isAppearanceLightStatusBars = light
@@ -250,7 +252,9 @@ class MainActivity : FragmentActivity() {
                 }
             }
             ScmTheme(light) {
-                GoldParty(vault, foreground, notificationSlot, updateOpenSignal, staffAccess, staffAuthMessage, ::authenticateStaff, ::lockStaff)
+                CompositionLocalProvider(LocalScmMotion provides motion){
+                    GoldParty(vault, foreground, notificationSlot, updateOpenSignal, staffAccess, staffAuthMessage, ::authenticateStaff, ::lockStaff, motion, { enabled -> motion=enabled;appearance.edit().putBoolean("motion",enabled).apply() })
+                }
             }
         }
     }

@@ -28,7 +28,7 @@ internal fun ScmStartup(foreground: Boolean) {
                 style=if(compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium)
             Text("Официальное приложение сообщества\nSunday City Mafia",color=Color(0xFFF1F5EF),
                 textAlign=TextAlign.Center,style=MaterialTheme.typography.bodyMedium)
-            if(foreground) CircularProgressIndicator(Modifier.size(30.dp),color=GoldMid,strokeWidth=2.dp)
+            if(foreground&&LocalScmMotion.current) CircularProgressIndicator(Modifier.size(30.dp),color=GoldMid,strokeWidth=2.dp)
             Text("Загрузка приложения…",color=GoldLight,style=MaterialTheme.typography.labelMedium)
         }
     }

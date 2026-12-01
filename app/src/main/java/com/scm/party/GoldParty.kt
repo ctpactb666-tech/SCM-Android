@@ -35,7 +35,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-@Composable internal fun GoldParty(vault:TokenVault, foreground:Boolean, notificationSlot:Int, updateSignal:Int, staffAccess:StaffAccess, staffAuthMessage:String, authenticate:(StaffIdentity)->Unit, lockStaff:()->Unit) {
+@Composable internal fun GoldParty(vault:TokenVault, foreground:Boolean, notificationSlot:Int, updateSignal:Int, staffAccess:StaffAccess, staffAuthMessage:String, authenticate:(StaffIdentity)->Unit, lockStaff:()->Unit, motion:Boolean, onMotion:(Boolean)->Unit) {
     val ctx=LocalContext.current
     val prefs=remember { ctx.getSharedPreferences("scm_gold_setup",Context.MODE_PRIVATE) }
     var configured by remember { mutableStateOf(prefs.getBoolean("done",false)) }
@@ -58,7 +58,7 @@ import org.json.JSONObject
     fun clear(){lockStaff();actorId=0;unreadChats=0;vault.clear();GoldPush.clear(ctx);token=null;home=null;verified=false;challenge=null;page=ScmPage.HOME;sub=""}
     suspend fun refresh(){val current=token?:return;try{val h=gold("/home",current);val identity=goldAction(current,"chat","profile");if(token==current){home=h;actorId=identity.optLong("uid");error=""}}catch(e:CancellationException){throw e}catch(e:Exception){if(e is ApiError && (e.status==401 || (e.status==403 && e.detail=="access_denied")))clear() else home=null;error=goldError(e)}}
     fun openPage(p:ScmPage){if(p!=ScmPage.STAFF)lockStaff();page=p;sub="";slot=0;error=""}
-    LaunchedEffect(Unit){delay(650);splash=false}
+    LaunchedEffect(Unit){delay(if(motion)650 else 180);splash=false}
     LaunchedEffect(token,foreground,configured){if(token!=null&&foreground&&configured){refresh();GoldPush.schedule(ctx);while(true){delay(30000);refresh()}}}
     LaunchedEffect(token,foreground,page){
         val t=token?:return@LaunchedEffect
@@ -108,7 +108,7 @@ import org.json.JSONObject
                     "receipts"->GoldMyReceipts(t)
                     "participation"->{ScmSection("Мои участия","Текущие заявки и накопленная статистика");GoldMyReceipts(t);GoldOwnStats(t)}
                     "account"->{ScmSection("Аккаунт","Профиль SCM Bot и аватар");GoldIdentity(t,h,true)}
-                    "appearance"->{ScmSection("Оформление","Фирменная тема Gold Emerald");ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){ScmBrandHeader("Gold Emerald");Text("Чёрно-изумрудная тема с золотыми акцентами");ScmPill("Активная тема",true)}}}
+                    "appearance"->{ScmSection("Оформление","Фирменная тема Gold Emerald");ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){ScmBrandHeader("Gold Emerald");Text("Чёрно-изумрудная тема с золотыми акцентами");ScmPill("Активная тема",true)}};ScmSettingSwitch("Анимации интерфейса","Переходы, золотые блики и эффекты нажатия",motion,onMotion)}
                     "language"->{ScmSection("Язык приложения");ScmCard(Modifier.fillMaxWidth()){Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){ScmGlyph(R.drawable.ic_scm_check);Text("Русский",Modifier.weight(1f));ScmPill("Выбран",true)}}}
                     "updates"->GoldUpdatePanel(t,role)
                     "permissions"->{ScmSection("Разрешения приложения");GoldPermissionRows()}
@@ -168,7 +168,7 @@ import org.json.JSONObject
     GoldEntryFrame(footer={
         ScmButton(done,Modifier.fillMaxWidth(),allowed){Text("Продолжить",fontWeight=FontWeight.Bold);Spacer(Modifier.width(8.dp));Icon(painterResource(R.drawable.ic_scm_arrow),null,Modifier.size(18.dp))}
         Text(if(allowed)"Готовность: $readiness из 5" else "Разрешите уведомления · $readiness из 5",Modifier.fillMaxWidth(),textAlign=TextAlign.Center,color=if(allowed)Color(0xFF81E7A8)else GoldLight,style=MaterialTheme.typography.labelMedium)
-        val progress by androidx.compose.animation.core.animateFloatAsState(readiness/5f, androidx.compose.animation.core.tween(280), label="setupProgress")
+        val progress by androidx.compose.animation.core.animateFloatAsState(readiness/5f, androidx.compose.animation.core.tween(if(LocalScmMotion.current)280 else 0), label="setupProgress")
         LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)),color=Color(0xFF58DB83),trackColor=Color(0xFF233D2B))
     }){
         ScmBrandHeader("Первоначальная настройка")

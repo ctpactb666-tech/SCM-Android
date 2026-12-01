@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+internal val LocalScmMotion = compositionLocalOf { true }
 internal val EmeraldBlack = Color(0xFF04110B)
 internal val GoldLight = Color(0xFFFFEBA4)
 internal val GoldMid = Color(0xFFD4AF37)
@@ -46,9 +47,10 @@ internal fun goldFill() = Brush.verticalGradient(0f to Color(0xFFFFF8D7), .12f t
 
 // Finite, route-keyed transitions: no duplicated screens or perpetual background animation.
 @Composable internal fun scmReveal(key: Any?, distance: Float = 9f): Modifier {
-    val value = remember(key) { Animatable(0f) }
+    val motion=LocalScmMotion.current
+    val value = remember(key,motion) { Animatable(if(motion)0f else 1f) }
     val px = with(LocalDensity.current) { distance.dp.toPx() }
-    LaunchedEffect(value) { value.animateTo(1f, tween(230, easing = FastOutSlowInEasing)) }
+    LaunchedEffect(value) { if(motion)value.animateTo(1f, tween(230, easing = FastOutSlowInEasing)) }
     return Modifier.graphicsLayer {
         alpha = .72f + .28f * value.value
         translationY = px * (1f - value.value)
@@ -64,7 +66,7 @@ internal fun Modifier.scmMetalIcon(): Modifier = graphicsLayer {
 }
 
 @Composable internal fun scmSelectedIcon(selected: Boolean): Modifier {
-    val factor by animateFloatAsState(if (selected) 1.13f else 1f, tween(180, easing = FastOutSlowInEasing), label = "navSelection")
+    val factor by animateFloatAsState(if (selected) 1.13f else 1f, tween(if(LocalScmMotion.current)180 else 0, easing = FastOutSlowInEasing), label = "navSelection")
     return Modifier.graphicsLayer { scaleX = factor; scaleY = factor }
 }
 
@@ -81,6 +83,12 @@ internal fun emeraldFill() = Brush.verticalGradient(0f to Color(0xFF193D27),.13f
             val x=w*(i-2)/7f
             val ray=Path().apply{moveTo(w*.48f,-h*.08f);lineTo(x,h*.75f);lineTo(x+w*.10f,h*.75f);close()}
             drawPath(ray,Brush.verticalGradient(listOf(Color(0x2537C67D),Color.Transparent),endY=h*.67f))
+        }
+        for(i in 0..31){
+            val x=w*((i*73+19)%101)/101f;val y=h*((i*37+7)%73)/100f
+            val r=(if(i%7==0)1.5f else .6f).dp.toPx()
+            drawCircle(if(i%7==0)Color(0x99A5FFC1)else Color(0x3371DFA2),r,Offset(x,y))
+            if(i%7==0)drawCircle(Brush.radialGradient(listOf(Color(0x3369FF9B),Color.Transparent),center=Offset(x,y),radius=r*6),r*6,Offset(x,y))
         }
         if(city){
             drawRect(Brush.radialGradient(listOf(Color(0x44E8AD35),Color.Transparent),center=Offset(w*.5f,h*.96f),radius=w*.65f))
@@ -109,7 +117,7 @@ internal fun emeraldFill() = Brush.verticalGradient(0f to Color(0xFF193D27),.13f
 
 @Composable internal fun scmPress(source: MutableInteractionSource): Modifier {
     val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if(pressed) .975f else 1f, tween(120),label="goldPress")
+    val scale by animateFloatAsState(if(pressed&&LocalScmMotion.current) .975f else 1f, tween(if(LocalScmMotion.current)120 else 0),label="goldPress")
     return Modifier.graphicsLayer { scaleX=scale;scaleY=scale }
 }
 
@@ -121,8 +129,9 @@ internal fun emeraldFill() = Brush.verticalGradient(0f to Color(0xFF193D27),.13f
 }
 
 @Composable internal fun ScmHeroMark(icon:Int, positive:Boolean=false){
-    val scale=remember{androidx.compose.animation.core.Animatable(.86f)}
-    LaunchedEffect(icon){scale.snapTo(.86f);scale.animateTo(1f,tween(260))}
+    val motion=LocalScmMotion.current
+    val scale=remember(icon,motion){Animatable(if(motion).86f else 1f)}
+    LaunchedEffect(scale){if(motion)scale.animateTo(1f,tween(260))}
     val c=if(positive)Color(0xFF54E896) else Color(0xFF45BFFF)
     Box(Modifier.fillMaxWidth().padding(vertical=6.dp),contentAlignment=Alignment.Center){
         Box(Modifier.size(94.dp).graphicsLayer{scaleX=scale.value;scaleY=scale.value}.background(Brush.radialGradient(listOf(c.copy(alpha=.28f),Color.Transparent))),contentAlignment=Alignment.Center){
@@ -158,7 +167,7 @@ internal data class ScmTileSpec(val title:String,val subtitle:String,val icon:In
 
 @Composable internal fun ScmCapacity(label:String,occupied:Int?,limit:Int?,modifier:Modifier=Modifier){
     val fraction=if(occupied!=null&&limit!=null&&limit>0)(occupied.toFloat()/limit).coerceIn(0f,1f)else 0f
-    val progress by animateFloatAsState(fraction,tween(240),label="capacity")
+    val progress by animateFloatAsState(fraction,tween(if(LocalScmMotion.current)240 else 0),label="capacity")
     Column(modifier,verticalArrangement=Arrangement.spacedBy(4.dp)){
         Text(label,style=MaterialTheme.typography.labelSmall)
         Text(if(occupied==null||limit==null)"—" else "$occupied/$limit",color=GoldLight,fontWeight=FontWeight.SemiBold)
@@ -242,5 +251,22 @@ internal data class ScmTileSpec(val title:String,val subtitle:String,val icon:In
         ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(40.dp))
         Text("SCM Party",color=GoldLight,fontFamily=FontFamily.Serif,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.headlineMedium)
         Text(subtitle,color=GoldLight,textAlign=TextAlign.Center,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleLarge)
+    }
+}
+
+/** One short highlight per composition; no background animation loop. */
+@Composable internal fun scmButtonGlint():Modifier {
+    val motion=LocalScmMotion.current
+    val phase=remember(motion){Animatable(-.6f)}
+    LaunchedEffect(phase){if(motion)phase.animateTo(1.5f,tween(700,delayMillis=120,easing=FastOutSlowInEasing))}
+    return if(!motion)Modifier else Modifier.drawWithCache {
+        onDrawWithContent {
+            drawContent()
+            val center=size.width*phase.value
+            val band=size.width*.22f
+            if(center+band>0&&center-band<size.width&&band>0f){
+                drawRect(Brush.linearGradient(listOf(Color.Transparent,Color.White.copy(alpha=.22f),Color.Transparent),start=Offset(center-band,0f),end=Offset(center+band,size.height)))
+            }
+        }
     }
 }
