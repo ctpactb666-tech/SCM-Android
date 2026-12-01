@@ -53,7 +53,7 @@ internal fun ScmTheme(light: Boolean, content: @Composable () -> Unit) {
         primaryContainer = Color(0xFF10472D), onPrimaryContainer = Color(0xFFB2F5CD),
         secondary = scmDarkGold, onSecondary = Color(0xFF211600),
         secondaryContainer = Color(0xFF403319), onSecondaryContainer = scmDarkGold,
-        background = Color(0xFF0A0A0A), onBackground = Color(0xFFF8F5EB),
+        background = Color(0xFF020805), onBackground = Color(0xFFF8F5EB),
         surface = Color(0xFF0A2119), onSurface = Color(0xFFF8F5EB),
         surfaceVariant = Color(0xFF12372A), onSurfaceVariant = Color(0xFFCEDBD0),
         outline = Color(0xFF827044), error = Color(0xFFFFAAA0), errorContainer = Color(0xFF49231F)

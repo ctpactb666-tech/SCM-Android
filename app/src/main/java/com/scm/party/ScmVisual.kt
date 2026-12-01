@@ -159,7 +159,7 @@ internal fun emeraldFill() = Brush.verticalGradient(0f to Color(0xFF23442A),.10f
     val scale=remember(icon,motion){Animatable(if(motion).86f else 1f)}
     LaunchedEffect(scale){if(motion)scale.animateTo(1f,tween(260))}
     val c=if(positive)Color(0xFF54E896) else Color(0xFF45BFFF)
-    Box(Modifier.fillMaxWidth().padding(vertical=6.dp),contentAlignment=Alignment.Center){
+    Box(Modifier.fillMaxWidth().padding(vertical=2.dp),contentAlignment=Alignment.Center){
         Box(Modifier.size(94.dp).graphicsLayer{scaleX=scale.value;scaleY=scale.value}.background(Brush.radialGradient(listOf(c.copy(alpha=.60f),c.copy(alpha=.28f),Color.Transparent))),contentAlignment=Alignment.Center){
             Box(Modifier.size(76.dp).border(2.dp,c.copy(alpha=.95f),shape=RoundedCornerShape(50)),contentAlignment=Alignment.Center){
                 Box(Modifier.size(66.dp).clip(CircleShape).background(Brush.radialGradient(if(positive)listOf(Color(0xFF2CAF42),Color(0xFF087A25),Color(0xFF063415))else listOf(Color(0xFF28B8F5),Color(0xFF0A85BF),Color(0xFF074465)))).border(1.5.dp,c,CircleShape),contentAlignment=Alignment.Center){Icon(painterResource(icon),null,Modifier.size(36.dp),tint=Color.White)}
@@ -177,8 +177,8 @@ internal data class ScmTileSpec(val title:String,val subtitle:String,val icon:In
             tiles.chunked(columns).forEach{group->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)){
                 group.forEach{tile->
                     val source=remember{MutableInteractionSource()}
-                    Surface(onClick=tile.action,interactionSource=source,modifier=Modifier.weight(1f).then(scmPress(source)).heightIn(min=if(dense)104.dp else 124.dp).shadow(3.dp,MaterialTheme.shapes.medium).border(1.dp,metalEdge(),MaterialTheme.shapes.medium),shape=MaterialTheme.shapes.medium,color=EmeraldBlack,contentColor=Color(0xFFF8F5EB)){
-                        Column(Modifier.fillMaxWidth().heightIn(min=if(dense)104.dp else 124.dp).background(emeraldFill()).scmPanelLight().padding(if(dense)7.dp else 11.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp,Alignment.CenterVertically)){
+                    Surface(onClick=tile.action,interactionSource=source,modifier=Modifier.weight(1f).then(scmPress(source)).heightIn(min=if(dense)96.dp else 112.dp).shadow(3.dp,MaterialTheme.shapes.medium).border(1.dp,metalEdge(),MaterialTheme.shapes.medium),shape=MaterialTheme.shapes.medium,color=EmeraldBlack,contentColor=Color(0xFFF8F5EB)){
+                        Column(Modifier.fillMaxWidth().heightIn(min=if(dense)96.dp else 112.dp).background(emeraldFill()).scmPanelLight().padding(if(dense)7.dp else 11.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp,Alignment.CenterVertically)){
                             Box(Modifier.size(if(dense)40.dp else 54.dp).background(Brush.radialGradient(listOf(Color(0x33F6C34C),Color.Transparent))),contentAlignment=Alignment.Center){ScmGlyph(tile.icon,Modifier.size(if(dense)32.dp else 44.dp))}
                             Text(tile.title,color=Color(0xFFF8F5EB),fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center,style=MaterialTheme.typography.titleSmall)
                             if(tile.subtitle.isNotBlank()&&!dense)Text(tile.subtitle,color=MaterialTheme.colorScheme.onSurfaceVariant,textAlign=TextAlign.Center,style=MaterialTheme.typography.labelSmall)
@@ -280,8 +280,8 @@ internal data class ScmTileSpec(val title:String,val subtitle:String,val icon:In
 }
 
 @Composable internal fun ScmBrandHeader(subtitle:String){
-    Column(Modifier.fillMaxWidth().padding(vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
-        Box(Modifier.size(42.dp).background(Brush.radialGradient(listOf(Color(0x66FFD459),Color.Transparent))),contentAlignment=Alignment.Center){ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(38.dp))}
+    Column(Modifier.fillMaxWidth().padding(vertical=2.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp)){
+        Box(Modifier.size(36.dp).background(Brush.radialGradient(listOf(Color(0x66FFD459),Color.Transparent))),contentAlignment=Alignment.Center){ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(34.dp))}
         Text("SCM Party",color=GoldLight,fontFamily=FontFamily.Serif,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.headlineSmall)
         Text(subtitle,color=Color(0xFFF8F5EB),textAlign=TextAlign.Center,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleLarge)
     }

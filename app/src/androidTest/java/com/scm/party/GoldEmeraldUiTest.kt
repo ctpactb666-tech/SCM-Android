@@ -86,13 +86,13 @@ class GoldEmeraldUiTest {
                 ScmBrandHeader("Главная")
                 ScmTileGrid(listOf(
                     ScmTileSpec("Сборы","Запись",R.drawable.ic_scm_gold_calendar){target="rounds"},
-                    ScmTileSpec("Чаты","Общение",R.drawable.ic_scm_gold_chat){target="chat"},
+                    ScmTileSpec("Мероприятия","Анонсы и расписание",R.drawable.ic_scm_gold_calendar){target="events"},
                     ScmTileSpec("Участники","Рейтинг",R.drawable.ic_scm_gold_people){target="people"},
                     ScmTileSpec("Профиль","Настройки",R.drawable.ic_scm_gold_profile){target="profile"}))
                 ScmActionTile("Оформление","Gold Emerald",R.drawable.ic_scm_settings){target="appearance"}
             }
         }}}
-        rule.onNodeWithText("Сборы").performClick()
+        rule.onNodeWithText("Сборы").performScrollTo().performClick()
         rule.runOnIdle{assertEquals("rounds",target)}
         shot("04-main-tiles")
         rule.onNodeWithText("Оформление").performScrollTo().performClick()

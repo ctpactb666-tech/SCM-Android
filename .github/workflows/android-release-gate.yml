@@ -29,5 +29,8 @@ jobs:
           SIGNED: ${{ needs.signed-candidate.result }}
         run: |
           printf 'Debug: %s\nUI: %s\nSigned candidate: %s\n' "$DEBUG" "$UI" "$SIGNED"
-          test "$DEBUG" = success && test "$UI" = success && test "$SIGNED" = success
+          if [ "$DEBUG" != success ] || [ "$UI" != success ] || [ "$SIGNED" != success ]; then
+            echo "::error::Android release gate failed"
+            exit 1
+          fi
           echo "Android CI passed; real device, production database and deployment approval remain external."
