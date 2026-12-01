@@ -75,7 +75,7 @@ internal fun ScmCard(modifier: Modifier = Modifier, content: @Composable ColumnS
     val shape = MaterialTheme.shapes.medium
     val light = LocalScmLight.current
     Surface(modifier = if(light) modifier else modifier.border(1.dp,metalEdge(),shape), shape = shape,
-        border = if(light) panelBorder() else null, color = c.surface, contentColor = c.onSurface) {
+        border = if(light) panelBorder() else null, color = c.surface, contentColor = c.onSurface,shadowElevation=if(light)0.dp else 2.dp) {
         Column(Modifier.background(if(light) Brush.verticalGradient(listOf(c.surfaceVariant,c.surface)) else emeraldFill()), content = content)
     }
 }
@@ -269,7 +269,7 @@ internal fun ScmRoundStatus(open: Boolean) {
     val statusColor by animateColorAsState(if (open) c.primaryContainer else c.surfaceVariant, tween(180), label = "roundStatus")
     val statusText by animateColorAsState(if (open) c.onPrimaryContainer else c.onSurfaceVariant, tween(180), label = "roundStatusText")
     Surface(color = statusColor, shape = RoundedCornerShape(50), contentColor = statusText) {
-        Text(if (open) "Идёт набор" else "Закрыт", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium)
+        Text(if (open) "Идёт набор" else "Закрыт", Modifier.padding(horizontal = 9.dp, vertical = 5.dp), style = MaterialTheme.typography.labelSmall,fontWeight=FontWeight.SemiBold)
     }
 }
 

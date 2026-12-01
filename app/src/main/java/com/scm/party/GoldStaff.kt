@@ -17,7 +17,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 
 private data class StaffCommand(val group:String,val action:String,val body:JSONObject,val title:String)
-@Composable internal fun GoldStaff(token:String,role:String,changed:()->Unit){
+@Composable internal fun GoldStaff(token:String,role:String,back:()->Unit,moderation:()->Unit,notifications:()->Unit,changed:()->Unit){
     val ctx=LocalContext.current;val scope=rememberCoroutineScope();var slot by remember{mutableIntStateOf(1)};var section by remember{mutableStateOf("")};var data by remember{mutableStateOf<JSONObject?>(null)};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var command by remember{mutableStateOf<StaffCommand?>(null)};var editor by remember{mutableStateOf<JSONObject?>(null)};var proof by remember{mutableStateOf<ReceiptBytes?>(null)};var proofRow by remember{mutableStateOf<JSONObject?>(null)};var query by remember{mutableStateOf("")};var noRegistration by remember{mutableStateOf(false)};var page by remember{mutableIntStateOf(0)};var from by remember{mutableStateOf(LocalDate.now().minusMonths(1).toString())};var to by remember{mutableStateOf(LocalDate.now().toString())};var reason by remember{mutableStateOf("")};var chosenUser by remember{mutableStateOf<JSONObject?>(null)};var createRound by remember{mutableStateOf(false)};var manualRound by remember{mutableStateOf<String?>(null)};var report by remember{mutableStateOf<Pair<String,GoldResponse>?>(null)}
     fun base()=json("slot" to slot)
     suspend fun load(){data=when(section){"roster"->goldAction(token,"collections","roster",base());"settings"->goldAction(token,"collections","settings",base());"live"->goldAction(token,"collections","live_settings",base());"receipts"->goldAction(token,"receipts","pending",base());"topup"->goldAction(token,"receipts","topup_pending",base());"users"->goldAction(token,"collections","users",json("section" to if(noRegistration)"no_registration" else "telegram","page" to page).apply{if(query.isNotBlank())put("query",query.trim())});"archive"->goldAction(token,"receipts","archive");"discipline"->goldAction(token,"receipts","discipline");"audit"->goldAction(token,"collections","audit");"reports"->null;else->null}}
@@ -27,6 +27,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     ScmSection("Панель администратора");ScmCard(Modifier.fillMaxWidth()){Row(Modifier.fillMaxWidth().padding(10.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGoldMedallion(if(role=="superadmin")R.drawable.ic_scm_crown else R.drawable.ic_scm_staff,diameter=38);Column(Modifier.weight(1f)){Text(staffRoleLabel(role),color=GoldLight,fontWeight=androidx.compose.ui.text.font.FontWeight.Bold);Text("Управление SCM Party",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}};if(error.isNotBlank())ScmBanner(error,true)
     if(section.isBlank()){
         ScmTileGrid(buildList{
+            add(ScmTileSpec("Управление сборами","Создание и запуск",R.drawable.ic_scm_calendar){createRound=true})
             add(ScmTileSpec("Участники и списки","Добавление и перенос",R.drawable.ic_scm_guests){open("roster")})
             add(ScmTileSpec("Проверка чеков","Оба сбора",R.drawable.ic_scm_receipt){open("receipts")})
             add(ScmTileSpec("Докупки №2","Дополнительные чеки",R.drawable.ic_scm_ticket){slot=2;open("topup")})
@@ -34,14 +35,16 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             add(ScmTileSpec("Время и реквизиты","Текущий сбор",R.drawable.ic_scm_calendar){open("live")})
             add(ScmTileSpec("Пользователи","Блокировки и права",R.drawable.ic_scm_staff){open("users")})
             add(ScmTileSpec("Архив чеков","Сохранённые документы",R.drawable.ic_scm_folder){open("archive")})
+            add(ScmTileSpec("Модерация чата","Выбор комнаты",R.drawable.ic_scm_chat){moderation()})
+            add(ScmTileSpec("Уведомления","Настройки доставки",R.drawable.ic_scm_notification){notifications()})
             add(ScmTileSpec("Журнал действий","История операций",R.drawable.ic_scm_log){open("audit")})
             if(role=="superadmin"){
                 add(ScmTileSpec("Отчёты","PDF и реестры",R.drawable.ic_scm_ranking){open("reports")})
                 add(ScmTileSpec("Дисциплина","Выговоры",R.drawable.ic_scm_warning){open("discipline")})
                 add(ScmTileSpec("Управление релизами","Подписанные APK",R.drawable.ic_scm_download){open("releases")})
             }
-        })
-        ScmButton({createRound=true},Modifier.fillMaxWidth()){Text("+ Создать сбор")}
+        },dense=true)
+        ScmOutline(back,Modifier.fillMaxWidth()){ScmGlyph(R.drawable.ic_scm_home);Spacer(Modifier.width(8.dp));Text("Назад в приложение")}
     }
     else {ScmOutline({open("")},Modifier.fillMaxWidth()){Text("← Панель управления")};if(section in listOf("roster","settings","live","receipts","reports"))Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){for(i in 1..2)ScmOutline({slot=i},Modifier.weight(1f),!busy){Text(if(slot==i)"✓ Сбор №$i" else "Сбор №$i")}};ScmOutline({scope.launch{task{load()}}},Modifier.fillMaxWidth(),!busy){Text("Обновить")}}
     Column(Modifier.fillMaxWidth().then(scmReveal(section,6f)),verticalArrangement=Arrangement.spacedBy(9.dp)){

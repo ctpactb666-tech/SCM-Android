@@ -41,7 +41,7 @@ internal val EmeraldBlack = Color(0xFF04110B)
 internal val GoldLight = Color(0xFFFFEBA4)
 internal val GoldMid = Color(0xFFD4AF37)
 internal val GoldDeep = Color(0xFF795112)
-internal fun metalEdge() = Brush.linearGradient(listOf(GoldDeep, GoldLight, GoldMid, GoldDeep, GoldLight))
+internal fun metalEdge() = Brush.linearGradient(listOf(Color(0xFF76511D),Color(0xFFFFF1B5),GoldMid,Color(0xFF93641D),GoldLight,GoldDeep))
 internal fun goldFill() = Brush.verticalGradient(0f to Color(0xFFFFF8D7), .12f to Color(0xFFFFE489), .46f to Color(0xFFF2C347), .60f to Color(0xFFD69A14), .85f to Color(0xFFFFCC43), 1f to Color(0xFFFFE798))
 
 // Finite, route-keyed transitions: no duplicated screens or perpetual background animation.
@@ -75,21 +75,22 @@ internal fun emeraldFill() = Brush.verticalGradient(0f to Color(0xFF193D27),.13f
     Canvas(modifier) {
         val w=size.width; val h=size.height
         if(w<=0f || h<=0f) return@Canvas
-        drawRect(Brush.verticalGradient(listOf(Color(0xFF08251A),EmeraldBlack,Color(0xFF020805))))
+        drawRect(Brush.verticalGradient(0f to Color(0xFF02110A),.34f to Color(0xFF03190E),.76f to Color(0xFF020B06),1f to Color(0xFF010503)))
         drawRect(Brush.radialGradient(listOf(Color(0x66329D65),Color(0x00102F20)),center=Offset(w*.48f,h*.05f),radius=w*.9f))
-        for(i in 0..6){
-            val x=w*(i-1)/5f
+        for(i in 0..9){
+            val x=w*(i-2)/7f
             val ray=Path().apply{moveTo(w*.48f,-h*.08f);lineTo(x,h*.75f);lineTo(x+w*.10f,h*.75f);close()}
-            drawPath(ray,Brush.verticalGradient(listOf(Color(0x1937C67D),Color.Transparent),endY=h*.72f))
+            drawPath(ray,Brush.verticalGradient(listOf(Color(0x2537C67D),Color.Transparent),endY=h*.67f))
         }
         if(city){
+            drawRect(Brush.radialGradient(listOf(Color(0x44E8AD35),Color.Transparent),center=Offset(w*.5f,h*.96f),radius=w*.65f))
             val horizon=h*.965f;val unit=w/24f
             val heights=intArrayOf(3,5,2,7,4,9,5,12,8,4,7,10,5,3,8,4,6,3,5,8,4,2,6,3)
             heights.forEachIndexed{i,n->
                 val bh=n*h*.0048f;val x=i*unit
                 drawRect(Color(0xFF09140C),Offset(x,horizon-bh),Size(unit*.83f,bh))
-                drawLine(Color(0xA6D4AF37),Offset(x,horizon-bh),Offset(x+unit*.83f,horizon-bh),1.dp.toPx())
-                for(j in 1..n){if(j%3!=0)drawRect(Color(0x80EAC45E),Offset(x+unit*.24f,horizon-j*h*.0042f),Size(unit*.15f,h*.003f))}
+                drawLine(Color(0x80D4AF37),Offset(x,horizon-bh),Offset(x+unit*.83f,horizon-bh),.8.dp.toPx())
+                for(j in 1..n){if(j%3!=0)for(col in 0..1)drawRect(Color(0xB3F8CF70),Offset(x+unit*(.18f+col*.33f),horizon-j*h*.0042f),Size(unit*.13f,h*.0018f))}
             }
             // Bridge cables, golden waterfront reflections and a crown-like central spire.
             val deck = horizon-h*.007f
@@ -133,19 +134,19 @@ internal fun emeraldFill() = Brush.verticalGradient(0f to Color(0xFF193D27),.13f
 }
 
 internal data class ScmTileSpec(val title:String,val subtitle:String,val icon:Int,val action:()->Unit)
-@Composable internal fun ScmTileGrid(tiles:List<ScmTileSpec>){
+@Composable internal fun ScmTileGrid(tiles:List<ScmTileSpec>,dense:Boolean=false){
     BoxWithConstraints(Modifier.fillMaxWidth()){
         val fontScale=LocalDensity.current.fontScale
-        val columns=if(maxWidth>=680.dp&&fontScale<=1.15f)3 else if(maxWidth>=288.dp&&fontScale<=1.3f)2 else 1
+        val columns=if((maxWidth>=680.dp || (dense&&maxWidth>=300.dp))&&fontScale<=1.15f)3 else if(maxWidth>=288.dp&&fontScale<=1.3f)2 else 1
         Column(verticalArrangement=Arrangement.spacedBy(9.dp)){
             tiles.chunked(columns).forEach{group->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)){
                 group.forEach{tile->
                     val source=remember{MutableInteractionSource()}
-                    Surface(onClick=tile.action,interactionSource=source,modifier=Modifier.weight(1f).then(scmPress(source)).heightIn(min=108.dp).border(1.dp,metalEdge(),MaterialTheme.shapes.medium),shape=MaterialTheme.shapes.medium,color=EmeraldBlack,contentColor=Color(0xFFF8F5EB)){
-                        Column(Modifier.fillMaxWidth().background(emeraldFill()).padding(10.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp)){
-                            ScmGoldMedallion(tile.icon,diameter=40)
+                    Surface(onClick=tile.action,interactionSource=source,modifier=Modifier.weight(1f).then(scmPress(source)).heightIn(min=if(dense)104.dp else 124.dp).shadow(3.dp,MaterialTheme.shapes.medium).border(1.dp,metalEdge(),MaterialTheme.shapes.medium),shape=MaterialTheme.shapes.medium,color=EmeraldBlack,contentColor=Color(0xFFF8F5EB)){
+                        Column(Modifier.fillMaxWidth().heightIn(min=if(dense)104.dp else 124.dp).background(emeraldFill()).padding(if(dense)7.dp else 11.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp,Alignment.CenterVertically)){
+                            ScmGlyph(tile.icon,Modifier.size(if(dense)34.dp else 44.dp))
                             Text(tile.title,color=GoldLight,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center,style=MaterialTheme.typography.titleSmall)
-                            if(tile.subtitle.isNotBlank())Text(tile.subtitle,color=MaterialTheme.colorScheme.onSurfaceVariant,textAlign=TextAlign.Center,style=MaterialTheme.typography.labelSmall)
+                            if(tile.subtitle.isNotBlank()&&!dense)Text(tile.subtitle,color=MaterialTheme.colorScheme.onSurfaceVariant,textAlign=TextAlign.Center,style=MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -165,20 +166,47 @@ internal data class ScmTileSpec(val title:String,val subtitle:String,val icon:In
     }
 }
 
-@Composable internal fun ScmRoundArtwork(slot:Int){
+// Native vector-style lounge artwork. No downloaded photos or fabricated event data.
+@Composable internal fun ScmRoundArtwork(slot:Int,modifier:Modifier=Modifier.fillMaxWidth().height(132.dp)){
     val shape=MaterialTheme.shapes.medium
-    Box(Modifier.fillMaxWidth().height(108.dp).clip(shape).border(1.dp,metalEdge(),shape)){
-        ScmAtmosphere(Modifier.matchParentSize(),city=true)
-        Row(Modifier.align(Alignment.CenterStart).padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-            ScmGoldMedallion(R.drawable.ic_scm_crown,diameter=52)
-            Column{Text("SCM PARTY",color=GoldLight,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleLarge);Text(if(slot==1)"ДНЕВНОЙ СБОР" else "ВЕЧЕРНИЙ СБОР",color=GoldMid,style=MaterialTheme.typography.labelMedium)}
+    Box(modifier.clip(shape).border(1.dp,metalEdge(),shape)){
+        Canvas(Modifier.matchParentSize()){
+            val w=size.width;val h=size.height
+            if(w<=0f||h<=0f)return@Canvas
+            drawRect(Brush.verticalGradient(listOf(Color(0xFF081B33),Color(0xFF382042),Color(0xFFAD5C45),Color(0xFF10140C))))
+            drawRect(Brush.radialGradient(listOf(Color(0x77F0A55F),Color.Transparent),center=Offset(w*.72f,h*.58f),radius=w*.48f))
+            val heights=intArrayOf(3,7,4,9,5,12,8,6,10,4,8,6,11,5,7,4,9,5)
+            val unit=w/heights.size
+            heights.forEachIndexed{i,n->
+                val x=i*unit;val top=h*.64f-n*h*.026f
+                drawRect(Color(0xFF101528),Offset(x,top),Size(unit*.85f,h*.64f-top))
+                for(j in 1..n)for(col in 0..1)if((i+j+col)%4!=0)drawRect(if((i+j)%3==0)Color(0xFFFFC86B)else Color(0xFF7D91B5),Offset(x+unit*(.18f+col*.32f),h*.64f-j*h*.024f),Size(unit*.11f,h*.008f))
+            }
+            drawRect(Color(0xFF24180F),Offset(0f,h*.73f),Size(w,h*.27f))
+            for(i in 0..4){
+                val x=w*i/4f
+                drawLine(Color(0xFF080F10),Offset(x,0f),Offset(x,h*.77f),w*.016f)
+                drawLine(Color(0xFFBB7B36),Offset(x+w*.008f,0f),Offset(x+w*.008f,h*.77f),1.dp.toPx())
+            }
+            drawLine(Color(0xFFDAA65A),Offset(0f,h*.76f),Offset(w,h*.76f),2.dp.toPx())
+            for(i in 0..2){
+                val x=w*(.20f+i*.30f);val y=h*.86f
+                drawOval(Color(0xFF4F2C17),Offset(x-w*.12f,y-h*.05f),Size(w*.24f,h*.10f))
+                drawOval(Color(0xFFB97B38),Offset(x-w*.09f,y-h*.055f),Size(w*.18f,h*.052f))
+                drawCircle(Color(0x66FFCC70),h*.09f,Offset(x,y-h*.055f))
+                drawCircle(Color(0xFFFFE4A4),h*.016f,Offset(x,y-h*.055f))
+            }
+            drawRect(Brush.verticalGradient(0f to Color(0x66000000),.45f to Color.Transparent,1f to Color(0x77000000)))
+        }
+        Surface(Modifier.align(Alignment.BottomStart).padding(8.dp),shape=RoundedCornerShape(6.dp),color=Color(0xDD06140C),contentColor=GoldLight){
+            Text(if(slot==1)"ДНЕВНОЙ СБОР" else "ВЕЧЕРНИЙ СБОР",Modifier.padding(horizontal=8.dp,vertical=4.dp),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)
         }
     }
 }
 
 @Composable internal fun ScmTabStrip(labels: List<String>, selected: Int, enabled: Boolean = true, onSelect: (Int) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val compact = maxWidth < (labels.size * 94).dp || LocalDensity.current.fontScale > 1.25f
+        val compact = maxWidth < (labels.size * 76).dp || LocalDensity.current.fontScale > 1.3f
         if (compact) Column(verticalArrangement=Arrangement.spacedBy(5.dp)) {
             labels.forEachIndexed { i, title ->
                 if(i==selected) ScmButton({onSelect(i)}, Modifier.fillMaxWidth(), enabled){Text(title)}
