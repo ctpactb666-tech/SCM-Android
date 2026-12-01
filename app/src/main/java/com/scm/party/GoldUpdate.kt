@@ -63,6 +63,9 @@ private data class Release(val code:Long,val name:String,val sha:String,val size
 private suspend fun latestRelease(token:String):Release? =
     goldAction(token,"chat","release_latest",json("version_code" to BuildConfig.VERSION_CODE)).optJSONObject("release")?.takeIf{it.optLong("version_code")>BuildConfig.VERSION_CODE}?.let(Release::parse)
 
+private suspend fun candidateRelease(token:String):Release? =
+    goldAction(token,"chat","release_candidate_latest").optJSONObject("release")?.let(Release::parse)
+
 private fun updatesDir(ctx:Context)=File(ctx.cacheDir,"updates").apply{mkdirs()}
 private fun cachedApk(ctx:Context,r:Release)=File(updatesDir(ctx),r.sha+".apk")
 private fun validFile(ctx:Context,file:File,r:Release):Boolean=file.isFile&&file.length()==r.size&&hashFile(file)==r.sha&&runCatching{verifiedApk(ctx,file,r.code)}.isSuccess
@@ -110,6 +113,10 @@ private suspend fun publishRelease(ctx:Context,token:String,uri:Uri,notes:String
 @Composable internal fun GoldUpdatePanel(token:String,role:String?){
     val ctx=LocalContext.current;val scope=rememberCoroutineScope()
     var release by remember(token){mutableStateOf<Release?>(null)}
+    var candidate by remember(token){mutableStateOf<Release?>(null)}
+    var promote by remember(token){mutableStateOf(false)}
+    var installedCandidate by remember(token){mutableStateOf(false)}
+    var candidateError by remember(token){mutableStateOf("")}
     var history by remember(token){mutableStateOf<List<JSONObject>?>(null)}
     var busy by remember{mutableStateOf(false)};var checked by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf("")};var success by remember{mutableStateOf("")}
@@ -121,7 +128,7 @@ private suspend fun publishRelease(ctx:Context,token:String,uri:Uri,notes:String
     var activationError by remember(token){mutableStateOf("")}
     var ownerDenied by remember(token){mutableStateOf(false)}
     suspend fun activationStatus(){try{activation=goldAction(token,"chat","release_activation_status");ownerDenied=false;activationError=""}catch(e:CancellationException){throw e}catch(e:Exception){activation=null;activationCode="";history=null;uploadFile=null;ownerDenied=e is ApiError&&e.status==403;activationError=if(ownerDenied)"" else goldError(e)}}
-    suspend fun latest(){if(role=="superadmin"){activationStatus();releaseReady=try{gold("/health").takeIf{it.has("release_ready")}?.optBoolean("release_ready")}catch(e:CancellationException){throw e}catch(_:Exception){null}};val r=latestRelease(token);release=r;downloaded=if(r!=null)withContext(Dispatchers.IO){cachedApk(ctx,r).takeIf{validFile(ctx,it,r)}}else null;checked=true}
+    suspend fun latest(){if(role=="superadmin"){activationStatus();releaseReady=try{gold("/health").takeIf{it.has("release_ready")}?.optBoolean("release_ready")}catch(e:CancellationException){throw e}catch(_:Exception){null}};val public=latestRelease(token);candidate=null;candidateError="";installedCandidate=false;if(activation?.optBoolean("activated")==true){try{candidate=candidateRelease(token);val staged=candidate;if(staged!=null&&staged.code==BuildConfig.VERSION_CODE.toLong()){installedCandidate=withContext(Dispatchers.IO){runCatching{hashFile(File(ctx.applicationInfo.sourceDir))==staged.sha}.getOrDefault(false)}}}catch(e:CancellationException){throw e}catch(e:Exception){candidateError=goldError(e)}};val r=candidate?.takeIf{it.code>BuildConfig.VERSION_CODE}?:public;release=r;downloaded=if(r!=null)withContext(Dispatchers.IO){cachedApk(ctx,r).takeIf{validFile(ctx,it,r)}}else null;checked=true}
     suspend fun task(f:suspend ()->Unit){if(busy)return;busy=true;error="";success="";try{f()}catch(e:CancellationException){throw e}catch(e:Exception){error=if(e is IllegalArgumentException||e is IllegalStateException)e.message.orEmpty().ifBlank{goldError(e)}else goldError(e)}finally{busy=false;progress=-1}}
     LaunchedEffect(token,role){if(role!="superadmin"){activation=null;activationCode="";history=null;uploadFile=null;ownerDenied=false};task{latest()}}
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uploadFile=it}
@@ -131,15 +138,15 @@ private suspend fun publishRelease(ctx:Context,token:String,uri:Uri,notes:String
     if(success.isNotBlank())ScmBanner(success)
     ScmOutline({scope.launch{task{latest()}}},Modifier.fillMaxWidth(),!busy){ScmGlyph(R.drawable.ic_scm_refresh);Spacer(Modifier.width(6.dp));Text("Проверить обновления")}
     if(busy&&progress<0)LinearProgressIndicator(Modifier.fillMaxWidth(),color=GoldMid)
-    if(checked&&release==null&&error.isBlank())ScmBanner("Установлена актуальная версия или новые выпуски ещё не опубликованы.")
+    if(checked&&release==null&&error.isBlank()&&candidate==null)ScmBanner("Новых опубликованных обновлений нет. Установлена ${BuildConfig.VERSION_NAME}. Сборка GitHub появится после передачи в каталог SCM.")
     release?.let{r->ScmCard(Modifier.fillMaxWidth()){
         Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
-            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGoldMedallion(R.drawable.ic_scm_download,diameter=44);Column(Modifier.weight(1f)){Text("Доступна версия ${r.name}",color=GoldLight,style=MaterialTheme.typography.titleMedium);Text("${"%.1f".format(java.util.Locale.US,r.size/1048576.0)} МБ",style=MaterialTheme.typography.bodySmall)}}
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGoldMedallion(R.drawable.ic_scm_download,diameter=44);Column(Modifier.weight(1f)){Text(if(candidate==r)"Закрытая сборка ${r.name}" else "Доступна версия ${r.name}",color=GoldLight,style=MaterialTheme.typography.titleMedium);Text("${"%.1f".format(java.util.Locale.US,r.size/1048576.0)} МБ",style=MaterialTheme.typography.bodySmall)}}
             if(r.notes.isNotBlank())Text(r.notes)
             if(progress>=0){LinearProgressIndicator(progress={progress/100f},modifier=Modifier.fillMaxWidth(),color=GoldMid);Text("Загрузка: $progress%")}
             if(downloaded==null)ScmButton(enabled=!busy&&!BuildConfig.DEBUG,onClick={scope.launch{task{progress=0;downloaded=downloadRelease(ctx,token,r){progress=it}}}},modifier=Modifier.fillMaxWidth()){Text("Скачать и проверить APK")}
             else {ScmPill("APK проверен",true);ScmButton(enabled=!busy,onClick={scope.launch{task{
-                val f=requireNotNull(downloaded);val fresh=latestRelease(token)
+                val f=requireNotNull(downloaded);val fresh=if(candidate==r)candidateRelease(token) else latestRelease(token)
                 require(fresh==r){"Выпуск изменён. Проверьте обновления заново."}
                 require(withContext(Dispatchers.IO){validFile(ctx,f,r)}){"APK не прошёл повторную проверку"}
                 if(!ScmUpdates.permission(ctx)){ScmUpdates.openPermission(ctx);success="Разрешите установку из SCM Party и снова нажмите «Установить»."}
@@ -148,7 +155,7 @@ private suspend fun publishRelease(ctx:Context,token:String,uri:Uri,notes:String
         }
     }}
     if(role=="superadmin"&&!ownerDenied){
-        ScmSection("Управление релизами","Публикация только после подтверждения")
+        ScmSection("Управление релизами","Сначала личный тест, затем выпуск для всех")
         if(activationError.isNotBlank())ScmBanner(activationError,true)
         val grant=activation
         if(grant?.optBoolean("activated")==true){ScmCard(Modifier.fillMaxWidth()){Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmReadyMark();Text("Управление обновлениями активировано",Modifier.weight(1f),color=GoldLight)}}}
@@ -161,12 +168,15 @@ private suspend fun publishRelease(ctx:Context,token:String,uri:Uri,notes:String
             }}
         }else if(grant!=null)ScmBanner("Активация не настроена на сервере.",true)
         if(grant?.optBoolean("activated")==true){
+        if(candidateError.isNotBlank())ScmBanner("Закрытый каталог: $candidateError",true)
+        candidate?.let{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){Text("Закрытый выпуск ${r.name}",color=GoldLight);ScmPill("Только владелец",true);Text(if(installedCandidate)"Установлен именно этот APK. Проверьте приложение перед выпуском." else "Сначала скачайте и установите эту сборку на своём телефоне.");ScmButton({promote=true},Modifier.fillMaxWidth(),!busy&&installedCandidate){Text("Выпустить в массы")}}}}
         ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){Text("Серверная проверка подписи",color=GoldLight);ScmPill(when(releaseReady){true->"Настроена";false->"Не настроена";null->"Статус недоступен"},releaseReady==true);if(releaseReady!=true)Text("Администратору сервера необходимо настроить публичный отпечаток сертификата и инструменты проверки.",style=MaterialTheme.typography.bodySmall)}}
         OutlinedTextField(notes,{notes=it.take(1000)},label={Text("Описание изменений")},modifier=Modifier.fillMaxWidth())
-        ScmOutline({picker.launch(arrayOf("application/vnd.android.package-archive","application/octet-stream"))},Modifier.fillMaxWidth(),!busy&&!BuildConfig.DEBUG&&releaseReady==true){Text("Выбрать подписанный APK")}
+        ScmOutline({picker.launch(arrayOf("application/vnd.android.package-archive","application/octet-stream"))},Modifier.fillMaxWidth(),!busy&&!BuildConfig.DEBUG&&releaseReady==true){Text("Загрузить APK для личного теста")}
         ScmOutline({scope.launch{task{history=goldAction(token,"chat","release_history").rows("releases")}}},Modifier.fillMaxWidth(),!busy){Text("История релизов")}
         history?.forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp)){Text(r.str("version_name"),color=GoldLight);Text(r.str("notes"),style=MaterialTheme.typography.bodySmall)}}}
         }
     }
-    uploadFile?.takeIf{role=="superadmin"&&activation?.optBoolean("activated")==true}?.let{uri->ScmDialog(onDismissRequest={if(!busy)uploadFile=null},title={Text("Опубликовать обновление?")},text={Text("APK проверяется по пакету, сертификату и версии. После подтверждения новая версия станет доступна пользователям.")},confirmButton={ScmButton(enabled=!busy,onClick={scope.launch{task{publishRelease(ctx,token,uri,notes);uploadFile=null;latest();success="Выпуск опубликован"}}}){Text("Опубликовать")}},dismissButton={TextButton(enabled=!busy,onClick={uploadFile=null}){Text("Отмена")}})}
+    if(promote&&installedCandidate)candidate?.let{r->ScmDialog(onDismissRequest={if(!busy)promote=false},title={Text("Выпустить версию ${r.name} в массы?")},text={Text("Подтвердите, что лично проверили эту сборку. После публикации обновление станет доступно всем пользователям SCM Party.")},confirmButton={ScmButton(enabled=!busy,onClick={scope.launch{task{require(withContext(Dispatchers.IO){hashFile(File(ctx.applicationInfo.sourceDir))==r.sha}){"Установите именно тестируемый APK"};goldAction(token,"chat","release_promote",json("version_code" to r.code,"sha256" to r.sha,"tested" to true,"confirm" to true));promote=false;latest();success="Выпуск опубликован для всех пользователей"}}}){Text("Проверил · выпустить")}},dismissButton={TextButton(onClick={promote=false}){Text("Отмена")}})}
+    uploadFile?.takeIf{role=="superadmin"&&activation?.optBoolean("activated")==true}?.let{uri->ScmDialog(onDismissRequest={if(!busy)uploadFile=null},title={Text("Загрузить закрытую сборку?")},text={Text("APK проверяется по пакету, сертификату и версии. Он будет доступен только владельцу до отдельного подтверждения выпуска.")},confirmButton={ScmButton(enabled=!busy,onClick={scope.launch{task{publishRelease(ctx,token,uri,notes);uploadFile=null;latest();success="Закрытая сборка загружена"}}}){Text("Загрузить для теста")}},dismissButton={TextButton(enabled=!busy,onClick={uploadFile=null}){Text("Отмена")}})}
 }
