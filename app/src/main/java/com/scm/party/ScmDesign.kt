@@ -176,7 +176,7 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
         }
         HorizontalDivider(color = colors.secondary.copy(alpha = .45f))
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.secondary)
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
             Row(Modifier.fillMaxSize()) {
                 if (connected && wide) Surface(Modifier.width(104.dp).fillMaxHeight(), color = colors.surface) {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
@@ -194,7 +194,7 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
                 }
             }
         }
-        if (connected) BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (connected) Box(Modifier.fillMaxWidth()) {
             if (!wide) Column {
                 HorizontalDivider(color = colors.secondary.copy(alpha = .45f))
                 NavigationBar(containerColor = colors.surface, tonalElevation = 0.dp) {
