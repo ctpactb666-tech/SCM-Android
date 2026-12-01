@@ -20,6 +20,8 @@ android {
         require(apiBase.matches(Regex("https://[A-Za-z0-9.-]+/api/party/android/?")))
         buildConfigField("String", "PARTY_API_BASE", "\"$apiBase\"")
     }
+    // Match debug resource processing: preserve the original SCM PNG without release-only crunching.
+    buildTypes.getByName("release").isCrunchPngs = false
     val signingPath = System.getenv("SCM_RELEASE_KEYSTORE")
     if (!signingPath.isNullOrBlank()) {
         signingConfigs.create("scmRelease") {
