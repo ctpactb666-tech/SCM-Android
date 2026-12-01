@@ -11,6 +11,7 @@ case "$2" in
   notificationCardOpensExactReceipt) screenshot=08-notifications.png ;;
   fullRoundReadOnly) screenshot=09-full-round.png ;;
   staffModesSeparate) screenshot=10-staff-modes.png ;;
+  overlayDemoLocalOnlyAndControls) screenshot=overlay-test-panel.png ;;
   *) exit 2 ;;
 esac
 mkdir -p ui-audit
