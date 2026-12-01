@@ -176,7 +176,7 @@ internal data class ScmTileSpec(val title:String,val subtitle:String,val icon:In
 @Composable internal fun ScmTileGrid(tiles:List<ScmTileSpec>,dense:Boolean=false){
     BoxWithConstraints(Modifier.fillMaxWidth()){
         val fontScale=LocalDensity.current.fontScale
-        val columns=if((maxWidth>=680.dp || (dense&&maxWidth>=300.dp))&&fontScale<=1.15f)3 else if(maxWidth>=288.dp&&fontScale<=1.3f)2 else 1
+        val columns=if((maxWidth>=680.dp || (dense&&maxWidth>=328.dp))&&fontScale<=1.15f)3 else if(maxWidth>=288.dp&&fontScale<=1.3f)2 else 1
         Column(verticalArrangement=Arrangement.spacedBy(9.dp)){
             tiles.chunked(columns).forEach{group->Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(9.dp)){
                 group.forEach{tile->

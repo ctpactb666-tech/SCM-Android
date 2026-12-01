@@ -36,11 +36,38 @@ private fun openTon(ctx:Context,wallet:String,nano:Long,memo:String){
         ctx.startActivity(Intent(Intent.ACTION_VIEW,uri))
     }catch(_:Exception){Toast.makeText(ctx,"Откройте TON-кошелёк вручную и сохраните код перевода",Toast.LENGTH_LONG).show()}
 }
+internal const val SCM_FOUNDATION = "Август 2026"
+internal const val SCM_WALT_LINK = "https://t.me/walt"
+internal const val SCM_DEFAULT_HISTORY = "В августе 2026 года началась история SCM Party — Sunday City Mafia. По инициативе Марии (@Scm_maria) и благодаря работе разработчика @Ivan_Amen появилась идея объединить участников сообщества, сделать организацию сборов удобнее, а общение — ближе.\n\nПервые шаги. Всё началось с Telegram-бота: записи на сборы, списков участников и управления заявками. Постепенно появились дневные и вечерние сборы, роли дилера, спонсора и гостя, билеты-пропуска, проверка чеков и инструменты администрации.\n\nНовый этап. SCM Party вырос в самостоятельное Android-приложение. Профили, уведомления, общий чат, отчёты и игровой оверлей объединяют важные возможности в одном месте. Мы совершенствуем интерфейс, исправляем ошибки и стремимся сделать каждое обновление удобнее предыдущего.\n\nЛюди — наша главная ценность. За каждым улучшением стоят идеи, предложения и помощь участников. Особая благодарность тестерам и всем, кто помогает находить ошибки, делится обратной связью и верит в развитие проекта.\n\nУверенно в будущее. Нас вдохновляет наше сообщество, желание создавать новое и делать привычные вещи лучше. Мы не останавливаемся на достигнутом: впереди новые возможности, более удобные инструменты и дальнейшее развитие SCM. Вместе мы строим пространство, в котором важен каждый участник.\n\nSCM Party — больше, чем приложение. Это команда, общие цели и движение вперёд. Спасибо, что вы с нами!"
+private fun openWalt(ctx:Context){
+    try{ctx.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(SCM_WALT_LINK)))}
+    catch(_:Exception){Toast.makeText(ctx,"Не удалось открыть Walt в Telegram",Toast.LENGTH_SHORT).show()}
+}
+@Composable internal fun GoldScmHistory(founded:String,history:String){
+    ScmSection("История SCM","Sunday City Mafia")
+    ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+            ScmGoldMedallion(R.drawable.ic_scm_calendar,diameter=46)
+            Column(Modifier.weight(1f)){Text("Дата основания",style=MaterialTheme.typography.labelMedium);Text(founded.ifBlank{SCM_FOUNDATION},color=GoldLight,style=MaterialTheme.typography.titleLarge)}
+        }
+        HorizontalDivider(color=GoldDeep)
+        history.ifBlank{SCM_DEFAULT_HISTORY}.split(Regex("\\n\\s*\\n")).filter{it.isNotBlank()}.forEachIndexed{i,paragraph->
+            if(i>0)HorizontalDivider(color=GoldDeep.copy(alpha=.45f))
+            val title=paragraph.substringBefore(". ")
+            if(i>0&&title.length<=38&&paragraph.contains(". ")){
+                Text(title,color=GoldLight,style=MaterialTheme.typography.titleMedium)
+                Text(paragraph.substringAfter(". "),style=MaterialTheme.typography.bodyMedium)
+            }else Text(paragraph,style=MaterialTheme.typography.bodyMedium)
+        }
+    }}
+}
+@Composable private fun GoldWaltTile(ctx:Context){
+    ScmActionTile("Кошелёк Walt","t.me/walt · открыть в Telegram",R.drawable.ic_scm_wallet){openWalt(ctx)}
+}
 internal fun scmCreditIcon(role:String):Int=when(role){
     "Заказчик"->R.drawable.ic_scm_crown
     "Разработчик"->R.drawable.ic_scm_code
     "Тестер"->R.drawable.ic_scm_test
-    "Модератор"->R.drawable.ic_scm_staff
     else->R.drawable.ic_scm_heart
 }
 @Composable internal fun GoldAboutOfflineTeam(onContact:(String)->Unit){
@@ -75,33 +102,27 @@ internal fun scmCreditIcon(role:String):Int=when(role){
     ScmBrandHeader("О приложении")
     ScmCard(Modifier.fillMaxWidth()){Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){ScmGoldMedallion(R.drawable.ic_scm_crown,diameter=46);Column(Modifier.weight(1f)){Text("Sunday City Mafia",color=GoldLight,style=MaterialTheme.typography.titleMedium);Text("Версия "+BuildConfig.VERSION_NAME,style=MaterialTheme.typography.bodySmall);Text("Официальное приложение сообщества",style=MaterialTheme.typography.labelSmall)}}}
     ScmActionTile("Поддержка","Личное обращение к администрации",R.drawable.ic_scm_support,onClick=onSupport)
+    GoldWaltTile(ctx)
     if(error.isNotBlank())ScmBanner("Не удалось обновить сведения. "+error,true)
     ScmOutline({task{reload()}},Modifier.fillMaxWidth(),!busy){Text("Обновить сведения")}
     if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
     if(data==null){
-        ScmSection("История SCM","Основные сведения")
-        ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-            Text("SCM Party создан по инициативе Марии. Проект вырос из Telegram-бота для сборов в Android-приложение с уведомлениями, чатами и игровым оверлеем.")
-            Text("Актуальная история, состав команды и благодарности загружаются с сервера.",style=MaterialTheme.typography.bodySmall)
-        }}
+        GoldScmHistory(SCM_FOUNDATION,SCM_DEFAULT_HISTORY)
         GoldAboutOfflineTeam{openContact(ctx,it)}
         GoldDonationUnavailable(busy){task{reload()}}
     }
     data?.let{d->
-        ScmSection("История SCM","Sunday City Mafia")
-        ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-            Text(d.str("founded").ifBlank{"Дата основания уточняется"},color=GoldLight)
-            Text(d.str("history"))
-        }}
+        GoldScmHistory(d.str("founded"),d.str("history"))
         ScmSection("Команда SCM","Спасибо всем, кто помогает развитию проекта")
-        d.rows("team").forEach{r->
+        d.rows("team").filter{it.str("role")!="Модератор"}.forEach{r->
             ScmActionTile(r.str("name").ifBlank{r.str("contact")},r.str("role")+" · "+r.str("contact"),scmCreditIcon(r.str("role"))){openContact(ctx,r.str("contact"))}
         }
         if(d.optBoolean("can_edit"))ScmOutline({editing=true},Modifier.fillMaxWidth(),!busy&&error.isBlank()){Text("Редактировать историю и команду")}
         ScmSection("Добавь благодарности","Добровольная поддержка разработки")
         ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){ScmGoldMedallion(R.drawable.ic_scm_heart,diameter=42);Text("Поддержать SCM в TON",color=GoldLight,style=MaterialTheme.typography.titleMedium)}
-            Text("Пожертвования в TON не дают игровых преимуществ и не пополняют игровой баланс.",style=MaterialTheme.typography.bodySmall)
+            Text("Пожертвования в TON (GRAM) добровольны, не дают игровых преимуществ и не пополняют игровой баланс.",style=MaterialTheme.typography.bodySmall)
+            Text("Адрес получателя в сети TON",color=GoldLight,style=MaterialTheme.typography.labelMedium)
             Text(d.str("wallet"),style=MaterialTheme.typography.bodySmall)
             ScmOutline({shortlistCopy(ctx,d.str("wallet"))},Modifier.fillMaxWidth(),d.str("wallet").isNotBlank()){Text("Скопировать адрес кошелька")}
             Text("Создайте платёж с уникальным кодом. Без него перевод не будет связан с вашим профилем.",style=MaterialTheme.typography.bodySmall)
@@ -128,6 +149,7 @@ internal fun scmCreditIcon(role:String):Int=when(role){
                         ScmOutline({shortlistCopy(ctx,r.str("memo"))},Modifier.fillMaxWidth()){Text("Скопировать код перевода")}
                         ScmOutline({shortlistCopy(ctx,d.str("wallet"))},Modifier.fillMaxWidth()){Text("Скопировать адрес кошелька")}
                         Text("Срок оплаты — 24 часа. Не меняйте код в комментарии кошелька.",style=MaterialTheme.typography.bodySmall)
+                        ScmOutline({openWalt(ctx)},Modifier.fillMaxWidth()){Text("Открыть Walt в Telegram")}
                         ScmOutline({openTon(ctx,d.str("wallet"),r.optLong("requested"),r.str("memo"))},Modifier.fillMaxWidth()){Text("Открыть кошелёк")}
                         ScmOutline({task{reload()}},Modifier.fillMaxWidth(),!busy){Text("Проверить поступление")}
                     }else if(status=="approved"){
@@ -140,11 +162,11 @@ internal fun scmCreditIcon(role:String):Int=when(role){
         if(editing&&d.optBoolean("can_edit")){
             var founded by remember{mutableStateOf(d.str("founded"))}
             var history by remember{mutableStateOf(d.str("history"))}
-            var team by remember{mutableStateOf(d.str("team_raw"))}
+            var team by remember{mutableStateOf(d.str("team_raw").lineSequence().filterNot{it.substringBefore("|").trim()=="Модератор"}.joinToString("\n"))}
             ScmDialog(onDismissRequest={editing=false},title={Text("История и команда")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 OutlinedTextField(founded,{founded=it.take(100)},label={Text("Дата основания")},modifier=Modifier.fillMaxWidth())
                 OutlinedTextField(history,{history=it.take(4000)},label={Text("История SCM")},modifier=Modifier.fillMaxWidth(),minLines=4)
-                Text("Каждая строка: роль | Telegram ID или @username | имя. Роли: Заказчик, Разработчик, Тестер, Модератор, Помощник.",style=MaterialTheme.typography.bodySmall)
+                Text("Каждая строка: роль | Telegram ID или @username | имя. Роли: Заказчик, Разработчик, Тестер, Помощник.",style=MaterialTheme.typography.bodySmall)
                 OutlinedTextField(team,{team=it.take(12000)},label={Text("Команда")},modifier=Modifier.fillMaxWidth(),minLines=5)
             }},confirmButton={ScmButton({task{goldAction(token,"chat","about_save",json("founded" to founded,"history" to history,"team" to team,"confirm" to true));editing=false;reload()}},enabled=!busy&&history.isNotBlank()){Text("Сохранить")}},dismissButton={TextButton(onClick={editing=false}){Text("Отмена")}})
         }

@@ -142,6 +142,10 @@ class GoldEmeraldUiTest {
     }
 
     @Test fun mainTilesAndSettings(){
+        assertEquals("Август 2026",SCM_FOUNDATION)
+        assertEquals("https://t.me/walt",SCM_WALT_LINK)
+        check(SCM_DEFAULT_HISTORY.contains("Уверенно в будущее"))
+        check(SCM_DEFAULT_HISTORY.length>1000)
         var target=""
         rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
             GoldEntryFrame("tiles"){

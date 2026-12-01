@@ -143,7 +143,7 @@ import org.json.JSONObject
             ScmPage.HOME->{GoldIdentity(t,h,identityData,onChanged=::updateIdentity);GoldBalance(wallet,walletError)
                 if(availableVersion.isNotBlank())ScmActionTile("Доступно обновление $availableVersion","Открыть сведения о выпуске",R.drawable.ic_scm_download){openPage(ScmPage.PROFILE);sub="updates"}
                 ScmTileGrid(listOf(
-                    ScmTileSpec("Сборы","Участие, расписание и управление",R.drawable.ic_scm_gold_people){openPage(ScmPage.COLLECTIONS);collectionTab=0},
+                    ScmTileSpec("Сборы","Участие, расписание и управление",R.drawable.ic_scm_gathering){openPage(ScmPage.COLLECTIONS);collectionTab=0},
                     ScmTileSpec("Мероприятия","Анонсы, правила и информация",R.drawable.ic_scm_gold_calendar){openPage(ScmPage.COLLECTIONS);sub="events"},
                     ScmTileSpec("Участники","Список игроков и рейтинг",R.drawable.ic_scm_gold_people){openPage(ScmPage.PROFILE);sub="rating"},
                     ScmTileSpec("Профиль","Мои данные, статус и настройки",R.drawable.ic_scm_gold_profile){openPage(ScmPage.PROFILE)}))
