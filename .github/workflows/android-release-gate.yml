@@ -149,8 +149,10 @@ jobs:
                   if not isinstance(error,str) or not re.fullmatch(r'[a-z_]{1,64}',error): error='unknown'
               except Exception: error='unknown'
               raise SystemExit(f'Private candidate upload failed: HTTP {exc.code} ({error})') from None
-          except Exception:
-              raise SystemExit('Bothost candidate transfer could not be confirmed') from None
+          except urllib.error.URLError as exc:
+              raise SystemExit('Bothost transport failed: '+type(exc.reason).__name__) from None
+          except Exception as exc:
+              raise SystemExit('Bothost candidate transfer could not be confirmed: '+type(exc).__name__) from None
           print('Verified candidate staged for owner only.')
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as summary:
               summary.write('Signed APK transferred to private owner catalogue. No public release was made.\n')
