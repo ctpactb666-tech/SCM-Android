@@ -94,5 +94,5 @@ internal fun receiptDate(raw:String):String{
         "ruby"->Text("Алмазы: "+r.optInt("diamonds")+" · не денежный чек",style=MaterialTheme.typography.bodySmall)
         "donat"->Text("Билеты: "+r.optInt("tickets")+" · "+r.optLong("price")+" ₽",style=MaterialTheme.typography.bodySmall)
     }
-    Text((if(archive)"Архивирован: " else "Дата: ")+receiptDate(r.str(if(archive)"archived_at" else "submitted_at")),style=MaterialTheme.typography.bodySmall)
+    Text((if(archive)"Архивирован: " else r.str("record_at_label").ifBlank{"Дата записи"}+": ")+receiptDate(r.str(if(archive)"archived_at" else "record_at")),style=MaterialTheme.typography.bodySmall)
 }

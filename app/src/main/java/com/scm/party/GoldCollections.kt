@@ -22,7 +22,7 @@ import java.util.UUID
 import java.io.File
 import androidx.core.content.FileProvider
 
-@Composable internal fun GoldCollection(token:String,row:JSONObject,role:String?,changed:()->Unit){
+@Composable internal fun GoldCollection(token:String,row:JSONObject,role:String?,onStaffReceipts:(Int)->Unit={},changed:()->Unit){
     val slot=row.optInt("slot");val ctx=LocalContext.current;val scope=rememberCoroutineScope();var offer by remember(slot){mutableStateOf<JSONObject?>(null)};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var confirm by remember{mutableStateOf<Pair<String,JSONObject>?>(null)};var paid by remember{mutableStateOf<Pair<String,Boolean>?>(null)};var draft by rememberSaveable(stateSaver=Saver<JSONObject?,String>(save={it?.toString().orEmpty()},restore={it.takeIf(String::isNotEmpty)?.let(::JSONObject)})){mutableStateOf<JSONObject?>(null)};var quote by remember{mutableStateOf<JSONObject?>(null)};var quantity by rememberSaveable{mutableStateOf("")};var remaining by remember{mutableLongStateOf(0)};var roster by remember{mutableStateOf<List<JSONObject>?>(null)};var topups by remember{mutableStateOf<List<JSONObject>?>(null)};var tab by rememberSaveable(slot){mutableIntStateOf(0)};var participation by remember(token,slot){mutableStateOf<JSONObject?>(null)};var ownProof by remember(token,slot){mutableStateOf<ReceiptBytes?>(null)}
     var liveRound by remember(token,slot){mutableStateOf<JSONObject?>(null)}
     var selectedParticipant by remember(token,slot){mutableStateOf<JSONObject?>(null)}
@@ -114,7 +114,10 @@ import androidx.core.content.FileProvider
         }
         if(roster?.isEmpty()==true)Text("Нет подтверждённых участников")
     }
-    if(tab==2)GoldMyReceipts(token,slot)
+    if(tab==2){
+        if(isStaffRole(role))ScmActionTile("Чеки текущего сбора","Просмотр и проверка документов · сбор №$slot",R.drawable.ic_scm_receipt){onStaffReceipts(slot)}
+        GoldMyReceipts(token,slot)
+    }
     }
     selectedParticipant?.let{r->GoldRosterProfile(r,isStaffRole(role),token){selectedParticipant=null}}
     ownProof?.let{proof->GoldOwnReceiptDialog(ctx,proof){ownProof=null}}
