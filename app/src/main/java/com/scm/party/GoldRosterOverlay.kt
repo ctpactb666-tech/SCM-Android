@@ -89,7 +89,7 @@ internal class GoldRosterOverlay:Service(){
     private fun border(bg:Int,r:Int=12)=GradientDrawable().apply{setColor(bg);cornerRadius=dp(r).toFloat();setStroke(dp(1),gold)}
     private fun label(text:String,size:Float=14f,color:Int=Color.WHITE)=TextView(this).apply{this.text=text;textSize=size;setTextColor(color);setPadding(dp(4),dp(4),dp(4),dp(4))}
     private fun scaledDp(n:Int)=dp((n*textPercent/100f).toInt().coerceAtLeast(1))
-    private fun scaledLabel(text:String,size:Float,color:Int=Color.WHITE)=label(text,size*textPercent/100f,color).also{scaledTexts.add(it to size);it.setPadding(scaledDp(2),scaledDp(1),scaledDp(2),scaledDp(1))}
+    private fun scaledLabel(text:String,size:Float,color:Int=Color.WHITE)=label(text,size*textPercent/100f,color).also{scaledTexts.add(it to size);it.includeFontPadding=false;it.setPadding(scaledDp(2),scaledDp(1),scaledDp(2),scaledDp(1))}
     private fun applyCardScale(){
         scaledTexts.forEach{(view,size)->view.textSize=size*textPercent/100f;view.setPadding(scaledDp(2),scaledDp(1),scaledDp(2),scaledDp(1))}
         scaledCards.forEach{view->view.setPadding(scaledDp(5),scaledDp(3),scaledDp(5),scaledDp(3));(view.layoutParams as? LinearLayout.LayoutParams)?.let{it.bottomMargin=scaledDp(4);view.layoutParams=it}}
@@ -144,7 +144,7 @@ internal class GoldRosterOverlay:Service(){
         val d=list?:return
         val rows=d.rows("participants")
         val bar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-        val title=label("♛ Сбор №$slot",14f,gold)
+        val title=label("♛ Сбор №$slot",13f,gold).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END}
         bar.addView(title,LinearLayout.LayoutParams(0,dp(38),1f));drag(title){}
         bar.addView(button("−"){widthDp=(widthDp-35).coerceAtLeast(210);heightDp=(heightDp-55).coerceAtLeast(230);sizeWindow();saveDisplay()},LinearLayout.LayoutParams(dp(35),dp(38)))
         bar.addView(button("+"){widthDp=(widthDp+35).coerceAtMost(500);heightDp=(heightDp+55).coerceAtMost(650);sizeWindow();saveDisplay()},LinearLayout.LayoutParams(dp(35),dp(38)))
@@ -161,7 +161,10 @@ internal class GoldRosterOverlay:Service(){
             override fun onStopTrackingTouch(bar:SeekBar?){saveDisplay()}
         })
         scaleRow.addView(seek,LinearLayout.LayoutParams(0,dp(32),1f));root.addView(scaleRow)
-        progress=label("Добавлено: ${rows.count{it.optBoolean("done")}} / ${rows.size}",13f,gold).also{root.addView(it)}
+        val completed=rows.count{it.optBoolean("done")}
+        progress=label("Добавлено: $completed / ${rows.size}",12f,gold).also{root.addView(it)}
+        val meter=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=rows.size.coerceAtLeast(1);progress=completed;progressTintList=android.content.res.ColorStateList.valueOf(gold);contentDescription="Добавлено $completed из ${rows.size}"}
+        root.addView(meter,LinearLayout.LayoutParams(-1,dp(5)))
         val sv=ScrollView(this);scroll=sv
         val body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         for(r in rows){
@@ -169,20 +172,30 @@ internal class GoldRosterOverlay:Service(){
             val row=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=border(ink,8);alpha=if(done).42f else 1f;setPadding(dp(5),dp(3),dp(5),dp(3))}
             val top=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL}
             val names=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL
-                addView(scaledLabel(r.str("nick"),14f,gold))
+                addView(scaledLabel(r.str("nick"),14f,gold).apply{setTypeface(typeface,android.graphics.Typeface.BOLD)})
                 addView(scaledLabel(r.str("tag").ifBlank{"Тег не указан"},13f))
-                addView(scaledLabel(shortlistRoleDetails(r),12f,gold))
+                addView(scaledLabel(shortlistRoleDetails(r),12f,when(r.str("role")){"donat"->gold;"ruby"->0xFF9EDAFF.toInt();else->0xFFA6D6B7.toInt()}))
             }
             top.addView(names,LinearLayout.LayoutParams(0,-2,1f))
             val cb=CheckBox(this).apply{isChecked=done;contentDescription="Добавлен: "+r.str("nick");buttonTintList=android.content.res.ColorStateList.valueOf(gold);isEnabled=!marking;setOnCheckedChangeListener{_,value->mark(r,value)}}
             top.addView(cb);scaledChecks.add(cb);row.addView(top)
             row.addView(button(if(done)"Добавлен" else "Копировать тег"){
-                if(!allowed()||marking){stopSelf();return@button}
+                if(!allowed()){stopSelf();return@button};if(marking)return@button
                 if(!r.optBoolean("done"))shortlistCopy(this,r.str("tag"))
             }.apply{isEnabled=!done&&!marking&&r.str("tag").isNotBlank()&&r.str("tag")!="—";scaledButtons.add(this)},LinearLayout.LayoutParams(-2,-2).apply{gravity=Gravity.END})
             body.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(4)});scaledCards.add(row)
         }
         applyCardScale();sv.addView(body);root.addView(sv,LinearLayout.LayoutParams(-1,0,1f));sv.post{sv.scrollTo(0,savedScroll)}
+        val resize=label("↔  Изменить размер  ↕",11f,gold).apply{gravity=Gravity.END;contentDescription="Потяните, чтобы изменить ширину и высоту окна"}
+        var sx=0f;var sy=0f;var startWidth=0;var startHeight=0
+        resize.setOnTouchListener{view,event->when(event.actionMasked){
+            MotionEvent.ACTION_DOWN->{sx=event.rawX;sy=event.rawY;startWidth=widthDp;startHeight=heightDp;true}
+            MotionEvent.ACTION_MOVE->{val density=resources.displayMetrics.density;widthDp=(startWidth+((event.rawX-sx)/density).toInt()).coerceIn(210,500);heightDp=(startHeight+((event.rawY-sy)/density).toInt()).coerceIn(230,650);sizeWindow();true}
+            MotionEvent.ACTION_UP->{saveDisplay();view.performClick();true}
+            MotionEvent.ACTION_CANCEL->{saveDisplay();true}
+            else->false
+        }}
+        root.addView(resize,LinearLayout.LayoutParams(-1,dp(24)))
     }
     private fun mark(row:JSONObject,value:Boolean){
         if(marking||!allowed())return
