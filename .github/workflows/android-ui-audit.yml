@@ -15,6 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         screen: [phone, wide]
+        case: [authorizationUsesRealComponentsAndControls, permissionRowsAndFixedFooter, collectionCardAndSelectedTabs, mainTilesAndSettings]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -42,11 +43,11 @@ jobs:
           profile: pixel_2
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 3072 -cores 2
           disable-animations: true
-          script: bash tools/ui_audit.sh ${{ matrix.screen }}
+          script: bash tools/ui_audit.sh ${{ matrix.screen }} ${{ matrix.case }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: SCM-Party-UI-audit-${{ matrix.screen }}
+          name: SCM-Party-UI-audit-${{ matrix.screen }}-${{ matrix.case }}
           path: |
             ui-audit/
             app/build/reports/androidTests/
