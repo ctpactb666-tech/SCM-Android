@@ -1,0 +1,126 @@
+package com.scm.party
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import org.json.JSONObject
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+internal fun shortlistDate(seconds:Long):String=if(seconds<=0)"" else Instant.ofEpochSecond(seconds).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))
+internal fun shortlistCopy(ctx:Context,tag:String):Boolean{
+    if(tag.isBlank()||tag=="—")return false
+    return runCatching{
+        val clipboard=ctx.getSystemService(ClipboardManager::class.java)
+        val clip=ClipData.newPlainText("Игровой тег SCM",tag)
+        if(android.os.Build.VERSION.SDK_INT>=33)clip.description.extras=android.os.PersistableBundle().apply{putBoolean("android.content.extra.IS_SENSITIVE",true)}
+        clipboard.setPrimaryClip(clip)
+        Toast.makeText(ctx,"Тег скопирован",Toast.LENGTH_SHORT).show()
+        true
+    }.getOrDefault(false)
+}
+internal fun shortlistText(data:JSONObject,tagsOnly:Boolean=false):String{
+    val rows=data.rows("participants")
+    if(tagsOnly)return rows.filter{!it.optBoolean("done")}.map{it.str("tag")}.filter{it.isNotBlank()&&it!="—"}.joinToString("\n")
+    return buildString{
+        append("SCM Party · Сбор №").append(data.optInt("slot")).append("\n")
+        append(if(data.str("status")=="finished")"Завершённый сбор" else "Текущий сбор").append(" · ").append(shortlistDate(data.optLong("created"))).append("\n")
+        for(kind in listOf("donat","ruby","guest")){
+            val group=rows.filter{it.str("role")==kind}
+            if(group.isEmpty())continue
+            append("\n").append(roleLabel(kind)).append("\n")
+            for(r in group)append(if(r.optBoolean("done"))"[x] " else "[ ] ").append(r.str("nick")).append(" — ").append(r.str("tag")).append("\n")
+        }
+    }
+}
+internal fun overlaySettings(ctx:Context){
+    try{ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+ctx.packageName)))}
+    catch(_:Exception){ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))}
+}
+@Composable internal fun GoldOverlayPermission(){
+    val ctx=LocalContext.current
+    var allowed by remember{mutableStateOf(Settings.canDrawOverlays(ctx))}
+    LaunchedEffect(Unit){while(true){allowed=Settings.canDrawOverlays(ctx);kotlinx.coroutines.delay(1000)}}
+    ScmActionTile("Поверх других приложений",if(allowed)"Разрешено · игровой список" else "Разрешить игровой оверлей",R.drawable.ic_scm_staff){overlaySettings(ctx)}
+}
+@Composable internal fun GoldShortlists(token:String,role:String){
+    if(!isStaffRole(role))return
+    val ctx=LocalContext.current;val scope=rememberCoroutineScope()
+    var slot by remember(token){mutableIntStateOf(1)}
+    var selected by remember(token,slot){mutableStateOf<String?>(null)}
+    var data by remember(token,slot){mutableStateOf<JSONObject?>(null)}
+    var history by remember(token,slot){mutableStateOf<List<JSONObject>>(emptyList())}
+    var showHistory by remember{mutableStateOf(false)}
+    var busy by remember{mutableStateOf(false)}
+    var error by remember{mutableStateOf("")}
+    var export by remember{mutableStateOf<String?>(null)}
+    suspend fun task(f:suspend ()->Unit){if(busy)return;busy=true;error="";try{f()}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
+    suspend fun load(){
+        val body=json("slot" to slot);selected?.let{body.put("round",it)}
+        data=goldAction(token,"collections","shortlist",body)
+        history=goldAction(token,"collections","shortlist_history",json("slot" to slot)).rows("rows")
+    }
+    val save=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")){uri->
+        val content=export;export=null
+        if(uri!=null&&content!=null)scope.launch{task{withContext(Dispatchers.IO){ctx.contentResolver.openOutputStream(uri)?.use{it.write(content.toByteArray(Charsets.UTF_8))}?:error("Не удалось сохранить список")}}}
+    }
+    LaunchedEffect(token,slot,selected){data=null;busy=false;task{load()}}
+    ScmSection("Короткие списки","Только подтверждённые участники")
+    ScmTabStrip(listOf("Сбор №1","Сбор №2"),slot-1,!busy){slot=it+1}
+    if(error.isNotBlank())ScmBanner(error,true)
+    if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+    ScmOutline({scope.launch{task{load()}}},Modifier.fillMaxWidth(),!busy){Text("Обновить список")}
+    ScmOutline({showHistory=!showHistory},Modifier.fillMaxWidth()){Text(if(showHistory)"Скрыть историю" else "Завершённые сборы")}
+    if(showHistory){
+        ScmActionTile("Текущий или последний сбор","Вернуться к актуальному списку",R.drawable.ic_scm_calendar,!busy){selected=null}
+        history.forEach{r->ScmActionTile(shortlistDate(r.optLong("created")),"Завершённый сбор №$slot",R.drawable.ic_scm_log,!busy){selected=r.str("round_key")}}
+        if(history.isEmpty())Text("Сохранённых завершённых сборов пока нет.")
+    }
+    data?.let{d->
+        val rows=d.rows("participants");val count=rows.count{it.optBoolean("done")}
+        ScmSection(if(d.str("status")=="finished")"Завершённый сбор" else if(d.str("status")=="active")"Текущий сбор" else "Список отсутствует","Добавлено: $count / ${rows.size}")
+        if(d.str("status")=="finished")Text(shortlistDate(d.optLong("created")))
+        if(rows.isEmpty())Text("Нет подтверждённых участников.")
+        if(rows.isNotEmpty()){
+            ScmButton({
+                if(!Settings.canDrawOverlays(ctx)){overlaySettings(ctx)}
+                else try{ContextCompat.startForegroundService(ctx,Intent(ctx,GoldRosterOverlay::class.java).putExtra("slot",slot).putExtra("round",d.str("round")))}
+                catch(_:Exception){error="Не удалось открыть игровой список. Проверьте разрешения."}
+            },Modifier.fillMaxWidth(),!busy&&d.str("round").isNotBlank()){Text("Отобразить список поверх игры")}
+            GoldOverlayPermission()
+            ScmOutline({shortlistCopy(ctx,shortlistText(d,true))},Modifier.fillMaxWidth(),!busy&&rows.any{!it.optBoolean("done")&&it.str("tag").isNotBlank()}){Text("Копировать оставшиеся теги")}
+            ScmOutline({export=shortlistText(d);save.launch("SCM-slot-$slot-list.txt")},Modifier.fillMaxWidth(),!busy){Text("Скачать список TXT")}
+            rows.forEach{r->
+                val done=r.optBoolean("done")
+                ScmCard(Modifier.fillMaxWidth().alpha(if(done).45f else 1f)){Column(Modifier.padding(8.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                        Column(Modifier.weight(1f)){Text(r.str("nick"),color=GoldLight);Text(r.str("tag").ifBlank{"Тег не указан"});Text(roleLabel(r.str("role")),style=MaterialTheme.typography.bodySmall)}
+                        Checkbox(checked=done,enabled=!busy&&d.str("round").isNotBlank(),onCheckedChange={value->scope.launch{task{
+                            goldAction(token,"collections","shortlist_mark",json("slot" to slot,"round" to d.str("round"),"uid" to r.optLong("uid"),"done" to value));load()
+                        }}})
+                    }
+                    ScmOutline({shortlistCopy(ctx,r.str("tag"))},Modifier.fillMaxWidth(),!done&&!busy&&r.str("tag").isNotBlank()&&r.str("tag")!="—"){Text(if(done)"Добавлен" else "Копировать тег")}
+                }}
+            }
+        }
+    }
+}

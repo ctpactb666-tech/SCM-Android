@@ -46,7 +46,8 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
         ScmSection("Управление сборами","Выберите действие")
         ScmTileGrid(listOf(
             ScmTileSpec("Создать сбор","Мастер подготовки",R.drawable.ic_scm_calendar){createRound=true},
-            ScmTileSpec("Участники","Списки, перенос, завершение",R.drawable.ic_scm_guests){open("roster")},
+            ScmTileSpec("Участники","Перенос, завершение",R.drawable.ic_scm_guests){open("roster")},
+            ScmTileSpec("Короткие списки","Теги, игровой оверлей",R.drawable.ic_scm_log){open("shortlists")},
             ScmTileSpec("Места и режимы","Лимиты, билеты и гости",R.drawable.ic_scm_settings){open("settings")},
             ScmTileSpec("Время и реквизиты","Текущий сбор",R.drawable.ic_scm_ticket){open("live")}
         ))
@@ -60,10 +61,11 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
         val parent=staffParentSection(section,role)
         ScmOutline({open(parent)},Modifier.fillMaxWidth()){ScmGlyph(R.drawable.ic_scm_back);Spacer(Modifier.width(6.dp));Text("Назад в раздел")}
         if(section in listOf("roster","settings","live","receipts","reports"))ScmTabStrip(listOf("Сбор №1","Сбор №2"),slot-1,!busy){slot=it+1}
-        if(section !in listOf("artwork","releases"))ScmOutline({scope.launch{task{load()}}},Modifier.fillMaxWidth(),!busy){Text("Обновить")}
+        if(section !in listOf("artwork","releases","shortlists"))ScmOutline({scope.launch{task{load()}}},Modifier.fillMaxWidth(),!busy){Text("Обновить")}
     }
     Column(Modifier.fillMaxWidth().then(scmReveal(section,6f)),verticalArrangement=Arrangement.spacedBy(9.dp)){
     when(section){
+        "shortlists"->GoldShortlists(token,role)
         "roster"->{roundInfo?.let{info->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){GoldRoundSummary(info);GoldRoundTerms(info)}}};data?.let{d->val round=d.optJSONArray("rounds")?.optString(slot-1).orEmpty();val target=d.optJSONArray("rounds")?.optString(2-slot).orEmpty();d.rows("participants").forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp)){ScmParticipant(r.str("nick"),r.str("tag"),r.str("role"),r.str("source"),staffRole=r.str("staff_role"));Text(r.str("status"));if(r.str("role")!="guest")Text((if(r.str("role")=="donat")"Билетов: " else "Алмазов: ")+r.optInt("amount"));ScmOutline({rosterProfile=r},Modifier.fillMaxWidth()){Text("Открыть профиль")};val p=base().put("round",round).put("uid",r.optLong("user_id")).put("role",r.str("role")).put("amount",r.optInt("amount")).put("status",r.str("raw_status")).put("confirm",true);GoldRosterActions(!busy,target.isNotBlank(),{command=StaffCommand("collections","remove",p,"Удалить участника с положенным возвратом?")},{command=StaffCommand("collections","move",JSONObject(p.toString()).put("target_round",target),"Перенести в сбор №${3-slot}?")})}}};if(slot==2&&!d.optBoolean("open"))ScmOutline({scope.launch{task{val q=goldAction(token,"collections","open_preview",base());command=StaffCommand("collections","open_round",base().put("revision",q.str("revision")).put("confirm",true),"Открыть подготовленный сбор №2? ${q.str("time")}")}}},Modifier.fillMaxWidth(),!busy){Text("Открыть подготовленный сбор №2")};if(round.isNotBlank()&&d.optBoolean("open")){ScmButton({manualRound=round},Modifier.fillMaxWidth(),!busy){Text("Добавить участника")};ScmOutline({command=StaffCommand("collections","random_draw",base().put("round",round).put("confirm",true),"Запустить рандомайзер?")},Modifier.fillMaxWidth(),!busy){Text("Рандомайзер")};for((a,label) in listOf("cancel_round" to "Отменить сбор с возвратами","finish_round" to "Завершить сбор"))ScmOutline({reason="";command=StaffCommand("collections",a,base().put("round",round).put("confirm",true).put("manual_refunds_ack",true),label)},Modifier.fillMaxWidth(),!busy){Text(label)}}}}
         "receipts","topup"->{val s=if(section=="topup")2 else slot;val prefix=if(section=="topup")"topup_" else "";data?.let{d->(d.rows("receipts")+d.rows("topups")).forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){Text("${r.str("nick")} ${r.str("tag")}");Text("${roleLabel(r.str("role"))} · ${r.optLong("price")} ₽");ScmButton(enabled=!busy,onClick={scope.launch{task{val p=json("slot" to s,"round" to d.str("round"),"receipt_token" to r.str("receipt_token")).apply{if(prefix.isNotEmpty())put("topup_id",r.optLong("topup_id"))else put("uid",r.optLong("uid"))};val media=goldHttp("/receipts/${prefix}media",token,p,max=20*1024*1024);proofRow=p;proof=ReceiptBytes(media.bytes,media.mime)}}}){Text("Открыть чек")}}}}};proof?.let{b->ReceiptDialog(ctx,b,"Чек сбор №$s","Проверьте документ перед решением",busy,{proof=null;proofRow=null}){approve->scope.launch{task{goldAction(token,"receipts","${prefix}review",requireNotNull(proofRow).put("approve",approve).put("confirm",true));proof=null;proofRow=null;load();GoldPush.enqueue(ctx);changed()}}}}}
         "settings"->{data?.let{d->val v=d.optJSONObject("values")?:JSONObject();listOf("max_donat" to "Места дилеров","max_ruby" to "Места спонсоров","max_guest" to "Места гостей","max_tickets" to "Всего билетов","min_tickets" to "Минимум билетов","min_ruby" to "Минимум алмазов","price_per_ticket" to "Цена билета").forEach{(k,label)->ScmActionTile(label,v.optInt(k).toString(),R.drawable.ic_scm_calendar,!busy){editor=json("type" to "threshold","code" to k,"label" to label,"previous" to v.optInt(k),"round" to d.str("round"))}};d.optJSONObject("guest_config")?.let{g->ScmActionTile("Режим гостей",g.str("mode"),R.drawable.ic_scm_guests,!busy){editor=json("type" to "guest","previous" to g,"round" to d.str("round"))}}}}
@@ -190,7 +192,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
 }
 
 internal fun staffParentSection(section:String,role:String?):String=when{
-    section in listOf("roster","settings","live")->"rounds"
+    section in listOf("roster","settings","live","shortlists")->"rounds"
     section in listOf("receipts","topup")->"proofs"
     role=="superadmin"&&section in listOf("reports","discipline","artwork","releases","audit","archive","security")->"super"
     else->""

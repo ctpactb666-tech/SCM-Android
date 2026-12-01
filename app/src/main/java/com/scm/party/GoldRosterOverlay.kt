@@ -1,0 +1,170 @@
+package com.scm.party
+
+import android.app.*
+import android.content.*
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
+import android.os.*
+import android.provider.Settings
+import android.view.*
+import android.widget.*
+import kotlinx.coroutines.*
+import org.json.JSONObject
+
+/** Explicitly started, staff-only, read/check/copy overlay. Never injects input into games. */
+internal class GoldRosterOverlay:Service(){
+    private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
+    private var session:String?=null
+    private var slot=0
+    private var round=""
+    private var list:JSONObject?=null
+    private var job:Job?=null
+    private var marking=false
+    private var minimized=false
+    private var widthDp=300
+    private var heightDp=390
+    private var window:View?=null
+    private var params:WindowManager.LayoutParams?=null
+    private var content:LinearLayout?=null
+    private var progress:TextView?=null
+    private var scroll:ScrollView?=null
+    private var savedScroll=0
+    private lateinit var wm:WindowManager
+    private val gold=0xFFF0CC66.toInt()
+    private val ink=0xFF10271A.toInt()
+    private val screenReceiver=object:BroadcastReceiver(){override fun onReceive(context:Context?,intent:Intent?){if(intent?.action==Intent.ACTION_SCREEN_OFF)stopSelf()}}
+    override fun onBind(intent:Intent?)=null
+    override fun onCreate(){
+        super.onCreate()
+        wm=getSystemService(WindowManager::class.java)
+        if(Build.VERSION.SDK_INT>=33)registerReceiver(screenReceiver,IntentFilter(Intent.ACTION_SCREEN_OFF),Context.RECEIVER_NOT_EXPORTED)
+        else @Suppress("DEPRECATION") registerReceiver(screenReceiver,IntentFilter(Intent.ACTION_SCREEN_OFF))
+    }
+    override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int{
+        if(intent?.action=="stop"){stopSelf();return START_NOT_STICKY}
+        if(intent==null||!Settings.canDrawOverlays(this)){stopSelf();return START_NOT_STICKY}
+        val token=goldVault(this).read()
+        val s=intent.getIntExtra("slot",0);val key=intent.getStringExtra("round").orEmpty()
+        if(token.isNullOrBlank()||s !in 1..2||key.length !in 1..128){stopSelf();return START_NOT_STICKY}
+        val manager=getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(NotificationChannel("scm_roster_overlay","SCM · Игровой список",NotificationManager.IMPORTANCE_LOW).apply{lockscreenVisibility=Notification.VISIBILITY_SECRET})
+        val stop=PendingIntent.getService(this,8101,Intent(this,GoldRosterOverlay::class.java).setAction("stop"),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val notice=Notification.Builder(this,"scm_roster_overlay").setSmallIcon(R.drawable.ic_scm_notification).setContentTitle("SCM Party").setContentText("Игровой список открыт").setOngoing(true).setVisibility(Notification.VISIBILITY_SECRET).addAction(Notification.Action.Builder(null,"Закрыть",stop).build()).build()
+        try{startForeground(8100,notice)}catch(_:Exception){stopSelf();return START_NOT_STICKY}
+        job?.cancel();removeWindow();session=token;slot=s;round=key;list=null;marking=false;minimized=false;savedScroll=0
+        job=scope.launch{
+            try{
+                val started=SystemClock.elapsedRealtime()
+                while(isActive&&SystemClock.elapsedRealtime()-started<2*60*60*1000L){
+                    if(!allowed()){stopSelf();return@launch}
+                    if(!marking){
+                        try{
+                            val d=goldAction(token,"collections","shortlist",json("slot" to slot,"round" to round))
+                            if(!allowed()||d.str("round")!=round||d.optInt("slot")!=slot){stopSelf();return@launch}
+                            val changed=list?.toString()!=d.toString();list=d
+                            if(window==null)showWindow() else if(changed&&!minimized)fill()
+                        }catch(e:CancellationException){throw e}catch(_:Exception){stopSelf();return@launch}
+                    }
+                    repeat(15){delay(1000);if(!allowed()){stopSelf();return@launch}}
+                }
+            }finally{stopSelf(startId)}
+        }
+        return START_NOT_STICKY
+    }
+    private fun allowed()=Settings.canDrawOverlays(this)&&session!=null&&goldVault(this).read()==session&&!getSystemService(KeyguardManager::class.java).isKeyguardLocked
+    private fun dp(n:Int)=(n*resources.displayMetrics.density+.5f).toInt()
+    private fun border(bg:Int,r:Int=12)=GradientDrawable().apply{setColor(bg);cornerRadius=dp(r).toFloat();setStroke(dp(1),gold)}
+    private fun label(text:String,size:Float=14f,color:Int=Color.WHITE)=TextView(this).apply{this.text=text;textSize=size;setTextColor(color);setPadding(dp(4),dp(4),dp(4),dp(4))}
+    private fun button(text:String,action:()->Unit)=Button(this).apply{this.text=text;isAllCaps=false;textSize=12f;setTextColor(gold);background=border(ink,8);minHeight=dp(36);minimumHeight=dp(36);setPadding(dp(6),dp(4),dp(6),dp(4));setOnClickListener{action()}}
+    private fun bounds():Pair<Int,Int>{
+        if(Build.VERSION.SDK_INT>=30){val b=wm.currentWindowMetrics.bounds;return b.width() to b.height()}
+        @Suppress("DEPRECATION") val dm=android.util.DisplayMetrics().also{wm.defaultDisplay.getMetrics(it)}
+        return dm.widthPixels to dm.heightPixels
+    }
+    private fun sizeWindow(){
+        val p=params?:return
+        val (w,h)=bounds()
+        p.width=if(minimized)dp(56) else dp(widthDp).coerceAtMost((w-dp(8)).coerceAtLeast(dp(100)))
+        p.height=if(minimized)dp(56) else dp(heightDp).coerceAtMost((h-dp(80)).coerceAtLeast(dp(100)))
+        p.x=p.x.coerceIn(0,(w-p.width).coerceAtLeast(0));p.y=p.y.coerceIn(0,(h-p.height-dp(24)).coerceAtLeast(0))
+        window?.let{try{wm.updateViewLayout(it,p)}catch(_:Exception){stopSelf()}}
+    }
+    private fun drag(v:View,tap:()->Unit){
+        var sx=0f;var sy=0f;var x=0;var y=0;var moving=false
+        v.setOnTouchListener{_,event->
+            val p=params?:return@setOnTouchListener false
+            when(event.actionMasked){
+                MotionEvent.ACTION_DOWN->{sx=event.rawX;sy=event.rawY;x=p.x;y=p.y;moving=false;true}
+                MotionEvent.ACTION_MOVE->{val dx=event.rawX-sx;val dy=event.rawY-sy;if(kotlin.math.abs(dx)+kotlin.math.abs(dy)>dp(7))moving=true;if(moving){p.x=x+dx.toInt();p.y=y+dy.toInt();sizeWindow()};true}
+                MotionEvent.ACTION_UP->{if(!moving){v.performClick();tap()};true}
+                MotionEvent.ACTION_CANCEL->true
+                else->false
+            }
+        }
+    }
+    private fun showWindow(){
+        if(!allowed()){stopSelf();return}
+        val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=border(0xFF07160E.toInt());setPadding(dp(5),dp(5),dp(5),dp(5))}
+        content=root
+        val p=WindowManager.LayoutParams(dp(widthDp),dp(heightDp),WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_SECURE,PixelFormat.TRANSLUCENT).apply{gravity=Gravity.TOP or Gravity.START;x=dp(10);y=dp(90);title="SCM roster"}
+        params=p;window=root
+        try{wm.addView(root,p);sizeWindow();fill()}catch(_:Exception){stopSelf()}
+    }
+    private fun fill(){
+        val root=content?:return
+        if(!minimized)savedScroll=scroll?.scrollY?:savedScroll
+        root.removeAllViews();scroll=null;progress=null
+        if(minimized){
+            val badge=label("♛ SCM",13f,gold).apply{gravity=Gravity.CENTER;contentDescription="Развернуть игровой список"}
+            root.addView(badge,LinearLayout.LayoutParams(-1,-1));drag(badge){minimized=false;sizeWindow();fill()}
+            return
+        }
+        val d=list?:return
+        val rows=d.rows("participants")
+        val bar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+        val title=label("♛ Сбор №$slot",14f,gold)
+        bar.addView(title,LinearLayout.LayoutParams(0,dp(38),1f));drag(title){}
+        bar.addView(button("−"){widthDp=(widthDp-35).coerceAtLeast(210);heightDp=(heightDp-55).coerceAtLeast(230);sizeWindow()},LinearLayout.LayoutParams(dp(35),dp(38)))
+        bar.addView(button("+"){widthDp=(widthDp+35).coerceAtMost(500);heightDp=(heightDp+55).coerceAtMost(650);sizeWindow()},LinearLayout.LayoutParams(dp(35),dp(38)))
+        bar.addView(button("▣"){savedScroll=scroll?.scrollY?:0;minimized=true;sizeWindow();fill()},LinearLayout.LayoutParams(dp(38),dp(38)))
+        bar.addView(button("×"){stopSelf()},LinearLayout.LayoutParams(dp(35),dp(38)))
+        root.addView(bar)
+        progress=label("Добавлено: ${rows.count{it.optBoolean("done")}} / ${rows.size}",13f,gold).also{root.addView(it)}
+        val sv=ScrollView(this);scroll=sv
+        val body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        for(r in rows){
+            val done=r.optBoolean("done")
+            val row=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=border(ink,8);alpha=if(done).42f else 1f;setPadding(dp(5),dp(3),dp(5),dp(3))}
+            val top=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL}
+            val names=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;addView(label(r.str("nick"),14f,gold));addView(label(r.str("tag").ifBlank{"Тег не указан"},13f))}
+            top.addView(names,LinearLayout.LayoutParams(0,-2,1f))
+            val cb=CheckBox(this).apply{isChecked=done;contentDescription="Добавлен: "+r.str("nick");buttonTintList=android.content.res.ColorStateList.valueOf(gold);isEnabled=!marking;setOnCheckedChangeListener{_,value->mark(r,value)}}
+            top.addView(cb);row.addView(top)
+            row.addView(button(if(done)"Добавлен" else "Копировать тег"){
+                if(!allowed()||marking){stopSelf();return@button}
+                if(!r.optBoolean("done"))shortlistCopy(this,r.str("tag"))
+            }.apply{isEnabled=!done&&!marking&&r.str("tag").isNotBlank()&&r.str("tag")!="—"},LinearLayout.LayoutParams(-1,dp(36)))
+            body.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(5)})
+        }
+        sv.addView(body);root.addView(sv,LinearLayout.LayoutParams(-1,0,1f));sv.post{sv.scrollTo(0,savedScroll)}
+    }
+    private fun mark(row:JSONObject,value:Boolean){
+        if(marking||!allowed())return
+        val token=session?:return
+        marking=true;fill()
+        scope.launch{
+            try{
+                goldAction(token,"collections","shortlist_mark",json("slot" to slot,"round" to round,"uid" to row.optLong("uid"),"done" to value))
+                val d=goldAction(token,"collections","shortlist",json("slot" to slot,"round" to round))
+                if(!allowed()||d.str("round")!=round){stopSelf();return@launch}
+                list=d
+            }catch(e:CancellationException){throw e}catch(_:Exception){stopSelf();return@launch}
+            finally{marking=false;if(!minimized)fill()}
+        }
+    }
+    override fun onConfigurationChanged(newConfig:android.content.res.Configuration){super.onConfigurationChanged(newConfig);sizeWindow()}
+    private fun removeWindow(){window?.let{runCatching{wm.removeViewImmediate(it)}};window=null;content=null;params=null;scroll=null}
+    override fun onDestroy(){scope.cancel();removeWindow();runCatching{unregisterReceiver(screenReceiver)};stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy()}
+}
