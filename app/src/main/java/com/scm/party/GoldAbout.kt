@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import org.json.JSONObject
 import java.math.BigDecimal
 
@@ -27,13 +28,13 @@ private fun openContact(ctx:Context,contact:String){
     }
     try{ctx.startActivity(Intent(Intent.ACTION_VIEW,uri))}catch(_:Exception){Toast.makeText(ctx,"Не удалось открыть Telegram",Toast.LENGTH_SHORT).show()}
 }
-private fun openTon(ctx:Context,wallet:String,amount:String){
+private fun openTon(ctx:Context,wallet:String,nano:Long,memo:String){
     try{
-        val nano=BigDecimal(amount.replace(',','.')).movePointRight(9).longValueExact()
         require(nano in 1..10000000000000000L)
-        val uri=Uri.Builder().scheme("ton").authority("transfer").appendPath(wallet).appendQueryParameter("amount",nano.toString()).build()
+        require(memo.matches(Regex("SCM-[0-9a-f]{32}")))
+        val uri=Uri.Builder().scheme("ton").authority("transfer").appendPath(wallet).appendQueryParameter("amount",nano.toString()).appendQueryParameter("text",memo).build()
         ctx.startActivity(Intent(Intent.ACTION_VIEW,uri))
-    }catch(_:Exception){Toast.makeText(ctx,"Проверьте сумму или откройте TON-кошелёк вручную",Toast.LENGTH_LONG).show()}
+    }catch(_:Exception){Toast.makeText(ctx,"Откройте TON-кошелёк вручную и сохраните код перевода",Toast.LENGTH_LONG).show()}
 }
 @Composable internal fun GoldAbout(token:String,onSupport:()->Unit){
     val ctx=LocalContext.current
@@ -43,10 +44,10 @@ private fun openTon(ctx:Context,wallet:String,amount:String){
     var busy by remember(token){mutableStateOf(false)}
     var editing by remember{mutableStateOf(false)}
     var donating by remember{mutableStateOf(false)}
-    var review by remember{mutableStateOf<Pair<JSONObject,Boolean>?>(null)}
+    var commenting by remember{mutableStateOf<JSONObject?>(null)}
     suspend fun reload(){data=goldAction(token,"chat","about_get")}
     fun task(block:suspend ()->Unit){if(busy)return;scope.launch{busy=true;error="";try{block()}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}}
-    LaunchedEffect(token){task{reload()}}
+    LaunchedEffect(token){task{reload()};while(true){delay(15000);if(!busy&&data?.rows("own")?.any{it.str("status")=="pending"}==true)task{reload()}}}
     ScmBrandHeader("О приложении")
     ScmBanner("SCM Party · ${BuildConfig.VERSION_NAME}")
     ScmActionTile("Поддержка","Личное обращение к администрации",R.drawable.ic_scm_support,onClick=onSupport)
@@ -68,8 +69,9 @@ private fun openTon(ctx:Context,wallet:String,amount:String){
         ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text("Пожертвования в TON не дают игровых преимуществ и не пополняют игровой баланс.",style=MaterialTheme.typography.bodySmall)
             Text(d.str("wallet"),style=MaterialTheme.typography.bodySmall)
-            ScmOutline({shortlistCopy(ctx,d.str("wallet"))},Modifier.fillMaxWidth()){Text("Скопировать TON-адрес")}
-            ScmButton({donating=true},Modifier.fillMaxWidth(),!busy){Text("Добавить благодарность")}
+            Text("Создайте платёж с уникальным кодом. Без него перевод не будет связан с вашим профилем.",style=MaterialTheme.typography.bodySmall)
+            if(!d.optBoolean("automatic_ton"))ScmBanner("Автоматическая проверка ещё недоступна на сервере.",true)
+            ScmButton({donating=true},Modifier.fillMaxWidth(),!busy&&d.optBoolean("automatic_ton")){Text("Добавить благодарность")}
         }}
         ScmSection("Пожертвования","Последние подтверждённые переводы")
         if(d.rows("donations").isEmpty())Text("Пока нет подтверждённых пожертвований.")
@@ -80,21 +82,24 @@ private fun openTon(ctx:Context,wallet:String,amount:String){
             }}
         }
         if(d.rows("own").isNotEmpty()){
-            ScmSection("Мои переводы")
-            d.rows("own").forEach{r->Text(tonAmount(r.optLong("amount_nano"))+" TON · "+when(r.str("status")){"approved"->"Подтверждён";"rejected"->"Отклонён";else->"На проверке"})}
-        }
-        if(d.optBoolean("can_edit")){
-            ScmSection("Проверка пожертвований","Сверьте получателя, сумму и принадлежность перевода отправителю")
-            if(d.rows("pending").isEmpty())Text("Нет заявок на проверку.")
-            d.rows("pending").forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-                Text(r.str("nickname")+" · "+r.optLong("uid"),color=GoldLight)
-                Text(tonAmount(r.optLong("amount_nano"))+" TON")
-                Text(r.str("tx"),style=MaterialTheme.typography.bodySmall)
-                Text(r.str("comment"))
-                ScmOutline({shortlistCopy(ctx,r.str("tx"))},Modifier.fillMaxWidth()){Text("Копировать хеш транзакции")}
-                ScmButton({review=r to true},Modifier.fillMaxWidth(),!busy){Text("Подтвердить проверенный перевод")}
-                ScmOutline({review=r to false},Modifier.fillMaxWidth(),!busy){Text("Отклонить заявку")}
-            }}}
+            ScmSection("Мои переводы","Проверка блокчейна выполняется автоматически")
+            d.rows("own").forEach{r->
+                ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                    val status=r.str("status")
+                    Text(tonAmount(r.optLong("amount_nano"))+" TON · "+when(status){"approved"->"Средства поступили";"expired"->"Срок оплаты истёк";else->"Ожидание поступления"},color=GoldLight)
+                    if(status=="pending"){
+                        Text("Код перевода: "+r.str("memo"),style=MaterialTheme.typography.bodySmall)
+                        ScmOutline({shortlistCopy(ctx,r.str("memo"))},Modifier.fillMaxWidth()){Text("Скопировать код перевода")}
+                        ScmOutline({shortlistCopy(ctx,d.str("wallet"))},Modifier.fillMaxWidth()){Text("Скопировать адрес кошелька")}
+                        Text("Срок оплаты — 24 часа. Не меняйте код в комментарии кошелька.",style=MaterialTheme.typography.bodySmall)
+                        ScmOutline({openTon(ctx,d.str("wallet"),r.optLong("requested"),r.str("memo"))},Modifier.fillMaxWidth()){Text("Открыть кошелёк")}
+                        ScmOutline({task{reload()}},Modifier.fillMaxWidth(),!busy){Text("Проверить поступление")}
+                    }else if(status=="approved"){
+                        if(r.str("comment").isNotBlank())Text(r.str("comment"))
+                        ScmButton({commenting=r},Modifier.fillMaxWidth(),!busy){Text(if(r.str("comment").isBlank())"Оставить комментарий" else "Изменить комментарий")}
+                    }
+                }}
+            }
         }
         if(editing&&d.optBoolean("can_edit")){
             var founded by remember{mutableStateOf(d.str("founded"))}
@@ -109,18 +114,21 @@ private fun openTon(ctx:Context,wallet:String,amount:String){
         }
         if(donating){
             var amount by remember{mutableStateOf("")}
-            var tx by remember{mutableStateOf("")}
-            var comment by remember{mutableStateOf("")}
             var consent by remember{mutableStateOf(false)}
             ScmDialog(onDismissRequest={donating=false},title={Text("Поддержать SCM")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 OutlinedTextField(amount,{amount=it.take(20)},label={Text("Сумма TON")},singleLine=true,modifier=Modifier.fillMaxWidth())
-                ScmButton({openTon(ctx,d.str("wallet"),amount)},Modifier.fillMaxWidth(),amount.isNotBlank()){Text("Открыть TON-кошелёк")}
-                Text("После перевода укажите хеш транзакции (64 символа hex). Публикация только после проверки владельцем.")
-                OutlinedTextField(tx,{tx=it.trim().take(64)},label={Text("Хеш транзакции")},modifier=Modifier.fillMaxWidth())
-                OutlinedTextField(comment,{comment=it.take(300)},label={Text("Оставьте свой комментарий")},modifier=Modifier.fillMaxWidth())
-                Row(verticalAlignment=Alignment.CenterVertically){Checkbox(consent,{consent=it});Text("Согласен на публикацию имени, ссылки на Telegram, суммы и комментария.")}
-            }},confirmButton={ScmButton({task{goldAction(token,"chat","donation_submit",json("amount" to amount.replace(',','.'),"tx" to tx,"comment" to comment,"consent" to consent));donating=false;reload()}},enabled=!busy&&consent&&amount.isNotBlank()&&tx.length==64){Text("Отправить на проверку")}},dismissButton={TextButton(onClick={donating=false}){Text("Отмена")}})
+                Text("После создания платежа откроется TON-кошелёк с суммой и уникальным кодом. Запись появится только после подтверждения поступления в блокчейне; затем можно оставить комментарий.")
+                Row(verticalAlignment=Alignment.CenterVertically){Checkbox(consent,{consent=it});Text("Согласен на публикацию имени, ссылки на Telegram, фактически полученной суммы и комментария.")}
+            }},confirmButton={ScmButton({task{
+                val invoice=goldAction(token,"chat","donation_invoice",json("amount" to amount.replace(',','.'),"consent" to consent))
+                donating=false
+                reload()
+                openTon(ctx,d.str("wallet"),invoice.optLong("requested"),invoice.str("memo"))
+            }},enabled=!busy&&consent&&amount.isNotBlank()){Text("Создать платёж")}},dismissButton={TextButton(onClick={donating=false}){Text("Отмена")}})
         }
-        review?.let{(r,approve)->ScmDialog(onDismissRequest={review=null},title={Text(if(approve)"Подтвердить пожертвование?" else "Отклонить заявку?")},text={Text(if(approve)"Подтвердите только после проверки фактического перевода на указанный кошелёк, суммы и отправителя. Запись станет публичной." else "Заявка не будет опубликована.")},confirmButton={ScmButton({task{goldAction(token,"chat","donation_review",json("id" to r.optInt("id"),"approve" to approve,"verified" to approve,"confirm" to true));review=null;reload()}},enabled=!busy){Text("Подтвердить")}},dismissButton={TextButton(onClick={review=null}){Text("Отмена")}})}
+        commenting?.let{r->
+            var comment by remember(r.str("memo")){mutableStateOf(r.str("comment"))}
+            ScmDialog(onDismissRequest={commenting=null},title={Text("Оставьте благодарность")},text={OutlinedTextField(comment,{comment=it.take(300)},label={Text("Комментарий")},modifier=Modifier.fillMaxWidth(),minLines=3)},confirmButton={ScmButton({task{goldAction(token,"chat","donation_comment",json("memo" to r.str("memo"),"comment" to comment));commenting=null;reload()}},enabled=!busy){Text("Опубликовать комментарий")}},dismissButton={TextButton(onClick={commenting=null}){Text("Закрыть")}})
+        }
     }
 }
