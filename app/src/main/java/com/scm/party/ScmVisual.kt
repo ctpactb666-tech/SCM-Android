@@ -76,8 +76,8 @@ internal fun Modifier.scmMetalIcon(): Modifier = graphicsLayer {
 internal fun emeraldFill() = Brush.verticalGradient(0f to Color(0xFF23442A),.10f to Color(0xFF102A1D),.40f to Color(0xFF08190F),1f to Color(0xFF030B06))
 
 // Static decoration, independent of content. Canvas scales to portrait, Fold and landscape.
-@Composable internal fun ScmAtmosphere(modifier: Modifier = Modifier, city: Boolean = false) {
-    val motion=LocalScmMotion.current
+@Composable internal fun ScmAtmosphere(modifier: Modifier = Modifier, city: Boolean = false, animate:Boolean=true) {
+    val motion=LocalScmMotion.current&&animate
     val phase=remember{Animatable(0f)}
     LaunchedEffect(motion){if(motion){while(true){phase.animateTo(1f,tween(6500));phase.animateTo(0f,tween(6500))}}else phase.snapTo(0f)}
     Canvas(modifier) {

@@ -24,10 +24,31 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - name: Locate previous successful signed release
+        id: baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json,os,urllib.request
+          root='https://api.github.com/repos/'+os.environ['GITHUB_REPOSITORY']
+          def get(path):
+              req=urllib.request.Request(root+path,headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json'})
+              with urllib.request.urlopen(req,timeout=30) as res: return json.load(res)
+          runs=get('/actions/workflows/android-release-gate.yml/runs?branch=main&status=success&per_page=50')['workflow_runs']
+          for run in sorted(runs,key=lambda r:r['run_number'],reverse=True):
+              if run['run_number']>=int(os.environ['GITHUB_RUN_NUMBER']) or run['head_repository']['id']!=run['repository']['id']: continue
+              arts=get('/actions/runs/'+str(run['id'])+'/artifacts?name=SCM-Party-Android-signed-release&per_page=100')['artifacts']
+              if any(a['name']=='SCM-Party-Android-signed-release' and not a['expired'] for a in arts):
+                  with open(os.environ['GITHUB_OUTPUT'],'a') as out: out.write('run_id='+str(run['id'])+'\n')
+                  print('Using verified successful run',run['id'])
+                  break
+          else: raise SystemExit('No retained previous signed APK; cannot validate upgrade safely.')
+          PY
       - uses: actions/download-artifact@v4
         with:
           name: SCM-Party-Android-signed-release
-          run-id: 46734734283
+          run-id: ${{ steps.baseline.outputs.run_id }}
           github-token: ${{ github.token }}
           path: previous
       - uses: actions/download-artifact@v4
@@ -54,7 +75,7 @@ jobs:
           old,oldfile,oldsigner=verify('previous')
           new,newfile,newsigner=verify('candidate')
           assert old['package']==new['package']=='com.scm.party'
-          assert old['version_code']==86 and new['version_code']>old['version_code']
+          assert 75<=old['version_code']<new['version_code']
           assert oldsigner==newsigner,'Release signing certificate changed: existing installs cannot be upgraded'
           print('Verified matching signing certificates and increasing version codes')
           pathlib.Path('previous.apk').write_bytes(oldfile.read_bytes())

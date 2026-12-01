@@ -41,9 +41,9 @@ class GoldEmeraldUiTest {
     }
 
     @Test fun overlayDemoLocalOnlyAndControls(){
-        assertEquals(1f,receiptZoomScale(.5f))
-        assertEquals(6f,receiptZoomScale(9f))
-        assertEquals(2.5f,receiptZoomScale(2.5f))
+        assertEquals(1f,receiptZoomScale(.5f),0.001f)
+        assertEquals(6f,receiptZoomScale(9f),0.001f)
+        assertEquals(2.5f,receiptZoomScale(2.5f),0.001f)
         assertEquals("Спонсор · алмазы",receiptType(json("role" to "ruby")))
         assertEquals("01.12.2026 17:39",receiptDate("2026-12-01T17:39:28.927873"))
         val cache=GoldOverlayOffline(1,"demo")

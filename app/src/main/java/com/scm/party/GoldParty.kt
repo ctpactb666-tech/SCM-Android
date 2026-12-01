@@ -53,6 +53,8 @@ import org.json.JSONObject
     var collectionTab by rememberSaveable { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    var connectionLost by remember(token){mutableStateOf(false)}
+    val refreshLock=remember(token){kotlinx.coroutines.sync.Mutex()}
     var verified by remember { mutableStateOf(false) }
     var actorId by remember { mutableLongStateOf(0) }
     var unreadChats by remember { mutableIntStateOf(0) }
@@ -75,18 +77,20 @@ import org.json.JSONObject
     suspend fun logout(){val current=token;busy=true;logoutNotice="";clear();try{if(current!=null)gold("/auth/logout",current,JSONObject())}catch(e:CancellationException){throw e}catch(e:Exception){logoutNotice="Вы вышли на этом устройстве. Сервер не подтвердил завершение сеанса."}finally{busy=false}}
     suspend fun refresh(){
         val current=token?:return
+        if(!refreshLock.tryLock())return
+        try{
         val revision=identityRevision
         try{
             val h=gold("/home",current)
             if(token!=current)return
-            home=h;error=""
+            home=h;error="";connectionLost=false
             val identity=goldAction(current,"chat","profile")
             if(token!=current)return
             actorId=identity.optLong("uid")
             if(revision==identityRevision)identityData=identity
         }catch(e:CancellationException){throw e}catch(e:Exception){
             if(token!=current)return
-            if(e is ApiError && (e.status==401 || (e.status==403 && e.detail=="access_denied")))clear() else error=goldError(e)
+            if(e is ApiError && (e.status==401 || (e.status==403 && e.detail=="access_denied")))clear() else {connectionLost=true;error=goldError(e);return}
         }
         if(token!=current)return
         try{
@@ -96,6 +100,7 @@ import org.json.JSONObject
             }
             if(token==current){wallet=result;walletError=""}
         }catch(e:CancellationException){throw e}catch(e:Exception){if(token==current)walletError=goldError(e)}
+        }finally{refreshLock.unlock()}
     }
     fun updateIdentity(value:JSONObject){identityRevision++;identityData=value}
     fun openPage(p:ScmPage){if(p==ScmPage.STAFF&&!isStaffRole(role))return;if(p!=ScmPage.STAFF){if(!staffAccess.retainOnNavigation(staffIdentity(actorId,role,token)))lockStaff();pendingStaffNotice=null};page=p;sub="";slot=0;error="";staffSection="";staffInitialSlot=1}
@@ -131,8 +136,9 @@ import org.json.JSONObject
     val t=token!!;val h=home!!
     LaunchedEffect(role,actorId,page,token){if(!isStaffRole(role)||token==null)ctx.stopService(Intent(ctx,GoldRosterOverlay::class.java));val identity=staffIdentity(actorId,role,token);if(identity==null||(staffAccess.grant!=null&&staffAccess.grant!=identity)||(page!=ScmPage.STAFF&&!staffAccess.retainOnNavigation(identity)))lockStaff()}
     LaunchedEffect(staffAccess.grant,staffAccess.expiresAt){if(staffAccess.grant!=null){delay((staffAccess.expiresAt-staffClock()).coerceAtLeast(0));lockStaff()}}
-    ScmShell(page,role,true,busy,true,"Сервер: подключено",{openPage(it)},{scope.launch{refresh()}},{openPage(ScmPage.PROFILE);sub="notifications"},unreadChats=unreadChats,routeKey=Triple(page,sub,slot),onBack=if(page!=ScmPage.HOME||sub.isNotBlank()||slot!=0)({goBack()})else null,screenTitle=when{slot in 1..2&&page==ScmPage.COLLECTIONS->"Сбор №$slot";sub=="events"->"Мероприятия";sub=="settings"->"Настройки";sub=="account"->"Аккаунт";sub=="notifications"->"Уведомления";sub=="appearance"->"Оформление";sub=="updates"->"Обновления";sub=="permissions"->"Разрешения";sub=="rating"->"Участники";sub=="receipts"->"Мои чеки";sub=="participation"->"Мои участия";sub=="about"->"О приложении";sub=="support"->"Поддержка";sub=="language"->"Язык";page==ScmPage.STAFF->"Панель администратора";page!=ScmPage.HOME->page.label;else->null}) {
-        if(error.isNotEmpty())ScmBanner(error,true)
+    ScmShell(page,role,true,busy,true,if(connectionLost)"Сервер: нет связи" else "Сервер: подключено",{openPage(it)},{scope.launch{refresh()}},{openPage(ScmPage.PROFILE);sub="notifications"},unreadChats=unreadChats,routeKey=Triple(page,sub,slot),onBack=if(page!=ScmPage.HOME||sub.isNotBlank()||slot!=0)({goBack()})else null,screenTitle=when{slot in 1..2&&page==ScmPage.COLLECTIONS->"Сбор №$slot";sub=="events"->"Мероприятия";sub=="settings"->"Настройки";sub=="account"->"Аккаунт";sub=="notifications"->"Уведомления";sub=="appearance"->"Оформление";sub=="updates"->"Обновления";sub=="permissions"->"Разрешения";sub=="rating"->"Участники";sub=="receipts"->"Мои чеки";sub=="participation"->"Мои участия";sub=="about"->"О приложении";sub=="support"->"Поддержка";sub=="language"->"Язык";page==ScmPage.STAFF->"Панель администратора";page!=ScmPage.HOME->page.label;else->null}) {
+        if(connectionLost)ScmBanner("Нет связи с сервером. Отображаются последние полученные данные.",true)
+        else if(error.isNotEmpty())ScmBanner(error,true)
         when(page){
             ScmPage.HOME->{GoldIdentity(t,h,identityData,onChanged=::updateIdentity);GoldBalance(wallet,walletError)
                 if(availableVersion.isNotBlank())ScmActionTile("Доступно обновление $availableVersion","Открыть сведения о выпуске",R.drawable.ic_scm_download){openPage(ScmPage.PROFILE);sub="updates"}
