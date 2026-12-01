@@ -12,6 +12,10 @@ jobs:
   ui-audit:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        screen: [phone, wide]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -36,20 +40,24 @@ jobs:
         with:
           api-level: 35
           arch: x86_64
-          profile: pixel_6
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 2048 -cores 2
           disable-animations: true
           script: |
-            mkdir -p ui-audit/phone ui-audit/wide
-            gradle --no-daemon :app:connectedDebugAndroidTest
-            adb pull /sdcard/Android/data/com.scm.party/files/ui-audit/. ui-audit/phone/
-            adb shell wm size 1600x1800
-            adb shell wm density 240
-            gradle --no-daemon :app:connectedDebugAndroidTest
-            adb pull /sdcard/Android/data/com.scm.party/files/ui-audit/. ui-audit/wide/
+            mkdir -p ui-audit
+            adb wait-for-device
+            if [ "${{ matrix.screen }}" = wide ]; then adb shell wm size 1080x1200; adb shell wm density 160; fi
+            adb logcat -c
+            status=0
+            gradle --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx1536m :app:connectedDebugAndroidTest || status=$?
+            adb logcat -d > ui-audit/logcat.txt || true
+            adb pull /sdcard/Android/data/com.scm.party/files/ui-audit/. ui-audit/ || true
+            if [ "$status" -eq 0 ]; then test -s ui-audit/01-authorization.png && test -s ui-audit/04-main-tiles.png || status=1; fi
+            exit "$status"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: SCM-Party-UI-audit
+          name: SCM-Party-UI-audit-${{ matrix.screen }}
           path: |
             ui-audit/
             app/build/reports/androidTests/

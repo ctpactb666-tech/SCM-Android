@@ -154,7 +154,7 @@ private fun ScmNavIcon(page:ScmPage,unreadChats:Int,selected:Boolean){
 @Composable
 internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Boolean, canRefresh: Boolean, connectionLabel: String,
                       onPage: (ScmPage) -> Unit, onRefresh: () -> Unit, onNotifications: () -> Unit,
-                      unreadChats: Int = 0, routeKey: Any? = page, onBack: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+                      unreadChats: Int = 0, routeKey: Any? = page, onBack: (() -> Unit)? = null, screenTitle: String? = null, content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
     val pages = mainNavigation()
     var menuOpen by remember { mutableStateOf(false) }
@@ -178,10 +178,10 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
                     }
                 } else ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(36.dp))
                 Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(22.dp));Text("SCM Party", style = MaterialTheme.typography.titleLarge, fontFamily=FontFamily.Serif,fontWeight = FontWeight.Bold, color = colors.secondary,maxLines=1)}
-                    Text(connectionLabel, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,maxLines=1)
+                    if(screenTitle!=null){Text(screenTitle,Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=colors.onSurface,maxLines=2,textAlign=TextAlign.Center)}else{Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(22.dp));Text("SCM Party", style = MaterialTheme.typography.titleLarge, fontFamily=FontFamily.Serif,fontWeight = FontWeight.Bold, color = colors.secondary,maxLines=1)};Text(connectionLabel, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,maxLines=1)}
                 }
-                if (connected) IconButton(onClick = onNotifications) {
+                if (connected && screenTitle!=null)Spacer(Modifier.width(48.dp))
+                if (connected && screenTitle==null) IconButton(onClick = onNotifications) {
                     Icon(painterResource(R.drawable.ic_scm_notification), "Уведомления и разрешения", tint = colors.secondary)
                 }
                 if(!connected)IconButton(enabled = !busy && canRefresh, onClick = onRefresh) {
@@ -427,8 +427,8 @@ internal fun ScmRoleCard(title: String, subtitle: String, availability: String, 
                          available: Boolean, content: @Composable ColumnScope.() -> Unit) {
     val c = MaterialTheme.colorScheme
     Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
-        color = c.surfaceVariant, contentColor=c.onSurface,border = panelBorder()) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        color = c.surface, contentColor=c.onSurface,border = panelBorder()) {
+        Column(Modifier.background(emeraldFill()).scmPanelLight().padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Surface(shape = MaterialTheme.shapes.small, color = c.secondaryContainer) {
                     Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { ScmGlyph(icon) }

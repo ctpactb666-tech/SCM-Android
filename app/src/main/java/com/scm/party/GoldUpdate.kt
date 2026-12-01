@@ -115,7 +115,8 @@ private suspend fun publishRelease(ctx:Context,token:String,uri:Uri,notes:String
     var error by remember{mutableStateOf("")};var success by remember{mutableStateOf("")}
     var notes by remember{mutableStateOf("")};var uploadFile by remember{mutableStateOf<Uri?>(null)}
     var downloaded by remember{mutableStateOf<File?>(null)};var progress by remember{mutableIntStateOf(-1)}
-    suspend fun latest(){val r=latestRelease(token);release=r;downloaded=if(r!=null)withContext(Dispatchers.IO){cachedApk(ctx,r).takeIf{validFile(ctx,it,r)}}else null;checked=true}
+    var releaseReady by remember(token){mutableStateOf<Boolean?>(null)}
+    suspend fun latest(){if(role=="superadmin"){releaseReady=try{gold("/health").takeIf{it.has("release_ready")}?.optBoolean("release_ready")}catch(e:CancellationException){throw e}catch(_:Exception){null}};val r=latestRelease(token);release=r;downloaded=if(r!=null)withContext(Dispatchers.IO){cachedApk(ctx,r).takeIf{validFile(ctx,it,r)}}else null;checked=true}
     suspend fun task(f:suspend ()->Unit){if(busy)return;busy=true;error="";success="";try{f()}catch(e:CancellationException){throw e}catch(e:Exception){error=if(e is IllegalArgumentException||e is IllegalStateException)e.message.orEmpty().ifBlank{goldError(e)}else goldError(e)}finally{busy=false;progress=-1}}
     LaunchedEffect(token){task{latest()}}
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uploadFile=it}
@@ -143,8 +144,9 @@ private suspend fun publishRelease(ctx:Context,token:String,uri:Uri,notes:String
     }}
     if(role=="superadmin"){
         ScmSection("Управление релизами","Публикация только после подтверждения")
+        ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){Text("Серверная проверка подписи",color=GoldLight);ScmPill(when(releaseReady){true->"Настроена";false->"Не настроена";null->"Статус недоступен"},releaseReady==true);if(releaseReady!=true)Text("Администратору сервера необходимо настроить публичный отпечаток сертификата и инструменты проверки.",style=MaterialTheme.typography.bodySmall)}}
         OutlinedTextField(notes,{notes=it.take(1000)},label={Text("Описание изменений")},modifier=Modifier.fillMaxWidth())
-        ScmOutline({picker.launch(arrayOf("application/vnd.android.package-archive","application/octet-stream"))},Modifier.fillMaxWidth(),!busy&&!BuildConfig.DEBUG){Text("Выбрать подписанный APK")}
+        ScmOutline({picker.launch(arrayOf("application/vnd.android.package-archive","application/octet-stream"))},Modifier.fillMaxWidth(),!busy&&!BuildConfig.DEBUG&&releaseReady==true){Text("Выбрать подписанный APK")}
         ScmOutline({scope.launch{task{history=goldAction(token,"chat","release_history").rows("releases")}}},Modifier.fillMaxWidth(),!busy){Text("История релизов")}
         history?.forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp)){Text(r.str("version_name"),color=GoldLight);Text(r.str("notes"),style=MaterialTheme.typography.bodySmall)}}}
     }
