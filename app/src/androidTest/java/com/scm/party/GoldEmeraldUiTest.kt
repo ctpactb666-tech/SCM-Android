@@ -162,8 +162,10 @@ class GoldEmeraldUiTest {
                 ScmActionTile("Оформление","Gold Emerald",R.drawable.ic_scm_settings){target="appearance"}
             }
         }}}
-        rule.onNodeWithText("Подключён").assertExists()
-        rule.onNodeWithText("Отключён").assertExists()
+        rule.onNodeWithText("Подключён").assertDoesNotExist()
+        rule.onNodeWithText("Отключён").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Сервер подключён").assertExists()
+        rule.onNodeWithContentDescription("Сервер отключён").assertExists()
         rule.onNodeWithContentDescription("Основной чат SCM в Telegram").performScrollTo().performClick()
         rule.runOnIdle{assertEquals("telegram",target)}
         rule.onNodeWithContentDescription("Уведомления и разрешения").performClick()

@@ -28,6 +28,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -183,8 +185,9 @@ internal fun ScmServerStatus(online:Boolean){
     val color=if(online)Color(0xFF35D477) else Color(0xFFFF595E)
     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
         Text("Сервер",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1)
-        Box(Modifier.size(8.dp).background(color,CircleShape))
-        Text(if(online)"Подключён" else "Отключён",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurface,maxLines=1)
+        Box(Modifier.size(8.dp).background(color,CircleShape).semantics {
+            contentDescription=if(online)"Сервер подключён" else "Сервер отключён"
+        })
     }
 }
 
