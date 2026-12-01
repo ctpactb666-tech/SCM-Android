@@ -45,13 +45,14 @@ import org.json.JSONArray
     suspend fun reload(){val p=body("limit" to 50);if(query.isNotBlank())p.put("search",query);if(before>0)p.put("before",before);val r=goldAction(token,"chat","messages",p);messages=r.rows("messages");pinned=r.optLong("pinned");next=r.optLong("next_before");error="";if(foreground&&query.isBlank()&&before==0L&&messages.isNotEmpty())goldAction(token,"chat","mark_read",body("id" to messages.last().optLong("id")))}
     suspend fun action(a:String,p:JSONObject){if(busy)return;busy=true;try{goldAction(token,"chat",a,p);selected=null;if(a in listOf("send","edit")){input="";reply=null;edit=null};reload();changed()}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e);if(e is ApiError&&e.status in listOf(401,403,404)){messages=emptyList();selected=null}}finally{busy=false}}
     LaunchedEffect(id,foreground,query,before){if(!foreground)return@LaunchedEffect;while(true){if(!busy)try{reload()}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e);messages=emptyList()};delay(5000)}}
+    val motion=LocalScmMotion.current
     val last=messages.lastOrNull()?.optLong("id")?:0
     var previousLast by remember(id){mutableLongStateOf(0)}
     LaunchedEffect(last,before,query){
         if(messages.isNotEmpty()&&before==0L&&query.isBlank()){
             val visible=list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
             if(previousLast==0L)list.scrollToItem(messages.lastIndex)
-            else if(visible>=messages.lastIndex-2 && last!=previousLast)list.animateScrollToItem(messages.lastIndex)
+            else if(visible>=messages.lastIndex-2 && last!=previousLast){if(motion)list.animateScrollToItem(messages.lastIndex)else list.scrollToItem(messages.lastIndex)}
             previousLast=last
         } else previousLast=0
     }

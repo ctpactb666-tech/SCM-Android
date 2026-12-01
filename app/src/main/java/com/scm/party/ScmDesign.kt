@@ -162,7 +162,7 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
     if(!LocalScmLight.current) ScmAtmosphere(Modifier.matchParentSize(),city=page==ScmPage.HOME)
     Column(Modifier.fillMaxSize().then(if(LocalScmLight.current)Modifier.background(Brush.verticalGradient(bg)) else Modifier).safeDrawingPadding().imePadding()) {
         Surface(color = colors.surface,contentColor=colors.onSurface) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF102C1D),EmeraldBlack))).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if(onBack!=null)IconButton(onClick=onBack){Icon(painterResource(R.drawable.ic_scm_back),"Назад",tint=colors.secondary)}
                 else if(connected)Box {
                     IconButton(onClick={menuOpen=true}){Icon(painterResource(R.drawable.ic_scm_menu),"Меню",tint=colors.secondary)}

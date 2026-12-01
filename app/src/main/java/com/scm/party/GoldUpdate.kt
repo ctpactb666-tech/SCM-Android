@@ -2,7 +2,9 @@ package com.scm.party
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -10,33 +12,141 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import java.io.InputStream
 import java.security.MessageDigest
 import java.net.URL
+import javax.net.ssl.HttpsURLConnection
 
+private const val APK_LIMIT=100L*1024*1024
 private fun digest(bytes:ByteArray)=MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it.toInt() and 255)}
-private fun verifiedApk(ctx:Context,file:File,expected:Long?=null):android.content.pm.PackageInfo {
+private fun hashFile(file:File):String {
+    val hash=MessageDigest.getInstance("SHA-256")
+    file.inputStream().use{input->val b=ByteArray(65536);while(true){val n=input.read(b);if(n<0)break;hash.update(b,0,n)}}
+    return hash.digest().joinToString(""){"%02x".format(it.toInt() and 255)}
+}
+private fun versionCode(info:PackageInfo)=if(Build.VERSION.SDK_INT>=28)info.longVersionCode else info.versionCode.toLong()
+private fun verifiedApk(ctx:Context,file:File,expected:Long?=null):PackageInfo {
     val flags=if(Build.VERSION.SDK_INT>=28)PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
-    val pm=ctx.packageManager;val apk=pm.getPackageArchiveInfo(file.absolutePath,flags)?:error("Неверный APK");val current=pm.getPackageInfo(ctx.packageName,flags)
-    fun signers(p:android.content.pm.PackageInfo)= (if(Build.VERSION.SDK_INT>=28)p.signingInfo?.apkContentsSigners else p.signatures).orEmpty().map{digest(it.toByteArray())}.toSet()
-    val code=if(Build.VERSION.SDK_INT>=28)apk.longVersionCode else apk.versionCode.toLong()
-    require(apk.packageName==ctx.packageName&&signers(apk).size==1&&signers(apk)==signers(current)&&code>ScmUpdates.installed(ctx)&&(expected==null||expected==code)){"Пакет, версия или сертификат не совпадают"};require(apk.applicationInfo?.flags?.and(android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)==0){"Debug APK нельзя публиковать"};return apk
+    val pm=ctx.packageManager
+    val apk=pm.getPackageArchiveInfo(file.absolutePath,flags)?:error("Неверный APK")
+    val current=pm.getPackageInfo(ctx.packageName,flags)
+    fun signers(p:PackageInfo)= (if(Build.VERSION.SDK_INT>=28)p.signingInfo?.apkContentsSigners else p.signatures).orEmpty().map{digest(it.toByteArray())}.toSet()
+    val code=versionCode(apk)
+    require(apk.packageName==ctx.packageName){"APK принадлежит другому приложению"}
+    require(signers(apk).size==1&&signers(apk)==signers(current)){"Сертификат не совпадает с установленной версией"}
+    require(code>versionCode(current)&&(expected==null||expected==code)){"Номер версии APK не подходит"}
+    require(apk.applicationInfo?.flags?.and(android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)==0){"Тестовый APK нельзя публиковать или устанавливать через обновления"}
+    return apk
+}
+private data class Release(val code:Long,val name:String,val sha:String,val size:Long,val notes:String){
+    companion object{
+        fun parse(r:JSONObject):Release{
+            val code=r.optLong("version_code");val sha=r.str("sha256");val size=r.optLong("size")
+            require(code in 1..2147483647L&&sha.matches(Regex("[a-f0-9]{64}"))&&size in 1..APK_LIMIT){"Некорректные сведения о выпуске"}
+            val expected=URL(GOLD_SERVER);val actual=URL(r.str("url"))
+            require(actual.protocol=="https"&&actual.host==expected.host&&actual.port==expected.port&&actual.path==expected.path+"/apk/$sha.apk"&&actual.query==null&&actual.userInfo==null&&actual.ref==null){"Неподдерживаемый адрес APK"}
+            return Release(code,r.str("version_name"),sha,size,r.str("notes"))
+        }
+    }
+}
+private suspend fun latestRelease(token:String):Release? =
+    goldAction(token,"chat","release_latest",json("version_code" to BuildConfig.VERSION_CODE)).optJSONObject("release")?.takeIf{it.optLong("version_code")>BuildConfig.VERSION_CODE}?.let(Release::parse)
+
+private fun updatesDir(ctx:Context)=File(ctx.cacheDir,"updates").apply{mkdirs()}
+private fun cachedApk(ctx:Context,r:Release)=File(updatesDir(ctx),r.sha+".apk")
+private fun validFile(ctx:Context,file:File,r:Release):Boolean=file.isFile&&file.length()==r.size&&hashFile(file)==r.sha&&runCatching{verifiedApk(ctx,file,r.code)}.isSuccess
+
+private suspend fun downloadRelease(ctx:Context,token:String,r:Release,progress:(Int)->Unit):File=withContext(Dispatchers.IO){
+    val dest=cachedApk(ctx,r)
+    if(validFile(ctx,dest,r)){withContext(Dispatchers.Main){progress(100)};return@withContext dest}
+    val tmp=File.createTempFile("download-",".part",updatesDir(ctx))
+    val conn=URL("$GOLD_SERVER/apk/${r.sha}.apk").openConnection() as HttpsURLConnection
+    try{
+        conn.instanceFollowRedirects=false;conn.useCaches=false;conn.connectTimeout=15000;conn.readTimeout=60000
+        conn.setRequestProperty("Authorization","Bearer $token")
+        if(conn.responseCode!=200)throw ApiError(conn.responseCode)
+        var received=0L;var last=-1
+        conn.inputStream.use{input->tmp.outputStream().use{out->
+            val b=ByteArray(65536)
+            while(true){ensureActive();val n=input.read(b);if(n<0)break;received+=n;require(received<=r.size){"Размер APK не совпадает"};out.write(b,0,n)
+                val percent=(received*100/r.size).toInt();if(percent!=last){last=percent;withContext(Dispatchers.Main){progress(percent)}}
+            }
+        }}
+        require(received==r.size&&hashFile(tmp)==r.sha){"Контрольная сумма или размер APK не совпадает"}
+        verifiedApk(ctx,tmp,r.code)
+        if(dest.exists())require(dest.delete()){"Не удалось заменить временный файл"}
+        require(tmp.renameTo(dest)){"Не удалось сохранить APK"}
+        dest
+    }finally{conn.disconnect();tmp.delete()}
+}
+private suspend fun publishRelease(ctx:Context,token:String,uri:Uri,notes:String)=withContext(Dispatchers.IO){
+    val tmp=File.createTempFile("release-",".apk",ctx.cacheDir)
+    try{
+        val input=ctx.contentResolver.openInputStream(uri)?:error("Не удалось открыть APK")
+        input.use{src->tmp.outputStream().use{out->val b=ByteArray(65536);var total=0L;while(true){ensureActive();val n=src.read(b);if(n<0)break;total+=n;require(total<=APK_LIMIT){"APK больше 100 МБ"};out.write(b,0,n)}}}
+        val info=verifiedApk(ctx,tmp);val code=versionCode(info)
+        val url=URL("$GOLD_SERVER/apk/upload?confirm=true&version_code=$code&version_name=${enc(info.versionName.orEmpty())}&notes=${enc(notes)}")
+        val conn=url.openConnection() as HttpsURLConnection
+        try{
+            conn.instanceFollowRedirects=false;conn.connectTimeout=15000;conn.readTimeout=180000;conn.requestMethod="POST";conn.doOutput=true
+            conn.setRequestProperty("Authorization","Bearer $token");conn.setRequestProperty("Content-Type","application/octet-stream");conn.setFixedLengthStreamingMode(tmp.length())
+            tmp.inputStream().use{src->conn.outputStream.use{out->val b=ByteArray(65536);while(true){ensureActive();val n=src.read(b);if(n<0)break;out.write(b,0,n)}}}
+            if(conn.responseCode !in 200..299)throw ApiError(conn.responseCode,runCatching{JSONObject(conn.errorStream.use{it.goldRead(8192)}.toString(Charsets.UTF_8)).optString("error")}.getOrDefault(""))
+            conn.inputStream.use{it.goldRead(1024*1024)}
+        }finally{conn.disconnect()}
+    }finally{tmp.delete()}
 }
 @Composable internal fun GoldUpdatePanel(token:String,role:String?){
-    val ctx=LocalContext.current;val scope=rememberCoroutineScope();var release by remember{mutableStateOf<JSONObject?>(null)};var history by remember{mutableStateOf<List<JSONObject>?>(null)};var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var notes by remember{mutableStateOf("")};var uploadFile by remember{mutableStateOf<android.net.Uri?>(null)};var downloaded by remember{mutableStateOf<File?>(null)}
-    suspend fun latest(){release=goldAction(token,"chat","release_latest",json("version_code" to BuildConfig.VERSION_CODE)).optJSONObject("release")}
-    suspend fun task(f:suspend ()->Unit){if(busy)return;busy=true;try{f();error=""}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
+    val ctx=LocalContext.current;val scope=rememberCoroutineScope()
+    var release by remember(token){mutableStateOf<Release?>(null)}
+    var history by remember(token){mutableStateOf<List<JSONObject>?>(null)}
+    var busy by remember{mutableStateOf(false)};var checked by remember{mutableStateOf(false)}
+    var error by remember{mutableStateOf("")};var success by remember{mutableStateOf("")}
+    var notes by remember{mutableStateOf("")};var uploadFile by remember{mutableStateOf<Uri?>(null)}
+    var downloaded by remember{mutableStateOf<File?>(null)};var progress by remember{mutableIntStateOf(-1)}
+    suspend fun latest(){val r=latestRelease(token);release=r;downloaded=if(r!=null)withContext(Dispatchers.IO){cachedApk(ctx,r).takeIf{validFile(ctx,it,r)}}else null;checked=true}
+    suspend fun task(f:suspend ()->Unit){if(busy)return;busy=true;error="";success="";try{f()}catch(e:CancellationException){throw e}catch(e:Exception){error=if(e is IllegalArgumentException||e is IllegalStateException)e.message.orEmpty().ifBlank{goldError(e)}else goldError(e)}finally{busy=false;progress=-1}}
     LaunchedEffect(token){task{latest()}}
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uploadFile=it}
-    ScmSection("Обновления SCM Party","Установлена ${BuildConfig.VERSION_NAME}");if(error.isNotBlank())ScmBanner(error,true);ScmOutline({scope.launch{task{latest()}}},Modifier.fillMaxWidth(),!busy){Text("Проверить обновления")}
-    release?.let{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){Text("Версия ${r.str("version_name")}");Text(r.str("notes"));if(r.optLong("version_code")>ScmUpdates.installed(ctx)){ScmButton(enabled=!busy,onClick={scope.launch{task{val sha=r.str("sha256");val size=r.optLong("size");require(sha.matches(Regex("[a-f0-9]{64}"))&&size in 1L..100L*1024*1024);val url=URL(r.str("url"));val expected=URL(GOLD_SERVER);require(url.protocol=="https"&&url.host==expected.host&&url.port==expected.port&&url.path==expected.path+"/apk/$sha.apk"&&url.query==null&&url.userInfo==null&&url.ref==null);val raw=goldHttp("/apk/$sha.apk",token,max=size.toInt()).bytes;require(raw.size.toLong()==size&&digest(raw)==sha);val file=File(File(ctx.cacheDir,"updates").apply{mkdirs()},"$sha.apk");withContext(Dispatchers.IO){file.writeBytes(raw);verifiedApk(ctx,file,r.optLong("version_code"))};downloaded=file}}}){Text("Скачать и проверить APK")};if(downloaded!=null)ScmButton(enabled=!busy,onClick={scope.launch{task{val f=downloaded!!;val fresh=goldAction(token,"chat","release_latest",json("version_code" to BuildConfig.VERSION_CODE)).optJSONObject("release")?:error("Релиз недоступен");require(fresh.str("sha256")==r.str("sha256"));withContext(Dispatchers.IO){verifiedApk(ctx,f,r.optLong("version_code"));require(digest(f.readBytes())==fresh.str("sha256"))};if(!ScmUpdates.permission(ctx))ScmUpdates.openPermission(ctx)else{val uri=FileProvider.getUriForFile(ctx,"${ctx.packageName}.files",f);ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))}}}}){Text("Установить обновление")}}}}}
-    if(role=="superadmin"){ScmSection("Управление релизами");OutlinedTextField(notes,{notes=it.take(4000)},label={Text("Описание изменений")},modifier=Modifier.fillMaxWidth());ScmOutline({picker.launch(arrayOf("application/vnd.android.package-archive","application/octet-stream"))},Modifier.fillMaxWidth(),!busy){Text("Выбрать подписанный APK")};ScmOutline({scope.launch{task{history=goldAction(token,"chat","release_history").rows("releases")}}},Modifier.fillMaxWidth(),!busy){Text("История релизов")};history?.forEach{r->Text("${r.str("version_name")} · ${r.str("notes")}");HorizontalDivider()}}
-    uploadFile?.let{uri->ScmDialog(onDismissRequest={if(!busy)uploadFile=null},title={Text("Опубликовать APK?")},text={Text("Файл будет проверен по пакету, сертификату и версии. После публикации обновление станет доступным пользователям.")},confirmButton={ScmButton(enabled=!busy,onClick={scope.launch{task{val raw=goldFile(ctx,uri,100*1024*1024);val f=File.createTempFile("upload-",".apk",ctx.cacheDir);try{val info=withContext(Dispatchers.IO){f.writeBytes(raw);verifiedApk(ctx,f)};val code=if(Build.VERSION.SDK_INT>=28)info.longVersionCode else info.versionCode.toLong();goldHttp("/apk/upload?confirm=true&version_code=$code&version_name=${enc(info.versionName.orEmpty())}&notes=${enc(notes)}",token,raw=raw);uploadFile=null;latest()}finally{f.delete()}}}}){Text("Опубликовать")}},dismissButton={TextButton(enabled=!busy,onClick={uploadFile=null}){Text("Отмена")}})}
+    ScmSection("Обновления SCM Party","Установлена ${BuildConfig.VERSION_NAME}")
+    if(BuildConfig.DEBUG)ScmBanner("Тестовая сборка. Для обновления без переустановки необходима первая релизная версия с постоянным сертификатом.")
+    if(error.isNotBlank())ScmBanner(error,true)
+    if(success.isNotBlank())ScmBanner(success)
+    ScmOutline({scope.launch{task{latest()}}},Modifier.fillMaxWidth(),!busy){ScmGlyph(R.drawable.ic_scm_refresh);Spacer(Modifier.width(6.dp));Text("Проверить обновления")}
+    if(busy&&progress<0)LinearProgressIndicator(Modifier.fillMaxWidth(),color=GoldMid)
+    if(checked&&release==null&&error.isBlank())ScmBanner("Установлена актуальная версия или новые выпуски ещё не опубликованы.")
+    release?.let{r->ScmCard(Modifier.fillMaxWidth()){
+        Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGoldMedallion(R.drawable.ic_scm_download,diameter=44);Column(Modifier.weight(1f)){Text("Доступна версия ${r.name}",color=GoldLight,style=MaterialTheme.typography.titleMedium);Text("${"%.1f".format(java.util.Locale.US,r.size/1048576.0)} МБ",style=MaterialTheme.typography.bodySmall)}}
+            if(r.notes.isNotBlank())Text(r.notes)
+            if(progress>=0){LinearProgressIndicator(progress={progress/100f},modifier=Modifier.fillMaxWidth(),color=GoldMid);Text("Загрузка: $progress%")}
+            if(downloaded==null)ScmButton(enabled=!busy&&!BuildConfig.DEBUG,onClick={scope.launch{task{progress=0;downloaded=downloadRelease(ctx,token,r){progress=it}}}},modifier=Modifier.fillMaxWidth()){Text("Скачать и проверить APK")}
+            else {ScmPill("APK проверен",true);ScmButton(enabled=!busy,onClick={scope.launch{task{
+                val f=requireNotNull(downloaded);val fresh=latestRelease(token)
+                require(fresh==r){"Выпуск изменён. Проверьте обновления заново."}
+                require(withContext(Dispatchers.IO){validFile(ctx,f,r)}){"APK не прошёл повторную проверку"}
+                if(!ScmUpdates.permission(ctx)){ScmUpdates.openPermission(ctx);success="Разрешите установку из SCM Party и снова нажмите «Установить»."}
+                else {val uri=FileProvider.getUriForFile(ctx,"${ctx.packageName}.files",f);ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))}
+            }}},modifier=Modifier.fillMaxWidth()){Text("Установить обновление")}}
+        }
+    }}
+    if(role=="superadmin"){
+        ScmSection("Управление релизами","Публикация только после подтверждения")
+        OutlinedTextField(notes,{notes=it.take(1000)},label={Text("Описание изменений")},modifier=Modifier.fillMaxWidth())
+        ScmOutline({picker.launch(arrayOf("application/vnd.android.package-archive","application/octet-stream"))},Modifier.fillMaxWidth(),!busy&&!BuildConfig.DEBUG){Text("Выбрать подписанный APK")}
+        ScmOutline({scope.launch{task{history=goldAction(token,"chat","release_history").rows("releases")}}},Modifier.fillMaxWidth(),!busy){Text("История релизов")}
+        history?.forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp)){Text(r.str("version_name"),color=GoldLight);Text(r.str("notes"),style=MaterialTheme.typography.bodySmall)}}}
+    }
+    uploadFile?.let{uri->ScmDialog(onDismissRequest={if(!busy)uploadFile=null},title={Text("Опубликовать обновление?")},text={Text("APK проверяется по пакету, сертификату и версии. После подтверждения новая версия станет доступна пользователям.")},confirmButton={ScmButton(enabled=!busy,onClick={scope.launch{task{publishRelease(ctx,token,uri,notes);uploadFile=null;latest();success="Выпуск опубликован"}}}){Text("Опубликовать")}},dismissButton={TextButton(enabled=!busy,onClick={uploadFile=null}){Text("Отмена")}})}
 }

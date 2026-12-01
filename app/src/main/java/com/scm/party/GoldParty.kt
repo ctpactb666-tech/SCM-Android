@@ -52,6 +52,7 @@ import org.json.JSONObject
     var verified by remember { mutableStateOf(false) }
     var actorId by remember { mutableLongStateOf(0) }
     var unreadChats by remember { mutableIntStateOf(0) }
+    var availableVersion by remember(token){mutableStateOf("")}
     val scope=rememberCoroutineScope()
     val profile=home?.optJSONObject("profile")
     val role=profile?.str("role")
@@ -68,6 +69,7 @@ import org.json.JSONObject
     LaunchedEffect(challenge,foreground){val c=challenge?:return@LaunchedEffect;if(!foreground)return@LaunchedEffect;while(challenge==c){try{val r=gold("/auth/exchange",data=json("challenge" to c.str("challenge"),"device_secret" to c.str("device_secret")));if(r.str("status")=="approved"){val t=r.getString("access_token");vault.save(t);token=t;challenge=null;verified=true;break}}catch(e:CancellationException){throw e}catch(e:ApiError){if(e.status in listOf(401,403)){challenge=null;error=goldError(e);break}else error=goldError(e)}catch(e:Exception){error=goldError(e)};delay(3000)}}
     LaunchedEffect(notificationSlot){if(notificationSlot in 1..2){openPage(ScmPage.COLLECTIONS);slot=notificationSlot}}
     LaunchedEffect(updateSignal){if(updateSignal>0){openPage(ScmPage.PROFILE);sub="updates"}}
+    LaunchedEffect(token,foreground,configured){val t=token?:return@LaunchedEffect;if(!foreground||!configured)return@LaunchedEffect;while(true){try{val r=goldAction(t,"chat","release_latest",json("version_code" to BuildConfig.VERSION_CODE)).optJSONObject("release");availableVersion=r?.takeIf{it.optLong("version_code")>BuildConfig.VERSION_CODE}?.str("version_name").orEmpty()}catch(e:CancellationException){throw e}catch(_:Exception){availableVersion=""};delay(60000)}}
     fun goBack(){if(sub in listOf("notifications","updates","permissions","about","account","appearance","language"))sub="settings" else if(sub.isNotEmpty())sub="" else if(slot!=0)slot=0 else openPage(ScmPage.HOME)}
     BackHandler(enabled=home!=null && (page!=ScmPage.HOME||sub.isNotEmpty()||slot!=0)){goBack()}
     if(splash){ScmStartup(foreground);return}
@@ -91,6 +93,7 @@ import org.json.JSONObject
         if(error.isNotEmpty())ScmBanner(error,true)
         when(page){
             ScmPage.HOME->{GoldIdentity(t,h);GoldBalance(t)
+                if(availableVersion.isNotBlank())ScmActionTile("Доступно обновление $availableVersion","Открыть сведения о выпуске",R.drawable.ic_scm_download){openPage(ScmPage.PROFILE);sub="updates"}
                 ScmTileGrid(listOf(
                     ScmTileSpec("Сборы","Запись и расписание",R.drawable.ic_scm_gold_calendar){openPage(ScmPage.COLLECTIONS);collectionTab=0},
                     ScmTileSpec("Чаты","SCM CHAT и поддержка",R.drawable.ic_scm_gold_chat){openPage(ScmPage.CHAT)},
@@ -113,7 +116,7 @@ import org.json.JSONObject
                     "updates"->GoldUpdatePanel(t,role)
                     "permissions"->{ScmSection("Разрешения приложения");GoldPermissionRows()}
                     "about"->{ScmSection("О приложении","Sunday City Mafia");Image(painterResource(R.drawable.scm_logo),"SCM Party",Modifier.size(130.dp).align(Alignment.CenterHorizontally));ScmBanner("SCM Party · ${BuildConfig.VERSION_NAME}");Text("Gold Emerald · Android. Сборы, профили и чаты синхронизируются с SCM Bot.");ScmActionTile("Поддержка","Обращение к администрации",R.drawable.ic_scm_support){openPage(ScmPage.CHAT)}}
-                    "settings"->{ScmSection("Настройки");ScmActionTile("Аккаунт","Данные профиля и аватар",R.drawable.ic_scm_profile){sub="account"};ScmActionTile("Уведомления","Звук, вибрация, напоминания",R.drawable.ic_scm_notification){sub="notifications"};ScmActionTile("Разрешения приложения","Системные доступы и работа в фоне",R.drawable.ic_scm_lock){sub="permissions"};ScmActionTile("Оформление","Gold Emerald",R.drawable.ic_scm_crown){sub="appearance"};ScmActionTile("Язык","Русский",R.drawable.ic_scm_language){sub="language"};ScmActionTile("Обновления приложения","Версия ${BuildConfig.VERSION_NAME}",R.drawable.ic_scm_download){sub="updates"};ScmActionTile("О приложении","Версия и поддержка",R.drawable.ic_scm_info){sub="about"}}
+                    "settings"->{ScmSection("Настройки");ScmActionTile("Аккаунт","Данные профиля и аватар",R.drawable.ic_scm_profile){sub="account"};ScmActionTile("Уведомления","Звук, вибрация, напоминания",R.drawable.ic_scm_notification){sub="notifications"};ScmActionTile("Разрешения приложения","Системные доступы и работа в фоне",R.drawable.ic_scm_lock){sub="permissions"};ScmActionTile("Оформление","Gold Emerald",R.drawable.ic_scm_crown){sub="appearance"};ScmActionTile("Язык","Русский",R.drawable.ic_scm_language){sub="language"};ScmActionTile("Обновления приложения",if(availableVersion.isNotBlank())"Доступна $availableVersion" else "Версия ${BuildConfig.VERSION_NAME}",R.drawable.ic_scm_download){sub="updates"};ScmActionTile("О приложении","Версия и поддержка",R.drawable.ic_scm_info){sub="about"}}
                     else->{ScmSection("Мой профиль");GoldIdentity(t,h);GoldBalance(t);ScmActionTile("Мои участия и история","Текущие заявки и статистика",R.drawable.ic_scm_calendar){sub="participation"};ScmActionTile("Мои чеки","Статусы подтверждений",R.drawable.ic_scm_receipt){sub="receipts"};ScmActionTile("Рейтинг и статистика","История участия",R.drawable.ic_scm_ranking){sub="rating"};ScmActionTile("Настройки приложения","Уведомления, разрешения и обновления",R.drawable.ic_scm_settings){sub="settings"};if(isStaffRole(role))ScmActionTile("Панель управления",staffRoleLabel(role),R.drawable.ic_scm_staff){openPage(ScmPage.STAFF)};OutlinedButton(onClick={scope.launch{busy=true;try{gold("/auth/logout",t,JSONObject());clear()}catch(e:Exception){error=goldError(e)}finally{busy=false}}},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=!busy,border=androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.error),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("Выйти из аккаунта")}}
                 }
             }
