@@ -273,7 +273,7 @@ import org.json.JSONObject
     if(active && cap!=null){
         val counters=roles.mapNotNull{cap.optJSONObject(it.first)}
         if(counters.size==roles.size&&counters.all{it.has("occupied")&&it.has("limit")}){
-            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGlyph(R.drawable.ic_scm_guests);Text("Участников: ${counters.sumOf{it.optInt("occupied")}} / ${counters.sumOf{it.optInt("limit")}}",style=MaterialTheme.typography.bodyMedium)}
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGlyph(R.drawable.ic_scm_guests);Text("Занято мест: ${counters.sumOf{it.optInt("occupied")}} / ${counters.sumOf{it.optInt("limit")}}",style=MaterialTheme.typography.bodyMedium)}
         }
         val mode=when(row.str("guest_mode")){"e","legacy"->"За ебалы";"random"->"Рандомайзер";"none"->"Без гостей";else->"Не указан"}
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGlyph(R.drawable.ic_scm_settings);Text("Режим гостей: $mode",style=MaterialTheme.typography.bodySmall)}
@@ -287,7 +287,7 @@ import org.json.JSONObject
                 Text(counter?.takeIf{it.has("free")}?.optInt("free")?.toString()?:"—",color=GoldLight,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
             }
         }
-        cap.optJSONObject("ticket")?.takeIf{it.has("free")}?.let{Text("Осталось билетов: ${it.optInt("free")}",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+        cap.optJSONObject("ticket")?.takeIf{it.has("free")}?.let{Text("Осталось билетов: ${it.optInt("free")} из ${it.optInt("limit")}",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
     }else if(active)Text("Данные о местах пока недоступны",style=MaterialTheme.typography.bodySmall)
 }
 @Composable private fun GoldRoundGrid(rows:List<JSONObject>,open:(Int)->Unit){

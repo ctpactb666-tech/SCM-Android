@@ -396,10 +396,13 @@ internal fun ScmParticipant(name: String, tag: String, role: String, source: Str
                 Icon(painterResource(when(role){"donat"->R.drawable.ic_scm_crown;"ruby"->R.drawable.ic_scm_diamond;else->R.drawable.ic_scm_profile}),null,Modifier.size(16.dp),tint=if(role=="ruby")Color(0xFF84DFFF)else GoldMid)
                 Text(roleLabel(role), style=MaterialTheme.typography.labelMedium,color=if(role=="ruby")Color(0xFF84DFFF)else GoldLight)
             }
-            ScmCopyText(name,"Игровой ник")
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                ScmCopyText(name,"Игровой ник",Modifier.weight(1f,false))
+                when(staffRole){"admin"->ScmPill("М");"superadmin"->ScmPill("А",true);else->Unit}
+            }
             ScmCopyText(tag,"Игровой тег")
         }
-        ScmPill(if(source in listOf("android", "telegram")) sourceLabel(source) else "Не указан", source == "android")
+        if(source in listOf("android", "telegram"))ScmPill(sourceLabel(source), source == "android")
     }
 }
 
