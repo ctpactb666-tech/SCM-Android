@@ -22,7 +22,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     var roundInfo by remember(token,slot){mutableStateOf<JSONObject?>(null)}
     var rosterProfile by remember(token,slot){mutableStateOf<JSONObject?>(null)}
     fun base()=json("slot" to slot)
-    suspend fun load(){if(section=="roster")roundInfo=goldAction(token,"collections","round_details",base());data=when(section){"roster"->goldAction(token,"collections","roster",base());"settings"->goldAction(token,"collections","settings",base());"live"->goldAction(token,"collections","live_settings",base());"receipts"->goldAction(token,"receipts","pending",base());"topup"->goldAction(token,"receipts","topup_pending",base());"users"->goldAction(token,"collections","users",json("section" to if(noRegistration)"no_registration" else "telegram","page" to page).apply{if(query.isNotBlank())put("query",query.trim())});"archive"->goldAction(token,"receipts","archive");"discipline"->goldAction(token,"receipts","discipline");"audit"->goldAction(token,"collections","audit");"reports"->null;else->null}}
+    suspend fun load(){data=when(section){"roster"->goldAction(token,"collections","roster",base());"settings"->goldAction(token,"collections","settings",base());"live"->goldAction(token,"collections","live_settings",base());"receipts"->goldAction(token,"receipts","pending",base());"topup"->goldAction(token,"receipts","topup_pending",base());"users"->goldAction(token,"collections","users",json("section" to if(noRegistration)"no_registration" else "telegram","page" to page).apply{if(query.isNotBlank())put("query",query.trim())});"archive"->goldAction(token,"receipts","archive");"discipline"->goldAction(token,"receipts","discipline");"audit"->goldAction(token,"collections","audit");"reports"->null;else->null};if(section=="roster"){try{roundInfo=goldAction(token,"collections","round_details",base())}catch(e:ApiError){if(!e.isMissingApi())throw e;roundInfo=null}}}
     suspend fun task(f:suspend ()->Unit){if(busy)return;busy=true;try{f();error=""}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
     LaunchedEffect(token,slot,section,page,noRegistration,notice){data=null;proof=null;proofRow=null;task{load()}}
     var noticeHandled by remember(notice){mutableStateOf(false)}
@@ -93,7 +93,49 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     val names=listOf("start_time" to "Время ЧЧ:ММ","announcement_text" to "Анонс","collector_nick" to "Ник собирателя","collector_tag" to "Тег собирателя","max_donat" to "Места дилеров","max_ruby" to "Места спонсоров","max_guest" to "Места гостей","min_tickets" to "Минимум билетов","min_ruby" to "Минимум алмазов","max_tickets" to "Всего билетов","payment_method" to "Способ оплаты (sbp/ip/self_employed)","payment_phone" to "Телефон / счёт","payment_bank" to "Банк","payment_comment" to "Комментарий","ticket_price" to "Цена билета","party_count" to "Номер вечеринки","guest_e_cost" to "Цена гостя Е")
     val numeric=setOf("max_donat","max_ruby","max_guest","min_tickets","min_ruby","max_tickets","ticket_price","party_count","guest_e_cost")
     fun payload():JSONObject{val s=json("mode" to mode,"guest_admission_mode" to guest,"auto_randomizer_enabled" to (guest=="random"&&auto));names.forEach{(k,_)->val v=fields[k].orEmpty();s.put(k,if(k in numeric)v.toIntOrNull()?:0 else v)};return json("slot" to slot,"settings" to s)}
-    ScmDialog(onDismissRequest={if(!busy)close()},wide=true,title={Text("Подготовка сбора")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){if(error.isNotBlank())ScmBanner(error,true);if(preview!=null){Text("Настройки проверены сервером. Сбор №$slot, режим $mode. ${if(slot==1)"Будет опубликован анонс" else "Будет сохранён черновик"}");Text("Время: ${fields["start_time"]}")}else{Row{for(i in 1..2)TextButton(onClick={slot=i}){Text(if(slot==i)"✓ Сбор №$i" else "Сбор №$i")}};Row{for(m in listOf("manual","auto"))TextButton(onClick={mode=m}){Text(if(mode==m)"✓ ${if(m=="manual")"Ручной" else "Авто"}" else if(m=="manual")"Ручной" else "Авто")}};names.forEach{(k,label)->OutlinedTextField(fields[k].orEmpty(),{fields[k]=if(k in numeric)it.filter(Char::isDigit).take(10)else it.take(2400)},label={Text(label)},modifier=Modifier.fillMaxWidth())};listOf("none" to "Без гостей","e" to "За ебалы","random" to "Рандомайзер").forEach{(k,label)->Row{RadioButton(guest==k,{guest=k});Text(label)}};ScmSettingSwitch("Авторандомайзер","",auto){auto=it}}}},confirmButton={ScmButton(enabled=!busy,onClick={if(preview!=null){val p=payload().put("revision",preview!!.str("revision")).put("confirm",true);submit(StaffCommand("collections",if(slot==1)"open_round" else "wizard_save",p,if(slot==1)"Опубликовать сбор №1?" else "Сохранить черновик №2?"))}else scope.launch{busy=true;try{preview=goldAction(token,"collections","wizard_preview",payload());error=""}catch(e:Exception){error=goldError(e)}finally{busy=false}}}){Text(if(preview==null)"Предпросмотр" else "Продолжить")}},dismissButton={TextButton(onClick={if(preview!=null)preview=null else close()}){Text("Назад")}})
+    var step by remember{mutableIntStateOf(0)}
+    val groups=listOf("Расписание и организатор","Места и условия","Оплата и гости")
+    val scroll=rememberScrollState()
+    LaunchedEffect(step,preview){scroll.scrollTo(0)}
+    ScmDialog(onDismissRequest={if(!busy)close()},wide=true,title={Text(if(preview!=null)"Проверка сбора №$slot" else "Подготовка сбора")},text={
+        Column(Modifier.fillMaxWidth().heightIn(max=(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp*.48f).dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Text(if(preview!=null)"Итоговые параметры" else "Шаг ${step+1} из 3 · ${groups[step]}",color=GoldLight,style=MaterialTheme.typography.titleMedium)
+            LinearProgressIndicator(progress={if(preview!=null)1f else (step+1)/4f},modifier=Modifier.fillMaxWidth())
+            Column(Modifier.weight(1f,fill=false).verticalScroll(scroll),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                if(error.isNotBlank())ScmBanner(error,true)
+                if(preview!=null){
+                    Text("Настройки проверены сервером",color=GoldLight)
+                    Text("Сбор №$slot · ${if(mode=="manual")"Ручной" else "Автоматический"}")
+                    names.filter{it.first!="payment_phone"&&it.first!="payment_comment"}.forEach{(k,label)->val value=fields[k].orEmpty();if(value.isNotBlank())Text("$label: $value")}
+                    Text(if(slot==1)"Будет опубликован анонс" else "Будет сохранён черновик")
+                }else{
+                    if(step==0){
+                        ScmTabStrip(listOf("Дневной №1","Вечерний №2"),slot-1){slot=it+1}
+                        ScmTabStrip(listOf("Ручной","Авто"),if(mode=="manual")0 else 1){mode=if(it==0)"manual" else "auto"}
+                    }
+                    val selected=when(step){0->names.take(4);1->names.subList(4,10);else->names.drop(10)}
+                    selected.forEach{(k,label)->
+                        if(k=="payment_method"){
+                            Text("Способ оплаты",color=GoldLight)
+                            listOf("sbp" to "СБП","ip" to "ИП","self_employed" to "Самозанятый").forEach{(key,name)->Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){RadioButton(fields[k]==key,{fields[k]=key});Text(name)}}
+                        }else if(k!="guest_e_cost"||guest=="e"){
+                            OutlinedTextField(fields[k].orEmpty(),{fields[k]=if(k in numeric)it.filter(Char::isDigit).take(10)else it.take(2400)},label={Text(label)},modifier=Modifier.fillMaxWidth(),singleLine=k !in listOf("announcement_text","payment_comment"))
+                        }
+                    }
+                    if(step==2){
+                        Text("Режим гостей",color=GoldLight)
+                        listOf("none" to "Без гостей","e" to "За ебалы","random" to "Рандомайзер").forEach{(k,label)->Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){RadioButton(guest==k,{guest=k});Text(label)}}
+                        if(guest=="random")ScmSettingSwitch("Авторандомайзер","",auto){auto=it}
+                    }
+                }
+                if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+        }
+    },confirmButton={ScmButton(enabled=!busy,onClick={
+        if(preview!=null){val p=payload().put("revision",preview!!.str("revision")).put("confirm",true);submit(StaffCommand("collections",if(slot==1)"open_round" else "wizard_save",p,if(slot==1)"Опубликовать сбор №1?" else "Сохранить черновик №2?"))}
+        else if(step<2){step++;error=""}
+        else scope.launch{busy=true;try{preview=goldAction(token,"collections","wizard_preview",payload());error=""}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
+    }){Text(if(preview!=null)"Продолжить" else if(step<2)"Далее" else "Предпросмотр")}},dismissButton={TextButton(enabled=!busy,onClick={if(preview!=null)preview=null else if(step>0){step--;error=""}else close()}){Text(if(step==0&&preview==null)"Отмена" else "Назад")}})
 }
 @Composable private fun GoldManualAdd(token:String,slot:Int,round:String,close:()->Unit,submit:(StaffCommand)->Unit){
     var tag by remember{mutableStateOf("")};var nick by remember{mutableStateOf("")};var user by remember{mutableStateOf<JSONObject?>(null)};var matches by remember{mutableStateOf<List<JSONObject>>(emptyList())};var external by remember{mutableStateOf(false)};var role by remember{mutableStateOf("guest")};var amount by remember{mutableStateOf("1")};var reason by remember{mutableStateOf("")};var checked by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};val scope=rememberCoroutineScope()

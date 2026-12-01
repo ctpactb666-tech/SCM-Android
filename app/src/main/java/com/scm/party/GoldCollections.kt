@@ -27,7 +27,19 @@ import androidx.core.content.FileProvider
     var liveRound by remember(token,slot){mutableStateOf<JSONObject?>(null)}
     var selectedParticipant by remember(token,slot){mutableStateOf<JSONObject?>(null)}
     val currentRound=liveRound?:row
-    suspend fun load(){liveRound=goldAction(token,"collections","round_details",json("slot" to slot));val o=goldAction(token,"collections","guest_offer",json("slot" to slot));offer=o;participation=if(o.str("round").isNotBlank()&&currentRound.optBoolean("open"))goldAction(token,"payment","state",json("slot" to slot,"round" to o.str("round"),"profile" to o.optLong("profile_id"))) else null;topups=participation?.rows("topups");roster=goldAction(token,"collections","public_roster",json("slot" to slot)).rows("participants")}
+    var compatibility by remember(token,slot){mutableStateOf("")}
+    suspend fun load(){
+        val warnings=mutableListOf<String>()
+        roster=goldAction(token,"collections","public_roster",json("slot" to slot)).rows("participants")
+        try{liveRound=goldAction(token,"collections","round_details",json("slot" to slot))}catch(e:ApiError){if(!e.isMissingApi())throw e;warnings.add("Подробные условия требуют обновления сервера.")}
+        val o=goldAction(token,"collections","guest_offer",json("slot" to slot));offer=o
+        participation=null;topups=null
+        if(o.str("round").isNotBlank()&&(liveRound?:row).optBoolean("open")){
+            try{participation=goldAction(token,"payment","state",json("slot" to slot,"round" to o.str("round"),"profile" to o.optLong("profile_id")));topups=participation?.rows("topups")}
+            catch(e:ApiError){if(!e.isMissingApi())throw e;warnings.add("Для оформления участия обновите сервер SCM Bot.")}
+        }
+        compatibility=warnings.joinToString(" ")
+    }
     suspend fun operation(f:suspend ()->Unit){if(busy)return;busy=true;try{f();error=""}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
     fun base():JSONObject {val o=requireNotNull(offer);return json("slot" to slot,"round" to o.str("round"),"profile" to o.optLong("profile_id"))}
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null)scope.launch{operation{val d=requireNotNull(draft);val path="/payment/upload?slot=$slot&profile=${d.optLong("profile")}&round=${enc(d.str("round"))}&draft=${enc(d.str("draft"))}"+(if(d.optLong("topup_id")>0)"&topup_id=${d.optLong("topup_id")}" else "");goldHttp(path,token,raw=goldFile(ctx,uri,20*1024*1024));draft=null;changed();load()}}}
@@ -35,7 +47,7 @@ import androidx.core.content.FileProvider
     val camera=rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()){ok->val file=cameraFile;val uri=cameraUri;cameraFile=null;cameraUri=null;if(ok&&file!=null&&uri!=null)scope.launch{try{operation{val d=requireNotNull(draft);val path="/payment/upload?slot=$slot&profile=${d.optLong("profile")}&round=${enc(d.str("round"))}&draft=${enc(d.str("draft"))}"+(if(d.optLong("topup_id")>0)"&topup_id=${d.optLong("topup_id")}" else "");goldHttp(path,token,raw=goldFile(ctx,uri,20*1024*1024));draft=null;changed();load()}}finally{file.delete()}}else file?.delete()}
     LaunchedEffect(token,slot,currentRound.optBoolean("open")){while(true){if(draft==null&&quote==null&&paid==null&&confirm==null&&ownProof==null)operation{load()};delay(12000)}}
     LaunchedEffect(draft){while(draft!=null){remaining=(draft!!.optDouble("deadline",Double.NaN).let{if(it.isNaN())Long.MAX_VALUE else (it.toLong()-System.currentTimeMillis()/1000).coerceAtLeast(0)});delay(1000)}}
-    ScmSection("Сбор №$slot (${if(slot==1)"Дневной" else "Вечерний"})");if(tab==0)ScmRoundArtwork(slot,token=token);if(error.isNotBlank())ScmBanner(error,true)
+    ScmSection("Сбор №$slot (${if(slot==1)"Дневной" else "Вечерний"})");if(tab==0)ScmRoundArtwork(slot,token=token);if(error.isNotBlank())ScmBanner(error,true);if(compatibility.isNotBlank())ScmBanner(compatibility)
     if(busy)LinearProgressIndicator(Modifier.fillMaxWidth(),color=GoldMid)
     ScmTabStrip(listOf("Информация",roster?.let{"Участники (${it.size})"}?:"Участники","Чеки"),tab,!busy){tab=it}
     Column(Modifier.fillMaxWidth().then(scmReveal(tab,6f)),verticalArrangement=Arrangement.spacedBy(9.dp)){

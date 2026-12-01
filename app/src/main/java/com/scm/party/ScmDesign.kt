@@ -441,7 +441,7 @@ internal fun ScmDialog(onDismissRequest: () -> Unit, confirmButton: @Composable 
     val c = MaterialTheme.colorScheme
     val width = dialogWidth(LocalConfiguration.current.screenWidthDp, wide).dp
     AlertDialog(onDismissRequest = onDismissRequest, confirmButton = confirmButton, dismissButton = dismissButton,
-        modifier = Modifier.width(width).then(scmReveal(Unit,5f)).border(1.dp,metalEdge(),MaterialTheme.shapes.large), properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = Modifier.width(width).heightIn(max=(LocalConfiguration.current.screenHeightDp*.88f).dp).then(scmReveal(Unit,5f)).border(1.dp,metalEdge(),MaterialTheme.shapes.large), properties = DialogProperties(usePlatformDefaultWidth = false),
         title = title, text = text, shape = MaterialTheme.shapes.large,
         containerColor = c.surface, titleContentColor = c.secondary, textContentColor = c.onSurface, tonalElevation = 0.dp)
 }
