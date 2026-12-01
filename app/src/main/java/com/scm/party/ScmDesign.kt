@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,9 +60,9 @@ internal fun ScmTheme(light: Boolean, content: @Composable () -> Unit) {
     )
     CompositionLocalProvider(LocalScmLight provides light) {
         MaterialTheme(colorScheme = scheme, shapes = Shapes(
-            small = RoundedCornerShape(10.dp), medium = RoundedCornerShape(14.dp),
+            small = RoundedCornerShape(11.dp), medium = RoundedCornerShape(12.dp),
             large = RoundedCornerShape(20.dp), extraLarge = RoundedCornerShape(24.dp)
-        ), content = content)
+        )) { CompositionLocalProvider(LocalContentColor provides scheme.onSurface) { content() } }
     }
 }
 
@@ -74,7 +75,7 @@ internal fun ScmCard(modifier: Modifier = Modifier, content: @Composable ColumnS
     val shape = MaterialTheme.shapes.medium
     val light = LocalScmLight.current
     Surface(modifier = if(light) modifier else modifier.border(1.dp,metalEdge(),shape), shape = shape,
-        border = if(light) panelBorder() else null, color = c.surface) {
+        border = if(light) panelBorder() else null, color = c.surface, contentColor = c.onSurface) {
         Column(Modifier.background(if(light) Brush.verticalGradient(listOf(c.surfaceVariant,c.surface)) else emeraldFill()), content = content)
     }
 }
@@ -92,7 +93,7 @@ internal fun ScmButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabl
         .background(goldFill()).border(1.dp,metalEdge(),shape) else pressedModifier
     Button(onClick = onClick, modifier = styled, enabled = enabled, shape = shape, interactionSource=interaction,
         colors = ButtonDefaults.buttonColors(containerColor = if (gradient) Color.Transparent else c.secondary,
-            contentColor = if (light) c.onSecondary else Color(0xFF211600)),
+            contentColor = if (light) c.onSecondary else Color(0xFF211600), disabledContainerColor=Color(0xFF3E422F),disabledContentColor=Color(0xFFD4CBA7)),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp), content = content)
 }
 
@@ -118,11 +119,11 @@ internal fun ScmActionTile(title: String, subtitle: String, icon: Int, enabled: 
     val light = LocalScmLight.current
     Surface(onClick = onClick, enabled = enabled, interactionSource=interaction,
         modifier = Modifier.fillMaxWidth().then(scmPress(interaction)).then(if(light)Modifier else Modifier.border(1.dp,metalEdge(),shape)), shape = shape,
-        border = if(light)panelBorder() else null, color = c.surface) {
+        border = if(light)panelBorder() else null, color = c.surface, contentColor = c.onSurface) {
         Row(Modifier.then(if(light)Modifier else Modifier.background(emeraldFill())).padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             ScmGoldMedallion(icon,diameter=42)
             Column(Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
+                Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium, color=c.onSurface)
                 if(subtitle.isNotBlank())Text(subtitle, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
             }
             Icon(painterResource(R.drawable.ic_scm_arrow), null, Modifier.size(20.dp), tint = if (enabled) c.secondary else c.onSurfaceVariant.copy(alpha = .38f))
@@ -159,11 +160,11 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
     Box(Modifier.fillMaxSize()) {
     if(!LocalScmLight.current) ScmAtmosphere(Modifier.matchParentSize())
     Column(Modifier.fillMaxSize().then(if(LocalScmLight.current)Modifier.background(Brush.verticalGradient(bg)) else Modifier).safeDrawingPadding().imePadding()) {
-        Surface(color = colors.surface) {
+        Surface(color = colors.surface,contentColor=colors.onSurface) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                Image(painterResource(R.drawable.scm_logo), "Логотип SCM Party", Modifier.size(42.dp))
+                ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(36.dp))
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text("SCM Party", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = colors.secondary)
+                    Text("SCM Party", style = MaterialTheme.typography.titleLarge, fontFamily=FontFamily.Serif,fontWeight = FontWeight.Bold, color = colors.secondary)
                     Text(connectionLabel, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                 }
                 if (connected) IconButton(onClick = onNotifications) {
@@ -268,7 +269,7 @@ internal fun ScmRoundStatus(open: Boolean) {
     val statusColor by animateColorAsState(if (open) c.primaryContainer else c.surfaceVariant, tween(180), label = "roundStatus")
     val statusText by animateColorAsState(if (open) c.onPrimaryContainer else c.onSurfaceVariant, tween(180), label = "roundStatusText")
     Surface(color = statusColor, shape = RoundedCornerShape(50), contentColor = statusText) {
-        Text(if (open) "Открыт" else "Закрыт", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium)
+        Text(if (open) "Идёт набор" else "Закрыт", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium)
     }
 }
 
@@ -406,7 +407,7 @@ internal fun ScmRoleCard(title: String, subtitle: String, availability: String, 
                          available: Boolean, content: @Composable ColumnScope.() -> Unit) {
     val c = MaterialTheme.colorScheme
     Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
-        color = c.surfaceVariant.copy(alpha = .65f), border = panelBorder()) {
+        color = c.surfaceVariant, contentColor=c.onSurface,border = panelBorder()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Surface(shape = MaterialTheme.shapes.small, color = c.secondaryContainer) {

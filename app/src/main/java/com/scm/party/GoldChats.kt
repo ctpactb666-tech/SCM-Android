@@ -68,7 +68,7 @@ import org.json.JSONArray
             val shape=RoundedCornerShape(topStart=14.dp,topEnd=14.dp,bottomStart=if(own)14.dp else 4.dp,bottomEnd=if(own)4.dp else 14.dp)
             Row(Modifier.fillMaxWidth().then(scmReveal(m.optLong("id"),4f)),horizontalArrangement=if(own)Arrangement.End else Arrangement.Start,verticalAlignment=Alignment.Top){
                 if(!own){GoldAvatar(token,m.str("avatar_version"),m.optLong("uid"),id,34.dp);Spacer(Modifier.width(7.dp))}
-                Surface(Modifier.widthIn(max=520.dp).fillMaxWidth(if(own).87f else .97f).border(1.dp,if(own)Color(0xFFAA8A38)else Color(0xFF65562E),shape),shape=shape,color=if(own)Color(0xFF15492C)else Color(0xFF0E291B)){
+                Surface(Modifier.widthIn(max=520.dp).fillMaxWidth(if(own).87f else .97f).border(1.dp,if(own)Color(0xFFAA8A38)else Color(0xFF65562E),shape),shape=shape,color=if(own)Color(0xFF15492C)else Color(0xFF0E291B),contentColor=Color(0xFFF8F5EB)){
                     Column(Modifier.background(if(own)androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF215436),Color(0xFF10321F))) else emeraldFill()).padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                         Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){ScmName(if(own)"Вы" else m.str("nickname"),m.str("current_role"));if(m.optBoolean("online")&&!own)Text("онлайн",color=Color(0xFF71E9A1),style=MaterialTheme.typography.labelSmall)};IconButton(enabled=!busy,onClick={selected=m},modifier=Modifier.size(40.dp)){ScmGlyph(R.drawable.ic_scm_more)}}
                         if(!m.isNull("reply_to"))Text("↳ Ответ на сообщение №${m.optLong("reply_to")}",style=MaterialTheme.typography.labelSmall,color=GoldLight)

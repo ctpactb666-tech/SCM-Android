@@ -32,7 +32,7 @@ import androidx.core.content.FileProvider
     val camera=rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()){ok->val file=cameraFile;val uri=cameraUri;cameraFile=null;cameraUri=null;if(ok&&file!=null&&uri!=null)scope.launch{try{operation{val d=requireNotNull(draft);val path="/payment/upload?slot=$slot&profile=${d.optLong("profile")}&round=${enc(d.str("round"))}&draft=${enc(d.str("draft"))}"+(if(d.optLong("topup_id")>0)"&topup_id=${d.optLong("topup_id")}" else "");goldHttp(path,token,raw=goldFile(ctx,uri,20*1024*1024));draft=null;changed();load()}}finally{file.delete()}}else file?.delete()}
     LaunchedEffect(token,slot){operation{load()}}
     LaunchedEffect(draft){while(draft!=null){remaining=(draft!!.optDouble("deadline",Double.NaN).let{if(it.isNaN())Long.MAX_VALUE else (it.toLong()-System.currentTimeMillis()/1000).coerceAtLeast(0)});delay(1000)}}
-    ScmSection("Сбор №$slot",if(slot==1)"Дневной" else "Вечерний");ScmRoundArtwork(slot);GoldRound(row){scope.launch{operation{load()}}};if(error.isNotBlank())ScmBanner(error,true)
+    ScmSection("Сбор №$slot",if(slot==1)"Дневной" else "Вечерний");ScmRoundArtwork(slot);ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){ScmRoundHeader(row);ScmFreePlaces(row,compact=true)}};if(error.isNotBlank())ScmBanner(error,true)
     ScmTabStrip(listOf("Информация","Участники","Чеки"),tab,!busy){tab=it}
     Column(Modifier.fillMaxWidth().then(scmReveal(tab,6f)),verticalArrangement=Arrangement.spacedBy(9.dp)){
     if(tab==0){

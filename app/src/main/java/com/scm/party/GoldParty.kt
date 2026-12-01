@@ -57,7 +57,7 @@ import org.json.JSONObject
     fun clear(){lockStaff();actorId=0;unreadChats=0;vault.clear();GoldPush.clear(ctx);token=null;home=null;verified=false;challenge=null;page=ScmPage.HOME;sub=""}
     suspend fun refresh(){val current=token?:return;try{val h=gold("/home",current);val identity=goldAction(current,"chat","profile");if(token==current){home=h;actorId=identity.optLong("uid");error=""}}catch(e:CancellationException){throw e}catch(e:Exception){if(e is ApiError && (e.status==401 || (e.status==403 && e.detail=="access_denied")))clear() else home=null;error=goldError(e)}}
     fun openPage(p:ScmPage){if(p!=ScmPage.STAFF)lockStaff();page=p;sub="";slot=0;error=""}
-    LaunchedEffect(Unit){delay(1800);splash=false}
+    LaunchedEffect(Unit){delay(650);splash=false}
     LaunchedEffect(token,foreground,configured){if(token!=null&&foreground&&configured){refresh();GoldPush.schedule(ctx);while(true){delay(30000);refresh()}}}
     LaunchedEffect(token,foreground,page){
         val t=token?:return@LaunchedEffect
@@ -71,14 +71,15 @@ import org.json.JSONObject
     if(splash){ScmStartup(foreground);return}
     if(!configured){GoldSetup{prefs.edit().putBoolean("done",true).apply();configured=true};return}
     if(home==null || token==null || verified){GoldEntryFrame(if(verified && home!=null) "verified" else if(token!=null) "connecting" else "auth") {
-        Image(painterResource(R.drawable.scm_logo),"SCM Party",Modifier.size(168.dp).align(Alignment.CenterHorizontally))
+        ScmBrandHeader(if(verified && home!=null) "Авторизация" else if(token!=null) "Подключение" else "Авторизация")
         if(error.isNotEmpty())ScmBanner(error,true)
         if(verified && home!=null){ScmHeroMark(R.drawable.ic_scm_check,true);ScmSection("Авторизация выполнена!","Профиль загружен из SCM Bot");ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){Text("Игрок: ${profile?.str("nickname").orEmpty()}");Text("Роль: ${staffRoleLabel(role)}");ScmPill("Регистрация подтверждена",true)}};token?.let{GoldBalance(it)};ScmButton({verified=false},Modifier.fillMaxWidth()){Text("ВОЙТИ В ПРИЛОЖЕНИЕ")}}
         else if(token!=null){ScmSection("Проверка регистрации","Подключение к SCM Bot");ScmButton({scope.launch{refresh()}},Modifier.fillMaxWidth()){Text("Проверить подключение")};ScmOutline({scope.launch{try{gold("/auth/logout",token,JSONObject());clear()}catch(e:Exception){error=goldError(e)}}},Modifier.fillMaxWidth()){Text("Выйти из аккаунта")}}
-        else {ScmHeroMark(R.drawable.ic_scm_telegram);ScmSection("Авторизация","Только для зарегистрированных пользователей SCM Bot")
-            ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){for((icon,label) in listOf(R.drawable.ic_scm_telegram to "Авторизация через SCM Bot",R.drawable.ic_scm_check to "Проверка регистрации и блокировок",R.drawable.ic_scm_staff to "Определение вашей роли",R.drawable.ic_scm_profile to "Загрузка профиля и данных")){Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){ScmGlyph(icon);Text(label,Modifier.weight(1f))}}}}
+        else {ScmHeroMark(R.drawable.ic_scm_telegram);Text("Вход через Telegram",Modifier.fillMaxWidth(),textAlign=TextAlign.Center,color=GoldLight,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleLarge)
+            ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){for((icon,label) in listOf(R.drawable.ic_scm_profile to "Авторизация через SCM Bot",R.drawable.ic_scm_check to "Проверка регистрации и блокировок",R.drawable.ic_scm_staff to "Определение вашей роли",R.drawable.ic_scm_profile to "Загрузка профиля и данных")){Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){ScmGlyph(icon);Text(label,Modifier.weight(1f))}}}}
             challenge?.let{Text("Код подтверждения: ${it.str("verification_code")}",color=MaterialTheme.colorScheme.secondary);Text("Подтвердите вход в SCM Bot и вернитесь сюда.")}
-            ScmButton(enabled=!busy,onClick={scope.launch{busy=true;try{val c=challenge?:gold("/auth/begin",data=JSONObject()).also{challenge=it};val u=Uri.parse(c.str("telegram_url"));require(u.scheme=="https"&&u.host=="t.me");ctx.startActivity(Intent(Intent.ACTION_VIEW,u))}catch(e:Exception){error=goldError(e)}finally{busy=false}}},modifier=Modifier.fillMaxWidth()){Text(if(challenge==null)"ВОЙТИ ЧЕРЕЗ TELEGRAM" else "ПЕРЕЙТИ В SCM BOT")}
+            ScmButton(enabled=!busy,onClick={scope.launch{busy=true;try{val c=challenge?:gold("/auth/begin",data=JSONObject()).also{challenge=it};val u=Uri.parse(c.str("telegram_url"));require(u.scheme=="https"&&u.host=="t.me");ctx.startActivity(Intent(Intent.ACTION_VIEW,u))}catch(e:Exception){error=goldError(e)}finally{busy=false}}},modifier=Modifier.fillMaxWidth()){Text("Перейти в SCM Bot",fontWeight=FontWeight.Bold)}
+            ScmCard(Modifier.fillMaxWidth()){Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGlyph(R.drawable.ic_scm_lock);Text("Доступ только для зарегистрированных пользователей SCM Bot",Modifier.weight(1f),color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodySmall)}}
             if(challenge!=null)ScmOutline({challenge=null},Modifier.fillMaxWidth()){Text("Начать заново")}
         }
     };return}
@@ -87,16 +88,16 @@ import org.json.JSONObject
     ScmShell(page,role,true,busy,true,"Сервер: подключено",{openPage(it)},{scope.launch{refresh()}},{openPage(ScmPage.PROFILE);sub="notifications"},unreadChats=unreadChats,routeKey=Triple(page,sub,slot)) {
         if(error.isNotEmpty())ScmBanner(error,true)
         when(page){
-            ScmPage.HOME->{ScmSection("Привет, ${profile?.str("nickname").orEmpty()}!","Sunday City Mafia");GoldIdentity(t,h);GoldBalance(t)
+            ScmPage.HOME->{GoldIdentity(t,h);GoldBalance(t)
                 ScmTileGrid(listOf(
                     ScmTileSpec("Сборы","Запись и расписание",R.drawable.ic_scm_calendar){openPage(ScmPage.COLLECTIONS)},
                     ScmTileSpec("Чаты","SCM CHAT и поддержка",R.drawable.ic_scm_chat){openPage(ScmPage.CHAT)},
                     ScmTileSpec("Участники","Рейтинг и статистика",R.drawable.ic_scm_guests){openPage(ScmPage.PROFILE);sub="rating"},
                     ScmTileSpec("Профиль","Данные и настройки",R.drawable.ic_scm_profile){openPage(ScmPage.PROFILE)}))
-                ScmSection("Активные сборы");h.rows("collections").forEach{GoldRound(it){openPage(ScmPage.COLLECTIONS);slot=it.optInt("slot")}}
+                ScmSection("Активные сборы");GoldRoundGrid(h.rows("collections")){openPage(ScmPage.COLLECTIONS);slot=it}
                 if(isStaffRole(role))ScmActionTile("Панель управления",staffRoleLabel(role),R.drawable.ic_scm_staff){openPage(ScmPage.STAFF)}
             }
-            ScmPage.COLLECTIONS->{if(slot==0){ScmSection("Сборы","Дневной и вечерний");h.rows("collections").forEach{GoldRound(it){slot=it.optInt("slot")}};if(isStaffRole(role))ScmActionTile("Управление сборами","Настройки, запуск и участники",R.drawable.ic_scm_staff){openPage(ScmPage.STAFF)}}else{ScmOutline({slot=0}){Text("← Все сборы")};h.rows("collections").firstOrNull{it.optInt("slot")==slot}?.let{GoldCollection(t,it,role){scope.launch{refresh()}}}}}
+            ScmPage.COLLECTIONS->{if(slot==0){ScmSection("Сборы","Дневной и вечерний");GoldRoundGrid(h.rows("collections")){slot=it};if(isStaffRole(role))ScmActionTile("Управление сборами","Настройки, запуск и участники",R.drawable.ic_scm_staff){openPage(ScmPage.STAFF)}}else{ScmOutline({slot=0}){Text("← Все сборы")};h.rows("collections").firstOrNull{it.optInt("slot")==slot}?.let{GoldCollection(t,it,role){scope.launch{refresh()}}}}}
             ScmPage.CHAT->GoldChats(t,role,foreground)
             ScmPage.PROFILE,ScmPage.NOTIFICATIONS->{
                 if(sub.isNotEmpty())ScmOutline({sub=if(sub in listOf("notifications","updates","permissions","about"))"settings" else ""}){ScmGlyph(R.drawable.ic_scm_back);Text(if(sub in listOf("notifications","updates","permissions","about"))"Настройки" else "Профиль")}
@@ -115,23 +116,26 @@ import org.json.JSONObject
         }
     }
 }
-@Composable internal fun GoldEntryFrame(stage:Any? = "setup",content:@Composable ColumnScope.()->Unit){
+@Composable internal fun GoldEntryFrame(stage:Any? = "setup", footer:(@Composable ColumnScope.()->Unit)?=null,content:@Composable ColumnScope.()->Unit){
     Box(Modifier.fillMaxSize()){
         ScmAtmosphere(Modifier.matchParentSize(),city=true)
-        Column(Modifier.then(scmReveal(stage)).safeDrawingPadding().align(Alignment.TopCenter).widthIn(max=520.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=18.dp,vertical=18.dp),verticalArrangement=Arrangement.spacedBy(12.dp),content=content)
+        Column(Modifier.safeDrawingPadding().align(Alignment.TopCenter).widthIn(max=520.dp).fillMaxWidth().fillMaxHeight().padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).then(scmReveal(stage)).padding(top=6.dp,bottom=12.dp),verticalArrangement=Arrangement.spacedBy(9.dp),content=content)
+            if(footer!=null) ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(6.dp),content=footer)}
+        }
     }
 }
 @Composable private fun GoldAccessRow(icon:Int,title:String,description:String,ready:Boolean?,action:(()->Unit)?=null){
-    val body:@Composable ()->Unit={Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+    val body:@Composable ()->Unit={Row(Modifier.fillMaxWidth().background(emeraldFill()).padding(horizontal=11.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
         ScmGoldMedallion(icon,diameter=40)
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
-            Text(title,fontWeight=FontWeight.SemiBold);Text(description,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title,fontWeight=FontWeight.SemiBold,color=Color(0xFFF8F5EB),style=MaterialTheme.typography.titleSmall);Text(description,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             if(ready!=null)Text(if(ready)"Доступно" else "Требуется настройка",style=MaterialTheme.typography.labelSmall,color=if(ready)Color(0xFF71E9A1) else GoldLight)
         }
         if(ready==true)Icon(painterResource(R.drawable.ic_scm_check),"Доступно",Modifier.size(23.dp),tint=Color(0xFF71E9A1))
         else if(action!=null)ScmGlyph(R.drawable.ic_scm_arrow)
     }}
-    if(action!=null)Surface(onClick=action,modifier=Modifier.fillMaxWidth().border(1.dp,metalEdge(),MaterialTheme.shapes.medium),shape=MaterialTheme.shapes.medium,color=EmeraldBlack){body()}
+    if(action!=null)Surface(onClick=action,modifier=Modifier.fillMaxWidth().border(1.dp,metalEdge(),MaterialTheme.shapes.medium),shape=MaterialTheme.shapes.medium,color=EmeraldBlack,contentColor=Color(0xFFF8F5EB)){body()}
     else ScmCard(Modifier.fillMaxWidth()){body()}
 }
 @Composable internal fun GoldPermissionRows():Boolean {
@@ -147,17 +151,24 @@ import org.json.JSONObject
     GoldAccessRow(R.drawable.ic_scm_camera,"Камера","Системная камера при съёмке чека",true)
     GoldAccessRow(R.drawable.ic_scm_battery,"Работа в фоне",if(background)"Ограничение батареи снято" else "Дополнительная настройка энергосбережения",if(background)true else null){runCatching{ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))};Unit}
     GoldAccessRow(R.drawable.ic_scm_sound,"Звуковые оповещения","Звук и экран блокировки",null,notificationSettings)
-    Text("Android управляет энергосбережением, звуком и экраном блокировки. Доступ к файлам и камере предоставляется системным выбором; отдельное разрешение не требуется.",style=MaterialTheme.typography.bodySmall)
+    Text("Файлы и камера открываются через системный выбор Android. Звук и фоновая работа зависят от системных настроек.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     return granted
 }
-@Composable private fun GoldSetup(done:()->Unit){GoldEntryFrame{
-    Image(painterResource(R.drawable.scm_logo),"SCM Party",Modifier.size(126.dp).align(Alignment.CenterHorizontally));ScmSection("Первоначальная настройка","Предоставьте необходимые доступы")
-    val allowed=GoldPermissionRows()
-    ScmPill(if(allowed)"Обязательные доступы готовы" else "Требуется разрешение уведомлений",allowed)
-    val progress by androidx.compose.animation.core.animateFloatAsState(if(allowed)1f else 0f, androidx.compose.animation.core.tween(280), label="setupProgress")
-    LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)),color=GoldMid)
-    ScmButton(done,Modifier.fillMaxWidth(),allowed){Text("АВТОРИЗАЦИЯ")}
-}}
+@Composable private fun GoldSetup(done:()->Unit){
+    val ctx=LocalContext.current
+    var allowed by remember{mutableStateOf(ScmNotifications.allowed(ctx))}
+    GoldEntryFrame(footer={
+        ScmButton(done,Modifier.fillMaxWidth(),allowed){Text("Продолжить",fontWeight=FontWeight.Bold);Spacer(Modifier.width(8.dp));ScmGlyph(R.drawable.ic_scm_arrow)}
+        Text(if(allowed)"Обязательные доступы готовы" else "Разрешите уведомления",Modifier.fillMaxWidth(),textAlign=TextAlign.Center,color=if(allowed)Color(0xFF81E7A8)else GoldLight,style=MaterialTheme.typography.labelMedium)
+        val progress by androidx.compose.animation.core.animateFloatAsState(if(allowed)1f else 0f, androidx.compose.animation.core.tween(280), label="setupProgress")
+        LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)),color=GoldMid,trackColor=Color(0xFF233D2B))
+    }){
+        ScmBrandHeader("Первоначальная настройка")
+        Text("Для корректной работы приложения предоставьте необходимые разрешения",Modifier.fillMaxWidth(),textAlign=TextAlign.Center,color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodySmall)
+        val ready=GoldPermissionRows()
+        SideEffect{allowed=ready}
+    }
+}
 @Composable private fun GoldBalance(token:String){
     var data by remember(token){mutableStateOf<JSONObject?>(null)}
     LaunchedEffect(token){while(true){try{data=goldAction(token,"collections","guest_offer",json("slot" to 1))}catch(e:CancellationException){throw e}catch(_:Exception){data=null};delay(30000)}}
@@ -187,3 +198,13 @@ import org.json.JSONObject
         ScmButton(open,Modifier.fillMaxWidth()){Text(if(row.optBoolean("open"))"Участвовать" else "Информация")}
     }
 }}
+
+@Composable private fun GoldRoundGrid(rows:List<JSONObject>,open:(Int)->Unit){
+    if(rows.isEmpty()) ScmBanner("Данные сборов пока недоступны")
+    BoxWithConstraints(Modifier.fillMaxWidth()){
+        val wide=maxWidth>=680.dp && LocalDensity.current.fontScale<=1.2f
+        if(wide) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
+            rows.forEach{r->Column(Modifier.weight(1f)){GoldRound(r){open(r.optInt("slot"))}}}
+        }else Column(verticalArrangement=Arrangement.spacedBy(10.dp)){rows.forEach{r->GoldRound(r){open(r.optInt("slot"))}}}
+    }
+}
