@@ -73,7 +73,7 @@ internal fun Modifier.scmMetalIcon(): Modifier = graphicsLayer {
     return Modifier.graphicsLayer { scaleX = factor; scaleY = factor }
 }
 
-internal fun emeraldFill() = Brush.verticalGradient(0f to Color(0xFF193D27),.13f to Color(0xFF102A1D),.54f to Color(0xFF07160E),1f to Color(0xFF030B06))
+internal fun emeraldFill() = Brush.verticalGradient(0f to Color(0xFF23442A),.10f to Color(0xFF102A1D),.40f to Color(0xFF08190F),1f to Color(0xFF030B06))
 
 // Static decoration, independent of content. Canvas scales to portrait, Fold and landscape.
 @Composable internal fun ScmAtmosphere(modifier: Modifier = Modifier, city: Boolean = false) {
@@ -141,8 +141,8 @@ internal fun emeraldFill() = Brush.verticalGradient(0f to Color(0xFF193D27),.13f
     val c=if(positive)Color(0xFF54E896) else Color(0xFF45BFFF)
     Box(Modifier.fillMaxWidth().padding(vertical=6.dp),contentAlignment=Alignment.Center){
         Box(Modifier.size(94.dp).graphicsLayer{scaleX=scale.value;scaleY=scale.value}.background(Brush.radialGradient(listOf(c.copy(alpha=.28f),Color.Transparent))),contentAlignment=Alignment.Center){
-            Box(Modifier.size(80.dp).border(1.dp,c.copy(alpha=.65f),shape=RoundedCornerShape(50)),contentAlignment=Alignment.Center){
-                Box(Modifier.size(66.dp).clip(CircleShape).background(Brush.radialGradient(if(positive)listOf(Color(0xFF227A37),Color(0xFF063415))else listOf(Color(0xFF158DD0),Color(0xFF074465)))).border(1.dp,c,CircleShape),contentAlignment=Alignment.Center){Icon(painterResource(icon),null,Modifier.size(36.dp),tint=Color.White)}
+            Box(Modifier.size(80.dp).border(1.5.dp,c.copy(alpha=.9f),shape=RoundedCornerShape(50)),contentAlignment=Alignment.Center){
+                Box(Modifier.size(66.dp).clip(CircleShape).background(Brush.radialGradient(if(positive)listOf(Color(0xFF2CAF42),Color(0xFF087A25),Color(0xFF063415))else listOf(Color(0xFF28B8F5),Color(0xFF0A85BF),Color(0xFF074465)))).border(1.5.dp,c,CircleShape),contentAlignment=Alignment.Center){Icon(painterResource(icon),null,Modifier.size(36.dp),tint=Color.White)}
             }
         }
     }
@@ -282,4 +282,14 @@ internal data class ScmTileSpec(val title:String,val subtitle:String,val icon:In
             }
         }
     }
+}
+
+@Composable internal fun ScmReadyMark(){
+    Box(Modifier.size(24.dp).clip(CircleShape).background(Brush.radialGradient(listOf(Color(0xFF2DC85C),Color(0xFF0A6E32)))).border(1.dp,Color(0xFF79ED9E),CircleShape),contentAlignment=Alignment.Center){
+        Icon(painterResource(R.drawable.ic_scm_check),"Доступно",Modifier.size(17.dp),tint=Color.White)
+    }
+}
+internal fun Modifier.scmPanelLight():Modifier=drawWithCache{
+    val glow=Brush.verticalGradient(listOf(Color(0x22FFE6A1),Color.Transparent),endY=12.dp.toPx())
+    onDrawWithContent{drawContent();drawRect(glow,size=Size(size.width,minOf(size.height,12.dp.toPx())))}
 }

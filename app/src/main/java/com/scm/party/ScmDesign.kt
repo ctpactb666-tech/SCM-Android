@@ -76,7 +76,7 @@ internal fun ScmCard(modifier: Modifier = Modifier, content: @Composable ColumnS
     val light = LocalScmLight.current
     Surface(modifier = if(light) modifier else modifier.border(1.dp,metalEdge(),shape), shape = shape,
         border = if(light) panelBorder() else null, color = c.surface, contentColor = c.onSurface,shadowElevation=if(light)0.dp else 2.dp) {
-        Column(Modifier.background(if(light) Brush.verticalGradient(listOf(c.surfaceVariant,c.surface)) else emeraldFill()), content = content)
+        Column(Modifier.background(if(light) Brush.verticalGradient(listOf(c.surfaceVariant,c.surface)) else emeraldFill()).then(if(light)Modifier else Modifier.scmPanelLight()), content = content)
     }
 }
 
@@ -101,9 +101,13 @@ internal fun ScmButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabl
 internal fun ScmOutline(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
                         content: @Composable RowScope.() -> Unit) {
     val interaction = remember { MutableInteractionSource() }
-    OutlinedButton(onClick = onClick, modifier = modifier.then(scmPress(interaction)).heightIn(min = 48.dp), enabled = enabled, interactionSource=interaction,
-        shape = MaterialTheme.shapes.small, border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = if(enabled) .7f else .22f)),
-        colors = ButtonDefaults.outlinedButtonColors(containerColor=if(LocalScmLight.current)Color.Transparent else EmeraldBlack,contentColor = MaterialTheme.colorScheme.secondary), contentPadding=PaddingValues(horizontal=10.dp,vertical=10.dp), content = content)
+    val light=LocalScmLight.current
+    val shape=RoundedCornerShape(14.dp)
+    val base=modifier.then(scmPress(interaction)).heightIn(min=48.dp)
+    val styled=if(!light&&enabled)base.clip(shape).background(Brush.verticalGradient(listOf(Color(0xFF173E24),Color(0xFF08180D)))).border(1.dp,metalEdge(),shape)else base
+    OutlinedButton(onClick = onClick, modifier = styled, enabled = enabled, interactionSource=interaction,
+        shape = shape, border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = if(enabled) .65f else .22f)),
+        colors = ButtonDefaults.outlinedButtonColors(containerColor=Color.Transparent,contentColor = MaterialTheme.colorScheme.secondary), contentPadding=PaddingValues(horizontal=10.dp,vertical=8.dp), content = content)
 }
 
 @Composable
@@ -120,10 +124,10 @@ internal fun ScmActionTile(title: String, subtitle: String, icon: Int, enabled: 
     Surface(onClick = onClick, enabled = enabled, interactionSource=interaction,
         modifier = Modifier.fillMaxWidth().then(scmPress(interaction)).then(if(light)Modifier else Modifier.border(1.dp,metalEdge(),shape)), shape = shape,
         border = if(light)panelBorder() else null, color = c.surface, contentColor = c.onSurface) {
-        Row(Modifier.then(if(light)Modifier else Modifier.background(emeraldFill())).padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ScmGoldMedallion(icon,diameter=42)
+        Row(Modifier.then(if(light)Modifier else Modifier.background(emeraldFill()).scmPanelLight()).heightIn(min=52.dp).padding(horizontal=11.dp,vertical=8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ScmGlyph(icon,Modifier.size(28.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium, color=c.onSurface)
+                Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall, color=c.onSurface)
                 if(subtitle.isNotBlank())Text(subtitle, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
             }
             Icon(painterResource(R.drawable.ic_scm_arrow), null, Modifier.size(20.dp), tint = if (enabled) c.secondary else c.onSurfaceVariant.copy(alpha = .38f))
@@ -230,9 +234,12 @@ internal fun ScmSection(title: String, subtitle: String = "") {
 @Composable
 internal fun ScmBanner(message: String, failure: Boolean = false) {
     val colors = MaterialTheme.colorScheme
-    Surface(shape = MaterialTheme.shapes.medium, color = if (failure) colors.errorContainer else colors.primaryContainer,
-        contentColor = if (failure) colors.onErrorContainer else colors.onPrimaryContainer, modifier = Modifier.fillMaxWidth()) {
-        Text(message, Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium)
+    Surface(shape = MaterialTheme.shapes.medium, color = if (failure) Color(0xFF301B16) else colors.primaryContainer,
+        contentColor = if (failure) Color(0xFFFFDAD2) else colors.onPrimaryContainer, modifier = Modifier.fillMaxWidth(),border=BorderStroke(1.dp,if(failure)Color(0xFFAD7049)else Color(0xFF39774D))) {
+        Row(Modifier.padding(10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            Icon(painterResource(if(failure)R.drawable.ic_scm_warning else R.drawable.ic_scm_info),null,Modifier.size(21.dp),tint=if(failure)Color(0xFFFFBD90)else Color(0xFF89E9A5))
+            Text(message, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+        }
     }
 }
 

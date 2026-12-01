@@ -1,0 +1,101 @@
+package com.scm.party
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+@RunWith(AndroidJUnit4::class)
+class GoldEmeraldUiTest {
+    @get:Rule val rule=createComposeRule()
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    private fun shot(name:String){
+        val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+        val dir=File(requireNotNull(ctx.getExternalFilesDir(null)),"ui-audit").apply{mkdirs()}
+        File(dir,"$name.png").outputStream().use{rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG,100,it)}
+    }
+
+    @Test fun authorizationUsesRealComponentsAndControls(){
+        var taps=0
+        rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
+            GoldEntryFrame("auth"){ScmBrandHeader("Авторизация");GoldAuthContent(false,"",null,{taps++},{})}
+        }}}
+        rule.onNodeWithText("Вход через Telegram").assertIsDisplayed()
+        rule.onNodeWithText("Перейти в SCM Bot").performScrollTo().assertIsEnabled()
+        shot("01-authorization")
+        rule.onNodeWithText("Перейти в SCM Bot").performClick()
+        rule.runOnIdle{assertEquals(1,taps)}
+    }
+
+    @Test fun permissionRowsAndFixedFooter(){
+        var taps=0
+        rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
+            GoldEntryFrame(footer={ScmButton({taps++},Modifier.fillMaxWidth()){Text("Продолжить")}}){
+                ScmBrandHeader("Первоначальная настройка")
+                GoldAccessRow(R.drawable.ic_scm_notification,"Уведомления","Сборы и сообщения",true){}
+                GoldAccessRow(R.drawable.ic_scm_folder,"Файлы и фото","Системный выбор",true)
+                GoldAccessRow(R.drawable.ic_scm_camera,"Камера","Съёмка чека",true)
+                GoldAccessRow(R.drawable.ic_scm_battery,"Работа в фоне","Настройки Android",false){}
+                GoldAccessRow(R.drawable.ic_scm_sound,"Звуковые оповещения","Системный канал",true){}
+            }
+        }}}
+        rule.onNodeWithText("Продолжить").assertIsDisplayed()
+        shot("02-permissions")
+        rule.onNodeWithText("Продолжить").performClick()
+        rule.runOnIdle{assertEquals(1,taps)}
+    }
+
+    @Test fun collectionCardAndSelectedTabs(){
+        var tapped=0
+        val r=JSONObject("""{"slot":1,"open":true,"time":"14:00","guest_mode":"e","capacity":{"dealer":{"occupied":3,"limit":5,"free":2},"sponsor":{"occupied":2,"limit":5,"free":3},"guest":{"occupied":7,"limit":10,"free":3}}}""")
+        rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
+            var tab by remember{mutableIntStateOf(0)}
+            GoldEntryFrame("collection"){
+                ScmSection("Сборы")
+                ScmTabStrip(listOf("Актуальные","Архив","Мои"),tab){tab=it}
+                GoldRound(r){tapped++}
+            }
+        }}}
+        rule.onNodeWithText("Актуальные").assertIsSelected()
+        rule.onNodeWithText("Мои").performClick().assertIsSelected()
+        rule.onNodeWithText("Актуальные").performClick()
+        rule.onNodeWithText("Участвовать").performScrollTo()
+        shot("03-collection")
+        rule.onNodeWithText("Участвовать").performClick()
+        rule.runOnIdle{assertEquals(1,tapped)}
+    }
+
+    @Test fun mainTilesAndSettings(){
+        var target=""
+        rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
+            GoldEntryFrame("tiles"){
+                ScmBrandHeader("Главная")
+                ScmTileGrid(listOf(
+                    ScmTileSpec("Сборы","Запись",R.drawable.ic_scm_gold_calendar){target="rounds"},
+                    ScmTileSpec("Чаты","Общение",R.drawable.ic_scm_gold_chat){target="chat"},
+                    ScmTileSpec("Участники","Рейтинг",R.drawable.ic_scm_gold_people){target="people"},
+                    ScmTileSpec("Профиль","Настройки",R.drawable.ic_scm_gold_profile){target="profile"}))
+                ScmActionTile("Оформление","Gold Emerald",R.drawable.ic_scm_settings){target="appearance"}
+            }
+        }}}
+        rule.onNodeWithText("Сборы").performClick()
+        rule.runOnIdle{assertEquals("rounds",target)}
+        shot("04-main-tiles")
+        rule.onNodeWithText("Оформление").performScrollTo().performClick()
+        rule.runOnIdle{assertEquals("appearance",target)}
+    }
+}
