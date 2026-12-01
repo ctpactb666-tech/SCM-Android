@@ -240,6 +240,8 @@ import org.json.JSONObject
         val mode=when(row.str("guest_mode")){"e","legacy"->"За ебалы";"random"->"Рандомайзер";"none"->"Без гостей";else->"Не указан"}
         BoxWithConstraints(Modifier.fillMaxWidth()){
             val thumbnail=maxWidth>=282.dp&&LocalDensity.current.fontScale<=1.2f
+            Column(verticalArrangement=Arrangement.spacedBy(7.dp)){
+            if(!thumbnail)ScmRoundArtwork(slot,Modifier.fillMaxWidth().height(110.dp),showLabel=false,token=token)
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp),verticalAlignment=Alignment.CenterVertically){
                 if(thumbnail)ScmRoundArtwork(slot,Modifier.width(78.dp).height(88.dp),showLabel=false,token=token)
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
@@ -249,6 +251,7 @@ import org.json.JSONObject
                     GoldRoundLine(R.drawable.ic_scm_calendar,row.str("time").ifBlank{"Не назначено"})
                     if(active)GoldRoundLine(R.drawable.ic_scm_settings,"Режим: $mode")
                 }
+            }
             }
         }
         if(active&&cap!=null){

@@ -154,4 +154,21 @@ class GoldEmeraldUiTest {
         rule.onNodeWithText("Перенести").performClick()
         rule.runOnIdle{assertEquals("move",action)}
     }
+    @Test fun notificationCardOpensExactReceipt(){
+        var selected=0L
+        var acknowledged=0
+        rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
+            GoldEntryFrame("notifications"){
+                ScmSection("Уведомления")
+                GoldNoticeCard(JSONObject("""{"kind":"staff_receipt","slot":2,"target_uid":123,"topup_id":0,"title":"Сбор №2","body":"Проверьте чек","read":false}"""),true,{selected=it.uid}){}
+                GoldNoticeCard(JSONObject("""{"kind":"receipt","title":"Заявка подтверждена","body":"Участие принято","read":false}"""),false,{}){acknowledged++}
+            }
+        }}}
+        rule.onNodeWithText("Перейти к проверке").performScrollTo().assertIsEnabled()
+        shot("08-notifications")
+        rule.onNodeWithText("Перейти к проверке").performClick()
+        rule.runOnIdle{assertEquals(123L,selected)}
+        rule.onNodeWithText("Прочитано").performScrollTo().performClick()
+        rule.runOnIdle{assertEquals(1,acknowledged)}
+    }
 }

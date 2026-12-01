@@ -8,6 +8,7 @@ import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -133,7 +134,82 @@ private val goldAvatarCache=android.util.LruCache<String,Bitmap>(16)
 }
 
 @Composable internal fun GoldMyReceipts(token:String,slot:Int?=null){var rows by remember{mutableStateOf<List<JSONObject>?>(null)};var error by remember{mutableStateOf("")};LaunchedEffect(token){try{rows=goldAction(token,"receipts","mine").rows("receipts").filter{slot==null||it.optInt("slot")==slot}}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}};ScmSection("Мои чеки");if(error.isNotBlank())ScmBanner(error,true);if(rows?.isEmpty()==true)Text("Нет чеков в текущих сборах");rows.orEmpty().forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){Text("Сбор №${r.optInt("slot")} · ${roleLabel(r.str("role"))}");ScmReceiptStatus(r.str("status"));Text("Билеты: ${r.optInt("tickets")} · Алмазы: ${r.optInt("diamonds")}")}}}}
-@Composable internal fun GoldNoticeSettings(token:String,staff:Boolean=false,openTask:(StaffNoticeTarget)->Unit={}){var data by remember{mutableStateOf<JSONObject?>(null)};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};val scope=rememberCoroutineScope();val ctx=LocalContext.current;suspend fun load(){data=goldAction(token,"chat","notifications")};LaunchedEffect(token){while(true){try{if(!busy)load()}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)};kotlinx.coroutines.delay(8000)}};ScmSection("Уведомления");GoldPermissionRows();ScmBanner(GoldPush.deliveryStatus(ctx));val settings=data?.optJSONObject("settings");ScmSection("Звуки уведомлений","Выберите мелодию и вибрацию для каждого типа");GoldPush.soundCategories().filterKeys{staff||it!="staff_receipt"}.forEach{(kind,label)->ScmActionTile(label,"Мелодия, вибрация и показ",R.drawable.ic_scm_sound){GoldPush.channels(ctx);ctx.startActivity(GoldPush.channelSettings(ctx,kind))};ScmOutline({GoldPush.test(ctx,kind,settings?.optBoolean("sound",true)?:true,settings?.optBoolean("lockscreen_preview",false)?:false)},Modifier.fillMaxWidth()){Text("Прослушать: $label")}};listOf("chat" to "Новые сообщения","support" to "Поддержка","receipts" to "Статусы чеков","collection_opened" to "Открытие сборов","reminder_30" to "За 30 минут","reminder_15" to "За 15 минут","reminder_10" to "За 10 и 5 минут","updates" to "Новые версии","sound" to "Звук","lockscreen_preview" to "Текст на заблокированном экране").forEach{(k,label)->if(settings!=null)ScmSettingSwitch(label,"",settings.optBoolean(k)){v->if(!busy)scope.launch{busy=true;try{goldAction(token,"chat","notification_settings_set",json(k to v));load()}catch(e:Exception){error=goldError(e)}finally{busy=false}}}};ScmOutline({GoldPush.test(ctx,sound=settings?.optBoolean("sound",true)?:true,preview=settings?.optBoolean("lockscreen_preview",false)?:false)},Modifier.fillMaxWidth()){Text("Проверить уведомление")};if(error.isNotBlank())ScmBanner(error,true);ScmSection("Входящие");data?.rows("notifications")?.forEach{n->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){Text(n.str("title"),color=MaterialTheme.colorScheme.secondary);Text(n.str("body"));if(n.str("kind")=="staff_receipt"&&staff)ScmButton({openTask(StaffNoticeTarget(n.optInt("slot"),n.optLong("target_uid"),n.optLong("topup_id")))},Modifier.fillMaxWidth()){Text("Перейти к проверке")}else if(!n.optBoolean("read"))TextButton(onClick={scope.launch{try{goldAction(token,"chat","notification_ack",json("id" to n.str("id")));load()}catch(e:Exception){error=goldError(e)}}}){Text("Прочитано")}}}}}
+@Composable internal fun GoldNoticeSettings(token:String,staff:Boolean=false,openTask:(StaffNoticeTarget)->Unit={}){
+    var data by remember(token){mutableStateOf<JSONObject?>(null)}
+    var error by remember(token){mutableStateOf("")}
+    var busy by remember(token){mutableStateOf(false)}
+    var tab by androidx.compose.runtime.saveable.rememberSaveable{mutableIntStateOf(0)}
+    val scope=rememberCoroutineScope();val ctx=LocalContext.current
+    suspend fun load(){data=goldAction(token,"chat","notifications");error=""}
+    suspend fun task(f:suspend ()->Unit){if(busy)return;busy=true;try{f();error=""}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
+    LaunchedEffect(token){while(true){if(!busy)try{load()}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)};kotlinx.coroutines.delay(8000)}}
+    val settings=data?.optJSONObject("settings")
+    val rows=data?.rows("notifications").orEmpty()
+    val unread=rows.count{!it.optBoolean("read")}
+    ScmSection("Уведомления")
+    ScmTabStrip(listOf("Входящие","Настройки"),tab){tab=it}
+    if(error.isNotBlank())ScmBanner(error,true)
+    if(busy||(data==null&&error.isBlank()))LinearProgressIndicator(Modifier.fillMaxWidth())
+    if(tab==0){
+        ScmCard(Modifier.fillMaxWidth()){Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            ScmGoldMedallion(R.drawable.ic_scm_notification,diameter=38)
+            Column(Modifier.weight(1f)){Text("Центр уведомлений",color=GoldLight,style=MaterialTheme.typography.titleMedium);Text("Непрочитанных: $unread",style=MaterialTheme.typography.bodySmall)}
+            IconButton(enabled=!busy,onClick={scope.launch{task{load()}}}){Icon(painterResource(R.drawable.ic_scm_refresh),"Обновить уведомления",tint=GoldLight)}
+        }}
+        val pending=rows.filter{staff&&it.str("kind")=="staff_receipt"}
+        val rest=rows.filterNot{staff&&it.str("kind")=="staff_receipt"}
+        if(pending.isNotEmpty()){
+            ScmSection("Требуют проверки","Заявки и чеки")
+            pending.forEach{n->GoldNoticeCard(n,true,openTask){}}
+        }
+        if(rest.isNotEmpty()){
+            ScmSection("Сообщения")
+            rest.forEach{n->GoldNoticeCard(n,false,openTask){scope.launch{task{goldAction(token,"chat","notification_ack",json("id" to n.str("id")));load()}}}}
+        }
+        if(data!=null&&rows.isEmpty())ScmCard(Modifier.fillMaxWidth()){Column(Modifier.fillMaxWidth().padding(18.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)){ScmGoldMedallion(R.drawable.ic_scm_check,diameter=48);Text("Новых уведомлений нет",color=GoldLight);Text("Здесь появятся сообщения о сборах и статусах заявок.",style=MaterialTheme.typography.bodySmall)}}
+    }else{
+        ScmSection("Доставка уведомлений")
+        ScmBanner(GoldPush.deliveryStatus(ctx))
+        listOf("chat" to "Новые сообщения","support" to "Поддержка","receipts" to "Статусы чеков","collection_opened" to "Открытие сборов","reminder_30" to "За 30 минут","reminder_15" to "За 15 минут","reminder_10" to "За 10 и 5 минут","updates" to "Новые версии","sound" to "Звук","lockscreen_preview" to "Текст на заблокированном экране").forEach{(k,label)->
+            if(settings!=null)ScmSettingSwitch(label,"",settings.optBoolean(k)){v->scope.launch{task{goldAction(token,"chat","notification_settings_set",json(k to v));load()}}}
+        }
+        ScmSection("Звуки и вибрация","Отдельно для каждого типа")
+        GoldPush.soundCategories().filterKeys{staff||it!="staff_receipt"}.forEach{(kind,label)->
+            ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){ScmGlyph(R.drawable.ic_scm_sound);Text(label,Modifier.weight(1f),color=GoldLight)}
+                ScmOutline({GoldPush.channels(ctx);ctx.startActivity(GoldPush.channelSettings(ctx,kind))},Modifier.fillMaxWidth()){Text("Мелодия, вибрация и показ")}
+                TextButton(onClick={GoldPush.test(ctx,kind,settings?.optBoolean("sound",true)?:true,settings?.optBoolean("lockscreen_preview",false)?:false)}){Text("Прослушать")}
+            }}
+        }
+        ScmSection("Разрешения Android");GoldPermissionRows()
+        ScmOutline({GoldPush.test(ctx,sound=settings?.optBoolean("sound",true)?:true,preview=settings?.optBoolean("lockscreen_preview",false)?:false)},Modifier.fillMaxWidth()){Text("Проверить уведомление")}
+    }
+}
+
+@Composable internal fun GoldNoticeCard(n:JSONObject,staffTask:Boolean,openTask:(StaffNoticeTarget)->Unit,ack:()->Unit){
+    val kind=n.str("kind")
+    val unread=!n.optBoolean("read")
+    val icon=when(kind){
+        "staff_receipt","receipt"->R.drawable.ic_scm_receipt
+        "chat"->R.drawable.ic_scm_chat
+        "support"->R.drawable.ic_scm_support
+        "update"->R.drawable.ic_scm_download
+        "reminder","reminder_15","reminder_10","reminder_5","collection","collection_opened"->R.drawable.ic_scm_calendar
+        else->R.drawable.ic_scm_notification
+    }
+    ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+        Row(verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(9.dp)){
+            ScmGoldMedallion(icon,diameter=40)
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                Text(n.str("title").ifBlank{"SCM Party"},color=GoldLight,style=MaterialTheme.typography.titleMedium)
+                Text(n.str("body"),style=MaterialTheme.typography.bodyMedium)
+            }
+            if(unread)Box(Modifier.size(9.dp).clip(CircleShape).background(Color(0xFF70E6A2)))
+        }
+        if(staffTask)ScmButton({openTask(StaffNoticeTarget(n.optInt("slot"),n.optLong("target_uid"),n.optLong("topup_id")))},Modifier.fillMaxWidth()){Text("Перейти к проверке")}
+        else if(unread)TextButton(onClick=ack,modifier=Modifier.align(Alignment.End)){Text("Прочитано")}
+    }}
+}
 
 @Composable internal fun GoldOwnStats(token:String){
     var data by remember(token){mutableStateOf<JSONObject?>(null)}

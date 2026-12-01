@@ -39,6 +39,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     fun open(s:String){noticeHandled=true;section=s;onSectionChanged(s);page=0;data=null;error=""}
     if(section.isBlank())ScmSection("Панель администратора");ScmCard(Modifier.fillMaxWidth()){Row(Modifier.fillMaxWidth().padding(10.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGoldMedallion(if(role=="superadmin")R.drawable.ic_scm_crown else R.drawable.ic_scm_staff,diameter=38);Column(Modifier.weight(1f)){Text(staffRoleLabel(role),color=GoldLight,fontWeight=androidx.compose.ui.text.font.FontWeight.Bold);Text("Управление SCM Party",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}};if(error.isNotBlank())ScmBanner(error,true)
     if(section.isBlank()){
+        ScmSection("Сборы и заявки")
         ScmTileGrid(buildList{
             add(ScmTileSpec("Управление сборами","Создание и запуск",R.drawable.ic_scm_calendar){createRound=true})
             add(ScmTileSpec("Участники и списки","Добавление и перенос",R.drawable.ic_scm_guests){open("roster")})
@@ -46,10 +47,16 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             add(ScmTileSpec("Докупки №2","Дополнительные чеки",R.drawable.ic_scm_ticket){slot=2;open("topup")})
             add(ScmTileSpec("Настройки сборов","Места и режимы",R.drawable.ic_scm_settings){open("settings")})
             add(ScmTileSpec("Время и реквизиты","Текущий сбор",R.drawable.ic_scm_calendar){open("live")})
+        },dense=true)
+        ScmSection("Участники и общение")
+        ScmTileGrid(buildList{
             add(ScmTileSpec("Пользователи","Блокировки и права",R.drawable.ic_scm_staff){open("users")})
-            add(ScmTileSpec("Архив чеков","Сохранённые документы",R.drawable.ic_scm_folder){open("archive")})
             add(ScmTileSpec("Модерация чата","Выбор комнаты",R.drawable.ic_scm_chat){moderation()})
             add(ScmTileSpec("Уведомления","Настройки доставки",R.drawable.ic_scm_notification){notifications()})
+        },dense=true)
+        ScmSection("Архив и управление")
+        ScmTileGrid(buildList{
+            add(ScmTileSpec("Архив чеков","Сохранённые документы",R.drawable.ic_scm_folder){open("archive")})
             add(ScmTileSpec("Журнал действий","История операций",R.drawable.ic_scm_log){open("audit")})
             if(role=="superadmin"){
                 add(ScmTileSpec("Отчёты","PDF и реестры",R.drawable.ic_scm_ranking){open("reports")})

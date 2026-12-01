@@ -8,6 +8,7 @@ case "$2" in
   staffUnlockSeparateChoices) screenshot=05-staff-unlock.png ;;
   verifiedProfileFourRows) screenshot=06-verified-profile.png ;;
   rosterActionsUseAvailableWidth) screenshot=07-roster-actions.png ;;
+  notificationCardOpensExactReceipt) screenshot=08-notifications.png ;;
   *) exit 2 ;;
 esac
 mkdir -p ui-audit
