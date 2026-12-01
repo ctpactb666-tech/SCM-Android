@@ -179,14 +179,18 @@ class GoldEmeraldUiTest {
     @Test fun staffUnlockSeparateChoices(){
         var chosen=""
         rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
-            GoldEntryFrame("staff"){GoldStaffUnlock(StaffIdentity(123,"superadmin","test-session"),false,""){_,credential->chosen=if(credential)"pin" else "biometric"}}
+            GoldEntryFrame("staff"){GoldStaffUnlock(StaffIdentity(123,"superadmin","test-session"),false,"",true,true,true,true,{_,pin,_->chosen=pin}){_,credential->chosen=if(credential)"device" else "biometric"}}
         }}}
-        rule.onNodeWithText("Войти по биометрии").performScrollTo().assertIsEnabled()
-        shot("05-staff-unlock")
-        rule.onNodeWithText("Войти по биометрии").performClick()
+        rule.onNodeWithText("Прислоните палец").assertExists()
         rule.runOnIdle{assertEquals("biometric",chosen)}
-        rule.onNodeWithText("Войти по PIN или паролю").performScrollTo().performClick()
-        rule.runOnIdle{assertEquals("pin",chosen)}
+        shot("05-staff-unlock")
+        rule.onNodeWithText("Ввести PIN").performScrollTo().performClick()
+        rule.onNodeWithText("Доступ на 30 минут").assertExists()
+        rule.onNodeWithText("PIN").performScrollTo().performTextInput("1234")
+        rule.runOnIdle{assertEquals("1234",chosen)}
+        rule.onNodeWithText("Использовать PIN телефона").performScrollTo().performClick()
+        rule.runOnIdle{assertEquals("device",chosen)}
+        check(validStaffPin("0123")&&!validStaffPin("123")&&!validStaffPin("12a4"))
     }
 
     @Test fun verifiedProfileFourRows(){

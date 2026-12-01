@@ -11,6 +11,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -35,7 +39,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-@Composable internal fun GoldParty(vault:TokenVault, foreground:Boolean, notificationSlot:Int, updateSignal:Int, staffNotice:StaffNoticeTarget?, staffAccess:StaffAccess, staffAuthMessage:String, authenticate:(StaffIdentity,Boolean)->Unit, lockStaff:()->Unit, motion:Boolean, onMotion:(Boolean)->Unit) {
+@Composable internal fun GoldParty(vault:TokenVault, foreground:Boolean, notificationSlot:Int, updateSignal:Int, staffNotice:StaffNoticeTarget?, staffAccess:StaffAccess, staffAuthMessage:String, authenticate:(StaffIdentity,Boolean)->Unit, lockStaff:()->Unit, hasStaffPin:(Long)->Boolean, submitStaffPin:(StaffIdentity,String,Boolean)->Unit, staffBiometric:Boolean, staffDeviceSecure:Boolean, motion:Boolean, onMotion:(Boolean)->Unit) {
     val ctx=LocalContext.current
     val prefs=remember { ctx.getSharedPreferences("scm_gold_setup",Context.MODE_PRIVATE) }
     var configured by remember { mutableStateOf(prefs.getBoolean("done",false)) }
@@ -168,7 +172,7 @@ import org.json.JSONObject
                     else->{ScmSection("Мой профиль");GoldIdentity(t,h,identityData,onChanged=::updateIdentity);GoldBalance(wallet,walletError);ScmActionTile("Мои участия и история","Текущие заявки и статистика",R.drawable.ic_scm_calendar){sub="participation"};ScmActionTile("Мои чеки","Статусы подтверждений",R.drawable.ic_scm_receipt){sub="receipts"};ScmActionTile("Рейтинг и статистика","История участия",R.drawable.ic_scm_ranking){sub="rating"};ScmActionTile("Настройки приложения","Уведомления, разрешения и обновления",R.drawable.ic_scm_settings){sub="settings"};OutlinedButton(onClick={scope.launch{logout()}},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=!busy,border=androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.error),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("Выйти из аккаунта")}}
                 }
             }
-            ScmPage.STAFF->{val identity=staffIdentity(actorId,role,t);if(identity==null)Text("Доступ запрещён")else if(staffAccess.allows(identity))GoldStaff(t,role!!,actorId=actorId,notice=pendingStaffNotice,initialSection=staffSection,initialSlot=staffInitialSlot,onSectionChanged={pendingStaffNotice=null;staffSection=it},artworkSelection=artworkSelection,onArtworkConsumed={artworkSelection=null},pickArtwork={selectedSlot->artworkRequest=t to selectedSlot;artworkPicker.launch(arrayOf("image/jpeg","image/png","video/mp4"))},back={openPage(ScmPage.HOME)},moderation={openPage(ScmPage.CHAT)},notifications={openPage(ScmPage.PROFILE);sub="notifications"}){scope.launch{refresh()}}else{GoldStaffUnlock(identity,staffAccess.pending!=null,staffAuthMessage,authenticate)}}
+            ScmPage.STAFF->{val identity=staffIdentity(actorId,role,t);if(identity==null)Text("Доступ запрещён")else if(staffAccess.allows(identity))GoldStaff(t,role!!,actorId=actorId,notice=pendingStaffNotice,initialSection=staffSection,initialSlot=staffInitialSlot,onSectionChanged={pendingStaffNotice=null;staffSection=it},artworkSelection=artworkSelection,onArtworkConsumed={artworkSelection=null},pickArtwork={selectedSlot->artworkRequest=t to selectedSlot;artworkPicker.launch(arrayOf("image/jpeg","image/png","video/mp4"))},back={openPage(ScmPage.HOME)},moderation={openPage(ScmPage.CHAT)},notifications={openPage(ScmPage.PROFILE);sub="notifications"}){scope.launch{refresh()}}else{GoldStaffUnlock(identity,staffAccess.pending!=null,staffAuthMessage,hasStaffPin(identity.userId),staffBiometric,staffDeviceSecure,foreground,submitStaffPin,authenticate)}}
         }
     }
 }
@@ -362,21 +366,38 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
     if(challengeCode!=null)ScmOutline(onReset,Modifier.fillMaxWidth(),!busy){Text("Начать заново")}
 }
 
-@Composable internal fun GoldStaffUnlock(identity:StaffIdentity,pending:Boolean,message:String,authenticate:(StaffIdentity,Boolean)->Unit){
-    val height=LocalConfiguration.current.screenHeightDp
-    Box(Modifier.fillMaxWidth().heightIn(min=(height*.57f).coerceIn(290f,480f).dp),contentAlignment=Alignment.Center){
-        ScmCard(Modifier.widthIn(max=420.dp).fillMaxWidth()){
-            Column(Modifier.padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
-                Box(Modifier.size(90.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xFF102B1B)).border(1.dp,GoldLight,RoundedCornerShape(24.dp)),contentAlignment=Alignment.Center){
-                    ScmGlyph(R.drawable.ic_scm_fingerprint,Modifier.size(58.dp))
+@Composable internal fun GoldStaffUnlock(identity:StaffIdentity,pending:Boolean,message:String,hasPin:Boolean,biometric:Boolean,deviceSecure:Boolean,foreground:Boolean,submitPin:(StaffIdentity,String,Boolean)->Unit,authenticate:(StaffIdentity,Boolean)->Unit){
+    var attempted by remember(identity){mutableStateOf(false)}
+    var showPin by remember(identity){mutableStateOf(!biometric)}
+    var pin by remember(identity,hasPin){mutableStateOf("")}
+    var confirm by remember(identity,hasPin){mutableStateOf("")}
+    LaunchedEffect(identity,foreground,biometric){
+        if(foreground&&biometric&&!attempted&&!pending){attempted=true;authenticate(identity,false)}
+    }
+    LaunchedEffect(message){if(message.isNotBlank()){showPin=true;pin="";confirm=""}}
+    Box(Modifier.fillMaxWidth().padding(top=24.dp,bottom=12.dp),contentAlignment=Alignment.Center){
+        ScmCard(Modifier.widthIn(max=360.dp).fillMaxWidth()){
+            Column(Modifier.padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)){
+                Text(if(identity.role=="superadmin")"Доступ администратора" else "Доступ модератора",style=MaterialTheme.typography.titleMedium,color=GoldLight,textAlign=TextAlign.Center,fontWeight=FontWeight.Bold)
+                if(biometric){
+                    Box(Modifier.size(76.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF102B1B)).border(1.dp,GoldLight,RoundedCornerShape(22.dp)).clickable(enabled=!pending){authenticate(identity,false)},contentAlignment=Alignment.Center){
+                        ScmGlyph(R.drawable.ic_scm_fingerprint,Modifier.size(52.dp))
+                    }
+                    Text("Прислоните палец",color=GoldLight,style=MaterialTheme.typography.titleSmall)
+                    if(!showPin)ScmOutline({showPin=true},Modifier.fillMaxWidth(),!pending){Text("Ввести PIN")}
                 }
-                Text(if(identity.role=="superadmin")"Доступ администратора" else "Доступ модератора",style=MaterialTheme.typography.titleLarge,color=GoldLight,textAlign=TextAlign.Center,fontWeight=FontWeight.Bold)
-                Text("Защищённый раздел SCM Party",textAlign=TextAlign.Center,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                ScmButton({authenticate(identity,false)},Modifier.fillMaxWidth(),!pending){ScmGlyph(R.drawable.ic_scm_fingerprint,Modifier.size(22.dp));Spacer(Modifier.width(8.dp));Text("Войти по биометрии")}
-                ScmOutline({authenticate(identity,true)},Modifier.fillMaxWidth(),!pending){ScmGlyph(R.drawable.ic_scm_lock,Modifier.size(22.dp));Spacer(Modifier.width(8.dp));Text("Войти по PIN или паролю")}
-                if(identity.role=="superadmin")Text("Доверенный доступ на 10 минут в приложении",style=MaterialTheme.typography.bodySmall,textAlign=TextAlign.Center,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                if(showPin){
+                    Text(if(hasPin)"Введите PIN" else "Создайте PIN из 4 цифр",style=MaterialTheme.typography.titleSmall)
+                    OutlinedTextField(value=pin,onValueChange={v->if(v.length<=4&&v.all{it in '0'..'9'}){pin=v;if(hasPin&&v.length==4&&!pending){submitPin(identity,v,false);pin=""}}},label={Text("PIN")},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword),enabled=!pending,modifier=Modifier.fillMaxWidth())
+                    if(!hasPin){
+                        OutlinedTextField(value=confirm,onValueChange={v->if(v.length<=4&&v.all{it in '0'..'9'})confirm=v},label={Text("Повторите PIN")},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword),enabled=!pending,modifier=Modifier.fillMaxWidth())
+                        ScmButton({val value=pin;pin="";confirm="";submitPin(identity,value,true)},Modifier.fillMaxWidth(),!pending&&validStaffPin(pin)&&pin==confirm){Text("Создать PIN")}
+                    }
+                    if(deviceSecure)ScmOutline({authenticate(identity,true)},Modifier.fillMaxWidth(),!pending){Text("Использовать PIN телефона")}
+                }
                 if(pending)LinearProgressIndicator(Modifier.fillMaxWidth())
                 if(message.isNotBlank())ScmBanner(message,true)
+                Text("Доступ на 30 минут",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

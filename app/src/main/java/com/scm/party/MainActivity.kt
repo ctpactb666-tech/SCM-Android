@@ -13,6 +13,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.core.content.ContextCompat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -155,11 +156,16 @@ class MainActivity : FragmentActivity() {
     private var staffAccess by mutableStateOf(StaffAccess())
     private var staffAuthMessage by mutableStateOf("")
     private var staffPrompt: BiometricPrompt? = null
+    private val staffPins by lazy { StaffPinStore(this) }
+    private var staffPinRevision by mutableIntStateOf(0)
+    private var pinEnrollment:Pair<StaffIdentity,String>?=null
 
     private fun lockStaff() {
         staffAccess = staffAccess.lock()
         staffPrompt?.cancelAuthentication()
         staffPrompt = null
+        pinEnrollment=null
+        credentialTicket=null
         staffAuthMessage = ""
     }
     private var foreground by mutableStateOf(false)
@@ -175,15 +181,44 @@ class MainActivity : FragmentActivity() {
     private var credentialTicket:Long?=null
     private val credentialLauncher=registerForActivityResult(ActivityResultContracts.StartActivityForResult()){result->
         val ticket=credentialTicket
+        val enrollment=pinEnrollment
+        pinEnrollment=null
         credentialTicket=null
         if(ticket!=null&&staffAccess.serial==ticket&&staffAccess.pending!=null){
-            if(result.resultCode==android.app.Activity.RESULT_OK)staffAccess=staffAccess.success(ticket,lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+            if(result.resultCode==android.app.Activity.RESULT_OK){if(enrollment!=null&&staffAccess.pending==enrollment.first)finishStaffPin(enrollment.first,enrollment.second,true,ticket) else staffAccess=staffAccess.success(ticket,lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))}
             else{staffAccess=staffAccess.fail(ticket);staffAuthMessage="Ввод кода отменён"}
+        }
+    }
+    private fun finishStaffPin(identity:StaffIdentity,pin:String,create:Boolean,ticket:Long){
+        lifecycleScope.launch{
+            val error=try{withContext(Dispatchers.IO){if(create)staffPins.create(identity.userId,pin) else staffPins.verify(identity.userId,pin)}}
+                catch(e:kotlinx.coroutines.CancellationException){throw e}
+                catch(_:Exception){"Не удалось проверить PIN. Используйте защиту устройства."}
+            if(staffAccess.serial!=ticket||staffAccess.pending!=identity)return@launch
+            if(error==null){staffPinRevision++;staffAccess=staffAccess.success(ticket,foreground&&lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))}
+            else{staffAccess=staffAccess.fail(ticket);staffAuthMessage=error}
+        }
+    }
+    @Suppress("DEPRECATION")
+    private fun submitStaffPin(identity:StaffIdentity,pin:String,create:Boolean){
+        if(!foreground||staffAccess.pending!=null||!validStaffPin(pin))return
+        if(create==staffPins.has(identity.userId)){staffAuthMessage="Состояние PIN изменилось. Повторите вход.";staffPinRevision++;return}
+        staffAuthMessage=""
+        val manager=getSystemService(android.app.KeyguardManager::class.java)
+        // Enrolling a new app PIN must not bypass existing device protection.
+        if(create&&manager?.isDeviceSecure==true){
+            val intent=manager.createConfirmDeviceCredentialIntent("Создание PIN SCM","Подтвердите защиту устройства")
+            if(intent==null){staffAuthMessage="Не удалось подтвердить защиту устройства.";return}
+            staffAccess=staffAccess.begin(identity);credentialTicket=staffAccess.serial;pinEnrollment=identity to pin
+            try{credentialLauncher.launch(intent)}catch(_:Exception){lockStaff();staffAuthMessage="Не удалось открыть проверку устройства."}
+        }else{
+            staffAccess=staffAccess.begin(identity)
+            finishStaffPin(identity,pin,create,staffAccess.serial)
         }
     }
     @Suppress("DEPRECATION")
     private fun authenticateStaff(identity: StaffIdentity, credential:Boolean=false) {
-        if (staffAccess.pending != null) return
+        if (!foreground || staffAccess.pending != null) return
         if(credential){
             val manager=getSystemService(android.app.KeyguardManager::class.java)
             val intent=manager?.createConfirmDeviceCredentialIntent("Управление SCM Party","Подтвердите PIN, пароль или графический ключ устройства")
@@ -215,9 +250,9 @@ class MainActivity : FragmentActivity() {
             })
             staffPrompt = prompt
             prompt.authenticate(BiometricPrompt.PromptInfo.Builder()
-                .setTitle("Управление SCM Party")
-                .setSubtitle("Подтвердите доступ к административной панели")
-                .setAllowedAuthenticators(flags).setNegativeButtonText("Отмена").build())
+                .setTitle("Прислоните палец")
+                .setSubtitle("Доступ к SCM Party")
+                .setAllowedAuthenticators(flags).setNegativeButtonText("Ввести PIN").build())
         } catch (e: Exception) {
             staffAccess = staffAccess.fail(ticket)
             staffPrompt = null
@@ -274,7 +309,7 @@ class MainActivity : FragmentActivity() {
             }
             ScmTheme(light) {
                 CompositionLocalProvider(LocalScmMotion provides (motion&&foreground)){
-                    GoldParty(vault, foreground, notificationSlot, updateOpenSignal, staffNotice, staffAccess, staffAuthMessage, ::authenticateStaff, ::lockStaff, motion, { enabled -> motion=enabled;appearance.edit().putBoolean("motion",enabled).apply() })
+                    GoldParty(vault, foreground, notificationSlot, updateOpenSignal, staffNotice, staffAccess, staffAuthMessage, ::authenticateStaff, ::lockStaff, { uid -> staffPinRevision;staffPins.has(uid) }, ::submitStaffPin, BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)==BiometricManager.BIOMETRIC_SUCCESS, getSystemService(android.app.KeyguardManager::class.java)?.isDeviceSecure==true, motion, { enabled -> motion=enabled;appearance.edit().putBoolean("motion",enabled).apply() })
                 }
             }
         }

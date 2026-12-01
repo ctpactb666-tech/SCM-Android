@@ -7,11 +7,11 @@ internal data class StaffIdentity(val userId: Long, val role: String, private va
 internal fun staffIdentity(userId: Long, role: String?, session: String?): StaffIdentity? =
     if (userId > 0 && isStaffRole(role) && !session.isNullOrBlank()) StaffIdentity(userId, role!!, session) else null
 
-internal const val STAFF_TRUST_MS = 10 * 60 * 1000L
+internal const val STAFF_TRUST_MS = 30 * 60 * 1000L
 internal fun staffClock() = System.nanoTime() / 1_000_000L
 internal data class StaffAccess(val grant: StaffIdentity? = null, val pending: StaffIdentity? = null, val serial: Long = 0, val expiresAt: Long = 0) {
     fun allows(identity: StaffIdentity?, now:Long=staffClock()) = identity != null && grant == identity && now < expiresAt
-    fun retainOnNavigation(identity:StaffIdentity?,now:Long=staffClock()) = identity?.role == "superadmin" && allows(identity,now)
+    fun retainOnNavigation(identity:StaffIdentity?,now:Long=staffClock()) = allows(identity,now)
     fun begin(identity: StaffIdentity) = StaffAccess(pending = identity, serial = serial + 1)
     fun success(ticket: Long, foreground: Boolean, now:Long=staffClock()): StaffAccess =
         if (ticket != serial || pending == null) this
