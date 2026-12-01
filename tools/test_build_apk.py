@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 import build_apk as b
 
-CODE, VERSION = 75, '0.75.0-alpha'
+CODE, VERSION = 76, '0.76.0-alpha'
 SHA = 'ab' * 32
 CERTS = 'Signer #1 certificate SHA-256 digest: ' + SHA + '\n'
 BADGING = f"package: name='com.scm.party' versionCode='{CODE}' versionName='{VERSION}'\n"
