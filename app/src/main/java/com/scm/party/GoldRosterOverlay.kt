@@ -160,7 +160,7 @@ internal class GoldRosterOverlay:Service(){
         val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=border(0xFF07160E.toInt());setPadding(dp(5),dp(5),dp(5),dp(5))}
         content=root
         val p=WindowManager.LayoutParams(dp(widthDp),dp(heightDp),WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_SECURE,PixelFormat.TRANSLUCENT).apply{gravity=Gravity.TOP or Gravity.START;x=dp(10);y=dp(90);title="SCM roster"}
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT).apply{gravity=Gravity.TOP or Gravity.START;x=dp(10);y=dp(90);title="SCM roster"}
         params=p;window=root
         try{wm.addView(root,p);sizeWindow();fill()}catch(_:Exception){stopSelf()}
     }
@@ -169,10 +169,19 @@ internal class GoldRosterOverlay:Service(){
         if(!minimized)savedScroll=scroll?.scrollY?:savedScroll
         root.removeAllViews();scroll=null;progress=null;scaledTexts.clear();scaledCards.clear();scaledButtons.clear();scaledChecks.clear()
         if(minimized){
-            val badge=label(if(demoMode)"ТЕСТ" else if(!connected)"SCM\nофлайн" else "♛ SCM",13f,gold).apply{gravity=Gravity.CENTER;contentDescription="Развернуть игровой список"}
+            root.background=null;root.setPadding(0,0,0,0)
+            val badge=ImageView(this).apply{
+                setImageResource(R.drawable.scm_logo)
+                scaleType=ImageView.ScaleType.CENTER_CROP
+                background=GradientDrawable().apply{shape=GradientDrawable.OVAL;setColor(Color.TRANSPARENT)}
+                outlineProvider=ViewOutlineProvider.BACKGROUND;clipToOutline=true
+                alpha=if(connected||demoMode).58f else .42f
+                contentDescription=if(demoMode)"Развернуть тестовый игровой список" else if(!connected)"Развернуть игровой список, нет связи" else "Развернуть игровой список"
+            }
             root.addView(badge,LinearLayout.LayoutParams(-1,-1));drag(badge){minimized=false;sizeWindow();fill()}
             return
         }
+        root.background=border(0xFF07160E.toInt());root.setPadding(dp(5),dp(5),dp(5),dp(5))
         val d=list?:return
         val rows=d.rows("participants")
         val bar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}

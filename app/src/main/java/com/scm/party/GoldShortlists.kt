@@ -86,6 +86,7 @@ internal object GoldOverlayPreference {
         if(value&&!allowed)overlaySettings(ctx)
     }
     if(enabled)ScmActionTile("Поверх других приложений",if(allowed)"Разрешено" else "Требуется разрешение Android",R.drawable.ic_scm_staff){overlaySettings(ctx)}
+    if(enabled)Text("Снимки экрана: используйте обычную комбинацию кнопок Android. Оверлей не блокирует снимки; ограничения самой игры сохраняются.",style=MaterialTheme.typography.bodySmall)
     GoldOverlayTestPanel(enabled,allowed){
         try {
             ContextCompat.startForegroundService(ctx,Intent(ctx,GoldRosterOverlay::class.java).setAction(GoldOverlayDemo.ACTION).putExtra("actor",uid))

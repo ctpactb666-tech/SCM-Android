@@ -144,5 +144,5 @@ private data class ArtworkBytes(val bytes:ByteArray,val mime:String)
     LaunchedEffect(proof,index){page=null;error=false;try{page=renderReceipt(context,proof,index)}catch(e:CancellationException){throw e}catch(_:Exception){error=true}}
     if(error)ScmBanner("Не удалось открыть страницу. Можно сохранить исходный документ.",true)
     else if(page==null)LinearProgressIndicator(Modifier.fillMaxWidth())
-    page?.let{p->Image(p.image.asImageBitmap(),"Архивный чек",Modifier.fillMaxWidth().heightIn(max=340.dp),contentScale=ContentScale.Fit);if(p.pages>1)Row{TextButton(enabled=index>0,onClick={index--}){Text("Назад")};Text("${index+1}/${p.pages}");TextButton(enabled=index+1<p.pages,onClick={index++}){Text("Далее")}}}
+    page?.let{p->GoldReceiptZoom(p.image,"Архивный чек");if(p.pages>1)Row{TextButton(enabled=index>0,onClick={index--}){Text("Назад")};Text("${index+1}/${p.pages}");TextButton(enabled=index+1<p.pages,onClick={index++}){Text("Далее")}}}
 }

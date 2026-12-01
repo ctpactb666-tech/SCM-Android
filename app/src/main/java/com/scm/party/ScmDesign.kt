@@ -62,7 +62,7 @@ internal fun ScmTheme(light: Boolean, content: @Composable () -> Unit) {
     )
     CompositionLocalProvider(LocalScmLight provides light) {
         MaterialTheme(colorScheme = scheme, shapes = Shapes(
-            small = RoundedCornerShape(11.dp), medium = RoundedCornerShape(12.dp),
+            small = RoundedCornerShape(9.dp), medium = RoundedCornerShape(11.dp),
             large = RoundedCornerShape(20.dp), extraLarge = RoundedCornerShape(24.dp)
         )) { CompositionLocalProvider(LocalContentColor provides scheme.onSurface) { content() } }
     }
@@ -87,7 +87,7 @@ internal fun ScmButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabl
                        content: @Composable RowScope.() -> Unit) {
     val c = MaterialTheme.colorScheme
     val light = LocalScmLight.current
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(14.dp)
     val gradient = enabled && !light
     val interaction = remember { MutableInteractionSource() }
     val pressedModifier = modifier.then(scmPress(interaction)).heightIn(min = 48.dp)
@@ -127,7 +127,7 @@ internal fun ScmActionTile(title: String, subtitle: String, icon: Int, enabled: 
         modifier = Modifier.fillMaxWidth().then(scmPress(interaction)).then(if(light)Modifier else Modifier.border(1.dp,metalEdge(),shape)), shape = shape,
         border = if(light)panelBorder() else null, color = c.surface, contentColor = c.onSurface) {
         Row(Modifier.then(if(light)Modifier else Modifier.background(emeraldFill()).scmPanelLight()).heightIn(min=52.dp).padding(horizontal=11.dp,vertical=8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ScmGlyph(icon,Modifier.size(28.dp))
+            ScmGoldMedallion(icon,diameter=36)
             Column(Modifier.weight(1f)) {
                 Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall, color=c.onSurface)
                 if(subtitle.isNotBlank())Text(subtitle, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)

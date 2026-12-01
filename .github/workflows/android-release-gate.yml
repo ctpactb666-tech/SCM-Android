@@ -27,7 +27,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: SCM-Party-Android-signed-release
-          run-id: 46661361781
+          run-id: 46734734283
           github-token: ${{ github.token }}
           path: previous
       - uses: actions/download-artifact@v4
@@ -54,7 +54,7 @@ jobs:
           old,oldfile,oldsigner=verify('previous')
           new,newfile,newsigner=verify('candidate')
           assert old['package']==new['package']=='com.scm.party'
-          assert old['version_code']==75 and new['version_code']>old['version_code']
+          assert old['version_code']==86 and new['version_code']>old['version_code']
           assert oldsigner==newsigner,'Release signing certificate changed: existing installs cannot be upgraded'
           print('Verified matching signing certificates and increasing version codes')
           pathlib.Path('previous.apk').write_bytes(oldfile.read_bytes())

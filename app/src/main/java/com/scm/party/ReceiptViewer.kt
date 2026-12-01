@@ -102,7 +102,7 @@ internal fun ReceiptDialog(context: Context, proof: ReceiptBytes, name: String, 
             if (error.isNotEmpty()) ScmBanner(error, failure = true)
             if (page == null && error.isEmpty()) { Text("Загрузка страницы чека…"); LinearProgressIndicator(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.secondary) }
             page?.let { rendered ->
-                Image(rendered.image.asImageBitmap(), "Подтверждение оплаты", Modifier.fillMaxWidth().then(scmReveal(index,0f)))
+                GoldReceiptZoom(rendered.image,"Подтверждение оплаты")
                 if (rendered.pages > 1) Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                     TextButton(enabled = index > 0 && !busy, onClick = { index-- }) { Text("Назад") }
                     Text("${index + 1}/${rendered.pages}")
@@ -132,7 +132,7 @@ internal fun ReceiptDialog(context: Context, proof: ReceiptBytes, name: String, 
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())){
             if(failed)ScmBanner("Не удалось открыть чек",true)
             else if(rendered==null)LinearProgressIndicator(Modifier.fillMaxWidth())
-            rendered?.let{p->Image(p.image.asImageBitmap(),"Ваш чек",Modifier.fillMaxWidth());if(p.pages>1)Row{TextButton(enabled=index>0,onClick={index--}){Text("Назад")};Text("${index+1}/${p.pages}");TextButton(enabled=index+1<p.pages,onClick={index++}){Text("Далее")}}}
+            rendered?.let{p->GoldReceiptZoom(p.image,"Ваш чек");if(p.pages>1)Row{TextButton(enabled=index>0,onClick={index--}){Text("Назад")};Text("${index+1}/${p.pages}");TextButton(enabled=index+1<p.pages,onClick={index++}){Text("Далее")}}}
         }
     },confirmButton={TextButton(onClick=onClose){Text("Закрыть")}})
 }
