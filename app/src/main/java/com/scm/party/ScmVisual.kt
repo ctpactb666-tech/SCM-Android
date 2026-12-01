@@ -45,8 +45,8 @@ internal val EmeraldBlack = Color(0xFF04110B)
 internal val GoldLight = Color(0xFFFFEBA4)
 internal val GoldMid = Color(0xFFD4AF37)
 internal val GoldDeep = Color(0xFF795112)
-internal fun metalEdge() = Brush.linearGradient(listOf(Color(0xFF76511D),Color(0xFFFFF1B5),GoldMid,Color(0xFF93641D),GoldLight,GoldDeep))
-internal fun goldFill() = Brush.verticalGradient(0f to Color(0xFFFFF8D7), .12f to Color(0xFFFFE489), .46f to Color(0xFFF2C347), .60f to Color(0xFFD69A14), .85f to Color(0xFFFFCC43), 1f to Color(0xFFFFE798))
+internal fun metalEdge() = Brush.linearGradient(0f to Color(0xFF7C5219),.17f to Color(0xFFFFF4C4),.36f to Color(0xFFC69B38),.65f to Color(0xFF77551D),.88f to Color(0xFFFCE6A0),1f to Color(0xFF78521C))
+internal fun goldFill() = Brush.verticalGradient(0f to Color(0xFFFFF9DE),.07f to Color(0xFFFFE9A2),.35f to Color(0xFFFBCB50),.57f to Color(0xFFCE8E0B),.69f to Color(0xFFF8B91E),.94f to Color(0xFFFFD568),1f to Color(0xFFFFF0B0))
 
 // Finite, route-keyed transitions: no duplicated screens or perpetual background animation.
 @Composable internal fun scmReveal(key: Any?, distance: Float = 9f): Modifier {
@@ -80,43 +80,63 @@ internal fun emeraldFill() = Brush.verticalGradient(0f to Color(0xFF23442A),.10f
     Canvas(modifier) {
         val w=size.width; val h=size.height
         if(w<=0f || h<=0f) return@Canvas
-        drawRect(Brush.verticalGradient(0f to Color(0xFF02110A),.34f to Color(0xFF03190E),.76f to Color(0xFF020B06),1f to Color(0xFF010503)))
-        drawRect(Brush.radialGradient(listOf(Color(0x4D12743D),Color(0x19074621),Color.Transparent),center=Offset(w*.5f,h*.24f),radius=w*.85f))
-        for(i in 0..14){
-            val start=Offset(w*.5f,h*.47f)
-            val end=Offset(w*(i-3)/8f,-h*.12f)
-            drawLine(Brush.linearGradient(listOf(Color.Transparent,Color(0x1724AE4A),Color.Transparent),start=start,end=end),start,end,(2+(i%4)*2).dp.toPx())
-            if(i%3==0)drawLine(Brush.linearGradient(listOf(Color.Transparent,Color(0x5536D65B),Color.Transparent),start=start,end=end),start,end,.75.dp.toPx())
+        val scale=minOf(w,h*.62f)
+        drawRect(Brush.verticalGradient(0f to Color(0xFF010705),.23f to Color(0xFF041B0D),.55f to Color(0xFF030E07),1f to Color(0xFF010503)))
+        val focus=Offset(w*.5f,h*.39f)
+        drawCircle(Brush.radialGradient(listOf(Color(0x401AC849),Color(0x17207137),Color.Transparent),center=focus,radius=scale*.72f),scale*.72f,focus)
+        // Broad, feathered emerald spotlights instead of hard stripes.
+        for(i in 0..8){
+            val end=Offset(w*(i-1)/6f,-h*.10f)
+            val spread=scale*(.032f+(i%3)*.018f)
+            val beam=Path().apply{moveTo(focus.x,focus.y);lineTo(end.x-spread,end.y);lineTo(end.x+spread,end.y);close()}
+            drawPath(beam,Brush.linearGradient(listOf(Color.Transparent,Color(0x262BD64A),Color.Transparent),start=focus,end=end))
+            if(i%2==0){
+                drawLine(Brush.linearGradient(listOf(Color.Transparent,Color(0x3039DE5B),Color.Transparent),start=focus,end=end),focus,end,4.dp.toPx())
+                drawLine(Brush.linearGradient(listOf(Color.Transparent,Color(0x9949F875),Color.Transparent),start=focus,end=end),focus,end,.65.dp.toPx())
+            }
         }
-        for(i in 0..31){
-            val x=w*((i*73+19)%101)/101f;val y=h*((i*37+7)%73)/100f
-            val r=(if(i%7==0)1.5f else .6f).dp.toPx()
-            drawCircle(if(i%7==0)Color(0x99A5FFC1)else Color(0x3371DFA2),r,Offset(x,y))
-            if(i%7==0)drawCircle(Brush.radialGradient(listOf(Color(0x3369FF9B),Color.Transparent),center=Offset(x,y),radius=r*6),r*6,Offset(x,y))
+        for(i in 0..25){
+            val x=w*((i*73+19)%101)/101f;val y=h*((i*37+7)%43)/100f
+            val r=(if(i%5==0)1.7f else .6f).dp.toPx()
+            val pt=Offset(x,y)
+            if(i%5==0)drawCircle(Brush.radialGradient(listOf(Color(0x8839F560),Color.Transparent),center=pt,radius=r*7),r*7,pt)
+            drawCircle(if(i%5==0)Color(0xFFD3FFC0)else Color(0x5562E795),r,pt)
         }
         if(city){
-            drawRect(Brush.radialGradient(listOf(Color(0x77E8AD35),Color(0x22855514),Color.Transparent),center=Offset(w*.5f,h*.955f),radius=w*.36f))
-            val horizon=h*.952f;val unit=w/24f
-            val heights=intArrayOf(3,5,2,7,4,9,5,12,8,4,7,10,5,3,8,4,6,3,5,8,4,2,6,3)
-            heights.forEachIndexed{i,n->
-                val bh=n*minOf(h*.0065f,w*.012f);val x=i*unit
-                drawRect(Brush.horizontalGradient(listOf(Color(0xFF251B08),Color(0xFF100E06),Color(0xFF060A04)),startX=x,endX=x+unit*.83f),Offset(x,horizon-bh),Size(unit*.83f,bh))
-                drawLine(Color(0xCCDDAC42),Offset(x,horizon-bh),Offset(x,horizon),.7.dp.toPx())
-                drawLine(Color(0xFFFFCF57),Offset(x,horizon-bh),Offset(x+unit*.83f,horizon-bh),.8.dp.toPx())
-                for(j in 1..n){if(j%3!=0)for(col in 0..1)drawRect(Color(0xB3F8CF70),Offset(x+unit*(.18f+col*.33f),horizon-j*bh/(n+1)),Size(unit*.13f,minOf(h*.0018f,unit*.11f)))}
+            val horizon=h-minOf(18.dp.toPx(),h*.04f)
+            val cityHeight=minOf(h*.14f,scale*.31f)
+            val glow=Offset(w*.5f,horizon-cityHeight*.12f)
+            drawCircle(Brush.radialGradient(listOf(Color(0xC2F6B926),Color(0x667E4E07),Color.Transparent),center=glow,radius=scale*.54f),scale*.54f,glow)
+            // Layered skyline, illuminated roofs and reflections. Always anchored to bottom.
+            val widths=26;val unit=w/widths
+            val heights=intArrayOf(3,5,2,7,4,8,5,9,5,7,9,13,17,10,7,11,6,8,4,6,9,4,6,5,3,2)
+            for(i in 0 until widths){
+                val x=i*unit;val bh=cityHeight*heights[i]/17f;val roof=horizon-bh;val bw=unit*.84f
+                drawRect(Brush.horizontalGradient(listOf(Color(0xFF1E1404),Color(0xFF030A05),Color(0xFF120E04)),startX=x,endX=x+bw),Offset(x,roof),Size(bw,bh))
+                drawLine(Color(0xFFE7B64F),Offset(x,roof),Offset(x+bw,roof),.8.dp.toPx())
+                drawLine(Color(0x889E7125),Offset(x,roof),Offset(x,horizon),.7.dp.toPx())
+                if(i==12||i==11||i==15){
+                    val p=Offset(x+bw*.5f,roof);val spire=Offset(p.x,roof-bh*.22f)
+                    drawLine(Color(0x88FFC84A),spire,p,4.dp.toPx())
+                    drawLine(GoldLight,spire,p,1.dp.toPx())
+                    drawRect(Color(0xFF110D03),Offset(x+bw*.22f,roof-bh*.08f),Size(bw*.56f,bh*.08f))
+                }
+                for(j in 1..heights[i])for(col in 0..1)if((i+j+col)%4!=0){
+                    val pt=Offset(x+bw*(.17f+col*.43f),horizon-j*bh/(heights[i]+1))
+                    drawRect(if((i+j)%3==0)Color(0xFFFFE3A1)else Color(0xAAA6772B),pt,Size(bw*.16f,minOf(2.dp.toPx(),bh/(heights[i]+1)*.43f)))
+                }
             }
-            // Bridge cables, golden waterfront reflections and a crown-like central spire.
-            val deck = horizon-h*.007f
-            val left=w*.08f;val right=w*.36f;val towerTop=horizon-h*.035f
-            drawLine(GoldLight.copy(alpha=.8f),Offset(left,deck),Offset(right,deck),1.4.dp.toPx())
-            for(tower in listOf(w*.14f,w*.30f)){
-                drawLine(GoldMid,Offset(tower,horizon),Offset(tower,towerTop),1.8.dp.toPx())
-                for(j in 1..4){val dx=w*.014f*j;drawLine(GoldMid.copy(alpha=.55f),Offset(tower,towerTop),Offset(tower-dx,deck),.6.dp.toPx());drawLine(GoldMid.copy(alpha=.55f),Offset(tower,towerTop),Offset(tower+dx,deck),.6.dp.toPx())}
+            val deck=horizon-cityHeight*.075f
+            drawLine(GoldMid,Offset(w*.04f,deck),Offset(w*.29f,deck),1.4.dp.toPx())
+            for(x in listOf(w*.10f,w*.23f)){
+                val top=Offset(x,horizon-cityHeight*.58f)
+                drawLine(GoldLight,top,Offset(x,horizon),1.5.dp.toPx())
+                for(j in 1..5){val dx=w*.012f*j;drawLine(GoldLight.copy(alpha=.7f),top,Offset(x-dx,deck),.55.dp.toPx());drawLine(GoldLight.copy(alpha=.7f),top,Offset(x+dx,deck),.55.dp.toPx())}
             }
-            for(i in 0..18){val x=w*i/18f;val len=w*(.012f+(i%4)*.009f);val y=horizon+h*(.012f+(i%5)*.012f);drawLine(GoldMid.copy(alpha=.14f),Offset(x,y),Offset(x+len,y),1.dp.toPx())}
-            drawLine(GoldMid.copy(alpha=.3f),Offset(0f,horizon),Offset(w,horizon),5.dp.toPx())
-            drawLine(GoldLight,Offset(0f,horizon),Offset(w,horizon),1.dp.toPx())
-            drawRect(Brush.verticalGradient(listOf(Color(0x33D4AF37),Color.Transparent),startY=horizon,endY=h),Offset(0f,horizon),Size(w,h-horizon))
+            val bank=Offset(0f,horizon);val bankEnd=Offset(w,horizon)
+            drawLine(Color(0x66FFBE2C),bank,bankEnd,5.dp.toPx())
+            drawLine(Color(0xFFFFD97A),bank,bankEnd,1.dp.toPx())
+            for(i in 0..30){val x=w*i/30f;val len=w*(.01f+(i%4)*.011f);val y=horizon+(h-horizon)*(.10f+(i%5)*.17f);drawLine(Color(0x66E2B23E),Offset(x,y),Offset(x+len,y),.7.dp.toPx())}
         }
     }
 }
@@ -140,8 +160,8 @@ internal fun emeraldFill() = Brush.verticalGradient(0f to Color(0xFF23442A),.10f
     LaunchedEffect(scale){if(motion)scale.animateTo(1f,tween(260))}
     val c=if(positive)Color(0xFF54E896) else Color(0xFF45BFFF)
     Box(Modifier.fillMaxWidth().padding(vertical=6.dp),contentAlignment=Alignment.Center){
-        Box(Modifier.size(94.dp).graphicsLayer{scaleX=scale.value;scaleY=scale.value}.background(Brush.radialGradient(listOf(c.copy(alpha=.28f),Color.Transparent))),contentAlignment=Alignment.Center){
-            Box(Modifier.size(80.dp).border(1.5.dp,c.copy(alpha=.9f),shape=RoundedCornerShape(50)),contentAlignment=Alignment.Center){
+        Box(Modifier.size(94.dp).graphicsLayer{scaleX=scale.value;scaleY=scale.value}.background(Brush.radialGradient(listOf(c.copy(alpha=.60f),c.copy(alpha=.28f),Color.Transparent))),contentAlignment=Alignment.Center){
+            Box(Modifier.size(76.dp).border(2.dp,c.copy(alpha=.95f),shape=RoundedCornerShape(50)),contentAlignment=Alignment.Center){
                 Box(Modifier.size(66.dp).clip(CircleShape).background(Brush.radialGradient(if(positive)listOf(Color(0xFF2CAF42),Color(0xFF087A25),Color(0xFF063415))else listOf(Color(0xFF28B8F5),Color(0xFF0A85BF),Color(0xFF074465)))).border(1.5.dp,c,CircleShape),contentAlignment=Alignment.Center){Icon(painterResource(icon),null,Modifier.size(36.dp),tint=Color.White)}
             }
         }
@@ -261,7 +281,7 @@ internal data class ScmTileSpec(val title:String,val subtitle:String,val icon:In
 
 @Composable internal fun ScmBrandHeader(subtitle:String){
     Column(Modifier.fillMaxWidth().padding(vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
-        Box(Modifier.size(42.dp).background(Brush.radialGradient(listOf(Color(0x44FFD459),Color.Transparent))),contentAlignment=Alignment.Center){ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(36.dp))}
+        Box(Modifier.size(42.dp).background(Brush.radialGradient(listOf(Color(0x66FFD459),Color.Transparent))),contentAlignment=Alignment.Center){ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(38.dp))}
         Text("SCM Party",color=GoldLight,fontFamily=FontFamily.Serif,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.headlineSmall)
         Text(subtitle,color=Color(0xFFF8F5EB),textAlign=TextAlign.Center,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleLarge)
     }
@@ -290,6 +310,6 @@ internal data class ScmTileSpec(val title:String,val subtitle:String,val icon:In
     }
 }
 internal fun Modifier.scmPanelLight():Modifier=drawWithCache{
-    val glow=Brush.verticalGradient(listOf(Color(0x22FFE6A1),Color.Transparent),endY=12.dp.toPx())
+    val glow=Brush.verticalGradient(listOf(Color(0x40FFE6A1),Color(0x0FFFE6A1),Color.Transparent),endY=12.dp.toPx())
     onDrawWithContent{drawContent();drawRect(glow,size=Size(size.width,minOf(size.height,12.dp.toPx())))}
 }

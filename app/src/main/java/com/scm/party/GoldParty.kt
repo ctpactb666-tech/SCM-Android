@@ -88,20 +88,20 @@ import org.json.JSONObject
     };return}
     val t=token!!;val h=home!!
     LaunchedEffect(role,actorId,page){if(page!=ScmPage.STAFF||!isStaffRole(role))lockStaff()}
-    ScmShell(page,role,true,busy,true,"Сервер: подключено",{openPage(it)},{scope.launch{refresh()}},{openPage(ScmPage.PROFILE);sub="notifications"},unreadChats=unreadChats,routeKey=Triple(page,sub,slot),onBack=if(page!=ScmPage.HOME||sub.isNotBlank()||slot!=0)({goBack()})else null,screenTitle=when{slot in 1..2&&page==ScmPage.COLLECTIONS->"Сбор №$slot";sub=="settings"->"Настройки";sub=="account"->"Аккаунт";sub=="notifications"->"Уведомления";sub=="appearance"->"Оформление";sub=="updates"->"Обновления";sub=="permissions"->"Разрешения";sub=="rating"->"Участники";sub=="receipts"->"Мои чеки";sub=="participation"->"Мои участия";sub=="about"->"О приложении";sub=="language"->"Язык";page==ScmPage.STAFF->"Панель администратора";page!=ScmPage.HOME->page.label;else->null}) {
+    ScmShell(page,role,true,busy,true,"Сервер: подключено",{openPage(it)},{scope.launch{refresh()}},{openPage(ScmPage.PROFILE);sub="notifications"},unreadChats=unreadChats,routeKey=Triple(page,sub,slot),onBack=if(page!=ScmPage.HOME||sub.isNotBlank()||slot!=0)({goBack()})else null,screenTitle=when{slot in 1..2&&page==ScmPage.COLLECTIONS->"Сбор №$slot";sub=="events"->"Мероприятия";sub=="settings"->"Настройки";sub=="account"->"Аккаунт";sub=="notifications"->"Уведомления";sub=="appearance"->"Оформление";sub=="updates"->"Обновления";sub=="permissions"->"Разрешения";sub=="rating"->"Участники";sub=="receipts"->"Мои чеки";sub=="participation"->"Мои участия";sub=="about"->"О приложении";sub=="language"->"Язык";page==ScmPage.STAFF->"Панель администратора";page!=ScmPage.HOME->page.label;else->null}) {
         if(error.isNotEmpty())ScmBanner(error,true)
         when(page){
             ScmPage.HOME->{GoldIdentity(t,h);GoldBalance(t)
                 if(availableVersion.isNotBlank())ScmActionTile("Доступно обновление $availableVersion","Открыть сведения о выпуске",R.drawable.ic_scm_download){openPage(ScmPage.PROFILE);sub="updates"}
                 ScmTileGrid(listOf(
                     ScmTileSpec("Сборы","Запись и расписание",R.drawable.ic_scm_gold_calendar){openPage(ScmPage.COLLECTIONS);collectionTab=0},
-                    ScmTileSpec("Чаты","SCM CHAT и поддержка",R.drawable.ic_scm_gold_chat){openPage(ScmPage.CHAT)},
+                    ScmTileSpec("Мероприятия","Анонсы и расписание",R.drawable.ic_scm_gold_calendar){openPage(ScmPage.COLLECTIONS);sub="events"},
                     ScmTileSpec("Участники","Рейтинг и статистика",R.drawable.ic_scm_gold_people){openPage(ScmPage.PROFILE);sub="rating"},
                     ScmTileSpec("Профиль","Данные и настройки",R.drawable.ic_scm_gold_profile){openPage(ScmPage.PROFILE)}))
                 ScmSection("Активные сборы");GoldRoundGrid(h.rows("collections")){openPage(ScmPage.COLLECTIONS);collectionTab=0;slot=it}
                 if(isStaffRole(role))ScmActionTile("Панель управления",staffRoleLabel(role),R.drawable.ic_scm_staff){openPage(ScmPage.STAFF)}
             }
-            ScmPage.COLLECTIONS->{if(slot==0){ScmSection("Сборы","Дневной и вечерний");ScmTabStrip(listOf("Актуальные","Архив","Мои"),collectionTab){collectionTab=it};when(collectionTab){0->{GoldRoundGrid(h.rows("collections")){slot=it};if(isStaffRole(role))ScmOutline({openPage(ScmPage.STAFF)},Modifier.fillMaxWidth()){ScmGlyph(R.drawable.ic_scm_menu);Spacer(Modifier.width(6.dp));Text("Управление сборами")}};1->{ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){Text("Архив сборов",color=GoldLight,fontWeight=FontWeight.Bold);Text("История завершённых сборов пока не предоставляется Android API.",color=MaterialTheme.colorScheme.onSurfaceVariant)}};if(role=="superadmin")ScmActionTile("Архив чеков и отчёты","В административной панели",R.drawable.ic_scm_receipt){openPage(ScmPage.STAFF)}};2->{GoldMyReceipts(t);GoldOwnStats(t)}}}else{h.rows("collections").firstOrNull{it.optInt("slot")==slot}?.let{GoldCollection(t,it,role){scope.launch{refresh()}}}}}
+            ScmPage.COLLECTIONS->{if(sub=="events"){ScmSection("Мероприятия","Анонсы дневного и вечернего сборов");val upcoming=h.rows("collections");if(upcoming.isEmpty())ScmBanner("Расписание пока не опубликовано.");GoldRoundGrid(upcoming){sub="";slot=it}}else if(slot==0){ScmSection("Сборы","Дневной и вечерний");ScmTabStrip(listOf("Актуальные","Архив","Мои"),collectionTab){collectionTab=it};when(collectionTab){0->{GoldRoundGrid(h.rows("collections")){slot=it};if(isStaffRole(role))ScmOutline({openPage(ScmPage.STAFF)},Modifier.fillMaxWidth()){ScmGlyph(R.drawable.ic_scm_menu);Spacer(Modifier.width(6.dp));Text("Управление сборами")}};1->{ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){Text("Архив сборов",color=GoldLight,fontWeight=FontWeight.Bold);Text("История завершённых сборов пока не предоставляется Android API.",color=MaterialTheme.colorScheme.onSurfaceVariant)}};if(role=="superadmin")ScmActionTile("Архив чеков и отчёты","В административной панели",R.drawable.ic_scm_receipt){openPage(ScmPage.STAFF)}};2->{GoldMyReceipts(t);GoldOwnStats(t)}}}else{h.rows("collections").firstOrNull{it.optInt("slot")==slot}?.let{GoldCollection(t,it,role){scope.launch{refresh()}}}}}
             ScmPage.CHAT->GoldChats(t,role,foreground)
             ScmPage.PROFILE,ScmPage.NOTIFICATIONS->{
                 when(sub){
@@ -127,7 +127,7 @@ import org.json.JSONObject
     Box(Modifier.fillMaxSize()){
         ScmAtmosphere(Modifier.matchParentSize(),city=true)
         Column(Modifier.safeDrawingPadding().align(Alignment.TopCenter).widthIn(max=520.dp).fillMaxWidth().fillMaxHeight().padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).then(scmReveal(stage)).padding(top=6.dp,bottom=12.dp),verticalArrangement=Arrangement.spacedBy(9.dp),content=content)
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).then(scmReveal(stage)).padding(top=6.dp,bottom=if(footer==null)72.dp else 12.dp),verticalArrangement=Arrangement.spacedBy(9.dp),content=content)
             if(footer!=null) Column(Modifier.fillMaxWidth().padding(horizontal=4.dp,vertical=4.dp),verticalArrangement=Arrangement.spacedBy(6.dp),content=footer)
         }
     }
