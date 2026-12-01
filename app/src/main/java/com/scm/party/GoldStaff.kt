@@ -22,11 +22,12 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     fun base()=json("slot" to slot)
     suspend fun load(){data=when(section){"roster"->goldAction(token,"collections","roster",base());"settings"->goldAction(token,"collections","settings",base());"live"->goldAction(token,"collections","live_settings",base());"receipts"->goldAction(token,"receipts","pending",base());"topup"->goldAction(token,"receipts","topup_pending",base());"users"->goldAction(token,"collections","users",json("section" to if(noRegistration)"no_registration" else "telegram","page" to page).apply{if(query.isNotBlank())put("query",query.trim())});"archive"->goldAction(token,"receipts","archive");"discipline"->goldAction(token,"receipts","discipline");"audit"->goldAction(token,"collections","audit");"reports"->null;else->null}}
     suspend fun task(f:suspend ()->Unit){if(busy)return;busy=true;try{f();error=""}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
-    LaunchedEffect(token,slot,section,page,noRegistration){data=null;proof=null;proofRow=null;task{load()}}
+    LaunchedEffect(token,slot,section,page,noRegistration,notice){data=null;proof=null;proofRow=null;task{load()}}
     var noticeHandled by remember(notice){mutableStateOf(false)}
-    LaunchedEffect(data,notice,busy){
+    LaunchedEffect(data,notice){
         val d=data?:return@LaunchedEffect;val target=notice?:return@LaunchedEffect
-        if(noticeHandled||busy||section !in listOf("receipts","topup"))return@LaunchedEffect
+        while(busy)kotlinx.coroutines.delay(50)
+        if(noticeHandled||section !in listOf("receipts","topup")||slot!=target.slot)return@LaunchedEffect
         noticeHandled=true
         val row=(d.rows("receipts")+d.rows("topups")).firstOrNull{if(target.topupId>0)it.optLong("topup_id")==target.topupId else it.optLong("uid")==target.uid}
         if(row==null){error="Заявка уже обработана или недоступна";return@LaunchedEffect}
