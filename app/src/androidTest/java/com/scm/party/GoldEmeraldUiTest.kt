@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
@@ -22,11 +21,23 @@ import java.io.File
 class GoldEmeraldUiTest {
     @get:Rule val rule=createComposeRule()
 
-    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
     private fun shot(name:String){
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext
         val dir=File(requireNotNull(ctx.getExternalFilesDir(null)),"ui-audit").apply{mkdirs()}
-        File(dir,"$name.png").outputStream().use{rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG,100,it)}
+        // Capture the actual display without Compose's forced redraw (which
+        // times out on the CI emulator). Keep all semantic and click checks.
+        rule.waitForIdle()
+        val instrumentation=InstrumentationRegistry.getInstrumentation()
+        val bitmap=requireNotNull(instrumentation.uiAutomation.takeScreenshot()) {
+            "System screenshot unavailable for $name"
+        }
+        try {
+            check(File(dir,"$name.png").outputStream().use {
+                bitmap.compress(Bitmap.CompressFormat.PNG,100,it)
+            }) { "Failed to save screenshot $name" }
+        } finally {
+            bitmap.recycle()
+        }
     }
 
     @Test fun authorizationUsesRealComponentsAndControls(){
