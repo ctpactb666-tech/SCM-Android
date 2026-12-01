@@ -29,6 +29,7 @@ private data class ArtworkBytes(val bytes:ByteArray,val mime:String)
     var media by remember(token,slot,draft){mutableStateOf<ArtworkBytes?>(null)}
     LaunchedEffect(token,slot,draft,preview?.str("revision")){
         var revision=""
+        if(draft)media=null
         while(true){
             try{
                 val info=if(draft)preview else goldAction(token,"artwork","status",json("slot" to slot)).optJSONObject("active")
@@ -36,6 +37,7 @@ private data class ArtworkBytes(val bytes:ByteArray,val mime:String)
                 if(next!=revision){
                     if(next.isBlank()){media=null;revision=""}
                     else{
+                        media=null
                         val res=goldHttp("/artwork/"+(if(draft)"draft_media" else "active_media"),token,json("slot" to slot,"revision" to next),max=ART_MAX)
                         val hash=withContext(Dispatchers.Default){MessageDigest.getInstance("SHA-256").digest(res.bytes).joinToString(""){"%02x".format(it.toInt() and 255)}}
                         require(hash==next)
@@ -111,7 +113,7 @@ private data class ArtworkBytes(val bytes:ByteArray,val mime:String)
     ScmSection("Оформление сборов","Отдельное фото или видео для каждого сбора")
     ScmTabStrip(listOf("Сбор №1","Сбор №2"),slot-1,!busy){slot=it+1;status=""}
     Text("Активное оформление",color=GoldLight)
-    ScmRoundArtwork(slot,token=token)
+    key(data?.optJSONObject("active")?.str("revision")){ScmRoundArtwork(slot,token=token)}
     ScmOutline({picker.launch(arrayOf("image/jpeg","image/png","video/mp4"))},Modifier.fillMaxWidth(),!busy){Text("Загрузить фото или MP4")}
     Text("Фото до 6 МБ, видео до 16 МБ. Видео без звука, в цикле; при отключённой анимации — статичный кадр.",style=MaterialTheme.typography.bodySmall)
     data?.optJSONObject("draft")?.let{draft->
