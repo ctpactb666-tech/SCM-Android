@@ -120,7 +120,7 @@ import org.json.JSONObject
         ScmBrandHeader(if(verified && home!=null) "Авторизация" else if(token!=null) "Подключение" else "Авторизация")
         if(error.isNotEmpty()&&token!=null)ScmBanner(error,true)
         if(token==null&&logoutNotice.isNotBlank())ScmBanner(logoutNotice)
-        if(verified && home!=null){ScmHeroMark(R.drawable.ic_scm_check,true);Text("Авторизация выполнена!",Modifier.fillMaxWidth(),textAlign=TextAlign.Center,color=GoldLight,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleLarge);Text("Профиль загружен:",Modifier.fillMaxWidth(),textAlign=TextAlign.Center,color=MaterialTheme.colorScheme.onSurfaceVariant);ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGlyph(R.drawable.ic_scm_profile);Text("Игрок: ${profile?.str("nickname").orEmpty()}")};HorizontalDivider(color=GoldMid.copy(alpha=.35f));Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGlyph(R.drawable.ic_scm_crown);Text("Роль: ${staffRoleLabel(role)}")}}};GoldBalance(wallet,walletError,stacked=true);ScmButton({verified=false},Modifier.fillMaxWidth()){Text("Войти в приложение",fontWeight=FontWeight.Bold)}}
+        if(verified && home!=null){GoldVerifiedContent(profile?.str("nickname").orEmpty(),staffRoleLabel(role),wallet,walletError){verified=false}}
         else if(token!=null){Box(Modifier.fillMaxWidth().padding(16.dp),contentAlignment=Alignment.Center){CircularProgressIndicator(color=GoldMid)};ScmSection("Проверка регистрации","Подключение к SCM Bot и загрузка профиля");ScmButton({scope.launch{refresh()}},Modifier.fillMaxWidth()){Text("Проверить подключение")};ScmOutline({scope.launch{logout()}},Modifier.fillMaxWidth()){Text("Выйти из аккаунта")}}
         else {if(authHealth!=null&&error.isBlank())Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){if(authHealth==true){ScmReadyMark();Spacer(Modifier.width(6.dp));Text("Сервер готов к авторизации",color=Color(0xFF81E7A8),style=MaterialTheme.typography.labelSmall)}else{ScmGlyph(R.drawable.ic_scm_warning,Modifier.size(16.dp));Spacer(Modifier.width(6.dp));Text("Android API пока недоступен",color=GoldLight,style=MaterialTheme.typography.labelSmall)}};GoldAuthContent(busy,error,challenge?.str("verification_code"),onEnter={
             scope.launch{busy=true;error="";logoutNotice="";try{val c=challenge?:gold("/auth/begin",data=JSONObject()).also{challenge=it;authHealth=true};val u=Uri.parse(c.str("telegram_url"));require(u.scheme=="https"&&u.host=="t.me"&&u.userInfo==null&&u.port==-1&&u.fragment==null&&u.pathSegments.size==1);ctx.startActivity(Intent(Intent.ACTION_VIEW,u))}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
@@ -241,7 +241,7 @@ import org.json.JSONObject
         BoxWithConstraints(Modifier.fillMaxWidth()){
             val thumbnail=maxWidth>=282.dp&&LocalDensity.current.fontScale<=1.2f
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp),verticalAlignment=Alignment.CenterVertically){
-                if(thumbnail)ScmRoundArtwork(slot,Modifier.width(82.dp).height(94.dp),showLabel=false,token=token)
+                if(thumbnail)ScmRoundArtwork(slot,Modifier.width(78.dp).height(88.dp),showLabel=false,token=token)
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
                     Text("Сбор №$slot · ${if(slot==1)"Дневной" else "Вечерний"}",fontWeight=FontWeight.Bold,color=GoldLight,style=MaterialTheme.typography.titleSmall)
                     ScmRoundStatus(active)
@@ -254,13 +254,13 @@ import org.json.JSONObject
         if(active&&cap!=null){
             HorizontalDivider(color=GoldMid.copy(alpha=.28f))
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
-                listOf(Triple("dealer","Дилеры",R.drawable.ic_scm_crown),Triple("sponsor","Алмазы",R.drawable.ic_scm_diamond),Triple("guest","Гости",R.drawable.ic_scm_guests)).forEach{(key,label,icon)->
+                listOf(Triple("dealer","Дилеры",R.drawable.ic_scm_crown),Triple("sponsor","Спонсоры",R.drawable.ic_scm_diamond),Triple("guest","Гости",R.drawable.ic_scm_guests)).forEach{(key,label,icon)->
                     Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
                         ScmGlyph(icon,Modifier.size(19.dp));Text(label,style=MaterialTheme.typography.labelSmall,textAlign=TextAlign.Center);Text(cap.optJSONObject(key)?.takeIf{it.has("free")}?.optInt("free")?.toString()?:"—",color=GoldLight,fontWeight=FontWeight.Bold)
                     }
                 }
             }
-            Text("Свободные места",Modifier.fillMaxWidth(),style=MaterialTheme.typography.labelSmall,textAlign=TextAlign.Center,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            cap.optJSONObject("ticket")?.takeIf{it.has("free")}?.let{Text("Свободные места · билетов осталось ${it.optInt("free")}",Modifier.fillMaxWidth(),style=MaterialTheme.typography.labelSmall,textAlign=TextAlign.Center,color=MaterialTheme.colorScheme.onSurfaceVariant)}?:Text("Свободные места",Modifier.fillMaxWidth(),style=MaterialTheme.typography.labelSmall,textAlign=TextAlign.Center,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
         ScmButton(open,Modifier.fillMaxWidth()){Text(if(active)"Участвовать" else "Информация",fontWeight=FontWeight.Bold)}
     }
@@ -356,4 +356,22 @@ import org.json.JSONObject
             }
         }
     }
+}
+
+@Composable internal fun GoldVerifiedContent(name:String,role:String,wallet:JSONObject?,walletError:String="",onEnter:()->Unit){
+    ScmHeroMark(R.drawable.ic_scm_check,true)
+    Text("Авторизация выполнена!",Modifier.fillMaxWidth(),textAlign=TextAlign.Center,color=GoldLight,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleLarge)
+    Text("Профиль загружен:",Modifier.fillMaxWidth(),textAlign=TextAlign.Center,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    val balance=wallet?.takeIf{it.has("balance")&&!it.isNull("balance")}?.let{java.text.NumberFormat.getIntegerInstance(java.util.Locale("ru","RU")).format(it.optLong("balance"))+" Е"}?:if(walletError.isBlank())"Загрузка…" else "Недоступно"
+    val passes=wallet?.optJSONArray("passes")?.length()?.let{"$it шт."}?:if(walletError.isBlank())"Загрузка…" else "Недоступно"
+    listOf(Triple(R.drawable.ic_scm_profile,"Игрок",name.ifBlank{"—"}),Triple(R.drawable.ic_scm_crown,"Роль",role),Triple(R.drawable.ic_scm_coins,"Баланс",balance),Triple(R.drawable.ic_scm_ticket,"Пропуски",passes)).forEach{(icon,label,value)->
+        ScmCard(Modifier.fillMaxWidth()){
+            Row(Modifier.padding(horizontal=12.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                ScmGlyph(icon,Modifier.size(24.dp))
+                Text("$label: $value",Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+    if(walletError.isNotBlank())ScmBanner("Не удалось обновить баланс. Данные можно повторно загрузить после входа.",true)
+    ScmButton(onEnter,Modifier.fillMaxWidth()){Text("Войти в приложение",fontWeight=FontWeight.Bold)}
 }

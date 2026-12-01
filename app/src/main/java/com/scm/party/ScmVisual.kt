@@ -108,7 +108,7 @@ internal fun emeraldFill() = Brush.verticalGradient(0f to Color(0xFF23442A),.10f
         }
         if(city){
             val horizon=h-minOf(18.dp.toPx(),h*.04f)
-            val cityHeight=minOf(h*.085f,scale*.23f)
+            val cityHeight=minOf(h*.105f,scale*.26f)
             val glow=Offset(w*.5f,horizon-cityHeight*.12f)
             drawCircle(Brush.radialGradient(listOf(Color(0xC2F6B926),Color(0x667E4E07),Color.Transparent),center=glow,radius=scale*.54f),scale*.54f,glow)
             // Layered skyline, illuminated roofs and reflections. Always anchored to bottom.
@@ -212,14 +212,14 @@ internal data class ScmTileSpec(val title:String,val subtitle:String,val icon:In
         Canvas(Modifier.matchParentSize()){
             val w=size.width;val h=size.height
             if(w<=0f||h<=0f)return@Canvas
-            drawRect(Brush.verticalGradient(listOf(Color(0xFF081B33),Color(0xFF382042),Color(0xFFAD5C45),Color(0xFF10140C))))
-            drawRect(Brush.radialGradient(listOf(Color(0x77F0A55F),Color.Transparent),center=Offset(w*.72f,h*.58f),radius=w*.48f))
+            drawRect(Brush.verticalGradient(if(slot==1)listOf(Color(0xFF345C83),Color(0xFFB88768),Color(0xFFF6B767),Color(0xFF352317)) else listOf(Color(0xFF061327),Color(0xFF282454),Color(0xFF814D65),Color(0xFF10140C))))
+            drawRect(Brush.radialGradient(listOf(if(slot==1)Color(0xAAF8C681) else Color(0x668A5BCC),Color.Transparent),center=Offset(w*.72f,h*.48f),radius=w*.48f))
             val heights=intArrayOf(3,7,4,9,5,12,8,6,10,4,8,6,11,5,7,4,9,5)
             val unit=w/heights.size
             heights.forEachIndexed{i,n->
                 val x=i*unit;val top=h*.64f-n*h*.026f
                 drawRect(Color(0xFF101528),Offset(x,top),Size(unit*.85f,h*.64f-top))
-                for(j in 1..n)for(col in 0..1)if((i+j+col)%4!=0)drawRect(if((i+j)%3==0)Color(0xFFFFC86B)else Color(0xFF7D91B5),Offset(x+unit*(.18f+col*.32f),h*.64f-j*h*.024f),Size(unit*.11f,h*.008f))
+                for(j in 1..n)for(col in 0..1)if((i+j+col)%4!=0)drawRect(if(slot==1)Color(0x6687B3CB) else if((i+j)%3==0)Color(0xFFFFC86B)else Color(0xFF7D91B5),Offset(x+unit*(.18f+col*.32f),h*.64f-j*h*.024f),Size(unit*.11f,h*.008f))
             }
             drawRect(Color(0xFF24180F),Offset(0f,h*.73f),Size(w,h*.27f))
             for(i in 0..4){
