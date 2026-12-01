@@ -22,7 +22,9 @@ internal class GoldRosterOverlay:Service(){
     private var list:JSONObject?=null
     private var job:Job?=null
     private var demoMode=false
-    private var marking=false
+    private var offline:GoldOverlayOffline?=null
+    private var connected=false
+    private var lastVerified=0L
     private var minimized=false
     private var widthDp=300
     private var heightDp=390
@@ -63,29 +65,57 @@ internal class GoldRosterOverlay:Service(){
         val stop=PendingIntent.getService(this,8101,Intent(this,GoldRosterOverlay::class.java).setAction("stop"),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val notice=Notification.Builder(this,"scm_roster_overlay").setSmallIcon(R.drawable.ic_scm_notification).setContentTitle("SCM Party").setContentText(if(demo)"Тест игрового оверлея" else "Игровой список открыт").setOngoing(true).setVisibility(Notification.VISIBILITY_SECRET).addAction(Notification.Action.Builder(null,"Закрыть",stop).build()).build()
         try{startForeground(8100,notice)}catch(_:Exception){stopSelf();return START_NOT_STICKY}
-        job?.cancel();removeWindow();session=token;actor=uid;slot=s;round=key;demoMode=demo;list=null;marking=false;minimized=false;savedScroll=0
+        job?.cancel();removeWindow();session=token;actor=uid;slot=s;round=key;demoMode=demo;list=null;offline=if(demo)null else GoldOverlayOffline(s,key);connected=false;lastVerified=0L;minimized=false;savedScroll=0
         widthDp=displayPrefs.getInt("width_$actor",300).coerceIn(210,500);heightDp=displayPrefs.getInt("height_$actor",390).coerceIn(230,650);textPercent=displayPrefs.getInt("text_$actor",100).coerceIn(80,150)
         job=scope.launch{
             try{
-                val started=SystemClock.elapsedRealtime()
-                while(isActive&&SystemClock.elapsedRealtime()-started<2*60*60*1000L){
-                    if(!allowed()){stopSelf();return@launch}
-                    if(!marking){
-                        try{
-                            val identity=goldAction(token,"chat","profile")
-                            if(identity.optLong("uid")!=actor||!isStaffRole(identity.str("role"))){stopSelf();return@launch}
-                            val d=if(demoMode) (list?:GoldOverlayDemo.roster()) else goldAction(token,"collections","shortlist",json("slot" to slot,"round" to round))
-                            if(!allowed()||d.str("round")!=round||d.optInt("slot")!=slot){stopSelf();return@launch}
-                            val changed=list?.toString()!=d.toString();list=d
-                            if(window==null)showWindow() else if(changed&&!minimized)fill()
-                        }catch(e:CancellationException){throw e}catch(_:Exception){stopSelf();return@launch}
+                if(demoMode){
+                    list=GoldOverlayDemo.roster();connected=true;showWindow()
+                    while(isActive){delay(1000);if(!allowed()){stopSelf();return@launch}}
+                }
+                val cache=offline?:return@launch
+                while(isActive){
+                    if(!allowed()||offlineExpired()){stopSelf();return@launch}
+                    val previous=list?.toString();val wasConnected=connected;val previousPending=cache.pendingCount
+                    try{
+                        val identity=goldAction(token,"chat","profile")
+                        if(!allowed()||identity.optLong("uid")!=actor||!isStaffRole(identity.str("role"))){stopSelf();return@launch}
+                        val server=goldAction(token,"collections","shortlist",json("slot" to slot,"round" to round))
+                        if(!allowed()||!cache.accept(server)){stopSelf();return@launch}
+                        list=cache.snapshot
+                        lastVerified=SystemClock.elapsedRealtime();connected=true
+                        if(window==null)showWindow()
+                        else if(previous!=list?.toString()||!wasConnected||previousPending!=cache.pendingCount)fill()
+                        // Idempotent absolute marks, after checking the exact roster and actor.
+                        for(mark in cache.queued()){
+                            if(!allowed()){stopSelf();return@launch}
+                            if(!cache.queued().contains(mark))continue
+                            try{
+                                goldAction(token,"collections","shortlist_mark",json("slot" to slot,"round" to round,"uid" to mark.uid,"done" to mark.done))
+                                cache.acknowledge(mark)
+                            }catch(e:ApiError){
+                                if(e.status!=409||e.detail!="stale_selection")throw e
+                                val fresh=goldAction(token,"collections","shortlist",json("slot" to slot,"round" to round))
+                                if(!allowed()||!cache.accept(fresh)){stopSelf();return@launch}
+                                list=cache.snapshot
+                                if(cache.queued().contains(mark))throw e
+                                Toast.makeText(this@GoldRosterOverlay,"Участник больше не входит в список",Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        if(previousPending!=cache.pendingCount||previous!=list?.toString()||!wasConnected)fill()
+                    }catch(e:CancellationException){throw e}catch(e:Exception){
+                        if(!overlayRetryable(e)){stopSelf();return@launch}
+                        connected=false
+                        if(window!=null&&wasConnected)fill()
                     }
-                    repeat(15){delay(1000);if(!allowed()){stopSelf();return@launch}}
+                    val pause=if(!connected)5 else if(cache.pendingCount>0)2 else 15
+                    for(i in 0 until pause){delay(1000);if(!allowed()||offlineExpired()){stopSelf();return@launch};if(connected&&cache.pendingCount>0)break}
                 }
             }finally{stopSelf(startId)}
         }
         return START_NOT_STICKY
     }
+    private fun offlineExpired()=lastVerified>0&&SystemClock.elapsedRealtime()-lastVerified>=2*60*60*1000L
     private fun allowed()=GoldOverlayPreference.enabled(this,actor)&&Settings.canDrawOverlays(this)&&session!=null&&goldVault(this).read()==session&&!getSystemService(KeyguardManager::class.java).isKeyguardLocked
     private fun dp(n:Int)=(n*resources.displayMetrics.density+.5f).toInt()
     private fun border(bg:Int,r:Int=12)=GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,intArrayOf(if(bg==ink)0xFF1C3C26.toInt() else bg,bg,0xFF06140D.toInt())).apply{cornerRadius=dp(r).toFloat();setStroke(dp(1),gold)}
@@ -139,7 +169,7 @@ internal class GoldRosterOverlay:Service(){
         if(!minimized)savedScroll=scroll?.scrollY?:savedScroll
         root.removeAllViews();scroll=null;progress=null;scaledTexts.clear();scaledCards.clear();scaledButtons.clear();scaledChecks.clear()
         if(minimized){
-            val badge=label(if(demoMode)"ТЕСТ" else "♛ SCM",13f,gold).apply{gravity=Gravity.CENTER;contentDescription="Развернуть игровой список"}
+            val badge=label(if(demoMode)"ТЕСТ" else if(!connected)"SCM\nофлайн" else "♛ SCM",13f,gold).apply{gravity=Gravity.CENTER;contentDescription="Развернуть игровой список"}
             root.addView(badge,LinearLayout.LayoutParams(-1,-1));drag(badge){minimized=false;sizeWindow();fill()}
             return
         }
@@ -154,6 +184,7 @@ internal class GoldRosterOverlay:Service(){
         bar.addView(button("×"){stopSelf()},LinearLayout.LayoutParams(dp(35),dp(38)))
         root.addView(bar)
         if(demoMode)root.addView(label("Учебный список · без изменений на сервере",10f,0xFFA6D6B7.toInt()))
+        else root.addView(label(if(!connected)"Нет связи · сохранённый список · к отправке: ${offline?.pendingCount?:0}" else if((offline?.pendingCount?:0)>0)"Синхронизация · к отправке: ${offline?.pendingCount}" else "Синхронизировано",10f,if(!connected)gold else 0xFFA6D6B7.toInt()))
         val scaleRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
         val scaleValue=label("Aa $textPercent%",11f,gold)
         scaleRow.addView(scaleValue,LinearLayout.LayoutParams(dp(70),-2))
@@ -180,12 +211,12 @@ internal class GoldRosterOverlay:Service(){
                 addView(scaledLabel(shortlistRoleDetails(r),12f,when(r.str("role")){"donat"->gold;"ruby"->0xFF9EDAFF.toInt();else->0xFFA6D6B7.toInt()}))
             }
             top.addView(names,LinearLayout.LayoutParams(0,-2,1f))
-            val cb=CheckBox(this).apply{isChecked=done;contentDescription="Добавлен: "+r.str("nick");buttonTintList=android.content.res.ColorStateList.valueOf(gold);isEnabled=!marking;setOnCheckedChangeListener{_,value->mark(r,value)}}
+            val cb=CheckBox(this).apply{isChecked=done;contentDescription="Добавлен: "+r.str("nick");buttonTintList=android.content.res.ColorStateList.valueOf(gold);setOnCheckedChangeListener{_,value->mark(r,value)}}
             top.addView(cb);scaledChecks.add(cb);row.addView(top)
             row.addView(button(if(done)"Добавлен" else "Копировать тег"){
-                if(!allowed()){stopSelf();return@button};if(marking)return@button
+                if(!allowed()){stopSelf();return@button}
                 if(!r.optBoolean("done"))shortlistCopy(this,r.str("tag"))
-            }.apply{isEnabled=!done&&!marking&&r.str("tag").isNotBlank()&&r.str("tag")!="—";scaledButtons.add(this)},LinearLayout.LayoutParams(-2,-2).apply{gravity=Gravity.END})
+            }.apply{isEnabled=!done&&r.str("tag").isNotBlank()&&r.str("tag")!="—";scaledButtons.add(this)},LinearLayout.LayoutParams(-2,-2).apply{gravity=Gravity.END})
             body.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(4)});scaledCards.add(row)
         }
         applyCardScale();sv.addView(body);root.addView(sv,LinearLayout.LayoutParams(-1,0,1f));sv.post{sv.scrollTo(0,savedScroll)}
@@ -201,19 +232,10 @@ internal class GoldRosterOverlay:Service(){
         root.addView(resize,LinearLayout.LayoutParams(-1,dp(24)))
     }
     private fun mark(row:JSONObject,value:Boolean){
-        if(marking||!allowed())return
+        if(!allowed()||offlineExpired())return
         if(demoMode){list?.let{GoldOverlayDemo.mark(it,row.optLong("uid"),value)};if(!minimized)fill();return}
-        val token=session?:return
-        marking=true;fill()
-        scope.launch{
-            try{
-                goldAction(token,"collections","shortlist_mark",json("slot" to slot,"round" to round,"uid" to row.optLong("uid"),"done" to value))
-                val d=goldAction(token,"collections","shortlist",json("slot" to slot,"round" to round))
-                if(!allowed()||d.str("round")!=round){stopSelf();return@launch}
-                list=d
-            }catch(e:CancellationException){throw e}catch(_:Exception){stopSelf();return@launch}
-            finally{marking=false;if(!minimized)fill()}
-        }
+        val cache=offline?:return
+        if(cache.mark(row.optLong("uid"),value)){list=cache.snapshot;if(!minimized)fill()}
     }
     override fun onConfigurationChanged(newConfig:android.content.res.Configuration){super.onConfigurationChanged(newConfig);sizeWindow()}
     private fun removeWindow(){window?.let{runCatching{wm.removeViewImmediate(it)}};window=null;content=null;params=null;scroll=null;scaledTexts.clear();scaledCards.clear();scaledButtons.clear();scaledChecks.clear()}
