@@ -42,19 +42,21 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
 private val goldAvatarCache=android.util.LruCache<String,Bitmap>(16)
 @Composable internal fun GoldAvatar(token:String,version:String,uid:Long?=null,room:String?=null,size:Dp=44.dp){
     val cacheKey=remember(token,version,uid,room){java.security.MessageDigest.getInstance("SHA-256").digest("$token:$version:$uid:$room".toByteArray()).joinToString(""){"%02x".format(it.toInt() and 255)}}
-    val bitmap by produceState<Bitmap?>(if(version.isBlank())null else goldAvatarCache.get(cacheKey),cacheKey){
-        value=if(version.isBlank())null else goldAvatarCache.get(cacheKey)
-        if(version.isNotBlank()&&value==null)repeat(3){
-            if(value!=null)return@produceState
-            try{val req=if(uid!=null&&room!=null)json("uid" to uid,"room" to room)else JSONObject()
+    var bitmap by remember(cacheKey){mutableStateOf<Bitmap?>(if(version.isBlank())null else goldAvatarCache.get(cacheKey))}
+    LaunchedEffect(cacheKey){
+        if(version.isNotBlank()&&bitmap==null)repeat(3){
+            if(bitmap!=null)return@LaunchedEffect
+            try{
+                val req=if(uid!=null&&room!=null)json("uid" to uid,"room" to room)else JSONObject()
                 val res=goldAction(token,"chat","avatar_get",req)
                 if(res.str("avatar_version")==version){
                     val raw=Base64.decode(res.str("avatar"),Base64.DEFAULT)
-                    value=withContext(Dispatchers.Default){BitmapFactory.decodeByteArray(raw,0,raw.size)}
-                    value?.let{goldAvatarCache.put(cacheKey,it)}
+                    val decoded=withContext(Dispatchers.Default){BitmapFactory.decodeByteArray(raw,0,raw.size)}
+                    bitmap=decoded
+                    decoded?.let{goldAvatarCache.put(cacheKey,it)}
                 }
             }catch(e:CancellationException){throw e}catch(_:Exception){}
-            if(value==null)kotlinx.coroutines.delay(1500)
+            if(bitmap==null)kotlinx.coroutines.delay(1500)
         }
     }
     Box(Modifier.size(size).clip(CircleShape).border(2.dp,metalEdge(),CircleShape),contentAlignment=Alignment.Center){val b=bitmap;if(b!=null)Image(b.asImageBitmap(),"Аватар",Modifier.fillMaxSize().then(scmReveal(version,0f)),contentScale=ContentScale.Crop)else Image(painterResource(R.drawable.scm_avatar_default),"Аватар по умолчанию",Modifier.fillMaxSize(),contentScale=ContentScale.Crop)}

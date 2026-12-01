@@ -24,7 +24,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     suspend fun task(f:suspend ()->Unit){if(busy)return;busy=true;try{f();error=""}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
     LaunchedEffect(token,slot,section,page,noRegistration){data=null;proof=null;proofRow=null;task{load()}}
     var noticeHandled by remember(notice){mutableStateOf(false)}
-    LaunchedEffect(data,notice){
+    LaunchedEffect(data,notice,busy){
         val d=data?:return@LaunchedEffect;val target=notice?:return@LaunchedEffect
         if(noticeHandled||busy||section !in listOf("receipts","topup"))return@LaunchedEffect
         noticeHandled=true
