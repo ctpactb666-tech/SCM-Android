@@ -86,6 +86,23 @@ internal object GoldOverlayPreference {
         if(value&&!allowed)overlaySettings(ctx)
     }
     if(enabled)ScmActionTile("Поверх других приложений",if(allowed)"Разрешено" else "Требуется разрешение Android",R.drawable.ic_scm_staff){overlaySettings(ctx)}
+    GoldOverlayTestPanel(enabled,allowed){
+        try {
+            ContextCompat.startForegroundService(ctx,Intent(ctx,GoldRosterOverlay::class.java).setAction(GoldOverlayDemo.ACTION).putExtra("actor",uid))
+        } catch (_:Exception) {
+            Toast.makeText(ctx,"Не удалось открыть тестовый оверлей",Toast.LENGTH_LONG).show()
+        }
+    }
+}
+@Composable internal fun GoldOverlayTestPanel(enabled:Boolean,allowed:Boolean,onTest:()->Unit){
+    ScmCard(Modifier.fillMaxWidth()){
+        Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+            ScmSection("Тест игрового оверлея","12 учебных участников · без записи в базу")
+            Text("Проверьте копирование тега, галочки, прокрутку, масштаб текста, размер и сворачивание окна.",style=MaterialTheme.typography.bodySmall)
+            if(!enabled||!allowed)Text("Включите оверлей и выдайте разрешение Android.",style=MaterialTheme.typography.bodySmall)
+            ScmButton(onTest,Modifier.fillMaxWidth(),enabled&&allowed){Text("Запустить тест оверлея")}
+        }
+    }
 }
 @Composable internal fun GoldShortlists(token:String,role:String,uid:Long){
     if(!isStaffRole(role))return
@@ -120,6 +137,7 @@ internal object GoldOverlayPreference {
         history.forEach{r->ScmActionTile(shortlistDate(r.optLong("created")),"Завершённый сбор №$slot",R.drawable.ic_scm_log,!busy){selected=r.str("round_key")}}
         if(history.isEmpty())Text("Сохранённых завершённых сборов пока нет.")
     }
+    GoldOverlayPermission(uid)
     data?.let{d->
         val rows=d.rows("participants");val count=rows.count{it.optBoolean("done")}
         ScmSection(if(d.str("status")=="finished")"Завершённый сбор" else if(d.str("status")=="active")"Текущий сбор" else "Список отсутствует","Добавлено: $count / ${rows.size}")
@@ -132,7 +150,6 @@ internal object GoldOverlayPreference {
                 else try{ContextCompat.startForegroundService(ctx,Intent(ctx,GoldRosterOverlay::class.java).putExtra("slot",slot).putExtra("round",d.str("round")).putExtra("actor",uid))}
                 catch(_:Exception){error="Не удалось открыть игровой список. Проверьте разрешения."}
             },Modifier.fillMaxWidth(),!busy&&d.str("round").isNotBlank()){Text("Отобразить список поверх игры")}
-            GoldOverlayPermission(uid)
             ScmOutline({shortlistCopy(ctx,shortlistText(d,true))},Modifier.fillMaxWidth(),!busy&&rows.any{!it.optBoolean("done")&&it.str("tag").isNotBlank()}){Text("Копировать оставшиеся теги")}
             ScmOutline({export=shortlistText(d);save.launch("SCM-slot-$slot-list.txt")},Modifier.fillMaxWidth(),!busy){Text("Скачать список TXT")}
             rows.forEach{r->

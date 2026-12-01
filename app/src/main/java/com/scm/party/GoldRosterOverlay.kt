@@ -21,6 +21,7 @@ internal class GoldRosterOverlay:Service(){
     private var round=""
     private var list:JSONObject?=null
     private var job:Job?=null
+    private var demoMode=false
     private var marking=false
     private var minimized=false
     private var widthDp=300
@@ -53,15 +54,16 @@ internal class GoldRosterOverlay:Service(){
         if(intent?.action=="stop"){stopSelf();return START_NOT_STICKY}
         if(intent==null||!Settings.canDrawOverlays(this)){stopSelf();return START_NOT_STICKY}
         val token=goldVault(this).read()
-        val s=intent.getIntExtra("slot",0);val key=intent.getStringExtra("round").orEmpty()
+        val demo=intent.action==GoldOverlayDemo.ACTION
+        val s=if(demo)1 else intent.getIntExtra("slot",0);val key=if(demo)"demo" else intent.getStringExtra("round").orEmpty()
         val uid=intent.getLongExtra("actor",0)
         if(token.isNullOrBlank()||!GoldOverlayPreference.enabled(this,uid)||s !in 1..2||key.length !in 1..128){stopSelf();return START_NOT_STICKY}
         val manager=getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel("scm_roster_overlay","SCM · Игровой список",NotificationManager.IMPORTANCE_LOW).apply{lockscreenVisibility=Notification.VISIBILITY_SECRET})
         val stop=PendingIntent.getService(this,8101,Intent(this,GoldRosterOverlay::class.java).setAction("stop"),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val notice=Notification.Builder(this,"scm_roster_overlay").setSmallIcon(R.drawable.ic_scm_notification).setContentTitle("SCM Party").setContentText("Игровой список открыт").setOngoing(true).setVisibility(Notification.VISIBILITY_SECRET).addAction(Notification.Action.Builder(null,"Закрыть",stop).build()).build()
+        val notice=Notification.Builder(this,"scm_roster_overlay").setSmallIcon(R.drawable.ic_scm_notification).setContentTitle("SCM Party").setContentText(if(demo)"Тест игрового оверлея" else "Игровой список открыт").setOngoing(true).setVisibility(Notification.VISIBILITY_SECRET).addAction(Notification.Action.Builder(null,"Закрыть",stop).build()).build()
         try{startForeground(8100,notice)}catch(_:Exception){stopSelf();return START_NOT_STICKY}
-        job?.cancel();removeWindow();session=token;actor=uid;slot=s;round=key;list=null;marking=false;minimized=false;savedScroll=0
+        job?.cancel();removeWindow();session=token;actor=uid;slot=s;round=key;demoMode=demo;list=null;marking=false;minimized=false;savedScroll=0
         widthDp=displayPrefs.getInt("width_$actor",300).coerceIn(210,500);heightDp=displayPrefs.getInt("height_$actor",390).coerceIn(230,650);textPercent=displayPrefs.getInt("text_$actor",100).coerceIn(80,150)
         job=scope.launch{
             try{
@@ -72,7 +74,7 @@ internal class GoldRosterOverlay:Service(){
                         try{
                             val identity=goldAction(token,"chat","profile")
                             if(identity.optLong("uid")!=actor||!isStaffRole(identity.str("role"))){stopSelf();return@launch}
-                            val d=goldAction(token,"collections","shortlist",json("slot" to slot,"round" to round))
+                            val d=if(demoMode) (list?:GoldOverlayDemo.roster()) else goldAction(token,"collections","shortlist",json("slot" to slot,"round" to round))
                             if(!allowed()||d.str("round")!=round||d.optInt("slot")!=slot){stopSelf();return@launch}
                             val changed=list?.toString()!=d.toString();list=d
                             if(window==null)showWindow() else if(changed&&!minimized)fill()
@@ -86,7 +88,7 @@ internal class GoldRosterOverlay:Service(){
     }
     private fun allowed()=GoldOverlayPreference.enabled(this,actor)&&Settings.canDrawOverlays(this)&&session!=null&&goldVault(this).read()==session&&!getSystemService(KeyguardManager::class.java).isKeyguardLocked
     private fun dp(n:Int)=(n*resources.displayMetrics.density+.5f).toInt()
-    private fun border(bg:Int,r:Int=12)=GradientDrawable().apply{setColor(bg);cornerRadius=dp(r).toFloat();setStroke(dp(1),gold)}
+    private fun border(bg:Int,r:Int=12)=GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,intArrayOf(if(bg==ink)0xFF1C3C26.toInt() else bg,bg,0xFF06140D.toInt())).apply{cornerRadius=dp(r).toFloat();setStroke(dp(1),gold)}
     private fun label(text:String,size:Float=14f,color:Int=Color.WHITE)=TextView(this).apply{this.text=text;textSize=size;setTextColor(color);setPadding(dp(4),dp(4),dp(4),dp(4))}
     private fun scaledDp(n:Int)=dp((n*textPercent/100f).toInt().coerceAtLeast(1))
     private fun scaledLabel(text:String,size:Float,color:Int=Color.WHITE)=label(text,size*textPercent/100f,color).also{scaledTexts.add(it to size);it.includeFontPadding=false;it.setPadding(scaledDp(2),scaledDp(1),scaledDp(2),scaledDp(1))}
@@ -137,20 +139,21 @@ internal class GoldRosterOverlay:Service(){
         if(!minimized)savedScroll=scroll?.scrollY?:savedScroll
         root.removeAllViews();scroll=null;progress=null;scaledTexts.clear();scaledCards.clear();scaledButtons.clear();scaledChecks.clear()
         if(minimized){
-            val badge=label("♛ SCM",13f,gold).apply{gravity=Gravity.CENTER;contentDescription="Развернуть игровой список"}
+            val badge=label(if(demoMode)"ТЕСТ" else "♛ SCM",13f,gold).apply{gravity=Gravity.CENTER;contentDescription="Развернуть игровой список"}
             root.addView(badge,LinearLayout.LayoutParams(-1,-1));drag(badge){minimized=false;sizeWindow();fill()}
             return
         }
         val d=list?:return
         val rows=d.rows("participants")
         val bar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-        val title=label("♛ Сбор №$slot",13f,gold).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END}
+        val title=label(if(demoMode)"ТЕСТ SCM" else "♛ Сбор №$slot",13f,gold).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END}
         bar.addView(title,LinearLayout.LayoutParams(0,dp(38),1f));drag(title){}
         bar.addView(button("−"){widthDp=(widthDp-35).coerceAtLeast(210);heightDp=(heightDp-55).coerceAtLeast(230);sizeWindow();saveDisplay()},LinearLayout.LayoutParams(dp(35),dp(38)))
         bar.addView(button("+"){widthDp=(widthDp+35).coerceAtMost(500);heightDp=(heightDp+55).coerceAtMost(650);sizeWindow();saveDisplay()},LinearLayout.LayoutParams(dp(35),dp(38)))
         bar.addView(button("▣"){savedScroll=scroll?.scrollY?:0;minimized=true;sizeWindow();fill()},LinearLayout.LayoutParams(dp(38),dp(38)))
         bar.addView(button("×"){stopSelf()},LinearLayout.LayoutParams(dp(35),dp(38)))
         root.addView(bar)
+        if(demoMode)root.addView(label("Учебный список · без изменений на сервере",10f,0xFFA6D6B7.toInt()))
         val scaleRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
         val scaleValue=label("Aa $textPercent%",11f,gold)
         scaleRow.addView(scaleValue,LinearLayout.LayoutParams(dp(70),-2))
@@ -199,6 +202,7 @@ internal class GoldRosterOverlay:Service(){
     }
     private fun mark(row:JSONObject,value:Boolean){
         if(marking||!allowed())return
+        if(demoMode){list?.let{GoldOverlayDemo.mark(it,row.optLong("uid"),value)};if(!minimized)fill();return}
         val token=session?:return
         marking=true;fill()
         scope.launch{

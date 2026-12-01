@@ -40,6 +40,33 @@ class GoldEmeraldUiTest {
         }
     }
 
+    @Test fun overlayDemoLocalOnlyAndControls(){
+        val data=GoldOverlayDemo.roster()
+        val rows=data.rows("participants")
+        assertEquals(12,rows.size)
+        assertEquals(4,rows.count{it.str("role")=="donat"})
+        assertEquals(4,rows.count{it.str("role")=="ruby"})
+        assertEquals(4,rows.count{it.str("role")=="guest"})
+        assertEquals(true,GoldOverlayDemo.mark(data,1,true))
+        assertEquals(1,rows.count{it.optBoolean("done")})
+        assertEquals(false,shortlistText(data,true).lines().contains("SCM_TEST_1"))
+        assertEquals(false,GoldOverlayDemo.mark(data,99,true))
+        assertEquals(true,GoldOverlayDemo.mark(data,1,false))
+        assertEquals(0,rows.count{it.optBoolean("done")})
+        assertEquals(0,GoldOverlayDemo.roster().rows("participants").count{it.optBoolean("done")})
+        var enabled by mutableStateOf(false)
+        var allowed by mutableStateOf(false)
+        var taps=0
+        rule.setContent{ScmTheme(false){GoldOverlayTestPanel(enabled,allowed){taps++}}}
+        rule.onNodeWithText("Запустить тест оверлея").assertIsNotEnabled()
+        rule.runOnIdle{enabled=true}
+        rule.onNodeWithText("Запустить тест оверлея").assertIsNotEnabled()
+        rule.runOnIdle{allowed=true}
+        rule.onNodeWithText("Запустить тест оверлея").assertIsEnabled().performClick()
+        rule.runOnIdle{assertEquals(1,taps)}
+        shot("overlay-test-panel")
+    }
+
     @Test fun authorizationUsesRealComponentsAndControls(){
         var taps=0
         rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
