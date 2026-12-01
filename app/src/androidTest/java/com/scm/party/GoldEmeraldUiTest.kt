@@ -109,4 +109,16 @@ class GoldEmeraldUiTest {
         rule.onNodeWithText("Оформление").performScrollTo().performClick()
         rule.runOnIdle{assertEquals("appearance",target)}
     }
+    @Test fun staffUnlockSeparateChoices(){
+        var chosen=""
+        rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
+            GoldEntryFrame("staff"){GoldStaffUnlock(StaffIdentity(123,"superadmin","test-session"),false,""){_,credential->chosen=if(credential)"pin" else "biometric"}}
+        }}}
+        rule.onNodeWithText("Войти по биометрии").performScrollTo().assertIsEnabled()
+        shot("05-staff-unlock")
+        rule.onNodeWithText("Войти по биометрии").performClick()
+        rule.runOnIdle{assertEquals("biometric",chosen)}
+        rule.onNodeWithText("Войти по PIN или паролю").performScrollTo().performClick()
+        rule.runOnIdle{assertEquals("pin",chosen)}
+    }
 }

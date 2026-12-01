@@ -5,6 +5,7 @@ case "$2" in
   permissionRowsAndFixedFooter) screenshot=02-permissions.png ;;
   collectionCardAndSelectedTabs) screenshot=03-collection.png ;;
   mainTilesAndSettings) screenshot=04-main-tiles.png ;;
+  staffUnlockSeparateChoices) screenshot=05-staff-unlock.png ;;
   *) exit 2 ;;
 esac
 mkdir -p ui-audit
