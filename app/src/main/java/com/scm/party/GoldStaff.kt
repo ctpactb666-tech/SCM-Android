@@ -23,7 +23,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     var roundInfo by remember(token,slot){mutableStateOf<JSONObject?>(null)}
     var rosterProfile by remember(token,slot){mutableStateOf<JSONObject?>(null)}
     fun base()=json("slot" to slot)
-    suspend fun load(){data=when(section){"inbox"->goldAction(token,"collections","staff_inbox");"roster"->goldAction(token,"collections","roster",base());"settings"->goldAction(token,"collections","settings",base());"live"->goldAction(token,"collections","live_settings",base());"receipts"->goldAction(token,"receipts","pending",base());"current_receipts"->goldAction(token,"receipts","current",base());"topup"->goldAction(token,"receipts","topup_pending",base());"users","security"->goldAction(token,"collections","users",json("section" to if(noRegistration)"no_registration" else "telegram","page" to page).apply{if(query.isNotBlank())put("query",query.trim())});"archive"->goldAction(token,"receipts","archive");"discipline"->goldAction(token,"receipts","discipline");"audit"->goldAction(token,"collections","audit");"reports"->null;else->null};if(section=="roster"){try{roundInfo=goldAction(token,"collections","round_details",base())}catch(e:ApiError){if(!e.isMissingApi())throw e;roundInfo=null}}}
+    suspend fun load(){data=when(section){"inbox"->goldAction(token,"receipts","applications");"roster"->goldAction(token,"collections","roster",base());"settings"->goldAction(token,"collections","settings",base());"live"->goldAction(token,"collections","live_settings",base());"receipts"->goldAction(token,"receipts","pending",base());"current_receipts"->goldAction(token,"receipts","current",base());"topup"->goldAction(token,"receipts","topup_pending",base());"users","security"->goldAction(token,"collections","users",json("section" to if(noRegistration)"no_registration" else "telegram","page" to page).apply{if(query.isNotBlank())put("query",query.trim())});"archive"->goldAction(token,"receipts","archive");"discipline"->goldAction(token,"receipts","discipline");"audit"->goldAction(token,"collections","audit");"reports"->null;else->null};if(section=="roster"){try{roundInfo=goldAction(token,"collections","round_details",base())}catch(e:ApiError){if(!e.isMissingApi())throw e;roundInfo=null}}}
     suspend fun task(f:suspend ()->Unit){if(busy)return;busy=true;try{f();error=""}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
     LaunchedEffect(token,slot,section,page,noRegistration,notice){data=null;proof=null;proofRow=null;task{load()}}
     LaunchedEffect(token,section){if(section=="inbox")while(true){kotlinx.coroutines.delay(5000);task{load()}}}
@@ -59,7 +59,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
         ScmOutline({open("")},Modifier.fillMaxWidth()){Text("Назад в панель")}
     }else if(section=="proofs"){
         ScmSection("Чеки и заявки","Оба сбора и докупки")
-        ScmActionTile("Заявки на сборы","Ожидающие проверки",R.drawable.ic_scm_receipt){open("inbox")}
+        ScmActionTile("Заявки на сборы","Все заявки текущих сборов",R.drawable.ic_scm_receipt){open("inbox")}
         ScmActionTile("Все чеки текущего сбора","Ожидающие, принятые и отклонённые",R.drawable.ic_scm_receipt){open("current_receipts")}
         ScmActionTile("Проверка чеков","Выберите сбор №1 или №2",R.drawable.ic_scm_receipt){open("receipts")}
         ScmActionTile("Докупки №2","Дополнительные заявки",R.drawable.ic_scm_ticket){slot=2;open("topup")}
@@ -75,15 +75,21 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
         "inbox"->{
             val tasks=data?.rows("tasks").orEmpty()
             var filter by remember{mutableIntStateOf(0)}
-            ScmSection("Заявки на сборы",if(data==null)"Загрузка очереди" else "Ожидают проверки: ${tasks.size}")
+            var status by remember{mutableIntStateOf(0)}
+            ScmSection("Заявки на сборы",if(data==null)"Загрузка очереди" else "Всего: ${tasks.size} · Новых: ${data?.optInt("count")?:0}")
             ScmTabStrip(listOf("Все","Сбор №1","Сбор №2"),filter,!busy){filter=it}
-            val visible=tasks.filter{filter==0||it.optInt("slot")==filter}
-            if(data!=null&&visible.isEmpty())ScmBanner("Нет заявок, ожидающих проверки")
+            ScmTabStrip(listOf("Все","Новые","Принятые","Отклонены"),status,!busy){status=it}
+            val visible=tasks.filter{(filter==0||it.optInt("slot")==filter)&&(status==0||it.str("status")==listOf("","pending","approved","rejected")[status])}
+            if(data!=null&&visible.isEmpty())ScmBanner("Нет заявок в этой категории")
             visible.forEach{r->
-                val s=r.optInt("slot");val target=r.optLong("target_uid")
-                ScmActionTile("Сбор №$s · "+(if(r.str("role")=="donat")"Дилер" else "Спонсор"),
-                    listOf(r.str("nickname").ifBlank{"ID $target"},r.str("tag"),if(r.optLong("topup_id")>0)"Докупка" else "Новая заявка").filter{it.isNotBlank()}.joinToString(" · "),
-                    R.drawable.ic_scm_receipt,!busy&&s in 1..2&&target!=0L){onReceiptTask(staffApplicationTarget(r))}
+                GoldApplicationCard(r,role,!busy,
+                    review={onReceiptTask(staffApplicationTarget(r))},
+                    preview={scope.launch{task{
+                        val res=goldHttp("/receipts/application_media",token,json("slot" to r.optInt("slot"),"round" to r.str("round"),"uid" to r.optLong("uid"),"decision_id" to r.optLong("decision_id"),"topup_id" to r.optLong("topup_id"),"view_token" to r.str("view_token")),max=20*1024*1024)
+                        report="Чек текущего сбора" to res
+                    }}},
+                    warn={command=StaffCommand("receipts","warn",json("approval_id" to r.optLong("approval_id"),"confirm" to true),"Вынести выговор модератору ${r.str("reviewer_name")}? Третье взыскание снимает должность и аннулирует Е.")}
+                )
             }
         }
         "shortlists"->GoldShortlists(token,role,actorId)

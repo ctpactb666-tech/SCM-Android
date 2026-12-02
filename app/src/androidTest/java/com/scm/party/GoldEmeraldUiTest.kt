@@ -324,6 +324,26 @@ class GoldEmeraldUiTest {
         rule.onNodeWithText("Перенести").performClick()
         rule.runOnIdle{assertEquals("move",action)}
     }
+    @Test fun applicationHistoryCard(){
+        var role by mutableStateOf("admin")
+        var clicked=""
+        var warned by mutableStateOf(false)
+        val r=JSONObject("""{"slot":1,"uid":123,"nick":"Игрок","tag":"TAG","role":"donat","tickets":2,"price":220,"status":"approved","has_receipt":true,"reviewer_name":"Модератор SCM","reviewer_role":"admin","approval_id":42,"can_warn":true}""")
+        rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
+            GoldEntryFrame("applications"){GoldApplicationCard(JSONObject(r.toString()).put("warning_level",if(warned)1 else 0),role,true,{clicked="review"},{clicked="preview"},{clicked="warn";warned=true})}
+        }}}
+        rule.onNodeWithText("Подтверждена").assertExists()
+        rule.onNodeWithText("Проверена модератором: Модератор SCM").assertExists()
+        rule.onNodeWithText("Выговор").assertDoesNotExist()
+        rule.onNodeWithText("Открыть чек").performScrollTo().performClick()
+        rule.runOnIdle{assertEquals("preview",clicked);role="superadmin"}
+        rule.onNodeWithText("Выговор").performScrollTo()
+        shot("18-application-history")
+        rule.onNodeWithText("Выговор").performClick()
+        rule.runOnIdle{assertEquals("warn",clicked)}
+        rule.onNodeWithText("Вынесен выговор №1").assertExists()
+        rule.onNodeWithText("Выговор").assertDoesNotExist()
+    }
     @Test fun notificationCardOpensExactReceipt(){
         val route=goldNoticeRoute("chat",0,"scm","chat:42",0,0,1)!!
         check(route.kind=="chat"&&route.messageId==42L&&route.room=="scm")
