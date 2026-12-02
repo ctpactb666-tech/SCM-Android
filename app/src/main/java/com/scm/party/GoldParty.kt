@@ -197,9 +197,8 @@ import org.json.JSONObject
                     if(availableVersion.isNotBlank())ScmActionTile("Доступно обновление $availableVersion","Открыть сведения о выпуске",R.drawable.ic_scm_download){openPage(ScmPage.SETTINGS);sub="updates"}
                     ScmSection("SCM Party")
                     ScmActionTile("Мероприятия",h.optJSONObject("events")?.optJSONObject("giveaway")?.let(::announcementTitle)?:"Анонсы SCM Party",R.drawable.ic_scm_gold_calendar){sub="events"}
-                    ScmTileGrid(listOf(
-                        ScmTileSpec("Рейтинг","Лидеры и статистика игроков",R.drawable.ic_scm_ranking){sub="rating"},
-                        ScmTileSpec("Профиль","Мои данные и игровые аккаунты",R.drawable.ic_scm_gold_profile){openPage(ScmPage.PROFILE)}))
+                    ScmActionTile("Рейтинг","Лидеры и статистика игроков",R.drawable.ic_scm_ranking){sub="rating"}
+                    ScmActionTile("Мой профиль","Мои данные и игровые аккаунты",R.drawable.ic_scm_gold_profile){openPage(ScmPage.PROFILE)}
                 }
             }
             ScmPage.COLLECTIONS->{

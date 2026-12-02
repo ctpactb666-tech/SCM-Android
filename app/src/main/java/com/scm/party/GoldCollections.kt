@@ -22,6 +22,15 @@ import java.util.UUID
 import java.io.File
 import androidx.core.content.FileProvider
 
+internal fun proofMime(raw:ByteArray):String {
+    require(raw.isNotEmpty()){"Файл пуст."}
+    if(raw.size>=5&&raw.copyOfRange(0,5).contentEquals("%PDF-".toByteArray()))return "application/pdf"
+    if(raw.size>=3&&raw[0]==0xff.toByte()&&raw[1]==0xd8.toByte()&&raw[2]==0xff.toByte())return "image/jpeg"
+    if(raw.size>=8&&raw.copyOfRange(0,8).contentEquals(byteArrayOf(0x89.toByte(),0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a)))return "image/png"
+    if(raw.size>=12&&raw.copyOfRange(0,4).contentEquals("RIFF".toByteArray())&&raw.copyOfRange(8,12).contentEquals("WEBP".toByteArray()))return "image/webp"
+    error("Поддерживаются JPG, PNG, WEBP и PDF.")
+}
+
 internal fun participationAmountLabel(data:JSONObject):String {
     if(data.str("role")=="ruby"){
         val amount=listOf("diamonds","amount","quantity").map{data.optLong(it,0)}.firstOrNull{it>0}
@@ -51,10 +60,78 @@ internal fun participationAmountLabel(data:JSONObject):String {
     }
     suspend fun operation(f:suspend ()->Unit){if(busy)return;busy=true;try{f();error=""}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
     fun base():JSONObject {val o=requireNotNull(offer);return json("slot" to slot,"round" to o.str("round"),"profile" to o.optLong("profile_id"))}
-    val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null)scope.launch{operation{val d=requireNotNull(draft);val path="/payment/upload?slot=$slot&profile=${d.optLong("profile")}&round=${enc(d.str("round"))}&draft=${enc(d.str("draft"))}"+(if(d.optLong("topup_id")>0)"&topup_id=${d.optLong("topup_id")}" else "");goldHttp(path,token,raw=goldFile(ctx,uri,20*1024*1024));draft=null;changed();load()}}}
-    var cameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }; var cameraFile by rememberSaveable(stateSaver=Saver<File?,String>(save={it?.absolutePath.orEmpty()},restore={it.takeIf(String::isNotEmpty)?.let(::File)})) { mutableStateOf<File?>(null) }
-    val camera=rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()){ok->val file=cameraFile;val uri=cameraUri;cameraFile=null;cameraUri=null;if(ok&&file!=null&&uri!=null)scope.launch{try{operation{val d=requireNotNull(draft);val path="/payment/upload?slot=$slot&profile=${d.optLong("profile")}&round=${enc(d.str("round"))}&draft=${enc(d.str("draft"))}"+(if(d.optLong("topup_id")>0)"&topup_id=${d.optLong("topup_id")}" else "");goldHttp(path,token,raw=goldFile(ctx,uri,20*1024*1024));draft=null;changed();load()}}finally{file.delete()}}else file?.delete()}
-    LaunchedEffect(token,slot,currentRound.optBoolean("open")){while(true){if(draft==null&&quote==null&&paid==null&&confirm==null&&ownProof==null)operation{load()};delay(12000)}}
+    var selected by rememberSaveable(token,slot){mutableStateOf<String?>(null)}
+    var selectedDraft by rememberSaveable(token,slot){mutableStateOf("")}
+    var capturePath by rememberSaveable(token,slot){mutableStateOf<String?>(null)}
+    var proof by remember(token,slot){mutableStateOf<ReceiptBytes?>(null)}
+    var preview by remember(token,slot){mutableStateOf<ReceiptPage?>(null)}
+    var proofError by rememberSaveable(token,slot){mutableStateOf("")}
+    var proofNotice by rememberSaveable(token,slot){mutableStateOf("")}
+    var preparing by remember{mutableStateOf(false)}
+    var sending by remember{mutableStateOf(false)}
+    var cameraUri by rememberSaveable(token,slot){mutableStateOf<String?>(null)}
+    var cameraPath by rememberSaveable(token,slot){mutableStateOf<String?>(null)}
+    fun clearProof(){
+        selected?.let{try{ctx.contentResolver.releasePersistableUriPermission(Uri.parse(it),Intent.FLAG_GRANT_READ_URI_PERMISSION)}catch(_:Exception){}}
+        capturePath?.let{File(it).delete()};capturePath=null;selected=null;proof=null;preview=null;selectedDraft=""
+    }
+    fun chosen(uri:Uri,captured:String?=null){
+        val fingerprint=draft?.str("draft").orEmpty()
+        if(fingerprint.isBlank()){proofError="Заявка больше недоступна. Откройте её заново.";captured?.let{File(it).delete()};return}
+        clearProof();proofError="";proofNotice="";selectedDraft=fingerprint;capturePath=captured;selected=uri.toString()
+    }
+    val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+        if(uri!=null){
+            chosen(uri)
+            try{ctx.contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)}catch(_:Exception){}
+        }else proofError="Файл не выбран. Можно повторить."
+    }
+    val camera=rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()){ok->
+        val file=cameraPath;val uri=cameraUri;cameraPath=null;cameraUri=null
+        if(ok&&file!=null&&uri!=null)chosen(Uri.parse(uri),file)
+        else{file?.let{File(it).delete()};proofError="Съёмка отменена. Можно повторить."}
+    }
+    LaunchedEffect(selected,selectedDraft){
+        val uri=selected?:return@LaunchedEffect
+        preparing=true;proof=null;preview=null;proofError=""
+        try{
+            val raw=goldFile(ctx,Uri.parse(uri),20*1024*1024)
+            val mime=proofMime(raw)
+            require(draft?.str("draft")==selectedDraft){"Заявка изменилась. Выберите файл заново."}
+            val value=ReceiptBytes(raw,mime)
+            preview=renderReceipt(ctx,value,0);proof=value
+        }catch(e:CancellationException){throw e}
+        catch(e:Exception){proofError=e.message?.take(180)?:"Не удалось открыть выбранный файл"}
+        finally{preparing=false}
+    }
+    suspend fun sendProof(){
+        if(sending||busy||preparing)return
+        val d=draft?:return;val value=proof?:return
+        if(d.str("draft")!=selectedDraft){proofError="Заявка изменилась. Выберите файл заново.";return}
+        sending=true;proofError="";proofNotice=""
+        try{
+            val path="/payment/upload?slot=$slot&profile=${d.optLong("profile")}&round=${enc(d.str("round"))}&draft=${enc(d.str("draft"))}"+(if(d.optLong("topup_id")>0)"&topup_id=${d.optLong("topup_id")}" else "")
+            val result=goldHttp(path,token,raw=value.bytes).json()
+            check(result.optBoolean("ok")&&result.str("status")=="pending"){"Сервер не подтвердил отправку. Проверьте статус."}
+            draft=null;clearProof()
+            proofNotice=if(d.str("role")=="ruby")"Скриншот отправлен на проверку." else "Чек отправлен на проверку."
+            changed()
+            try{load()}catch(e:CancellationException){throw e}catch(_:Exception){proofNotice+=" Статус обновится при восстановлении связи."}
+        }catch(e:CancellationException){throw e}
+        catch(e:Exception){
+            proofError=if(e is ApiError)goldError(e) else e.message?.take(180)?:"Ошибка отправки."
+            try{
+                load()
+                val status=participation
+                val top=d.optLong("topup_id")
+                val accepted=if(top>0)topups.orEmpty().any{it.optLong("topup_id")==top&&it.str("status") in listOf("pending_review","approved")}
+                    else status?.str("state") in listOf("review","confirmed") && status?.optBoolean("has_receipt")==true
+                if(accepted){draft=null;clearProof();proofError="";proofNotice="Сервер подтвердил получение документа.";changed()}
+                else proofError+=" Проверьте срок заявки перед повторной отправкой."
+            }catch(e:CancellationException){throw e}catch(_:Exception){proofError+=" Статус не подтверждён. Не отправляйте повторно до проверки."}
+        }finally{sending=false}
+    }
+    LaunchedEffect(token,slot,currentRound.optBoolean("open")){while(true){if(!sending&&!preparing&&draft==null&&quote==null&&paid==null&&confirm==null&&ownProof==null)operation{load()};delay(12000)}}
     LaunchedEffect(draft){while(draft!=null){remaining=(draft!!.optDouble("deadline",Double.NaN).let{if(it.isNaN())Long.MAX_VALUE else (it.toLong()-System.currentTimeMillis()/1000).coerceAtLeast(0)});delay(1000)}}
     ScmSection("Сбор №$slot (${if(slot==1)"Дневной" else "Вечерний"})");if(tab==0)ScmRoundArtwork(slot,token=token);if(error.isNotBlank())ScmBanner(error,true);if(compatibility.isNotBlank())ScmBanner(compatibility)
     if(busy)LinearProgressIndicator(Modifier.fillMaxWidth(),color=GoldMid)
@@ -105,10 +182,37 @@ internal fun participationAmountLabel(data:JSONObject):String {
         }
         }
         if(phase=="confirmed"&&state?.optBoolean("can_topup")==true&&currentRole in listOf("donat","ruby"))ScmOutline({paid=currentRole to true;quantity=""},Modifier.fillMaxWidth(),canAct){Text(if(currentRole=="donat")"Докупить билеты" else "Добавить алмазы")}
-        if(state?.optBoolean("can_resume")==true&&draft==null)ScmButton({scope.launch{operation{draft=goldAction(token,"payment","draft",base().put("consent",true))}}},Modifier.fillMaxWidth(),!busy){Text(if(phase=="rejected")"Отправить исправленный чек" else "Продолжить отправку чека")}
+        if(state?.optBoolean("can_resume")==true&&draft==null)ScmButton({scope.launch{operation{draft=goldAction(token,"payment","draft",base().put("consent",true))}}},Modifier.fillMaxWidth(),!busy){Text(if(currentRole=="ruby")"Отправить скриншот алмазов" else if(phase=="rejected")"Отправить исправленный чек" else "Продолжить отправку чека")}
         topups.orEmpty().forEach{p->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){Text("Докупка №${p.optLong("topup_id")}");ScmReceiptStatus(p.str("status"));if(p.str("status") in listOf("awaiting_receipt","rejected"))ScmOutline({scope.launch{operation{draft=goldAction(token,"payment","topup_draft",base().put("topup_id",p.optLong("topup_id")).put("consent",true))}}},Modifier.fillMaxWidth(),canAct){Text(if(p.str("status")=="rejected")"Отправить исправленный чек" else "Отправить чек")}}}}
     } else ScmBanner("Сбор закрыт. Участие недоступно.")
-    draft?.let{d->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){Text("Подтверждение участия",style=MaterialTheme.typography.titleMedium);Text(d.str("details").ifBlank{"Денежный перевод не требуется. Отправьте скриншот алмазов."});Text(participationAmountLabel(d));if(remaining!=Long.MAX_VALUE)Text("Осталось: ${remaining/60}:${(remaining%60).toString().padStart(2,'0')}");ScmButton({picker.launch(arrayOf("image/jpeg","image/png","image/webp","application/pdf"))},Modifier.fillMaxWidth(),!busy&&remaining>0){Text("Выбрать чек")};ScmOutline({val dir=File(ctx.cacheDir,"captures").apply{mkdirs()};val f=File.createTempFile("proof-",".jpg",dir);val u=FileProvider.getUriForFile(ctx,"${ctx.packageName}.files",f);cameraFile=f;cameraUri=u;try{camera.launch(u)}catch(_:Exception){f.delete();cameraFile=null;cameraUri=null;error="Камера недоступна"}},Modifier.fillMaxWidth(),!busy&&remaining>0){Text("Сфотографировать чек")};Text("При неопределённом результате не оплачивайте повторно. Проверьте статус чека.")}}}
+    if(proofNotice.isNotBlank())ScmBanner(proofNotice)
+    draft?.let{d->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+        val diamond=d.str("role")=="ruby"
+        val label=if(diamond)"скриншот" else "чек"
+        Text("Подтверждение участия",style=MaterialTheme.typography.titleMedium)
+        Text(d.str("details").ifBlank{if(diamond)"Денежный перевод не требуется. Отправьте скриншот алмазов." else "Отправьте документ об оплате."})
+        Text(participationAmountLabel(d))
+        if(remaining!=Long.MAX_VALUE)Text("Осталось: ${remaining/60}:${(remaining%60).toString().padStart(2,'0')}")
+        if(preparing||sending){LinearProgressIndicator(Modifier.fillMaxWidth());Text(if(sending)"Отправка на сервер…" else "Открываем файл…")}
+        preview?.let{GoldReceiptZoom(it.image,if(diamond)"Скриншот алмазов" else "Выбранный чек")}
+        if(proofError.isNotBlank())ScmBanner(proofError,true)
+        val ready=!busy&&!preparing&&!sending&&remaining>0
+        ScmButton({try{picker.launch(if(diamond)arrayOf("image/jpeg","image/png","image/webp") else arrayOf("image/jpeg","image/png","image/webp","application/pdf"))}catch(_:Exception){proofError="Не удалось открыть выбор файлов."}},Modifier.fillMaxWidth(),ready){Text(if(selected==null)"Выбрать $label" else "Заменить $label")}
+        ScmOutline({
+            try{
+                val dir=File(ctx.cacheDir,"captures").apply{mkdirs()}
+                val file=File.createTempFile("proof-",".jpg",dir)
+                cameraPath=file.absolutePath
+                val uri=FileProvider.getUriForFile(ctx,"${ctx.packageName}.files",file)
+                cameraUri=uri.toString();camera.launch(uri)
+            }catch(_:Exception){cameraPath?.let{File(it).delete()};cameraPath=null;cameraUri=null;proofError="Камера недоступна."}
+        },Modifier.fillMaxWidth(),ready){Text("Сфотографировать $label")}
+        if(proof!=null)ScmButton({scope.launch{sendProof()}},Modifier.fillMaxWidth(),ready){Text("Отправить на проверку")}
+        if(selected!=null)ScmOutline({clearProof();proofError=""},Modifier.fillMaxWidth(),!sending&&!preparing){Text("Удалить выбранный файл")}
+        if(remaining==0L)Text("Срок заявки истёк. Проверьте статус участия.")
+        Text(if(diamond)"После отправки дождитесь решения модератора." else "При неопределённом результате не оплачивайте повторно. Проверьте статус заявки.")
+    }}}
+
     }
     if(tab==1){
         ScmSection("Участники",roster?.let{"Подтверждённых: ${it.size}"}?:"Загрузка списка")
@@ -134,7 +238,7 @@ internal fun participationAmountLabel(data:JSONObject):String {
     ownProof?.let{proof->GoldOwnReceiptDialog(ctx,proof){ownProof=null}}
     confirm?.let{(a,p)->ScmDialog(onDismissRequest={confirm=null},title={Text("Подтвердить участие")},text={Text(if(a=="guest_e")"Будет списано ${p.optLong("cost")} Е. Участие не чаще одного раза в 14 суток." else "Будет использован выбранный пропуск.")},confirmButton={ScmButton({confirm=null;scope.launch{operation{goldAction(token,"collections",a,p);changed();load()}}},enabled=!busy){Text("Подтвердить")}},dismissButton={TextButton(onClick={confirm=null}){Text("Отмена")}})}
     paid?.let{(r,top)->ScmDialog(onDismissRequest={paid=null;quote=null},title={Text(if(top)"Докупка" else "Участие: ${roleLabel(r)}")},text={Column{OutlinedTextField(quantity,{quantity=it.filter(Char::isDigit).take(6)},label={Text(if(r=="donat")"Количество билетов" else "Количество алмазов")},singleLine=true);if(!top)currentRound.optJSONObject("terms")?.let{terms->Text("Минимум: ${terms.optInt(if(r=="donat")"min_tickets" else "min_diamonds")}")};Text(if(r=="ruby")"Количество алмазов и доступность мест проверяются на сервере." else "Цена и доступность проверяются на сервере.")}},confirmButton={ScmButton(enabled=!busy&&quantity.toIntOrNull()?.let{it>0}==true,onClick={scope.launch{operation{val p=base();if(top&&slot==2){p.put("quantity",quantity.toInt());quote=goldAction(token,"payment","topup_quote",p).put("client_topup",true)}else{p.put("role",r).put("amount",quantity.toInt()).put("topup",top);quote=goldAction(token,"payment","quote",p)};paid=null}}}){Text(if(r=="ruby")"Продолжить" else "Рассчитать")}})}
-    quote?.let{q->ScmDialog(onDismissRequest={quote=null},title={Text("Условия участия")},text={Column{Text(q.str("terms"));Text(participationAmountLabel(q));Text("На отправку чека — 5 минут.")}},confirmButton={ScmButton(enabled=!busy,onClick={scope.launch{operation{val p=JSONObject(q.toString()).put("consent",true);val top=q.optBoolean("client_topup");if(top)p.put("request_key",UUID.randomUUID().toString().replace("-",""));draft=goldAction(token,"payment",if(top)"topup_begin" else "begin",p);quote=null;load()}}}){Text("Согласен · продолжить")}},dismissButton={TextButton(onClick={quote=null}){Text("Отмена")}})}
+    quote?.let{q->ScmDialog(onDismissRequest={quote=null},title={Text("Условия участия")},text={Column{Text(q.str("terms"));Text(participationAmountLabel(q));Text(if(q.str("role")=="ruby")"На отправку скриншота — 5 минут." else "На отправку чека — 5 минут.")}},confirmButton={ScmButton(enabled=!busy,onClick={scope.launch{operation{val p=JSONObject(q.toString()).put("consent",true);val top=q.optBoolean("client_topup");if(top)p.put("request_key",UUID.randomUUID().toString().replace("-",""));draft=goldAction(token,"payment",if(top)"topup_begin" else "begin",p);quote=null;load()}}}){Text("Согласен · продолжить")}},dismissButton={TextButton(onClick={quote=null}){Text("Отмена")}})}
 }
 
 @Composable private fun GoldDetailLine(icon:Int,label:String,value:String){
