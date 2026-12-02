@@ -730,7 +730,15 @@ internal object ScmTranslation{
         "Ваша заявка подтверждена" to ("Your request has been approved" to "Вашу заявку підтверджено"),
         "Ваша заявка отклонена" to ("Your request has been rejected" to "Вашу заявку відхилено"),
         "Ваша заявка отправлена на проверку" to ("Your request has been submitted for review" to "Вашу заявку надіслано на перевірку"),
-        "Входящие" to ("Inbox" to "Вхідні")
+        "Входящие" to ("Inbox" to "Вхідні"),
+        "Копировать" to ("Copy" to "Копіювати"),
+        "Номер для оплаты" to ("Payment number" to "Номер для оплати"),
+        "Проверить статус заявки" to ("Check request status" to "Перевірити статус заявки"),
+        "Проверяем статус заявки…" to ("Checking request status…" to "Перевіряємо статус заявки…"),
+        "Оформляем заявку…" to ("Creating request…" to "Оформлюємо заявку…"),
+        "Денежный перевод не требуется. Отправьте скриншот алмазов." to ("No monetary transfer is required. Submit a diamond screenshot." to "Грошовий переказ не потрібен. Надішліть знімок екрана з алмазами."),
+        "Отправьте документ об оплате." to ("Submit the payment receipt." to "Надішліть документ про оплату."),
+        "Чек не принят. Можно повторить отправку того же файла без повторной оплаты." to ("Receipt not accepted. You can resend the same file without paying again." to "Чек не прийнято. Можна повторно надіслати той самий файл без повторної оплати.")
     )
     fun translate(value:String,lang:ScmLanguage):String{
         if(lang==ScmLanguage.RU)return value
