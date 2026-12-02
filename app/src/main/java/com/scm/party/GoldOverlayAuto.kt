@@ -67,7 +67,7 @@ internal object GoldOverlayAuto {
                 pending[k]=now
                 if(!p.contains("notice:$k")){notify(ctx,actor,slot,round,start);p.edit().putLong("notice:$k",now).apply()}
                 if(!ctx.getSystemService(KeyguardManager::class.java).isKeyguardLocked){
-                    try{ContextCompat.startForegroundService(ctx,openIntent(ctx,actor,slot,round,true))}
+                    try{if(ScmDynamicOverlay.running)ctx.startService(Intent(ctx,ScmDynamicOverlay::class.java).setAction("show_roster").putExtra("actor",actor).putExtra("slot",slot).putExtra("round",round))else ContextCompat.startForegroundService(ctx,openIntent(ctx,actor,slot,round,true))}
                     catch(_:Exception){/* private notification provides user-initiated fallback */}
                 }
             }
