@@ -264,7 +264,12 @@ internal data class ScmTileSpec(val title:String,val subtitle:String,val icon:In
     val shape=RoundedCornerShape(7.dp)
     val palette=MaterialTheme.colorScheme
     val emerald=LocalScmStyle.current==ScmStyle.EMERALD
-    Box(modifier.heightIn(min=48.dp).clip(shape).background(Brush.verticalGradient(if(emerald)listOf(Color(0xFF213B22).copy(alpha=selection),Color(0xFF122517).copy(alpha=selection)) else listOf(palette.primaryContainer.copy(alpha=selection),palette.primaryContainer.copy(alpha=selection)))))
+    val gradientColors = if (emerald) {
+        listOf(Color(0xFF213B22).copy(alpha = selection), Color(0xFF122517).copy(alpha = selection))
+    } else {
+        listOf(palette.primaryContainer.copy(alpha = selection), palette.primaryContainer.copy(alpha = selection))
+    }
+    Box(modifier.heightIn(min=48.dp).clip(shape).background(Brush.verticalGradient(gradientColors))
         .border(1.dp,if(active)GoldMid else Color.Transparent,shape).selectable(selected=active,enabled=enabled,role=Role.Tab,interactionSource=interaction,indication=null,onClick=onClick)
         .then(scmPress(interaction)).padding(horizontal=3.dp,vertical=7.dp),contentAlignment=Alignment.Center){
         Text(scmTr(title),color=if(!enabled)palette.onSurfaceVariant.copy(alpha=.55f) else if(active)palette.onPrimaryContainer else palette.onSurface,textAlign=TextAlign.Center,
