@@ -168,7 +168,7 @@ import org.json.JSONObject
     ScmShell(if(page==ScmPage.STAFF&&staffFromCollections)ScmPage.COLLECTIONS else page,role,true,busy,true,!connectionLost,{openPage(it)},{scope.launch{refresh()}},{openPage(ScmPage.PROFILE);sub="notifications"},unreadChats=unreadChats,onStaffMode={advanced->openPage(ScmPage.STAFF);staffSection=if(advanced&&role=="superadmin")"super" else ""},routeKey=Triple(page,sub,slot),onBack=if(page!=ScmPage.HOME||sub.isNotBlank()||slot!=0)({goBack()})else null,screenTitle=when{slot in 1..2&&page==ScmPage.COLLECTIONS->"Сбор №$slot";sub=="events"->"Мероприятия";sub=="settings"->"Настройки";sub=="account"->"Аккаунт";sub=="notifications"->"Уведомления";sub=="appearance"->"Оформление";sub=="updates"->"Обновления";sub=="permissions"->"Разрешения";sub=="rating"->"Участники";sub=="receipts"->"Мои чеки";sub=="participation"->"Мои участия";sub=="about"->"О приложении";sub=="support"->"Поддержка";sub=="language"->"Язык";page==ScmPage.STAFF->when{staffFromCollections&&staffSection=="inbox"->"Заявки на сборы";staffFromCollections&&staffSection=="create"->"Создать сбор";staffFromCollections->"Сборы · управление";staffSection=="super"->"Панель суперадмина";else->"Панель администратора"};page!=ScmPage.HOME->page.label;else->null}) {
         if(connectionLost)ScmBanner("Нет связи с сервером. Отображаются последние полученные данные.",true)
         else if(error.isNotEmpty())ScmBanner(error,true)
-        if(isStaffRole(role)&&page in listOf(ScmPage.HOME,ScmPage.COLLECTIONS)&&staffTasks.isNotEmpty()){
+        if(isStaffRole(role)&&(page==ScmPage.HOME||(page==ScmPage.COLLECTIONS&&slot==0&&sub.isBlank()))&&staffTasks.isNotEmpty()){
             val newest=staffTasks.first()
             ScmActionTile("Новая заявка · Сбор №"+newest.optInt("slot"),newest.str("nickname").ifBlank{"Открыть заявку"}+" · Ожидают: "+staffTasks.size,R.drawable.ic_scm_receipt){openApplication(staffApplicationTarget(newest))}
         }
@@ -186,13 +186,7 @@ import org.json.JSONObject
             ScmPage.COLLECTIONS->{
                 if(sub=="events"){ScmSection("Мероприятия","Анонсы дневного и вечернего сборов");val upcoming=h.rows("collections");if(upcoming.isEmpty())ScmBanner("Расписание пока не опубликовано.");GoldRoundGrid(upcoming,t){sub="";slot=it}}
                 else if(slot==0){
-                    ScmSection("Сборы","Дневной и вечерний")
-                    GoldRoundGrid(h.rows("collections"),t){slot=it}
-                    if(isStaffRole(role)){
-                        ScmButton({openCollectionStaff("create")},Modifier.fillMaxWidth()){ScmGlyph(R.drawable.ic_scm_calendar);Spacer(Modifier.width(6.dp));Text("Создать сбор")}
-                        GoldApplicationsButton(staffPending){openCollectionStaff("inbox")}
-                        ScmActionTile("Управление сборами","Участники, чеки, время и реквизиты",R.drawable.ic_scm_settings){openCollectionStaff("rounds")}
-                    }
+                    GoldRoundDashboard(h.rows("collections"),t,role,staffPending,{slot=it},{openCollectionStaff("create")},{openCollectionStaff("inbox")},{openCollectionStaff("rounds")})
                 }else{h.rows("collections").firstOrNull{it.optInt("slot")==slot}?.let{GoldCollection(t,it,role,onStaffReceipts={selected->openCollectionStaff("current_receipts");staffInitialSlot=selected}){scope.launch{refresh()}}}}
             }
             ScmPage.CHAT->key(sub){GoldChats(t,role,foreground,supportOnly=sub=="support",actorId=actorId,onBack={goBack()})}
@@ -295,44 +289,9 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
     return dealerUnavailable&&sponsor.optInt("free")<=0&&(guest.optInt("free")<=0||row.str("guest_mode")=="none")
 }
 
-@Composable internal fun GoldRound(row:JSONObject,token:String?=null,open:()->Unit){ScmCard(Modifier.fillMaxWidth()){
-    Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-        val cap=row.optJSONObject("capacity")
-        val active=row.optBoolean("open")
-        val slot=row.optInt("slot")
-        val counters=listOf("dealer","sponsor","guest").mapNotNull{cap?.optJSONObject(it)}
-        val count=if(counters.size==3&&counters.all{it.has("occupied")&&it.has("limit")}) "${counters.sumOf{it.optInt("occupied")}} / ${counters.sumOf{it.optInt("limit")}}" else "—"
-        val mode=when(row.str("guest_mode")){"e","legacy"->"За ебалы";"random"->"Рандомайзер";"none"->"Без гостей";else->"Не указан"}
-        BoxWithConstraints(Modifier.fillMaxWidth()){
-            val thumbnail=maxWidth>=282.dp&&LocalDensity.current.fontScale<=1.2f
-            Column(verticalArrangement=Arrangement.spacedBy(7.dp)){
-            if(!thumbnail)ScmRoundArtwork(slot,Modifier.fillMaxWidth().height(110.dp),showLabel=false,token=token)
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp),verticalAlignment=Alignment.CenterVertically){
-                if(thumbnail)ScmRoundArtwork(slot,Modifier.width(78.dp).height(88.dp),showLabel=false,token=token)
-                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                    Text("Сбор №$slot · ${if(slot==1)"Дневной" else "Вечерний"}",fontWeight=FontWeight.Bold,color=GoldLight,style=MaterialTheme.typography.titleSmall)
-                    ScmRoundStatus(active,roundRecruitmentFull(row))
-                    if(active)GoldRoundLine(R.drawable.ic_scm_guests,count)
-                    GoldRoundLine(R.drawable.ic_scm_calendar,row.str("time").ifBlank{"Не назначено"})
-                    if(active)GoldRoundLine(R.drawable.ic_scm_settings,"Режим: $mode")
-                }
-            }
-            }
-        }
-        if(active&&cap!=null){
-            HorizontalDivider(color=GoldMid.copy(alpha=.28f))
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
-                listOf(Triple("dealer","Дилеры",R.drawable.ic_scm_crown),Triple("sponsor","Спонсоры",R.drawable.ic_scm_diamond),Triple("guest","Гости",R.drawable.ic_scm_guests)).forEach{(key,label,icon)->
-                    Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
-                        ScmGlyph(icon,Modifier.size(19.dp));Text(label,style=MaterialTheme.typography.labelSmall,textAlign=TextAlign.Center);Text(cap.optJSONObject(key)?.takeIf{it.has("free")}?.optInt("free")?.toString()?:"—",color=GoldLight,fontWeight=FontWeight.Bold)
-                    }
-                }
-            }
-            cap.optJSONObject("ticket")?.takeIf{it.has("free")}?.let{Text("Свободные места · билетов осталось ${it.optInt("free")}",Modifier.fillMaxWidth(),style=MaterialTheme.typography.labelSmall,textAlign=TextAlign.Center,color=MaterialTheme.colorScheme.onSurfaceVariant)}?:Text("Свободные места",Modifier.fillMaxWidth(),style=MaterialTheme.typography.labelSmall,textAlign=TextAlign.Center,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if(roundRecruitmentFull(row)){ScmBanner("Все доступные места заняты. Набор завершён.");ScmOutline(open,Modifier.fillMaxWidth()){Text("Информация и участники",fontWeight=FontWeight.Bold)}}else if(active)ScmButton(open,Modifier.fillMaxWidth()){Text("Участвовать",fontWeight=FontWeight.Bold)}else ScmOutline(open,Modifier.fillMaxWidth()){Text("Информация",fontWeight=FontWeight.Bold)}
-    }
-}}
+@Composable internal fun GoldRound(row:JSONObject,token:String?=null,open:()->Unit){
+    GoldRoundDashboardCard(row,token,false,open)
+}
 @Composable private fun GoldRoundLine(icon:Int,text:String){
     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){ScmGlyph(icon,Modifier.size(16.dp));Text(text,Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)}
 }

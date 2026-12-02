@@ -121,6 +121,34 @@ class GoldEmeraldUiTest {
         rule.runOnIdle{assertEquals(1,taps)}
     }
 
+    @Test fun collectionDashboardRoles(){
+        var role by mutableStateOf("user")
+        var target=""
+        var count by mutableIntStateOf(4)
+        val r=JSONObject("""{"slot":1,"open":true,"time":"14:00","guest_mode":"e","capacity":{"dealer":{"occupied":3,"limit":5,"free":2},"sponsor":{"occupied":2,"limit":5,"free":3},"guest":{"occupied":7,"limit":10,"free":3}}}""")
+        val closed=JSONObject("""{"slot":2,"open":false,"time":"21:00"}""")
+        rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
+            GoldEntryFrame("dashboard"){GoldRoundDashboard(listOf(r,closed),null,role,count,{target=it.toString()},{target="create"},{target="inbox"},{target="manage"})}
+        }}}
+        rule.onNodeWithText("Участвовать").performScrollTo().performClick()
+        rule.runOnIdle{assertEquals("1",target)}
+        rule.onNodeWithText("Информация").performScrollTo().performClick()
+        rule.runOnIdle{assertEquals("2",target)}
+        rule.onNodeWithTag("round_quick_0").assertDoesNotExist()
+        rule.runOnIdle{role="admin"}
+        rule.onNodeWithTag("round_quick_0").performScrollTo().performClick()
+        rule.runOnIdle{assertEquals("create",target)}
+        rule.onNodeWithText("+4").assertExists()
+        rule.onNodeWithTag("round_quick_1").performScrollTo().performClick()
+        rule.runOnIdle{assertEquals("inbox",target);count=0;role="superadmin"}
+        rule.onNodeWithText("+4").assertDoesNotExist()
+        rule.onNodeWithText("Роль: Суперадмин").assertExists()
+        rule.onNodeWithTag("round_quick_2").performScrollTo()
+        shot("16-collection-dashboard")
+        rule.onNodeWithTag("round_quick_2").performClick()
+        rule.runOnIdle{assertEquals("manage",target)}
+    }
+
     @Test fun collectionCardAndSelectedTabs(){
         var tapped=0
         val r=JSONObject("""{"slot":1,"open":true,"time":"14:00","guest_mode":"e","capacity":{"dealer":{"occupied":3,"limit":5,"free":2},"sponsor":{"occupied":2,"limit":5,"free":3},"guest":{"occupied":7,"limit":10,"free":3}}}""")
