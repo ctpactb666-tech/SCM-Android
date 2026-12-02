@@ -3,6 +3,12 @@ package com.scm.party
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -110,6 +116,44 @@ import org.json.JSONObject
                         Spacer(Modifier.width(12.dp))
                         Text(label,Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
                     }
+                }
+            }
+        }
+    }
+}
+
+internal fun chatBubbleFill(own:Boolean)=Brush.verticalGradient(
+    if(own)listOf(Color(0xC9215436),Color(0xC010321F))
+    else listOf(Color(0xCE173A25),Color(0xBD091C11))
+)
+
+@Composable internal fun GoldMessageHeader(own:Boolean,name:String,role:String,online:Boolean,textSize:Float){
+    Row(Modifier.fillMaxWidth().testTag("scm_message_header"),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
+        Column(Modifier.weight(1f,fill=false)){
+            if(own)Text("Вы",color=GoldLight,fontSize=(textSize*.82f).coerceIn(11f,19f).sp,fontWeight=FontWeight.SemiBold)
+            else ScmName(name,role)
+            if(online&&!own)Text("онлайн",color=Color(0xFF71E9A1),style=MaterialTheme.typography.labelSmall,fontSize=(textSize*.75f).coerceIn(10f,16f).sp)
+        }
+    }
+}
+
+@Composable internal fun GoldChatComposer(input:String,onInput:(String)->Unit,textSize:Float,compactHeight:Boolean,canSend:Boolean,focus:FocusRequester,onSend:()->Unit){
+    val shape=RoundedCornerShape(24.dp)
+    val color=MaterialTheme.colorScheme.onSurface
+    Surface(Modifier.fillMaxWidth().testTag("scm_chat_composer").border(1.dp,GoldMid.copy(alpha=.52f),shape),shape=shape,color=Color.Transparent){
+        Row(Modifier.background(Brush.verticalGradient(listOf(Color(0xBD143524),Color(0xB507180F)))).padding(start=10.dp,end=3.dp),
+            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
+            BasicTextField(value=input,onValueChange=onInput,modifier=Modifier.weight(1f).heightIn(min=40.dp).focusRequester(focus).testTag("scm_chat_input"),
+                textStyle=MaterialTheme.typography.bodyMedium.copy(color=color,fontSize=textSize.sp,lineHeight=(textSize*1.28f).sp),
+                cursorBrush=SolidColor(GoldLight),maxLines=if(compactHeight)2 else 4,
+                decorationBox={inner->Box(Modifier.fillMaxWidth().padding(horizontal=3.dp,vertical=6.dp),contentAlignment=Alignment.CenterStart){
+                    if(input.isEmpty())Text("Сообщение…",fontSize=textSize.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    inner()
+                }})
+            IconButton(modifier=Modifier.size(48.dp),enabled=canSend&&input.isNotBlank(),onClick=onSend,
+                colors=IconButtonDefaults.iconButtonColors(contentColor=GoldLight,disabledContentColor=GoldLight.copy(alpha=.35f))){
+                Box(Modifier.size(34.dp).background(Color(0x604B5730),RoundedCornerShape(50)),contentAlignment=Alignment.Center){
+                    Icon(painterResource(R.drawable.ic_scm_send),"Отправить",Modifier.size(20.dp))
                 }
             }
         }

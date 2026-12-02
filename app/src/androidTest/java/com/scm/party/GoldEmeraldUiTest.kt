@@ -125,13 +125,23 @@ class GoldEmeraldUiTest {
         var menu by mutableStateOf(false)
         var staff by mutableStateOf(false)
         var chosen=""
+        var input by mutableStateOf("")
         val m=JSONObject("""{"id":42,"nickname":"Игрок","body":"Тестовое сообщение"}""")
         rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
             GoldEntryFrame("chat-gestures"){
+                GoldMessageHeader(false,"Игрок","user",false,15f)
                 GoldMessageGesture(true,{menu=true},{chosen="reply"},Modifier.fillMaxWidth()){Text("Тестовое сообщение",Modifier.fillMaxWidth().height(64.dp))}
+                GoldChatComposer(input,{input=it},15f,false,true,remember{androidx.compose.ui.focus.FocusRequester()}){chosen="send"}
                 if(menu)GoldMessageMenu(m,false,staff,false,false,{menu=false},{chosen=it;menu=false},{chosen=it;menu=false})
             }
         }}}
+        rule.onNodeWithTag("scm_message_header").assertExists()
+        rule.onNodeWithContentDescription("Действия с сообщением").assertDoesNotExist()
+        rule.onNodeWithTag("scm_chat_composer").assertExists()
+        rule.onNodeWithContentDescription("Отправить").assertIsNotEnabled()
+        rule.runOnIdle{input="Тест"}
+        rule.onNodeWithContentDescription("Отправить").performClick()
+        rule.runOnIdle{assertEquals("send",chosen)}
         rule.onNodeWithTag("scm_message_gesture").performTouchInput{swipeRight()}
         rule.runOnIdle{assertEquals("reply",chosen)}
         rule.onNodeWithTag("scm_message_gesture").performTouchInput{longClick()}
