@@ -13,7 +13,7 @@ import org.json.JSONObject
 @Composable internal fun GoldApplicationCard(row:JSONObject,role:String,enabled:Boolean,review:()->Unit,preview:()->Unit,warn:()->Unit){
     val status=row.str("status")
     val actor=row.str("reviewer_name").ifBlank{row.optLong("reviewer_id").takeIf{it>0}?.let{"ID $it"}.orEmpty()}
-    val actorLabel=scmTr(if(row.str("reviewer_role")=="superadmin")"суперадминистратором" else "модератором")
+    val actorLabel=scmTr(if(row.str("reviewer_role")=="superadmin")"администратором" else "модератором")
     val tone=when(status){"approved"->Color(0xFF79DDA0);"rejected"->MaterialTheme.colorScheme.error;else->GoldLight}
     ScmCard(Modifier.fillMaxWidth()){
         Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){

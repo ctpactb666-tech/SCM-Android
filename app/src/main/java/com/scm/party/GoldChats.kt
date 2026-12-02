@@ -201,7 +201,11 @@ import org.json.JSONArray
             if(a in listOf("archive","delete_room")){back();changed();return}
             if(a=="edit"){input="";reply=null;edit=null}
             if(!cacheReady)revision=-1
-            reload();changed()
+            try{reload()}catch(e:CancellationException){throw e}catch(_:Exception){
+                // The mutation was already acknowledged. Do not report it as failed
+                // merely because refreshing the conversation failed.
+            }
+            changed()
         }catch(e:CancellationException){throw e}catch(e:Exception){
             error=goldError(e)
             if(!cacheReady)revision=-1
@@ -287,6 +291,7 @@ import org.json.JSONArray
             }
         }
     }
+    if(selection.isEmpty()&&id=="scm"&&isStaffRole(role)&&pendingApplications>0)ScmOutline(onApplications,Modifier.fillMaxWidth()){ScmGlyph(R.drawable.ic_scm_receipt);Spacer(Modifier.width(6.dp));Text(scmTr("Заявки на сборы")+" · "+pendingApplications)}
     if(backgroundMenu)ScmDialog(onDismissRequest={backgroundMenu=false},title={Text(scmTr("Оформление чата"))},text={Column{ScmStyleChoices(chatStyle){changeChatStyle(it);backgroundMenu=false};TextButton(onClick={changeChatStyle(null);backgroundMenu=false}){Text(scmTr("Как в приложении"))}}},confirmButton={TextButton(onClick={backgroundMenu=false}){Text(scmTr("Закрыть"))}})
     if(appearance)ScmDialog(onDismissRequest={appearance=false},title={Text(scmTr("Размер текста чата"))},text={Column{Text("${textSize.toInt()} sp");Slider(value=textSize,onValueChange={textSize=it},valueRange=12f..24f,steps=11,onValueChangeFinished={chatPrefs.edit().putFloat("size",textSize).apply()});Text(scmTr("Пример сообщения SCM"),fontSize=textSize.sp)}},confirmButton={TextButton(onClick={chatPrefs.edit().putFloat("size",textSize).apply();appearance=false}){Text(scmTr("Готово"))}})
     if(error.isNotBlank())Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(error,Modifier.weight(1f),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall);TextButton(onClick={error=""}){Text(scmTr("Закрыть"))}}

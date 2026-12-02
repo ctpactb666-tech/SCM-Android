@@ -181,7 +181,7 @@ internal fun ownPaymentState(row:JSONObject):String{
                 "expired"->"Срок отправки чека истёк"
                 else->"Статус чека уточняется"
             }
-            Text(scmTr(label),color=if(state in listOf("rejected","expired"))MaterialTheme.colorScheme.error else GoldLight,style=MaterialTheme.typography.titleSmall)
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){if(state=="confirmed")ScmGlyph(R.drawable.ic_scm_check,Modifier.size(20.dp));Text(scmTr(label),color=when(state){"confirmed"->Color(0xFF79DDA0);"rejected","expired"->MaterialTheme.colorScheme.error;else->GoldLight},style=MaterialTheme.typography.titleSmall)}
             if(state=="draft")Text(scmTr("Если уже оплатили, просто приложите чек. Не оплачивайте повторно."),style=MaterialTheme.typography.bodySmall)
             val canSend=state in listOf("draft","rejected")&&r.optBoolean("can_resume")&&active
             if(onOpen!=null&&s in 1..2&&active){

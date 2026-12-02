@@ -405,6 +405,11 @@ class GoldEmeraldUiTest {
         rule.onNodeWithText("Выговор").assertDoesNotExist()
     }
     @Test fun notificationCardOpensExactReceipt(){
+        assertEquals(0f,scmDaylight(0).daylight)
+        assertEquals(0f,scmDaylight(360).daylight)
+        assertEquals(1f,scmDaylight(720).daylight)
+        assertEquals(0f,scmDaylight(1080).daylight)
+        assertEquals("02.12.2026 17:52",scmMoscowStamp("2026-12-02T14:52:00"))
         assertEquals("draft",ownPaymentState(JSONObject("""{"role":"donat","status":"not_submitted","has_receipt":false}""")))
         assertEquals("draft",ownPaymentState(JSONObject("""{"role":"donat","status":"pending","has_receipt":false}""")))
         assertEquals("review",ownPaymentState(JSONObject("""{"role":"donat","status":"pending","has_receipt":true}""")))
