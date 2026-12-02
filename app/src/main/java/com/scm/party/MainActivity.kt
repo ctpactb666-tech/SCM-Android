@@ -273,6 +273,7 @@ class MainActivity : FragmentActivity() {
     }
     override fun onResume() {
         super.onResume()
+        GoldBackgroundDelivery.startIfEnabled(this)
         GoldPush.schedule(this)
     }
     override fun onCreate(savedInstanceState: Bundle?) {

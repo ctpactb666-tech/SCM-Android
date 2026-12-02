@@ -1,0 +1,110 @@
+package com.scm.party
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.*
+
+/** User-controlled, visible fallback for installations where FCM is not available.
+ * A normal Recents swipe does not stop the service. Android still controls process
+ * lifetime, networking and battery policy; a force-stop must be respected.
+ */
+internal object GoldBackgroundDelivery {
+    private const val PREFS="scm_background_delivery"
+    private const val ENABLED="enabled"
+    @Volatile var running=false
+        internal set
+    fun enabled(ctx:Context)=ctx.getSharedPreferences(PREFS,Context.MODE_PRIVATE).getBoolean(ENABLED,false)
+    fun setEnabled(ctx:Context,value:Boolean){
+        ctx.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putBoolean(ENABLED,value).apply()
+        if(value)startIfEnabled(ctx) else ctx.stopService(Intent(ctx,GoldBackgroundService::class.java))
+    }
+    fun startIfEnabled(ctx:Context):Boolean {
+        if(!enabled(ctx)||goldVault(ctx).read()==null||!ScmNotifications.allowed(ctx))return false
+        if(running)return true
+        // Invoke only from a visible activity or explicit user action, not a boot worker.
+        return runCatching{ContextCompat.startForegroundService(ctx,Intent(ctx,GoldBackgroundService::class.java));true}.getOrDefault(false)
+    }
+    fun status(ctx:Context):String=when{
+        !enabled(ctx)->"Резервная доставка при закрытом приложении"
+        running->"Служба активна · проверка сообщений в фоне"
+        goldVault(ctx).read()==null->"Запустится после входа в аккаунт"
+        !ScmNotifications.allowed(ctx)->"Сначала разрешите уведомления Android"
+        else->"Разрешено · запустите службу"
+    }
+}
+
+class GoldBackgroundService:Service(){
+    companion object{
+        private const val CHANNEL="scm_background_status"
+        private const val ID=41057
+        private const val STOP="com.scm.party.STOP_BACKGROUND_DELIVERY"
+    }
+    private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
+    private var worker:Job?=null
+    override fun onBind(intent:Intent?):IBinder?=null
+
+    private fun promote(){
+        val manager=getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(NotificationChannel(CHANNEL,"SCM · фоновая доставка",NotificationManager.IMPORTANCE_LOW).apply{
+            setSound(null,null);enableVibration(false);lockscreenVisibility=android.app.Notification.VISIBILITY_PRIVATE
+        })
+        val open=PendingIntent.getActivity(this,ID,Intent(this,MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra("scm_notice_kind","notifications"),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val stop=PendingIntent.getService(this,ID+1,Intent(this,GoldBackgroundService::class.java).setAction(STOP),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val n=NotificationCompat.Builder(this,CHANNEL)
+            .setSmallIcon(R.drawable.ic_scm_notification).setContentTitle("SCM Party")
+            .setContentText("Фоновая доставка включена").setContentIntent(open)
+            .addAction(R.drawable.ic_scm_close_small,"Выключить",stop)
+            .setOngoing(true).setOnlyAlertOnce(true).setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).build()
+        ServiceCompat.startForeground(this,ID,n,if(Build.VERSION.SDK_INT>=34)ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)
+    }
+
+    override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int{
+        if(intent?.action==STOP){GoldBackgroundDelivery.setEnabled(this,false);stopSelf();return START_NOT_STICKY}
+        try{promote()}catch(_:Exception){stopSelf();return START_NOT_STICKY}
+        if(!GoldBackgroundDelivery.enabled(this)||goldVault(this).read()==null||!ScmNotifications.allowed(this)){
+            stopSelf();return START_NOT_STICKY
+        }
+        GoldBackgroundDelivery.running=true
+        if(worker?.isActive!=true)worker=scope.launch{
+            var cycle=0
+            var failures=0
+            while(isActive&&GoldBackgroundDelivery.enabled(this@GoldBackgroundService)&&goldVault(this@GoldBackgroundService).read()!=null&&ScmNotifications.allowed(this@GoldBackgroundService)){
+                try{
+                    // Check every 15 seconds when connected. Release polling is less frequent.
+                    GoldPush.sync(this@GoldBackgroundService,if(cycle++%8==0)"" else "background")
+                    failures=0
+                }catch(e:CancellationException){throw e}
+                catch(e:ApiError){
+                    if(e.status==401||(e.status==403&&e.detail=="access_denied")){
+                        goldVault(this@GoldBackgroundService).clear()
+                        GoldPush.clear(this@GoldBackgroundService)
+                        break
+                    }
+                    failures=(failures+1).coerceAtMost(4)
+                }catch(_:Exception){failures=(failures+1).coerceAtMost(4)}
+                delay(if(failures==0)15000L else (15000L*(1L shl failures)).coerceAtMost(120000L))
+            }
+            stopSelf()
+        }
+        return START_STICKY
+    }
+    override fun onDestroy(){
+        GoldBackgroundDelivery.running=false
+        scope.cancel()
+        ServiceCompat.stopForeground(this,ServiceCompat.STOP_FOREGROUND_REMOVE)
+        super.onDestroy()
+    }
+}

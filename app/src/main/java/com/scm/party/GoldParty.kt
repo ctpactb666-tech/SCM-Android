@@ -129,7 +129,7 @@ import org.json.JSONObject
     }
     LaunchedEffect(Unit){delay(if(motion)650 else 180);splash=false}
     LaunchedEffect(token,foreground,configured){if(token==null&&foreground&&configured){authHealth=null;try{val status=gold("/health");authHealth=status.optBoolean("enabled")&&status.optBoolean("auth_ready")}catch(e:CancellationException){throw e}catch(e:ApiError){authHealth=if(e.status in listOf(404,405,503))false else null}catch(_:Exception){authHealth=null}}}
-    LaunchedEffect(token,foreground,configured){if(token!=null&&foreground&&configured){refresh();GoldPush.schedule(ctx);while(true){delay(30000);refresh()}}}
+    LaunchedEffect(token,foreground,configured){if(token!=null&&foreground&&configured){GoldBackgroundDelivery.startIfEnabled(ctx);refresh();GoldPush.schedule(ctx);while(true){delay(30000);refresh()}}}
     LaunchedEffect(token,foreground,page){
         val t=token?:return@LaunchedEffect
         if(!foreground)return@LaunchedEffect
@@ -153,7 +153,7 @@ import org.json.JSONObject
     }
     LaunchedEffect(token,foreground,configured,role){
         if(token==null||!foreground||!configured)return@LaunchedEffect
-        while(true){GoldPush.enqueue(ctx);delay(if(isStaffRole(role))5000 else 10000)}
+        while(true){if(!GoldBackgroundDelivery.running)GoldPush.enqueue(ctx);delay(if(isStaffRole(role))5000 else 10000)}
     }
     LaunchedEffect(token,foreground,role){
         val current=token
@@ -270,6 +270,11 @@ import org.json.JSONObject
     if(Build.VERSION.SDK_INT>=28&&ctx.getSystemService(android.app.ActivityManager::class.java)?.isBackgroundRestricted==true){
         ScmOutline({runCatching{ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+ctx.packageName)))};Unit},Modifier.fillMaxWidth()){Text("Снять ограничение фоновой работы")}
     }
+    val delivery=remember(tick){GoldBackgroundDelivery.enabled(ctx)}
+    val deliveryStatus=remember(tick){GoldBackgroundDelivery.status(ctx)}
+    ScmSettingSwitch("Фоновая доставка",deliveryStatus,delivery){value->GoldBackgroundDelivery.setEnabled(ctx,value);tick++}
+    if(delivery&&!GoldBackgroundDelivery.running&&goldVault(ctx).read()!=null&&granted)ScmOutline({GoldBackgroundDelivery.startIfEnabled(ctx);tick++},Modifier.fillMaxWidth()){Text("Запустить фоновую доставку")}
+    if(delivery)Text("В резервном режиме Android показывает тихое служебное уведомление. Можно выключить доставку здесь или в этом уведомлении.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     val sound=remember(tick,granted){val channel=ctx.getSystemService(android.app.NotificationManager::class.java).getNotificationChannel(GoldPush.CHANNEL);granted&&channel!=null&&channel.importance!=android.app.NotificationManager.IMPORTANCE_NONE&&channel.sound!=null}
     GoldAccessRow(R.drawable.ic_scm_sound,"Звуковые оповещения","Звук канала уведомлений",sound){runCatching{ctx.startActivity(GoldPush.channelSettings(ctx))};Unit}
     SideEffect{onProgress?.invoke(2+(if(granted)1 else 0)+(if(background)1 else 0)+(if(sound)1 else 0))}

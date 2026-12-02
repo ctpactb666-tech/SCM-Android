@@ -43,14 +43,20 @@ internal object GoldPush {
         if(!ScmNotifications.allowed(ctx))return "Уведомления запрещены в Android. Разрешите их в настройках приложения."
         val channel=ctx.getSystemService(NotificationManager::class.java).getNotificationChannel(CHANNEL)
         if(channel.importance==NotificationManager.IMPORTANCE_NONE)return "Канал SCM Party отключён в Android."
-        if(FirebaseApp.getApps(ctx).isEmpty())return "Мгновенная доставка Push не настроена в этой сборке. Фоновая проверка может задерживаться, особенно при заблокированном экране."
-        if(serverPush==false)return "Сервер SCM не настроен для мгновенных Push. Фоновая проверка может задерживаться."
+        if(FirebaseApp.getApps(ctx).isEmpty())return if(GoldBackgroundDelivery.running)"Firebase не настроен. Активна резервная фоновая доставка." else "Firebase не настроен в этой сборке. Включите резервную фоновую доставку ниже."
+        if(serverPush==false)return if(GoldBackgroundDelivery.running)"Push на сервере не настроен. Активна резервная фоновая доставка." else "Push на сервере не настроен. Включите резервную фоновую доставку ниже."
         if(prefs(ctx).getString("registered",null)==null)return "Устройство ещё не зарегистрировано для Push. Проверьте интернет и обновите данные."
         if(serverPush==null)return "Устройство зарегистрировано. Состояние Push на сервере пока не проверено."
         return "Устройство зарегистрировано, сервер настроен для Push. Показ, звук и режим «Не беспокоить» управляются Android."
     }
     fun schedule(ctx:Context){
         if(goldVault(ctx).read()==null)return
+        val scheduler=prefs(ctx)
+        if(!scheduler.getBoolean("scheduler_v2",false)){
+            WorkManager.getInstance(ctx).cancelUniqueWork("gold_sync")
+            WorkManager.getInstance(ctx).cancelUniqueWork("gold_periodic")
+            scheduler.edit().putBoolean("scheduler_v2",true).apply()
+        }
         val constraints=Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
         val p=PeriodicWorkRequestBuilder<GoldPushWorker>(15,TimeUnit.MINUTES).setConstraints(constraints).addTag(PUSH_TAG).build()
         WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("gold_periodic",ExistingPeriodicWorkPolicy.KEEP,p)
@@ -71,7 +77,7 @@ internal object GoldPush {
         WorkManager.getInstance(ctx).enqueueUniqueWork(name,ExistingWorkPolicy.KEEP,b.build())
     }
     private fun prefs(ctx:Context)=ctx.getSharedPreferences("scm_gold_push",Context.MODE_PRIVATE)
-    fun clear(ctx:Context){WorkManager.getInstance(ctx).cancelAllWorkByTag(PUSH_TAG);WorkManager.getInstance(ctx).cancelUniqueWork("gold_register");WorkManager.getInstance(ctx).cancelUniqueWork("gold_sync");WorkManager.getInstance(ctx).cancelUniqueWork("gold_periodic");NotificationManagerCompat.from(ctx).cancelAll();prefs(ctx).edit().clear().apply()}
+    fun clear(ctx:Context){GoldBackgroundDelivery.setEnabled(ctx,false);WorkManager.getInstance(ctx).cancelAllWorkByTag(PUSH_TAG);WorkManager.getInstance(ctx).cancelUniqueWork("gold_register");WorkManager.getInstance(ctx).cancelUniqueWork("gold_sync");WorkManager.getInstance(ctx).cancelUniqueWork("gold_periodic");NotificationManagerCompat.from(ctx).cancelAll();prefs(ctx).edit().clear().apply()}
     fun test(ctx:Context,kind:String="",sound:Boolean=true,preview:Boolean=true){if(ScmNotifications.allowed(ctx))show(ctx,"test:$kind",0,"Проверка уведомлений","${categories[kind]?:"SCM Party"} · звук, вибрация и показ",sound,preview,kind)}
     private fun show(ctx:Context,id:String,slot:Int,title:String,text:String,sound:Boolean,preview:Boolean,kind:String="",targetUid:Long=0,topupId:Long=0,room:String=""):Boolean{if(!ScmNotifications.allowed(ctx))return false;if(Build.VERSION.SDK_INT>=33&&ContextCompat.checkSelfPermission(ctx,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)return false;channels(ctx);val intent=Intent(ctx,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("scm_notice_kind",kind).putExtra("scm_notice_event",id).putExtra("scm_notice_room",room).putExtra(ScmNotifications.EXTRA_SLOT,slot).putExtra("scm_open_updates",id.startsWith("update:")).putExtra("scm_staff_receipt",kind=="staff_receipt"&&targetUid!=0L).putExtra("scm_target_uid",targetUid).putExtra("scm_topup_id",topupId).putExtra("scm_staff_event",if(kind=="staff_receipt")id else "");val pi=PendingIntent.getActivity(ctx,id.hashCode(),intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE);val activeChannel=ctx.getSystemService(NotificationManager::class.java).getNotificationChannel(if(sound)categoryChannel(kind) else SILENT);if(activeChannel==null||activeChannel.importance==NotificationManager.IMPORTANCE_NONE)return false;val public=NotificationCompat.Builder(ctx,if(sound)categoryChannel(kind) else SILENT).setSmallIcon(R.drawable.ic_scm_notification).setContentTitle("SCM Party").setContentText("Новое уведомление").build();val n=NotificationCompat.Builder(ctx,if(sound)categoryChannel(kind) else SILENT).setSmallIcon(R.drawable.ic_scm_notification).setLargeIcon(android.graphics.BitmapFactory.decodeResource(ctx.resources,R.drawable.scm_logo)).setColor(0xFFC6A344.toInt()).setContentTitle(title).setContentText(text).setContentIntent(pi).setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_EVENT).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setAutoCancel(kind!="staff_receipt").setVisibility(if(preview)NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(public).build();return try { NotificationManagerCompat.from(ctx).notify(id,id.hashCode(),n);true } catch (_:SecurityException) { false }}
     suspend fun register(ctx:Context){

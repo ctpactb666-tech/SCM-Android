@@ -57,7 +57,12 @@ jobs:
           export SCM_RELEASE_KEYSTORE="$RUNNER_TEMP/scm-release.jks"
           trap 'rm -f "$SCM_RELEASE_KEYSTORE" app/google-services.json' EXIT
           printf '%s' "$KEYSTORE_B64" | base64 --decode > "$SCM_RELEASE_KEYSTORE"
-          if [ -n "$FIREBASE_CONFIG_B64" ]; then printf '%s' "$FIREBASE_CONFIG_B64" | base64 --decode > app/google-services.json; fi
+          if [ -n "$FIREBASE_CONFIG_B64" ]; then
+            printf '%s' "$FIREBASE_CONFIG_B64" | base64 --decode > app/google-services.json
+            echo "Firebase client configuration: supplied" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Firebase client configuration: absent (background delivery fallback available)" >> "$GITHUB_STEP_SUMMARY"
+          fi
           python3 tools/build_apk.py release
       - uses: actions/upload-artifact@v4
         with:
