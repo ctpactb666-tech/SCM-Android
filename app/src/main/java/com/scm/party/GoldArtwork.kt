@@ -24,6 +24,8 @@ private const val ART_MAX=16*1024*1024
 private data class ArtworkBytes(val bytes:ByteArray,val mime:String)
 
 @Composable internal fun GoldArtworkLayer(token:String,slot:Int,modifier:Modifier=Modifier,draft:Boolean=false,preview:JSONObject?=null,eventId:Long?=null){
+    val ctx=LocalContext.current
+    val cache=remember(ctx){GoldArtworkCache(ctx)}
     var media by remember(token,slot,draft,eventId){mutableStateOf<ArtworkBytes?>(null)}
     LaunchedEffect(token,slot,draft,preview?.str("revision"),eventId){
         var revision=""
@@ -38,16 +40,22 @@ private data class ArtworkBytes(val bytes:ByteArray,val mime:String)
                 val next=info?.str("revision").orEmpty()
                 val key=if(next.isBlank())"" else (if(shared!=null)"telegram:" else "artwork:")+next
                 if(key!=revision){
-                    if(next.isBlank()){media=null;revision=""}
+                    if(next.isBlank()){media=null;revision="";if(!draft)withContext(Dispatchers.IO){cache.clear(slot)}}
                     else{
-                        media=null
-                        val res=if(shared!=null)goldHttp("/announcement_media/download",token,request.put("revision",next),max=20*1024*1024)
-                            else goldHttp("/artwork/"+(if(draft)"draft_media" else "active_media"),token,json("slot" to slot,"revision" to next),max=ART_MAX)
-                        if(shared==null){
-                            val hash=withContext(Dispatchers.Default){MessageDigest.getInstance("SHA-256").digest(res.bytes).joinToString(""){"%02x".format(it.toInt() and 255)}}
-                            require(hash==next)
-                        }else require(res.mime==shared.str("mime"))
-                        media=ArtworkBytes(res.bytes,res.mime);revision=key
+                        val expectedMime=info?.str("mime").orEmpty()
+                        val cached=if(!draft&&expectedMime in listOf("image/jpeg","image/png","image/webp","video/mp4"))withContext(Dispatchers.IO){cache.read(slot,key,expectedMime)}else null
+                        if(cached!=null){
+                            media=ArtworkBytes(cached,expectedMime);revision=key
+                        }else{
+                            val res=if(shared!=null)goldHttp("/announcement_media/download",token,request.put("revision",next),max=20*1024*1024)
+                                else goldHttp("/artwork/"+(if(draft)"draft_media" else "active_media"),token,json("slot" to slot,"revision" to next),max=ART_MAX)
+                            if(shared==null){
+                                val hash=withContext(Dispatchers.Default){MessageDigest.getInstance("SHA-256").digest(res.bytes).joinToString(""){"%02x".format(it.toInt() and 255)}}
+                                require(hash==next)
+                            }else require(res.mime==shared.str("mime"))
+                            if(!draft)withContext(Dispatchers.IO){cache.write(slot,key,res.mime,res.bytes)}
+                            media=ArtworkBytes(res.bytes,res.mime);revision=key
+                        }
                     }
                 }
             }catch(e:CancellationException){throw e}catch(_:Exception){}
@@ -65,7 +73,8 @@ private data class ArtworkBytes(val bytes:ByteArray,val mime:String)
     LaunchedEffect(media){
         withContext(Dispatchers.IO){
             if(media.mime=="video/mp4"){
-                val f=File.createTempFile("scm-artwork-",".mp4",ctx.cacheDir)
+                val playback=File(ctx.cacheDir,"scm_private_playback").apply{mkdirs();File(this,".nomedia").createNewFile()}
+                val f=File.createTempFile("scm-artwork-",".mp4",playback)
                 try{
                     f.writeBytes(media.bytes)
                     val retriever=MediaMetadataRetriever()
