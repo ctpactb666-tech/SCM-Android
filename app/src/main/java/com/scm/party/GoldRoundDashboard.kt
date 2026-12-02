@@ -58,8 +58,10 @@ import org.json.JSONObject
     ScmCard(Modifier.fillMaxWidth().testTag("round_card_$slot")){
         BoxWithConstraints(Modifier.fillMaxWidth().padding(if(compact)9.dp else 11.dp)){
             val scale=LocalDensity.current.fontScale
-            val thumbnail=maxWidth>=244.dp&&scale<=1.35f
-            val inline=compact&&maxWidth>=310.dp&&scale<=1.10f
+            val availableWidth=maxWidth
+            val thumbnail=availableWidth>=244.dp&&scale<=1.35f
+            val inline=compact&&availableWidth>=310.dp&&scale<=1.10f
+            val combineMeta=thumbnail&&availableWidth>=302.dp&&scale<=1.1f&&active
             Column(verticalArrangement=Arrangement.spacedBy(if(compact)6.dp else 9.dp)){
                 if(!thumbnail)ScmRoundArtwork(slot,Modifier.fillMaxWidth().height(104.dp),showLabel=false,token=token)
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
@@ -68,7 +70,7 @@ import org.json.JSONObject
                         Text("Сбор №$slot · ${if(slot==1)"Дневной" else "Вечерний"}",color=MaterialTheme.colorScheme.secondary,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleSmall)
                         ScmRoundStatus(active,full)
                         if(active)Text("$count · свободные места ниже",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        if(thumbnail&&maxWidth>=302.dp&&scale<=1.1f&&active){
+                        if(combineMeta){
                             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
                                 RoundMeta(R.drawable.ic_scm_calendar,row.str("time").ifBlank{"—"})
                                 Text("·",color=GoldMid)
