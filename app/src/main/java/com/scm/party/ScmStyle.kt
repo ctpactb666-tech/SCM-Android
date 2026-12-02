@@ -27,7 +27,7 @@ internal val LocalScmChatStyleChange=compositionLocalOf<(ScmStyle?)->Unit>{{}}
         Surface(onClick={onSelect(style)},modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(12.dp),color=style.background,contentColor=style.text){
             Row(Modifier.border(if(selected==style)2.dp else 1.dp,style.accent,RoundedCornerShape(12.dp)).padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
                 Box(Modifier.size(34.dp).background(style.own,RoundedCornerShape(8.dp)).border(1.dp,style.accent,RoundedCornerShape(8.dp)))
-                Text(style.label,Modifier.weight(1f))
+                Text(scmTr(style.label),Modifier.weight(1f))
                 if(selected==style)Text("✓",color=style.accent)
             }
         }

@@ -116,7 +116,7 @@ import org.json.JSONObject
                         colors=ButtonDefaults.textButtonColors(contentColor=if(destructive)c.error else c.onSurface),contentPadding=PaddingValues(horizontal=8.dp,vertical=4.dp)){
                         if(destructive)Icon(androidx.compose.ui.res.painterResource(icon),null,Modifier.size(21.dp),tint=c.error)else ScmGlyph(icon,Modifier.size(21.dp))
                         Spacer(Modifier.width(12.dp))
-                        Text(label,Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
+                        Text(scmTr(label),Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
                     }
                 }
             }

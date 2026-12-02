@@ -146,6 +146,11 @@ internal class GoldRosterOverlay:Service(){
         scaledChecks.forEach{view->val scale=(textPercent/100f).coerceIn(.8f,1.3f);view.scaleX=scale;view.scaleY=scale}
     }
     private fun button(text:String,action:()->Unit)=Button(this).apply{this.text=text;isAllCaps=false;textSize=12f;setTextColor(gold);background=border(ink,10);minHeight=dp(32);minimumHeight=dp(32);minWidth=0;minimumWidth=0;setPadding(dp(5),dp(2),dp(5),dp(2));setOnClickListener{action()}}
+    private fun control(icon:Int,description:String,destructive:Boolean=false,action:()->Unit)=ImageButton(this).apply{
+        setImageResource(icon);contentDescription=tr(description);setColorFilter(if(destructive)0xFFFFB4AC.toInt() else gold)
+        background=border(if(destructive)0xFF451F22.toInt() else ink,9);scaleType=ImageView.ScaleType.CENTER_INSIDE
+        setPadding(dp(7),dp(7),dp(7),dp(7));setOnClickListener{action()}
+    }
     private fun bounds():Pair<Int,Int>{
         if(Build.VERSION.SDK_INT>=30){val b=wm.currentWindowMetrics.bounds;return b.width() to b.height()}
         @Suppress("DEPRECATION") val dm=android.util.DisplayMetrics().also{wm.defaultDisplay.getMetrics(it)}
@@ -219,12 +224,12 @@ internal class GoldRosterOverlay:Service(){
         val d=list?:return
         val rows=d.rows("participants")
         val bar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-        val title=label(if(demoMode)"ТЕСТ SCM" else "♛ Сбор №$slot",13f,gold).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END}
+        val title=label(if(demoMode)"ТЕСТ SCM" else tr("Сбор №$slot"),13f,gold).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END}
         bar.addView(title,LinearLayout.LayoutParams(0,dp(38),1f));drag(title){controlsExpanded=!controlsExpanded;fill()};title.contentDescription="Сбор №$slot. Нажмите для настройки размера текста; удерживайте и перетаскивайте для перемещения окна"
-        bar.addView(button("−"){widthDp=(widthDp-25).coerceAtLeast(210);heightDp=(heightDp-35).coerceAtLeast(230);sizeWindow();saveDisplay()}.apply{contentDescription="Уменьшить окно"},LinearLayout.LayoutParams(dp(32),dp(36)))
-        bar.addView(button("+"){widthDp=(widthDp+25).coerceAtMost(500);heightDp=(heightDp+35).coerceAtMost(650);sizeWindow();saveDisplay()}.apply{contentDescription="Увеличить окно"},LinearLayout.LayoutParams(dp(32),dp(36)))
-        bar.addView(button("▣"){minimize()}.apply{contentDescription="Свернуть к краю экрана"},LinearLayout.LayoutParams(dp(32),dp(36)))
-        bar.addView(button("×"){stopSelf()}.apply{contentDescription="Закрыть оверлей";setTextColor(0xFFFFB4AC.toInt());background=border(0xFF451F22.toInt(),10)},LinearLayout.LayoutParams(dp(32),dp(36)))
+        bar.addView(control(R.drawable.ic_scm_overlay_minus,"Уменьшить окно"){widthDp=(widthDp-25).coerceAtLeast(210);heightDp=(heightDp-35).coerceAtLeast(230);sizeWindow();saveDisplay()},LinearLayout.LayoutParams(dp(32),dp(36)))
+        bar.addView(control(R.drawable.ic_scm_overlay_plus,"Увеличить окно"){widthDp=(widthDp+25).coerceAtMost(500);heightDp=(heightDp+35).coerceAtMost(650);sizeWindow();saveDisplay()},LinearLayout.LayoutParams(dp(32),dp(36)))
+        bar.addView(control(R.drawable.ic_scm_overlay_minimize,"Свернуть к краю экрана"){minimize()},LinearLayout.LayoutParams(dp(32),dp(36)))
+        bar.addView(control(R.drawable.ic_scm_overlay_close,"Закрыть оверлей",true){stopSelf()},LinearLayout.LayoutParams(dp(32),dp(36)))
         root.addView(bar)
         if(demoMode)root.addView(label("Учебный список · без изменений на сервере",10f,muted))
         else root.addView(label(if(!connected)"Нет связи · сохранённый список · к отправке: ${offline?.pendingCount?:0}" else if((offline?.pendingCount?:0)>0)"Синхронизация · к отправке: ${offline?.pendingCount}" else "Синхронизировано",10f,if(!connected)gold else muted))
@@ -281,12 +286,12 @@ internal class GoldRosterOverlay:Service(){
             row.addView(button(if(done)"✓ Добавлен" else "Копировать тег"){
                 if(!allowed()){stopSelf();return@button}
                 if(!r.optBoolean("done"))shortlistCopy(this,r.str("tag"))
-            }.apply{isEnabled=!done&&r.str("tag").isNotBlank()&&r.str("tag")!="—";scaledButtons.add(this)},LinearLayout.LayoutParams(-2,-2).apply{gravity=Gravity.END})
+            }.apply{isEnabled=!done&&r.str("tag").isNotBlank()&&r.str("tag")!="—";val icon=getDrawable(if(done)R.drawable.ic_scm_check else R.drawable.ic_scm_overlay_copy)?.mutate();icon?.setTint(gold);icon?.setBounds(0,0,dp(14),dp(14));setCompoundDrawables(icon,null,null,null);compoundDrawablePadding=dp(4);scaledButtons.add(this)},LinearLayout.LayoutParams(-2,-2).apply{gravity=Gravity.END})
             body.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(4)});scaledCards.add(row)
         }
         }
         applyCardScale();sv.addView(body);root.addView(sv,LinearLayout.LayoutParams(-1,0,1f));sv.post{sv.scrollTo(0,savedScroll)}
-        val resize=label("⠿  Размер · Aa",11f,gold).apply{gravity=Gravity.CENTER;contentDescription="Потяните, чтобы изменить ширину и высоту окна"}
+        val resize=label("⠿  Размер · Aa",11f,gold).apply{gravity=Gravity.CENTER;contentDescription="Потяните, чтобы изменить ширину и высоту окна";val icon=getDrawable(R.drawable.ic_scm_overlay_resize)?.mutate();icon?.setTint(gold);icon?.setBounds(0,0,dp(13),dp(13));setCompoundDrawables(icon,null,null,null);compoundDrawablePadding=dp(4)}
         var sx=0f;var sy=0f;var startWidth=0;var startHeight=0
         resize.setOnTouchListener{view,event->when(event.actionMasked){
             MotionEvent.ACTION_DOWN->{sx=event.rawX;sy=event.rawY;startWidth=widthDp;startHeight=heightDp;true}

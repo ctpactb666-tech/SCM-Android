@@ -248,7 +248,7 @@ internal data class ScmTileSpec(val title:String,val subtitle:String,val icon:In
 
 @Composable internal fun ScmTabStrip(labels: List<String>, selected: Int, enabled: Boolean = true, onSelect: (Int) -> Unit) {
     val shape=RoundedCornerShape(10.dp)
-    BoxWithConstraints(Modifier.fillMaxWidth().clip(shape).background(EmeraldBlack).border(1.dp,metalEdge(),shape).padding(3.dp)){
+    BoxWithConstraints(Modifier.fillMaxWidth().clip(shape).background(if(LocalScmStyle.current==ScmStyle.EMERALD)EmeraldBlack else MaterialTheme.colorScheme.surface).border(1.dp,MaterialTheme.colorScheme.secondary.copy(alpha=.65f),shape).padding(3.dp)){
         val stacked=maxWidth < (labels.size * 76).dp || LocalDensity.current.fontScale > 1.3f
         if(stacked)Column(Modifier.selectableGroup(),verticalArrangement=Arrangement.spacedBy(3.dp)){
             labels.forEachIndexed{i,title->ScmSegment(title,i==selected,enabled,Modifier.fillMaxWidth()){onSelect(i)}}
@@ -262,10 +262,12 @@ internal data class ScmTileSpec(val title:String,val subtitle:String,val icon:In
     val selection by animateFloatAsState(if(active)1f else 0f,tween(if(motion)180 else 0),label="segmentSelection")
     val interaction=remember{MutableInteractionSource()}
     val shape=RoundedCornerShape(7.dp)
-    Box(modifier.heightIn(min=48.dp).clip(shape).background(Brush.verticalGradient(listOf(Color(0xFF213B22).copy(alpha=selection),Color(0xFF122517).copy(alpha=selection))))
+    val palette=MaterialTheme.colorScheme
+    val emerald=LocalScmStyle.current==ScmStyle.EMERALD
+    Box(modifier.heightIn(min=48.dp).clip(shape).background(Brush.verticalGradient(if(emerald)listOf(Color(0xFF213B22).copy(alpha=selection),Color(0xFF122517).copy(alpha=selection)) else listOf(palette.primaryContainer.copy(alpha=selection),palette.primaryContainer.copy(alpha=selection)))))
         .border(1.dp,if(active)GoldMid else Color.Transparent,shape).selectable(selected=active,enabled=enabled,role=Role.Tab,interactionSource=interaction,indication=null,onClick=onClick)
         .then(scmPress(interaction)).padding(horizontal=3.dp,vertical=7.dp),contentAlignment=Alignment.Center){
-        Text(scmTr(title),color=if(!enabled)Color(0xFF9DA99F)else if(active)GoldLight else Color(0xFFF0F2E9),textAlign=TextAlign.Center,
+        Text(scmTr(title),color=if(!enabled)palette.onSurfaceVariant.copy(alpha=.55f) else if(active)palette.onPrimaryContainer else palette.onSurface,textAlign=TextAlign.Center,
             fontWeight=if(active)FontWeight.Bold else FontWeight.Medium,style=MaterialTheme.typography.labelMedium)
     }
 }
