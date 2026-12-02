@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -106,6 +107,13 @@ internal fun participationAmountLabel(data:JSONObject):String {
         }catch(e:CancellationException){throw e}
         catch(e:Exception){proofError=e.message?.take(180)?:"Не удалось открыть выбранный файл"}
         finally{preparing=false}
+    }
+    fun copyPaymentNumber(number:String){
+        val clipboard=ctx.getSystemService(android.content.ClipboardManager::class.java)
+        val clip=android.content.ClipData.newPlainText(ScmTranslation.text(ctx,"Номер для оплаты"),number)
+        if(android.os.Build.VERSION.SDK_INT>=33)clip.description.extras=android.os.PersistableBundle().apply{putBoolean("android.content.extra.IS_SENSITIVE",true)}
+        clipboard.setPrimaryClip(clip)
+        android.widget.Toast.makeText(ctx,ScmTranslation.text(ctx,"Номер скопирован"),android.widget.Toast.LENGTH_SHORT).show()
     }
     fun paymentStateArgs(d:JSONObject)=json("slot" to slot,"round" to d.str("round"),"profile" to d.optLong("profile"))
     fun installDraft(d:JSONObject){
@@ -232,7 +240,7 @@ internal fun participationAmountLabel(data:JSONObject):String {
         if(details.isBlank())Text(scmTr(if(diamond)"Денежный перевод не требуется. Отправьте скриншот алмазов." else "Отправьте документ об оплате."))
         else details.lineSequence().filter{it.isNotBlank()}.forEach{line->
             val number=Regex("""(?<!\d)\+?\d(?:[\s()\-]*\d){9,19}(?!\d)""").find(line)?.value?.filter{it.isDigit()||it=='+'}
-            if(number!=null)Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){ScmCopyText(number,"Номер для оплаты",Modifier.weight(1f));ScmOutline({shortlistCopy(ctx,number)},Modifier.wrapContentWidth()){Text(scmTr("Копировать"))}}
+            if(number!=null)Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){Text(line,Modifier.weight(1f).clickable{copyPaymentNumber(number)}.padding(vertical=8.dp),color=GoldLight);ScmOutline({copyPaymentNumber(number)},Modifier.wrapContentWidth()){Text(scmTr("Копировать"))}}
             else Text(line)
         }
         Text(participationAmountLabel(d))

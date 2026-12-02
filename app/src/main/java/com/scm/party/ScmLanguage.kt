@@ -738,7 +738,8 @@ internal object ScmTranslation{
         "Оформляем заявку…" to ("Creating request…" to "Оформлюємо заявку…"),
         "Денежный перевод не требуется. Отправьте скриншот алмазов." to ("No monetary transfer is required. Submit a diamond screenshot." to "Грошовий переказ не потрібен. Надішліть знімок екрана з алмазами."),
         "Отправьте документ об оплате." to ("Submit the payment receipt." to "Надішліть документ про оплату."),
-        "Чек не принят. Можно повторить отправку того же файла без повторной оплаты." to ("Receipt not accepted. You can resend the same file without paying again." to "Чек не прийнято. Можна повторно надіслати той самий файл без повторної оплати.")
+        "Чек не принят. Можно повторить отправку того же файла без повторной оплаты." to ("Receipt not accepted. You can resend the same file without paying again." to "Чек не прийнято. Можна повторно надіслати той самий файл без повторної оплати."),
+        "Номер скопирован" to ("Number copied" to "Номер скопійовано")
     )
     fun translate(value:String,lang:ScmLanguage):String{
         if(lang==ScmLanguage.RU)return value
