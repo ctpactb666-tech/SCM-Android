@@ -63,6 +63,9 @@ import org.json.JSONArray
 @Composable private fun ColumnScope.GoldRoom(token:String,room:JSONObject,uid:Long,role:String?,foreground:Boolean,back:()->Unit,changed:()->Unit,focusMessage:Long=0){
     val id=room.str("id");val scope=rememberCoroutineScope();var messages by remember{mutableStateOf<List<JSONObject>>(emptyList())};var pinned by remember{mutableLongStateOf(0)};var input by rememberSaveable(id){mutableStateOf("")};var reply by remember{mutableStateOf<JSONObject?>(null)};var edit by remember{mutableStateOf<JSONObject?>(null)};var selected by remember{mutableStateOf<JSONObject?>(null)};var search by remember{mutableStateOf("")};var searchOpen by rememberSaveable(id){mutableStateOf(false)};var query by remember{mutableStateOf("")};var before by remember{mutableLongStateOf(0)};var next by remember{mutableLongStateOf(0)};var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var confirm by remember{mutableStateOf<Pair<String,JSONObject>?>(null)};var manage by remember{mutableStateOf(false)};var audit by remember{mutableStateOf<List<JSONObject>?>(null)};var moderation by remember{mutableStateOf(false)};var moderationTab by remember{mutableIntStateOf(0)};val list=rememberLazyListState()
     val ctx=LocalContext.current
+    DisposableEffect(id,foreground){if(foreground)GoldChatPresence.enter(id);onDispose{GoldChatPresence.leave(id)}}
+    var latestHeard by remember(id){mutableLongStateOf(0)}
+    var heardInitialized by remember(id,foreground){mutableStateOf(false)}
     val composerFocus=remember{FocusRequester()}
     val keyboard=LocalSoftwareKeyboardController.current
     fun startReply(m:JSONObject){if(busy||m.optLong("id")<=0)return;reply=m;edit=null;selected=null;composerFocus.requestFocus();keyboard?.show()}
@@ -87,6 +90,16 @@ import org.json.JSONArray
         if(epoch!=generation||q!=query||b!=before)return
         messages=r.rows("messages");messagesLoaded=true;pinned=r.optLong("pinned");next=r.optLong("next_before");revision=r.optLong("revision",-1)
         val mid=messages.lastOrNull()?.optLong("id")?:0
+        if(foreground&&q.isBlank()&&b==0L){
+            val incoming=messages.any{it.optLong("id")>latestHeard&&it.optLong("uid")!=uid}
+            if(heardInitialized&&incoming&&mid>latestHeard){
+                try{
+                    val settings=goldAction(token,"chat","notification_settings").optJSONObject("settings")
+                    if(settings?.optBoolean("sound",true)==true&&settings.optBoolean(if(id=="scm")"chat" else "support",true))GoldChatPresence.sound(ctx,id)
+                }catch(e:CancellationException){throw e}catch(_:Exception){}
+            }
+            latestHeard=maxOf(latestHeard,mid);heardInitialized=true
+        }
         if(foreground&&q.isBlank()&&b==0L&&mid>lastRead){
             try{goldAction(token,"chat","mark_read",body("id" to mid));lastRead=maxOf(lastRead,mid)}catch(e:CancellationException){throw e}catch(_:Exception){}
         }

@@ -174,6 +174,7 @@ class MainActivity : FragmentActivity() {
         foreground = true
     }
     override fun onStop() {
+        GoldChatPresence.background()
         foreground = false
         staffAccess = staffAccess.background()
         super.onStop()

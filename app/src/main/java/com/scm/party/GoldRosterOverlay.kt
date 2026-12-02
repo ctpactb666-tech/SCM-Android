@@ -134,7 +134,7 @@ internal class GoldRosterOverlay:Service(){
         scaledButtons.forEach{view->view.textSize=11f*textPercent/100f;view.minHeight=scaledDp(34).coerceAtLeast(dp(32));view.minimumHeight=view.minHeight;view.minWidth=0;view.minimumWidth=0;view.setPadding(scaledDp(9),scaledDp(3),scaledDp(9),scaledDp(3))}
         scaledChecks.forEach{view->val scale=(textPercent/100f).coerceIn(.8f,1.3f);view.scaleX=scale;view.scaleY=scale}
     }
-    private fun button(text:String,action:()->Unit)=Button(this).apply{this.text=text;isAllCaps=false;textSize=12f;setTextColor(gold);background=border(ink,8);minHeight=dp(36);minimumHeight=dp(36);setPadding(dp(6),dp(4),dp(6),dp(4));setOnClickListener{action()}}
+    private fun button(text:String,action:()->Unit)=Button(this).apply{this.text=text;isAllCaps=false;textSize=12f;setTextColor(gold);background=border(ink,10);minHeight=dp(32);minimumHeight=dp(32);minWidth=0;minimumWidth=0;setPadding(dp(5),dp(2),dp(5),dp(2));setOnClickListener{action()}}
     private fun bounds():Pair<Int,Int>{
         if(Build.VERSION.SDK_INT>=30){val b=wm.currentWindowMetrics.bounds;return b.width() to b.height()}
         @Suppress("DEPRECATION") val dm=android.util.DisplayMetrics().also{wm.defaultDisplay.getMetrics(it)}
@@ -208,11 +208,11 @@ internal class GoldRosterOverlay:Service(){
         val d=list?:return
         val rows=d.rows("participants")
         val bar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-        val title=label(if(demoMode)"ТЕСТ SCM" else "♛ №$slot",13f,gold).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END}
+        val title=label(if(demoMode)"ТЕСТ SCM" else "♛ Сбор №$slot",13f,gold).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END}
         bar.addView(title,LinearLayout.LayoutParams(0,dp(38),1f));drag(title){}
         bar.addView(button("⚙"){controlsExpanded=!controlsExpanded;fill()}.apply{contentDescription="Размер окна и текста"},LinearLayout.LayoutParams(dp(38),dp(38)))
         bar.addView(button("−"){minimize()}.apply{contentDescription="Свернуть к краю экрана"},LinearLayout.LayoutParams(dp(38),dp(38)))
-        bar.addView(button("×"){stopSelf()}.apply{contentDescription="Закрыть оверлей"},LinearLayout.LayoutParams(dp(38),dp(38)))
+        bar.addView(button("×"){stopSelf()}.apply{contentDescription="Закрыть оверлей";setTextColor(0xFFFFB4AC.toInt());background=border(0xFF451F22.toInt(),10)},LinearLayout.LayoutParams(dp(38),dp(38)))
         root.addView(bar)
         if(demoMode)root.addView(label("Учебный список · без изменений на сервере",10f,0xFFA6D6B7.toInt()))
         else root.addView(label(if(!connected)"Нет связи · сохранённый список · к отправке: ${offline?.pendingCount?:0}" else if((offline?.pendingCount?:0)>0)"Синхронизация · к отправке: ${offline?.pendingCount}" else "Синхронизировано",10f,if(!connected)gold else 0xFFA6D6B7.toInt()))
@@ -239,7 +239,8 @@ internal class GoldRosterOverlay:Service(){
         val filters=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
         listOf("Все","Осталось","Готово").forEachIndexed{i,name->
             filters.addView(button(name){filter=i;savedScroll=0;scroll?.scrollTo(0,0);fill()}.apply{
-                alpha=if(filter==i)1f else .66f;isSelected=filter==i;contentDescription=name
+                alpha=if(filter==i)1f else .8f;isSelected=filter==i;contentDescription=name
+                if(filter==i){setTextColor(0xFF211600.toInt());background=GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,intArrayOf(0xFFFFE9A2.toInt(),0xFFD4AF37.toInt())).apply{cornerRadius=dp(8).toFloat()}}
                 textSize=11f
             },LinearLayout.LayoutParams(0,dp(34),1f))
         }
@@ -250,7 +251,7 @@ internal class GoldRosterOverlay:Service(){
         if(visible.isEmpty())body.addView(label("Нет участников в этой категории",12f,gold))
         for(r in visible){
             val done=r.optBoolean("done")
-            val row=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=border(ink,8);alpha=if(done).42f else 1f;setPadding(dp(5),dp(3),dp(5),dp(3))}
+            val row=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=border(ink,10);alpha=if(done).42f else 1f;setPadding(dp(5),dp(2),dp(5),dp(2))}
             val top=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL}
             val names=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL
                 addView(scaledLabel(r.str("nick"),14f,gold).apply{setTypeface(typeface,android.graphics.Typeface.BOLD)})
@@ -260,7 +261,7 @@ internal class GoldRosterOverlay:Service(){
             top.addView(names,LinearLayout.LayoutParams(0,-2,1f))
             val cb=CheckBox(this).apply{isChecked=done;contentDescription="Добавлен: "+r.str("nick");buttonTintList=android.content.res.ColorStateList.valueOf(gold);setOnCheckedChangeListener{_,value->mark(r,value)}}
             top.addView(cb);scaledChecks.add(cb);row.addView(top)
-            row.addView(button(if(done)"Добавлен" else "Копировать тег"){
+            row.addView(button(if(done)"✓ Добавлен" else "Копировать тег"){
                 if(!allowed()){stopSelf();return@button}
                 if(!r.optBoolean("done"))shortlistCopy(this,r.str("tag"))
             }.apply{isEnabled=!done&&r.str("tag").isNotBlank()&&r.str("tag")!="—";scaledButtons.add(this)},LinearLayout.LayoutParams(-2,-2).apply{gravity=Gravity.END})
