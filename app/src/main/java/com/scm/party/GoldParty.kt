@@ -138,11 +138,14 @@ import org.json.JSONObject
     LaunchedEffect(token,foreground,configured){
         val current=token?:return@LaunchedEffect
         if(!foreground||!configured)return@LaunchedEffect
+        var backoff=5000L
         while(true){
             val socket=runCatching{GoldChatLive(current,collections=true)}.getOrNull()
-            if(socket==null){delay(5000);continue}
-            try{for(signal in socket.changes){collectionChanges.value++;GoldPush.enqueue(ctx)}}finally{socket.close()}
-            delay(5000)
+            if(socket!=null){
+                try{for(signal in socket.changes){backoff=5000L;collectionChanges.value++;GoldPush.enqueue(ctx)}}finally{socket.close()}
+            }
+            delay(backoff)
+            backoff=(backoff*2).coerceAtMost(60000L)
         }
     }
     LaunchedEffect(token,foreground,configured){

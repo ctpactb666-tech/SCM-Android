@@ -99,8 +99,15 @@ internal object ScmAvatarCache {
         var bytes=entries.sumOf{it.length()}
         for(file in entries){if(bytes<=DISK_LIMIT)break;val length=file.length();if(file.delete())bytes-=length}
     }
-    suspend fun load(ctx:Context,token:String,ref:String):Bitmap?=withContext(Dispatchers.IO){
+    suspend fun load(ctx:Context,token:String,ref:String):Bitmap? {
         require(avatarRefPattern.matches(ref))
+        return cached(ctx,token,ref,128*1024,{TokenVault(ctx).read()==token}){avatarRequest(token,"GET",ref)}
+    }
+    suspend fun loadGold(ctx:Context,token:String,version:String,fetch:suspend ()->ByteArray?):Bitmap? {
+        require(avatarRefPattern.matches(version))
+        return cached(ctx,token,"gold_"+version,256*1024,{goldVault(ctx).read()==token},fetch)
+    }
+    private suspend fun cached(ctx:Context,token:String,ref:String,maxBytes:Int,sessionValid:()->Boolean,fetch:suspend ()->ByteArray?):Bitmap?=withContext(Dispatchers.IO){
         val namespace=sessionKey(token)
         val cacheKey="$namespace:$ref"
         val lock=locks[(cacheKey.hashCode() and Int.MAX_VALUE)%locks.size]
@@ -109,16 +116,17 @@ internal object ScmAvatarCache {
             val dir=File(root(ctx),namespace)
             val file=File(dir,"$ref.img")
             val local=synchronized(diskLock){
-                if(file.isFile&&file.length() in 1L..(128L*1024)){
+                if(file.isFile&&file.length() in 1L..maxBytes.toLong()){
                     BitmapFactory.decodeFile(file.path)?.also{file.setLastModified(System.currentTimeMillis())}
                 }else null
             }
             if(local!=null){memory.put(cacheKey,local);return@withLock local}
-            val raw=avatarRequest(token,"GET",ref)
+            val raw=fetch()?:return@withLock null
+            if(raw.isEmpty()||raw.size>maxBytes)return@withLock null
             val photo=BitmapFactory.decodeByteArray(raw,0,raw.size)?:return@withLock null
             synchronized(diskLock){
                 // If the user logged out while the network request was running, do not restore the cache.
-                if(goldVault(ctx).read()==token){
+                if(sessionValid()){
                     runCatching{
                         dir.mkdirs()
                         val temp=File.createTempFile("avatar-",".tmp",dir)

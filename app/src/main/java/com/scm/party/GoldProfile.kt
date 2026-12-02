@@ -40,24 +40,21 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
     val side=minOf(src.width,src.height);val cropped=Bitmap.createBitmap(src,(src.width-side)/2,(src.height-side)/2,side,side);val scaled=Bitmap.createScaledBitmap(cropped,256,256,true)
     val out=ByteArrayOutputStream();scaled.compress(Bitmap.CompressFormat.JPEG,85,out);val bytes=out.toByteArray();require(bytes.size<=256*1024);Base64.encodeToString(bytes,Base64.NO_WRAP)
 }
-private val goldAvatarCache=android.util.LruCache<String,Bitmap>(16)
 @Composable internal fun GoldAvatar(token:String,version:String,uid:Long?=null,room:String?=null,size:Dp=44.dp){
-    val cacheKey=remember(token,version,uid,room){java.security.MessageDigest.getInstance("SHA-256").digest("$token:$version:$uid:$room".toByteArray()).joinToString(""){"%02x".format(it.toInt() and 255)}}
-    var bitmap by remember(cacheKey){mutableStateOf<Bitmap?>(if(version.isBlank())null else goldAvatarCache.get(cacheKey))}
-    LaunchedEffect(cacheKey){
-        if(version.isNotBlank()&&bitmap==null)repeat(3){
-            if(bitmap!=null)return@LaunchedEffect
+    val ctx=LocalContext.current
+    var bitmap by remember(token,version,uid,room){mutableStateOf<Bitmap?>(null)}
+    LaunchedEffect(token,version,uid,room){
+        if(!Regex("[0-9a-f]{32}").matches(version))return@LaunchedEffect
+        repeat(3){
             try{
-                val req=if(uid!=null&&room!=null)json("uid" to uid,"room" to room)else JSONObject()
-                val res=goldAction(token,"chat","avatar_get",req)
-                if(res.str("avatar_version")==version){
-                    val raw=Base64.decode(res.str("avatar"),Base64.DEFAULT)
-                    val decoded=withContext(Dispatchers.Default){BitmapFactory.decodeByteArray(raw,0,raw.size)}
-                    bitmap=decoded
-                    decoded?.let{goldAvatarCache.put(cacheKey,it)}
+                bitmap=ScmAvatarCache.loadGold(ctx.applicationContext,token,version){
+                    val req=if(uid!=null&&room!=null)json("uid" to uid,"room" to room)else JSONObject()
+                    val res=goldAction(token,"chat","avatar_get",req)
+                    if(res.str("avatar_version")==version)Base64.decode(res.str("avatar"),Base64.DEFAULT)else null
                 }
+                if(bitmap!=null)return@LaunchedEffect
             }catch(e:CancellationException){throw e}catch(_:Exception){}
-            if(bitmap==null)kotlinx.coroutines.delay(1500)
+            kotlinx.coroutines.delay(1500)
         }
     }
     Box(Modifier.size(size).clip(CircleShape).border(2.dp,metalEdge(),CircleShape),contentAlignment=Alignment.Center){val b=bitmap;if(b!=null)Image(b.asImageBitmap(),"Аватар",Modifier.fillMaxSize().then(scmReveal(version,0f)),contentScale=ContentScale.Crop)else Image(painterResource(R.drawable.scm_avatar_default),"Аватар по умолчанию",Modifier.fillMaxSize(),contentScale=ContentScale.Crop)}
