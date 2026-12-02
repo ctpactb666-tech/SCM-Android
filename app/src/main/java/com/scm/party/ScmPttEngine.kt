@@ -82,7 +82,7 @@ internal class ScmPttEngine(
                             val fresh=gold("/radio/grant",token,JSONObject()).str("ticket")
                             if(!ws.send(json("type" to "refresh","ticket" to fresh).toString()))break
                         }
-                    }finally{if(generation==id)generation++;ws.cancel();socket=null;resetConnection()}
+                    }finally{ws.cancel();if(generation==id){generation++;socket=null;resetConnection()}}
                     backoff=1500L
                 }catch(e:CancellationException){throw e}
                 catch(e:ApiError){if(e.status==401||e.status==403){active=false;denied();return@launch}}
@@ -98,7 +98,7 @@ internal class ScmPttEngine(
                 track=AudioTrack.Builder().setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).setAudioFormat(AudioFormat.Builder().setSampleRate(16000).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()).setBufferSizeInBytes(buffer).setTransferMode(AudioTrack.MODE_STREAM).build()
                 track.play()
                 for(data in q){track.setVolume(output);track.write(data,0,data.size)}
-            }finally{runCatching{track?.stop()};track?.release()}
+            }catch(e:CancellationException){throw e}catch(_:Exception){}finally{runCatching{track?.stop()};track?.release()}
         }
     }
     private fun handle(o:JSONObject){
@@ -125,14 +125,15 @@ internal class ScmPttEngine(
             var rec:AudioRecord?=null;var suppress:NoiseSuppressor?=null
             try{
                 val buffer=max(AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT),4096)
-                rec=AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION,16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,buffer)
-                check(rec.state==AudioRecord.STATE_INITIALIZED)
-                if(noise&&NoiseSuppressor.isAvailable())suppress=runCatching{NoiseSuppressor.create(rec.audioSessionId)?.apply{enabled=true}}.getOrNull()
+                val recorder=AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION,16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,buffer)
+                rec=recorder
+                check(recorder.state==AudioRecord.STATE_INITIALIZED)
+                if(noise&&NoiseSuppressor.isAvailable())suppress=runCatching{NoiseSuppressor.create(recorder.audioSessionId)?.apply{enabled=true}}.getOrNull()
                 if(captureEpoch.get()!=epoch)return@launch
-                rec.startRecording()
+                recorder.startRecording()
                 val b=ByteArray(640)
                 while(isActive&&captureEpoch.get()==epoch&&recording.get()){
-                    val n=rec.read(b,0,b.size)
+                    val n=recorder.read(b,0,b.size)
                     if(n<0)break
                     if(n>0&&captureEpoch.get()==epoch&&recording.get()&&ws.queueSize()<32000&&!ws.send(b.toByteString(0,n)))break
                 }
