@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import org.json.JSONObject
 import org.json.JSONArray
 
@@ -69,7 +71,9 @@ import org.json.JSONArray
     var cacheReady by remember(id,uid){mutableStateOf(false)}
     var liveConnected by remember(id){mutableStateOf(false)}
     var serverOffset by remember(id){mutableDoubleStateOf(0.0)}
-    var retryBody by remember(id){mutableStateOf<JSONObject?>(null)}
+    var outbox by remember(id,uid){mutableStateOf(GoldChatOutbox.load(ctx,uid,id))}
+    var sendingKey by remember(id,uid){mutableStateOf("")}
+    fun saveOutbox(rows:List<JSONObject>){outbox=rows;GoldChatOutbox.save(ctx,uid,id,rows)}
     DisposableEffect(id,foreground){if(foreground)GoldChatPresence.enter(id);onDispose{GoldChatPresence.leave(id)}}
     var latestHeard by remember(id){mutableLongStateOf(0)}
     var heardInitialized by remember(id,foreground){mutableStateOf(false)}
@@ -83,12 +87,11 @@ import org.json.JSONArray
     val chatStyle=LocalScmStyle.current
     val changeChatStyle=LocalScmChatStyleChange.current
     var roomMenu by remember{mutableStateOf(false)}
-    var pending by remember{mutableStateOf<JSONObject?>(null)}
     var messagesLoaded by remember(id){mutableStateOf(false)}
     var revision by remember{mutableLongStateOf(-1)}
     var generation by remember{mutableLongStateOf(0)}
     var lastRead by remember{mutableLongStateOf(0)}
-    val displayMessages=if(pending!=null&&before==0L&&query.isBlank())messages+listOf(pending!!) else messages
+    val displayMessages=if(before==0L&&query.isBlank())messages+outbox else messages
     fun body(vararg pairs:Pair<String,Any?>)=json("room" to id,*pairs)
     suspend fun reload(forceSnapshot:Boolean=false){
         val epoch=generation;val q=query;val b=before
@@ -139,30 +142,60 @@ import org.json.JSONArray
             try{goldAction(token,"chat","mark_read",body("id" to mid));lastRead=maxOf(lastRead,mid)}catch(e:CancellationException){throw e}catch(_:Exception){}
         }
     }
+    fun enqueueSend(p:JSONObject){
+        if(uid<=0||outbox.size>=GoldChatOutbox.LIMIT||p.str("body").isBlank())return
+        val key=java.util.UUID.randomUUID().toString().replace("-","")
+        val localId=(outbox.minOfOrNull{it.optLong("id")}?:0L).coerceAtMost(0)-1
+        val local=json("id" to localId,"uid" to uid,"nickname" to "Вы","current_role" to role,
+            "body" to p.str("body"),"created" to System.currentTimeMillis()/1000.0,"pending" to true,"client_key" to key)
+        if(p.has("reply_to"))local.put("reply_to",p.optLong("reply_to"))
+        saveOutbox(outbox+local)
+        input="";reply=null;selected=null;error=""
+    }
+    // One writer per open room; the composer is independent of network acknowledgement.
+    LaunchedEffect(token,id,uid){
+        while(uid>0){
+            val queued=snapshotFlow{outbox.firstOrNull{!it.optBoolean("failed")}}.filterNotNull().first()
+            val key=queued.str("client_key")
+            sendingKey=key
+            val request=body("body" to queued.str("body"),"client_key" to key)
+            if(queued.has("reply_to"))request.put("reply_to",queued.optLong("reply_to"))
+            try{
+                val result=goldAction(token,"chat","send",request)
+                val mid=result.optLong("id")
+                require(mid>0){"Отправка не подтверждена"}
+                if(!result.optBoolean("cleared")&&query.isBlank()&&before==0L&&messages.none{it.optLong("id")==mid}){
+                    val local=JSONObject(queued.toString()).apply{put("id",mid);remove("pending");remove("client_key");remove("failed")}
+                    messages=(messages+local).sortedBy{it.optLong("id")}.takeLast(500)
+                }
+                saveOutbox(outbox.filter{it.str("client_key")!=key})
+                if(!cacheReady)revision=-1
+            }catch(e:CancellationException){throw e}catch(e:Exception){
+                if(e is ApiError&&e.status==429){
+                    // Respect server anti-spam; preserve the same key and queue order.
+                    delay(2000)
+                }else{
+                    saveOutbox(outbox.map{if(it.str("client_key")==key)JSONObject(it.toString()).put("failed",true)else it})
+                    error=if(e is ApiError)goldError(e) else "Сообщение не подтверждено. Нажмите «Повторить» рядом с ним."
+                    if(e is ApiError&&e.status in listOf(401,403)){
+                        saveOutbox(outbox.map{JSONObject(it.toString()).put("failed",true)})
+                    }
+                }
+            }finally{sendingKey=""}
+        }
+    }
     suspend fun action(a:String,p:JSONObject){
+        if(a=="send"){enqueueSend(p);return}
         if(busy)return
         busy=true;generation++;error=""
-        val draft=input;val outgoing=a=="send";val previousReply=reply
-        if(outgoing){val old=retryBody;if(old!=null&&old.str("body")==p.str("body")&&old.optLong("reply_to")==p.optLong("reply_to"))p.put("client_key",old.str("client_key"))else p.put("client_key",java.util.UUID.randomUUID().toString().replace("-",""));retryBody=JSONObject(p.toString())}
-        if(outgoing){
-            pending=json("id" to -1L,"uid" to uid,"nickname" to "Вы","current_role" to role,"body" to p.str("body"),"created" to System.currentTimeMillis()/1000.0,"pending" to true).apply{if(p.has("reply_to"))put("reply_to",p.optLong("reply_to"))}
-            input="";reply=null;selected=null
-        }
         try{
-            val result=goldAction(token,"chat",a,p);selected=null
+            goldAction(token,"chat",a,p);selected=null
             if(a in listOf("archive","delete_room")){back();changed();return}
-            if(outgoing){
-                val mid=result.optLong("id")
-                val local=pending
-                if(mid>0&&local!=null&&!result.optBoolean("cleared")&&query.isBlank()&&before==0L){local.put("id",mid);local.remove("pending");messages=(messages.filter{it.optLong("id")!=mid}+local).takeLast(500)}
-                pending=null;reply=null;retryBody=null
-            }else if(a=="edit"){input="";reply=null;edit=null}
+            if(a=="edit"){input="";reply=null;edit=null}
             if(!cacheReady)revision=-1
-            if(!outgoing){reload();changed()}
+            reload();changed()
         }catch(e:CancellationException){throw e}catch(e:Exception){
-            pending=null
-            if(outgoing&&input.isEmpty()){input=draft;reply=previousReply}
-            error=if(outgoing&&e !is ApiError)"Отправка не подтверждена. Проверьте чат перед повтором." else goldError(e)
+            error=goldError(e)
             if(!cacheReady)revision=-1
             if(e is ApiError&&e.status==401){messages=emptyList();selected=null}
         }finally{busy=false}
@@ -264,7 +297,13 @@ import org.json.JSONArray
                         Text(m.str("body"),style=MaterialTheme.typography.bodyMedium,fontSize=textSize.sp,lineHeight=(textSize*1.32f).sp)
                         m.optJSONObject("reactions")?.takeIf{it.length()>0}?.let{r->r.keys().asSequence().toList().chunked(3).forEach{group->Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){group.forEach{emoji->Surface(shape=RoundedCornerShape(8.dp),color=MaterialTheme.colorScheme.surface,contentColor=MaterialTheme.colorScheme.secondary){Text("$emoji ${r.optInt(emoji)}",Modifier.padding(horizontal=6.dp,vertical=3.dp),style=MaterialTheme.typography.labelSmall)}}}}}
                         val time=m.optDouble("created",0.0)
-                        if(time>0&&time.isFinite())Text(java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).format(java.util.Date((time*1000).toLong()))+(if(!m.isNull("edited"))" · изм." else "")+(if(m.optBoolean("pending"))" · Отправка" else if(own)" · ✓" else ""),Modifier.align(Alignment.End),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=(textSize*.75f).coerceIn(10f,16f).sp)
+                        if(time>0&&time.isFinite())Text(java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).format(java.util.Date((time*1000).toLong()))+(if(!m.isNull("edited"))" · изм." else "")+(if(m.optBoolean("failed"))" · Не отправлено" else if(m.optBoolean("pending"))(if(m.str("client_key")==sendingKey)" · Отправка" else " · В очереди") else if(own)" · ✓" else ""),Modifier.align(Alignment.End),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=(textSize*.75f).coerceIn(10f,16f).sp)
+                        if(m.optBoolean("failed")){
+                            Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                                if(!m.optBoolean("expired"))TextButton(onClick={saveOutbox(outbox.map{if(it.str("client_key")==m.str("client_key"))JSONObject(it.toString()).apply{remove("failed")} else it})}){Text("Повторить")}
+                                TextButton(onClick={saveOutbox(outbox.filter{it.str("client_key")!=m.str("client_key")})}){Text("Убрать")}
+                            }
+                        }
                     }
                 }
                 }
@@ -279,8 +318,9 @@ import org.json.JSONArray
             IconButton(onClick={if(edit!=null)input="";reply=null;edit=null},modifier=Modifier.size(44.dp)){Icon(painterResource(R.drawable.ic_scm_close_small),"Отменить ответ",Modifier.size(19.dp),tint=MaterialTheme.colorScheme.secondary)}
         }
     }
-    GoldChatComposer(input,{input=it.take(2000)},textSize,compactHeight,!busy&&uid>0,composerFocus){
-        val p=body("body" to input.trim());val a=if(edit!=null){p.put("id",edit!!.optLong("id"));"edit"}else{reply?.let{p.put("reply_to",it.optLong("id"))};"send"};scope.launch{action(a,p)}
+    if(outbox.size>=GoldChatOutbox.LIMIT)Text("Очередь заполнена. Дождитесь отправки или удалите неотправленные сообщения.",style=MaterialTheme.typography.bodySmall)
+    GoldChatComposer(input,{input=it.take(2000)},textSize,compactHeight,uid>0&&if(edit!=null)!busy else outbox.size<GoldChatOutbox.LIMIT,composerFocus){
+        val p=body("body" to input.trim());val a=if(edit!=null){p.put("id",edit!!.optLong("id"));"edit"}else{reply?.let{p.put("reply_to",it.optLong("id"))};"send"};if(a=="send")enqueueSend(p)else scope.launch{action(a,p)}
     }
     selected?.let{m->
         val mid=m.optLong("id");val own=m.optLong("uid")==uid
