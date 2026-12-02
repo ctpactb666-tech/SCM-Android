@@ -187,8 +187,11 @@ private val cityPosters=android.util.LruCache<String,Bitmap>(4)
     val phase=ScmCityPhase.entries.firstOrNull{it.name==cfg.phase}?:automatic
     val clip=remember(cfg.pack,phase,cfg.enabled){if(cfg.enabled&&city)cityClip(ctx,cfg.pack,phase)else null}
     if(clip==null){ScmAtmosphere(modifier,city=city,animate=animate);return}
-    val still by produceState<Bitmap?>(cityPosters.get(clip.path),clip){
-        value=cityPosters.get(clip.path)?:withContext(Dispatchers.IO){runCatching{clip.poster(ctx)}.getOrNull()}?.also{cityPosters.put(clip.path,it)}
+    var still by remember(clip){mutableStateOf<Bitmap?>(cityPosters.get(clip.path))}
+    LaunchedEffect(clip){
+        val poster=cityPosters.get(clip.path)?:withContext(Dispatchers.IO){runCatching{clip.poster(ctx)}.getOrNull()}
+        if(poster!=null)cityPosters.put(clip.path,poster)
+        still=poster
     }
     val playback=LocalScmMotion.current&&animate
     Box(modifier.background(style.background)){
