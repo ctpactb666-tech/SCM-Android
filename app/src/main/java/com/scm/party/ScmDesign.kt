@@ -192,7 +192,7 @@ private fun openScmMainTopic(ctx:android.content.Context){
 internal fun ScmServerStatus(online:Boolean){
     val color=if(online)Color(0xFF35D477) else Color(0xFFFF595E)
     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
-        Text("Сервер",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1)
+        Text(scmTr("Сервер"),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,softWrap=true)
         Box(Modifier.size(8.dp).background(color,CircleShape).semantics {
             contentDescription=if(online)"Сервер подключён" else "Сервер отключён"
         })
@@ -239,7 +239,7 @@ internal fun ScmFloatingNavigation(page:ScmPage,busy:Boolean,unreadChats:Int,onP
                     horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
                     CompositionLocalProvider(LocalContentColor provides tint){ScmNavIcon(item,unreadChats,selected)}
                     Text(scmTr(item.label),color=if(selected)colors.secondary else colors.onSurfaceVariant,style=MaterialTheme.typography.labelSmall,
-                        textAlign=TextAlign.Center,maxLines=2,overflow=TextOverflow.Ellipsis)
+                        textAlign=TextAlign.Center,softWrap=true)
                 }
             }
         }
@@ -266,7 +266,7 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
                 if(onBack!=null)IconButton(onClick=onBack){Icon(painterResource(R.drawable.ic_scm_back),"Назад",tint=colors.secondary)}
                 else if(connected&&isStaffRole(role))ScmBurgerMenu(page,role,busy,canRefresh,unreadChats,onPage,onRefresh,onStaffMode) else ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(36.dp))
                 Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                    if(screenTitle!=null){Text(scmTr(screenTitle),Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=colors.onSurface,maxLines=2,textAlign=TextAlign.Center)}else{Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(22.dp));Text("SCM Party", style = if(configuration.screenWidthDp<360)MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, fontFamily=FontFamily.Serif,fontWeight = FontWeight.Bold, color = colors.secondary,maxLines=1,overflow=TextOverflow.Ellipsis)};ScmServerStatus(serverOnline)}
+                    if(screenTitle!=null){Text(scmTr(screenTitle),Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=colors.onSurface,textAlign=TextAlign.Center,softWrap=true)}else{Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(22.dp));Text("SCM Party", style = if(configuration.screenWidthDp<360)MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, fontFamily=FontFamily.Serif,fontWeight = FontWeight.Bold, color = colors.secondary,maxLines=1,overflow=TextOverflow.Ellipsis)};ScmServerStatus(serverOnline)}
                 }
                 if (connected && isStaffRole(role) && screenTitle!=null && onBack!=null)ScmBurgerMenu(page,role,busy,canRefresh,unreadChats,onPage,onRefresh,onStaffMode)
                 if (connected && screenTitle==null) ScmHeaderActions({openScmMainTopic(ctx)},onNotifications)
@@ -307,7 +307,7 @@ internal fun ScmBanner(message: String, failure: Boolean = false) {
         contentColor = if (failure) Color(0xFFFFDAD2) else colors.onPrimaryContainer, modifier = Modifier.fillMaxWidth(),border=BorderStroke(1.dp,if(failure)Color(0xFFAD7049)else Color(0xFF39774D))) {
         Row(Modifier.padding(10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
             Icon(painterResource(if(failure)R.drawable.ic_scm_warning else R.drawable.ic_scm_info),null,Modifier.size(21.dp),tint=if(failure)Color(0xFFFFBD90)else Color(0xFF89E9A5))
-            Text(message, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+            Text(scmTr(message), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -319,9 +319,9 @@ internal fun ScmBalance(data: JSONObject) {
         Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Surface(shape = RoundedCornerShape(50), color = c.secondaryContainer) { Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) { ScmGlyph(R.drawable.ic_scm_coins) } }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Е-баланс", style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant)
+                Text(scmTr("Е-баланс"), style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant)
                 Text(if (data.isNull("balance")) "Недоступен" else "${data.optString("balance")} Е", style = MaterialTheme.typography.headlineMedium, color = c.secondary, fontWeight = FontWeight.Bold)
-                Text("Общий баланс Android и Telegram", style = MaterialTheme.typography.bodySmall)
+                Text(scmTr("Общий баланс Android и Telegram"), style = MaterialTheme.typography.bodySmall)
             }
         }
     }
@@ -336,7 +336,7 @@ internal fun ScmProfile(data: JSONObject, token: String?) {
             ScmName(data.optString("nickname").ifBlank { "Участник SCM" }, data.optString("role"))
             Text(data.optString("tag"), color = c.secondary)
             ScmPill(staffRoleLabel(data.optString("role")))
-            Text("Активный профиль: ${data.optString("active_nickname")} · ${data.optString("active_tag")}", style = MaterialTheme.typography.bodySmall)
+            Text(scmTr("Активный профиль: ")+"${data.optString("active_nickname")} · ${data.optString("active_tag")}", style = MaterialTheme.typography.bodySmall)
         }
     } }
 }
@@ -363,12 +363,12 @@ internal fun ScmRoundStatus(open: Boolean, full:Boolean=false) {
 internal fun ScmRoundHeader(item: JSONObject) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ScmGlyph(R.drawable.ic_scm_crown)
-        Text("Сбор №${item.optInt("slot")}", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(scmTr("Сбор №")+"${item.optInt("slot")}", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         ScmRoundStatus(item.optBoolean("open"))
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ScmGlyph(R.drawable.ic_scm_calendar)
-        Text("Начало: ${item.optString("time").ifBlank { "Не назначено" }}", style = MaterialTheme.typography.bodyMedium)
+        Text(scmTr("Начало: ")+"${item.optString("time").ifBlank { "Не назначено" }}", style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -378,10 +378,10 @@ internal fun ScmFreePlaces(item: JSONObject, compact: Boolean = false) {
     val places = item.optJSONObject("places")
     val c = MaterialTheme.colorScheme
     if (places == null) {
-        Text("Свободные места: данные недоступны", style = MaterialTheme.typography.bodySmall)
+        Text(scmTr("Свободные места: данные недоступны"), style = MaterialTheme.typography.bodySmall)
         return
     }
-    Text("Свободные места", style = MaterialTheme.typography.labelLarge, color = c.secondary)
+    Text(scmTr("Свободные места"), style = MaterialTheme.typography.labelLarge, color = c.secondary)
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         val categories = listOf(Triple("dealer", "Дилеры", R.drawable.ic_scm_crown),
             Triple("guest", "Гости", R.drawable.ic_scm_guests), Triple("ruby", "За алмазы", R.drawable.ic_scm_diamond))
@@ -393,7 +393,7 @@ internal fun ScmFreePlaces(item: JSONObject, compact: Boolean = false) {
                         Surface(Modifier.weight(1f), shape = MaterialTheme.shapes.small, color = c.surfaceVariant) {
                             Column(Modifier.padding(horizontal = 4.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 ScmGlyph(icon)
-                                Text(label, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+                                Text(scmTr(label), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
                                 Text(placeCountLabel(free), fontWeight = FontWeight.Bold, color = if (free > 0) c.primary else c.onSurfaceVariant, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge)
                             }
                         }
@@ -405,19 +405,19 @@ internal fun ScmFreePlaces(item: JSONObject, compact: Boolean = false) {
                     Surface(shape = MaterialTheme.shapes.small, color = c.surfaceVariant) {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ScmGlyph(icon)
-                            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            Text(scmTr(label), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                             Text(placeCountLabel(free), color = if (free > 0) c.primary else c.onSurfaceVariant, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
         }
-        if (places.has("tickets")) Text("Осталось билетов: ${places.optInt("tickets")}", style = MaterialTheme.typography.bodySmall)
-        if (places.optInt("dealer_seats") > places.optInt("dealer")) Text("Дилерские места ограничены остатком билетов", style = MaterialTheme.typography.bodySmall)
+        if (places.has("tickets")) Text(scmTr("Осталось билетов: ")+"${places.optInt("tickets")}", style = MaterialTheme.typography.bodySmall)
+        if (places.optInt("dealer_seats") > places.optInt("dealer")) Text(scmTr("Дилерские места ограничены остатком билетов"), style = MaterialTheme.typography.bodySmall)
         val guestMode = places.optString("guest_mode")
         if (guestMode in listOf("e", "legacy")) Text("Из них за Е / пропуск: ${places.optInt("paid_guest")}", style = MaterialTheme.typography.bodySmall)
-        if (guestMode == "random") Text("Гости: рандомайзер", style = MaterialTheme.typography.bodySmall)
-        if (guestMode == "none") Text("Гостевой набор отключён", style = MaterialTheme.typography.bodySmall)
+        if (guestMode == "random") Text(scmTr("Гости: рандомайзер"), style = MaterialTheme.typography.bodySmall)
+        if (guestMode == "none") Text(scmTr("Гостевой набор отключён"), style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -450,8 +450,8 @@ internal fun ScmName(name: String, staffRole: String?) {
         catch(_:Exception){android.widget.Toast.makeText(ctx,"Не удалось открыть Telegram. Скопируйте ID или имя.",android.widget.Toast.LENGTH_SHORT).show()}
     }
     if(handle!=null)ScmCopyText("@"+handle,"Telegram")
-    if(uid>0)ScmOutline({open("tg://user?id=$uid")},Modifier.fillMaxWidth()){Text("Открыть личный чат по Telegram ID")}
-    if(handle!=null)ScmOutline({open("https://t.me/$handle")},Modifier.fillMaxWidth()){Text("Открыть по @username")}
+    if(uid>0)ScmOutline({open("tg://user?id=$uid")},Modifier.fillMaxWidth()){Text(scmTr("Открыть личный чат по Telegram ID"))}
+    if(handle!=null)ScmOutline({open("https://t.me/$handle")},Modifier.fillMaxWidth()){Text(scmTr("Открыть по @username"))}
     if(uid>0||handle!=null)Text("Если Telegram не находит аккаунт, попробуйте другой способ. Имя пользователя может измениться; открытие по ID зависит от Telegram.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
@@ -479,7 +479,7 @@ internal fun ScmParticipant(name: String, tag: String, role: String, source: Str
 @Composable
 internal fun ScmHomeRounds(data: JSONObject, onOpen: (Int) -> Unit) {
     val rounds = data.optJSONArray("collections").objects()
-    if (rounds.isEmpty()) Text("Данные сборов пока недоступны")
+    if (rounds.isEmpty()) Text(scmTr("Данные сборов пока недоступны"))
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (useRoundColumns(maxWidth.value.toInt())) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             rounds.forEach { item -> ScmRoundPreview(item, Modifier.weight(1f), onOpen) }
@@ -498,8 +498,8 @@ private fun ScmRoundPreview(item: JSONObject, modifier: Modifier, onOpen: (Int) 
             ScmFreePlaces(item, compact = true)
             val own = item.optJSONArray("own_entries")?.length() ?: 0
             Text(if (own > 0) "Есть ваша заявка" else "Нет вашей заявки", style = MaterialTheme.typography.bodySmall)
-            item.optJSONArray("roster")?.let { Text("Участников в списке: ${it.length()}", style = MaterialTheme.typography.labelMedium) }
-            ScmButton(onClick = { onOpen(slot) }, modifier = Modifier.fillMaxWidth()) { Text("Открыть сбор") }
+            item.optJSONArray("roster")?.let { Text(scmTr("Участников в списке: ")+"${it.length()}", style = MaterialTheme.typography.labelMedium) }
+            ScmButton(onClick = { onOpen(slot) }, modifier = Modifier.fillMaxWidth()) { Text(scmTr("Открыть сбор")) }
         }
     }
 }
@@ -528,11 +528,11 @@ internal fun ScmRoleCard(title: String, subtitle: String, availability: String, 
                     Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { ScmGlyph(icon) }
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(scmTr(title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     if(subtitle.isNotBlank())Text(scmTr(subtitle), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
                 }
             }
-            Text(availability, color = if (available) c.primary else c.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
+            Text(scmTr(availability), color = if (available) c.primary else c.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
             content()
         }
     }
@@ -555,11 +555,11 @@ internal fun ScmStaffTabs(receipts: Boolean, participantCount: Int, receiptCount
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (review in listOf(false, true)) {
             val label = if (review) "Чеки ($receiptCount)" else "Участники ($participantCount)"
-            if (review == receipts) ScmButton(onClick = { onSelect(review) }, enabled = !busy, modifier = Modifier.weight(1f)) { Text(label) }
-            else ScmOutline(onClick = { onSelect(review) }, enabled = !busy, modifier = Modifier.weight(1f)) { Text(label) }
+            if (review == receipts) ScmButton(onClick = { onSelect(review) }, enabled = !busy, modifier = Modifier.weight(1f)) { Text(scmTr(label)) }
+            else ScmOutline(onClick = { onSelect(review) }, enabled = !busy, modifier = Modifier.weight(1f)) { Text(scmTr(label)) }
         }
     }
-    if (receipts) Text("Проверка заявок и докупок", color = c.secondary, style = MaterialTheme.typography.labelLarge)
+    if (receipts) Text(scmTr("Проверка заявок и докупок"), color = c.secondary, style = MaterialTheme.typography.labelLarge)
 }
 
 @Composable

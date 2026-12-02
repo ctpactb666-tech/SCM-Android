@@ -201,7 +201,7 @@ internal data class ScmTileSpec(val title:String,val subtitle:String,val icon:In
     val fraction=if(occupied!=null&&limit!=null&&limit>0)(occupied.toFloat()/limit).coerceIn(0f,1f)else 0f
     val progress by animateFloatAsState(fraction,tween(if(LocalScmMotion.current)240 else 0),label="capacity")
     Column(modifier,verticalArrangement=Arrangement.spacedBy(4.dp)){
-        Text(label,style=MaterialTheme.typography.labelSmall)
+        Text(scmTr(label),style=MaterialTheme.typography.labelSmall)
         Text(if(occupied==null||limit==null)"—" else "$occupied/$limit",color=GoldLight,fontWeight=FontWeight.SemiBold)
         LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)),color=GoldMid,trackColor=Color(0xFF294435))
     }
@@ -249,7 +249,10 @@ internal data class ScmTileSpec(val title:String,val subtitle:String,val icon:In
 @Composable internal fun ScmTabStrip(labels: List<String>, selected: Int, enabled: Boolean = true, onSelect: (Int) -> Unit) {
     val shape=RoundedCornerShape(10.dp)
     BoxWithConstraints(Modifier.fillMaxWidth().clip(shape).background(if(LocalScmStyle.current==ScmStyle.EMERALD)EmeraldBlack else MaterialTheme.colorScheme.surface).border(1.dp,MaterialTheme.colorScheme.secondary.copy(alpha=.65f),shape).padding(3.dp)){
-        val stacked=maxWidth < (labels.size * 76).dp || LocalDensity.current.fontScale > 1.3f
+        val translatedLabels = labels.map { scmTr(it) }
+        val widestLabel = translatedLabels.maxOfOrNull { it.length } ?: 0
+        val minCellWidth = (widestLabel * 7 + 24).coerceIn(76, 220).dp
+        val stacked = maxWidth < minCellWidth * labels.size || LocalDensity.current.fontScale > 1.2f
         if(stacked)Column(Modifier.selectableGroup(),verticalArrangement=Arrangement.spacedBy(3.dp)){
             labels.forEachIndexed{i,title->ScmSegment(title,i==selected,enabled,Modifier.fillMaxWidth()){onSelect(i)}}
         }else Row(Modifier.fillMaxWidth().selectableGroup(),horizontalArrangement=Arrangement.spacedBy(3.dp)){
@@ -285,7 +288,7 @@ internal data class ScmTileSpec(val title:String,val subtitle:String,val icon:In
             ScmGoldMedallion(icon,diameter=43)
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
                 Text(scmTr(title),color=GoldLight,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleMedium)
-                Text(subtitle,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(scmTr(subtitle),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if(unread>0) Badge(containerColor=GoldMid,contentColor=Color(0xFF211600)){Text(if(unread>99)"99+" else unread.toString())}
             else ScmGlyph(R.drawable.ic_scm_arrow)
@@ -297,7 +300,7 @@ internal data class ScmTileSpec(val title:String,val subtitle:String,val icon:In
     Column(Modifier.fillMaxWidth().padding(vertical=2.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp)){
         Box(Modifier.size(36.dp).background(Brush.radialGradient(listOf(Color(0x66FFD459),Color.Transparent))),contentAlignment=Alignment.Center){ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(34.dp))}
         Text("SCM Party",color=GoldLight,fontFamily=FontFamily.Serif,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.headlineSmall)
-        Text(subtitle,color=MaterialTheme.colorScheme.onSurface,textAlign=TextAlign.Center,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleLarge)
+        Text(scmTr(subtitle),color=MaterialTheme.colorScheme.onSurface,textAlign=TextAlign.Center,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleLarge)
     }
 }
 
