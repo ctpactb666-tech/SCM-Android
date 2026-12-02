@@ -34,18 +34,20 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 import org.json.JSONArray
 
-@Composable internal fun ColumnScope.GoldChats(token:String,role:String?,foreground:Boolean,supportOnly:Boolean=false,actorId:Long=0,onBack:()->Unit={}){
+@Composable internal fun ColumnScope.GoldChats(token:String,role:String?,foreground:Boolean,supportOnly:Boolean=false,actorId:Long=0,onBack:()->Unit={},noticeRoom:String="",noticeMessage:Long=0){
     if(!supportOnly){
         if(actorId<=0){LinearProgressIndicator(Modifier.fillMaxWidth());return}
         val common=remember(token){json("id" to "scm","kind" to "public","title" to "SCM CHAT")}
-        key(token,actorId){GoldRoom(token,common,actorId,role,foreground,onBack,{})}
+        key(token,actorId){GoldRoom(token,common,actorId,role,foreground,onBack,{},focusMessage=noticeMessage)}
         return
     }
     var rooms by remember(token,supportOnly){mutableStateOf<List<JSONObject>>(emptyList())};var loaded by remember(token){mutableStateOf(false)};var active by remember(token,supportOnly){mutableStateOf<JSONObject?>(null)};var uid by remember(token){mutableLongStateOf(0)};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var create by remember{mutableStateOf(false)};var archived by remember{mutableStateOf<List<JSONObject>?>(null)};var deleteArchived by remember{mutableStateOf<JSONObject?>(null)};val scope=rememberCoroutineScope()
     suspend fun load(){val r=goldAction(token,"chat","rooms").rows("rooms");rooms=r;loaded=true;active?.let{a->active=r.firstOrNull{it.str("id")==a.str("id")}}}
-    LaunchedEffect(token,foreground){if(!foreground)return@LaunchedEffect;while(true){try{uid=goldAction(token,"chat","profile").optLong("uid");goldAction(token,"chat","heartbeat");load();error=""}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)};delay(15000)}}
+    LaunchedEffect(token,foreground){if(!foreground)return@LaunchedEffect;while(true){try{uid=if(actorId>0)actorId else goldAction(token,"chat","profile").optLong("uid");load();goldAction(token,"chat","heartbeat");error=""}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)};delay(15000)}}
+    var noticeHandled by remember(noticeRoom,noticeMessage){mutableStateOf(false)}
+    LaunchedEffect(loaded,noticeRoom,noticeMessage){if(loaded&&!noticeHandled&&noticeRoom.isNotBlank()){noticeHandled=true;active=rooms.firstOrNull{it.str("kind")=="support"&&it.str("id")==noticeRoom}}}
     BackHandler(active!=null){active=null}
-    if(active!=null){val r=active!!;key(r.str("id")){GoldRoom(token,r,uid,role,foreground,{active=null},{scope.launch{try{load()}catch(e:Exception){error=goldError(e)}}})};return}
+    if(active!=null){val r=active!!;key(r.str("id")){GoldRoom(token,r,uid,role,foreground,{active=null},{scope.launch{try{load()}catch(e:Exception){error=goldError(e)}}},focusMessage=if(noticeRoom==r.str("id"))noticeMessage else 0L)};return}
     val ownSupport=rooms.firstOrNull{it.str("kind")=="support"&&it.optLong("owner")==uid}
     val common=rooms.firstOrNull{it.str("id")=="scm"}
     LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=8.dp)){
@@ -58,7 +60,7 @@ import org.json.JSONArray
     }
 
 }
-@Composable private fun ColumnScope.GoldRoom(token:String,room:JSONObject,uid:Long,role:String?,foreground:Boolean,back:()->Unit,changed:()->Unit){
+@Composable private fun ColumnScope.GoldRoom(token:String,room:JSONObject,uid:Long,role:String?,foreground:Boolean,back:()->Unit,changed:()->Unit,focusMessage:Long=0){
     val id=room.str("id");val scope=rememberCoroutineScope();var messages by remember{mutableStateOf<List<JSONObject>>(emptyList())};var pinned by remember{mutableLongStateOf(0)};var input by rememberSaveable(id){mutableStateOf("")};var reply by remember{mutableStateOf<JSONObject?>(null)};var edit by remember{mutableStateOf<JSONObject?>(null)};var selected by remember{mutableStateOf<JSONObject?>(null)};var search by remember{mutableStateOf("")};var searchOpen by rememberSaveable(id){mutableStateOf(false)};var query by remember{mutableStateOf("")};var before by remember{mutableLongStateOf(0)};var next by remember{mutableLongStateOf(0)};var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var confirm by remember{mutableStateOf<Pair<String,JSONObject>?>(null)};var manage by remember{mutableStateOf(false)};var audit by remember{mutableStateOf<List<JSONObject>?>(null)};var moderation by remember{mutableStateOf(false)};var moderationTab by remember{mutableIntStateOf(0)};val list=rememberLazyListState()
     val ctx=LocalContext.current
     val composerFocus=remember{FocusRequester()}
@@ -140,8 +142,10 @@ import org.json.JSONArray
     val compactHeight=configuration.screenHeightDp<480
     val last=displayMessages.lastOrNull()?.optLong("id")?:0
     var previousLast by remember(id){mutableLongStateOf(0)}
-    LaunchedEffect(last,before,query){
+    var focusHandled by remember(focusMessage){mutableStateOf(false)}
+    LaunchedEffect(last,before,query,focusMessage,messagesLoaded){
         if(displayMessages.isNotEmpty()&&before==0L&&query.isBlank()){
+            if(!focusHandled&&focusMessage>0){focusHandled=true;val index=displayMessages.indexOfFirst{it.optLong("id")==focusMessage};if(index>=0){list.scrollToItem(index);previousLast=last;return@LaunchedEffect}}
             val visible=list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
             if(previousLast==0L||last<0)list.scrollToItem(displayMessages.lastIndex)
             else if(visible>=displayMessages.lastIndex-2 && last!=previousLast){if(motion)list.animateScrollToItem(displayMessages.lastIndex)else list.scrollToItem(displayMessages.lastIndex)}

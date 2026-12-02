@@ -261,14 +261,14 @@ class MainActivity : FragmentActivity() {
     }
     private var notificationSlot by mutableStateOf(0)
     private var updateOpenSignal by mutableIntStateOf(0)
-    private var staffNotice by mutableStateOf<StaffNoticeTarget?>(null)
-    private var staffNoticeSequence=0
-    private fun readStaffNotice(intent:Intent){if(intent.getBooleanExtra("scm_staff_receipt",false)){val s=validCollectionSlot(intent.getIntExtra(ScmNotifications.EXTRA_SLOT,0));val uid=intent.getLongExtra("scm_target_uid",0);if(s in 1..2&&uid!=0L)staffNotice=StaffNoticeTarget(s,uid,intent.getLongExtra("scm_topup_id",0),++staffNoticeSequence,intent.getStringExtra("scm_staff_event").orEmpty())}}
+    private var goldNotice by mutableStateOf<GoldNoticeRoute?>(null)
+    private var noticeSequence=0
+    private fun readGoldNotice(intent:Intent){goldNotice=goldNoticeFromIntent(intent,++noticeSequence)}
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         if(intent.getBooleanExtra("scm_open_updates",false)) updateOpenSignal++
-        readStaffNotice(intent)
+        readGoldNotice(intent)
         notificationSlot=if(intent.getBooleanExtra("scm_staff_receipt",false))0 else validCollectionSlot(intent.getIntExtra(ScmNotifications.EXTRA_SLOT,0))
     }
     override fun onResume() {
@@ -283,7 +283,7 @@ class MainActivity : FragmentActivity() {
             window.navigationBarColor = android.graphics.Color.TRANSPARENT
         }
         if(intent.getBooleanExtra("scm_open_updates",false)) updateOpenSignal++
-        readStaffNotice(intent)
+        readGoldNotice(intent)
         notificationSlot=if(intent.getBooleanExtra("scm_staff_receipt",false))0 else validCollectionSlot(intent.getIntExtra(ScmNotifications.EXTRA_SLOT,0))
         ScmNotifications.channels(this)
         GoldPush.channels(this)
@@ -309,7 +309,7 @@ class MainActivity : FragmentActivity() {
             }
             ScmTheme(light) {
                 CompositionLocalProvider(LocalScmMotion provides (motion&&foreground)){
-                    GoldParty(vault, foreground, notificationSlot, updateOpenSignal, staffNotice, staffAccess, staffAuthMessage, ::authenticateStaff, ::lockStaff, { uid -> staffPinRevision;staffPins.has(uid) }, ::submitStaffPin, BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)==BiometricManager.BIOMETRIC_SUCCESS, getSystemService(android.app.KeyguardManager::class.java)?.isDeviceSecure==true, motion, { enabled -> motion=enabled;appearance.edit().putBoolean("motion",enabled).apply() })
+                    GoldParty(vault, foreground, goldNotice, {seq->if(goldNotice?.sequence==seq)goldNotice=null}, staffAccess, staffAuthMessage, ::authenticateStaff, ::lockStaff, { uid -> staffPinRevision;staffPins.has(uid) }, ::submitStaffPin, BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)==BiometricManager.BIOMETRIC_SUCCESS, getSystemService(android.app.KeyguardManager::class.java)?.isDeviceSecure==true, motion, { enabled -> motion=enabled;appearance.edit().putBoolean("motion",enabled).apply() })
                 }
             }
         }

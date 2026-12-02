@@ -325,6 +325,14 @@ class GoldEmeraldUiTest {
         rule.runOnIdle{assertEquals("move",action)}
     }
     @Test fun notificationCardOpensExactReceipt(){
+        val route=goldNoticeRoute("chat",0,"scm","chat:42",0,0,1)!!
+        check(route.kind=="chat"&&route.messageId==42L&&route.room=="scm")
+        check(goldNoticeRoute("chat",0,"other","chat:42",0,0,1)?.kind=="notifications")
+        check(goldNoticeRoute("staff_receipt",2,"","staff_receipt:abc",-123,0,2)?.staff?.uid==-123L)
+        check(goldNoticeRoute("staff_receipt",3,"","staff_receipt:abc",123,0,3)==null)
+        check(goldNoticeRoute("support",0,"support_123","chat:44",0,0,4)?.room=="support_123")
+        check(goldNoticeRoute("reminder_10",2,"","event",0,0,5)?.slot==2)
+        check(goldNoticeRoute("chat",0,"scm","test:chat",0,0,6)?.kind=="notifications")
         var selected=0L
         var acknowledged=0
         rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){

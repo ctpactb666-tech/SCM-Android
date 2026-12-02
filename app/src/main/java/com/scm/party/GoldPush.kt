@@ -20,6 +20,8 @@ import com.google.firebase.messaging.RemoteMessage
 import com.google.android.gms.tasks.Tasks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import org.json.JSONObject
@@ -29,35 +31,66 @@ internal fun staffApplicationTarget(row:org.json.JSONObject)=StaffNoticeTarget(r
 internal object GoldPush {
     internal const val CHANNEL="scm_gold_events"
     private const val SILENT="scm_gold_silent"
+    private const val PUSH_TAG="scm_gold_push_work"
+    private val feedLock=Mutex()
     private val categories=linkedMapOf("collection" to "Сборы и напоминания","chat" to "Сообщения чатов","support" to "Поддержка","receipt" to "Результат проверки моего чека","staff_receipt" to "Администрация · новый чек","reminder_15" to "Сбор · 15 минут","reminder_10" to "Сбор · 10 минут","reminder_5" to "Сбор · 5 минут","update" to "Обновления приложения")
     fun soundCategories()=categories.toMap()
     fun categoryChannel(kind:String)=when(kind){"reminder","collection_opened","collection"->"scm_gold_collection";"chat"->"scm_gold_chat";"support"->"scm_gold_support";"receipt"->"scm_gold_receipt";"staff_receipt"->"scm_gold_staff_receipt";"reminder_15"->"scm_gold_reminder_15";"reminder_10"->"scm_gold_reminder_10";"reminder_5"->"scm_gold_reminder_5";"update"->"scm_gold_update";else->CHANNEL}
     fun channels(ctx:Context){val manager=ctx.getSystemService(NotificationManager::class.java);manager.createNotificationChannel(NotificationChannel(CHANNEL,"SCM Party · уведомления",NotificationManager.IMPORTANCE_HIGH).apply{enableVibration(true);setSound(android.net.Uri.parse("android.resource://${ctx.packageName}/${R.raw.scm_reminder}"),android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION).build());lockscreenVisibility=Notification.VISIBILITY_PUBLIC});manager.createNotificationChannel(NotificationChannel(SILENT,"SCM Party · без звука",NotificationManager.IMPORTANCE_DEFAULT).apply{setSound(null,null);lockscreenVisibility=Notification.VISIBILITY_PRIVATE});categories.forEach{(kind,label)->manager.createNotificationChannel(NotificationChannel(categoryChannel(kind),"SCM · $label",NotificationManager.IMPORTANCE_HIGH).apply{enableVibration(true);vibrationPattern=when(kind){"reminder_15"->longArrayOf(0,350,180,350);"reminder_10"->longArrayOf(0,550,160,550,160,550);"reminder_5"->longArrayOf(0,850,130,850,130,850,130,850);"staff_receipt"->longArrayOf(0,250,100,250,100,400);else->longArrayOf(0,180,120,180)};val raw=when(kind){"collection"->R.raw.scm_reminder;"reminder_15"->R.raw.scm_alert15;"reminder_10"->R.raw.scm_alert10;"reminder_5"->R.raw.scm_alert5;"staff_receipt"->R.raw.scm_staffproof;"receipt"->R.raw.scm_userproof;else->0};setSound(if(raw!=0)android.net.Uri.parse("android.resource://${ctx.packageName}/$raw")else android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION),android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION).build());lockscreenVisibility=Notification.VISIBILITY_PRIVATE})}}
     fun channelSettings(ctx:Context,kind:String="")=Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,ctx.packageName).putExtra(android.provider.Settings.EXTRA_CHANNEL_ID,categoryChannel(kind))
-    fun deliveryStatus(ctx:Context):String {
+    fun deliveryStatus(ctx:Context,serverPush:Boolean?=null):String {
         channels(ctx)
         if(!ScmNotifications.allowed(ctx))return "Уведомления запрещены в Android. Разрешите их в настройках приложения."
         val channel=ctx.getSystemService(NotificationManager::class.java).getNotificationChannel(CHANNEL)
         if(channel.importance==NotificationManager.IMPORTANCE_NONE)return "Канал SCM Party отключён в Android."
         if(FirebaseApp.getApps(ctx).isEmpty())return "Мгновенная доставка Push не настроена в этой сборке. Фоновая проверка может задерживаться, особенно при заблокированном экране."
+        if(serverPush==false)return "Сервер SCM не настроен для мгновенных Push. Фоновая проверка может задерживаться."
         if(prefs(ctx).getString("registered",null)==null)return "Устройство ещё не зарегистрировано для Push. Проверьте интернет и обновите данные."
-        return "Устройство зарегистрировано для Push. Показ на экране блокировки, звук и режим «Не беспокоить» управляются Android."
+        if(serverPush==null)return "Устройство зарегистрировано. Состояние Push на сервере пока не проверено."
+        return "Устройство зарегистрировано, сервер настроен для Push. Показ, звук и режим «Не беспокоить» управляются Android."
     }
-    fun schedule(ctx:Context){if(goldVault(ctx).read()==null)return;val constraints=Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build();val p=PeriodicWorkRequestBuilder<GoldPushWorker>(15,TimeUnit.MINUTES).setConstraints(constraints).build();WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("gold_periodic",ExistingPeriodicWorkPolicy.KEEP,p);enqueue(ctx)}
-    fun enqueue(ctx:Context,event:String=""){if(goldVault(ctx).read()==null)return;val b=OneTimeWorkRequestBuilder<GoldPushWorker>().setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).setInputData(workDataOf("event" to event));if(event.isNotBlank()&&Build.VERSION.SDK_INT>=31)b.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST);WorkManager.getInstance(ctx).enqueueUniqueWork("gold_sync",ExistingWorkPolicy.APPEND_OR_REPLACE,b.build())}
+    fun schedule(ctx:Context){
+        if(goldVault(ctx).read()==null)return
+        val constraints=Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+        val p=PeriodicWorkRequestBuilder<GoldPushWorker>(15,TimeUnit.MINUTES).setConstraints(constraints).addTag(PUSH_TAG).build()
+        WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("gold_periodic",ExistingPeriodicWorkPolicy.KEEP,p)
+        enqueueRegistration(ctx)
+        enqueue(ctx)
+    }
+    fun enqueueRegistration(ctx:Context){
+        if(goldVault(ctx).read()==null||FirebaseApp.getApps(ctx).isEmpty())return
+        val work=OneTimeWorkRequestBuilder<GoldPushRegisterWorker>().setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).addTag(PUSH_TAG).build()
+        WorkManager.getInstance(ctx).enqueueUniqueWork("gold_register",ExistingWorkPolicy.KEEP,work)
+    }
+    fun enqueue(ctx:Context,event:String=""){
+        if(goldVault(ctx).read()==null)return
+        val b=OneTimeWorkRequestBuilder<GoldPushWorker>().setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).setInputData(workDataOf("event" to event)).addTag(PUSH_TAG)
+        if(event.isNotBlank()&&Build.VERSION.SDK_INT>=31)b.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+        // Do not append work every five seconds to a potentially long queue. A real FCM event has its own expedited job.
+        val name=if(event.isBlank())"gold_sync" else "gold_event:"+event.take(128)
+        WorkManager.getInstance(ctx).enqueueUniqueWork(name,ExistingWorkPolicy.KEEP,b.build())
+    }
     private fun prefs(ctx:Context)=ctx.getSharedPreferences("scm_gold_push",Context.MODE_PRIVATE)
-    fun clear(ctx:Context){WorkManager.getInstance(ctx).cancelUniqueWork("gold_sync");WorkManager.getInstance(ctx).cancelUniqueWork("gold_periodic");NotificationManagerCompat.from(ctx).cancelAll();prefs(ctx).edit().clear().apply()}
+    fun clear(ctx:Context){WorkManager.getInstance(ctx).cancelAllWorkByTag(PUSH_TAG);WorkManager.getInstance(ctx).cancelUniqueWork("gold_register");WorkManager.getInstance(ctx).cancelUniqueWork("gold_sync");WorkManager.getInstance(ctx).cancelUniqueWork("gold_periodic");NotificationManagerCompat.from(ctx).cancelAll();prefs(ctx).edit().clear().apply()}
     fun test(ctx:Context,kind:String="",sound:Boolean=true,preview:Boolean=true){if(ScmNotifications.allowed(ctx))show(ctx,"test:$kind",0,"Проверка уведомлений","${categories[kind]?:"SCM Party"} · звук, вибрация и показ",sound,preview,kind)}
-    private fun show(ctx:Context,id:String,slot:Int,title:String,text:String,sound:Boolean,preview:Boolean,kind:String="",targetUid:Long=0,topupId:Long=0):Boolean{if(!ScmNotifications.allowed(ctx))return false;if(Build.VERSION.SDK_INT>=33&&ContextCompat.checkSelfPermission(ctx,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)return false;channels(ctx);val intent=Intent(ctx,MainActivity::class.java).putExtra(ScmNotifications.EXTRA_SLOT,slot).putExtra("scm_open_updates",id.startsWith("update:")).putExtra("scm_staff_receipt",kind=="staff_receipt"&&targetUid!=0L).putExtra("scm_target_uid",targetUid).putExtra("scm_topup_id",topupId).putExtra("scm_staff_event",if(kind=="staff_receipt")id else "");val pi=PendingIntent.getActivity(ctx,id.hashCode(),intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE);val activeChannel=ctx.getSystemService(NotificationManager::class.java).getNotificationChannel(if(sound)categoryChannel(kind) else SILENT);if(activeChannel==null||activeChannel.importance==NotificationManager.IMPORTANCE_NONE)return false;val public=NotificationCompat.Builder(ctx,if(sound)categoryChannel(kind) else SILENT).setSmallIcon(R.drawable.ic_scm_notification).setContentTitle("SCM Party").setContentText("Новое уведомление").build();val n=NotificationCompat.Builder(ctx,if(sound)categoryChannel(kind) else SILENT).setSmallIcon(R.drawable.ic_scm_notification).setLargeIcon(android.graphics.BitmapFactory.decodeResource(ctx.resources,R.drawable.scm_logo)).setColor(0xFFC6A344.toInt()).setContentTitle(title).setContentText(text).setContentIntent(pi).setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_EVENT).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setAutoCancel(kind!="staff_receipt").setVisibility(if(preview)NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(public).build();return try { NotificationManagerCompat.from(ctx).notify(id,id.hashCode(),n);true } catch (_:SecurityException) { false }}
-    suspend fun sync(ctx:Context,event:String):Boolean {
-        val token=goldVault(ctx).read()?:return true;val p=prefs(ctx);val now=System.currentTimeMillis()/1000
-        try{if(FirebaseApp.getApps(ctx).isNotEmpty()){
-            val push=withContext(Dispatchers.IO){Tasks.await(FirebaseMessaging.getInstance().token,15,TimeUnit.SECONDS)}
-            val installation=p.getString("installation",null)?:UUID.randomUUID().toString().replace("-","").also{p.edit().putString("installation",it).apply()}
-            val marker=java.security.MessageDigest.getInstance("SHA-256").digest((token+push+BuildConfig.VERSION_CODE).toByteArray()).joinToString(""){"%02x".format(it.toInt() and 255)}
-            if(marker!=p.getString("registered",null)){goldAction(token,"chat","device_register",json("installation" to installation,"push_token" to push,"version_code" to BuildConfig.VERSION_CODE));p.edit().putString("registered",marker).apply()}
-        }}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){/* polling remains a best-effort fallback */}
-        val feed=goldAction(token,"chat","notifications");if(goldVault(ctx).read()!=token)return true
+    private fun show(ctx:Context,id:String,slot:Int,title:String,text:String,sound:Boolean,preview:Boolean,kind:String="",targetUid:Long=0,topupId:Long=0,room:String=""):Boolean{if(!ScmNotifications.allowed(ctx))return false;if(Build.VERSION.SDK_INT>=33&&ContextCompat.checkSelfPermission(ctx,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)return false;channels(ctx);val intent=Intent(ctx,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("scm_notice_kind",kind).putExtra("scm_notice_event",id).putExtra("scm_notice_room",room).putExtra(ScmNotifications.EXTRA_SLOT,slot).putExtra("scm_open_updates",id.startsWith("update:")).putExtra("scm_staff_receipt",kind=="staff_receipt"&&targetUid!=0L).putExtra("scm_target_uid",targetUid).putExtra("scm_topup_id",topupId).putExtra("scm_staff_event",if(kind=="staff_receipt")id else "");val pi=PendingIntent.getActivity(ctx,id.hashCode(),intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE);val activeChannel=ctx.getSystemService(NotificationManager::class.java).getNotificationChannel(if(sound)categoryChannel(kind) else SILENT);if(activeChannel==null||activeChannel.importance==NotificationManager.IMPORTANCE_NONE)return false;val public=NotificationCompat.Builder(ctx,if(sound)categoryChannel(kind) else SILENT).setSmallIcon(R.drawable.ic_scm_notification).setContentTitle("SCM Party").setContentText("Новое уведомление").build();val n=NotificationCompat.Builder(ctx,if(sound)categoryChannel(kind) else SILENT).setSmallIcon(R.drawable.ic_scm_notification).setLargeIcon(android.graphics.BitmapFactory.decodeResource(ctx.resources,R.drawable.scm_logo)).setColor(0xFFC6A344.toInt()).setContentTitle(title).setContentText(text).setContentIntent(pi).setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_EVENT).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setAutoCancel(kind!="staff_receipt").setVisibility(if(preview)NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(public).build();return try { NotificationManagerCompat.from(ctx).notify(id,id.hashCode(),n);true } catch (_:SecurityException) { false }}
+    suspend fun register(ctx:Context){
+        val token=goldVault(ctx).read()?:return
+        if(FirebaseApp.getApps(ctx).isEmpty())return
+        val p=prefs(ctx)
+        val push=withContext(Dispatchers.IO){Tasks.await(FirebaseMessaging.getInstance().token,15,TimeUnit.SECONDS)}
+        if(goldVault(ctx).read()!=token)return
+        val installation=p.getString("installation",null)?:UUID.randomUUID().toString().replace("-","").also{p.edit().putString("installation",it).apply()}
+        val marker=java.security.MessageDigest.getInstance("SHA-256").digest((token+push+BuildConfig.VERSION_CODE).toByteArray()).joinToString(""){"%02x".format(it.toInt() and 255)}
+        if(marker!=p.getString("registered",null)){
+            goldAction(token,"chat","device_register",json("installation" to installation,"push_token" to push,"version_code" to BuildConfig.VERSION_CODE))
+            if(goldVault(ctx).read()==token)p.edit().putString("registered",marker).apply()
+        }
+    }
+    suspend fun sync(ctx:Context,event:String):Boolean = feedLock.withLock {
+        val token=goldVault(ctx).read()?:return@withLock true
+        val p=prefs(ctx);val now=System.currentTimeMillis()/1000
+        val feed=goldAction(token,"chat","notifications");if(goldVault(ctx).read()!=token)return@withLock true
         val settings=feed.optJSONObject("settings")?:JSONObject()
         val manager=ctx.getSystemService(NotificationManager::class.java)
         if(feed.has("active_staff_tasks")){
@@ -66,19 +99,20 @@ internal object GoldPush {
             manager.activeNotifications.filter{it.tag?.startsWith("staff_receipt:")==true&&it.tag !in active}.forEach{manager.cancel(it.tag,it.id)}
         }
         val seen=p.getStringSet("seen",emptySet()).orEmpty().toMutableSet();val cutoff=p.getLong("cutoff",now);val valid=feed.rows("notifications").filter{it.str("kind")!="update"&&!it.optBoolean("read")&&it.optDouble("expires")>now&&(it.str("id")==event||it.optDouble("created")>=cutoff||it.str("kind") in listOf("reminder","staff_receipt"))}
-        if(ScmNotifications.allowed(ctx)){valid.forEach{n->val id=n.str("id");if(id.isNotBlank()&&id !in seen){if(show(ctx,id,n.optInt("slot"),n.str("title"),n.str("body"),settings.optBoolean("sound",true),settings.optBoolean("lockscreen_preview"),if(n.str("kind")=="reminder"&&n.optInt("minutes") in listOf(5,10,15))"reminder_${n.optInt("minutes")}" else n.str("kind"),n.optLong("target_uid"),n.optLong("topup_id")))seen.add(id)}};p.edit().putStringSet("seen",seen.intersect(feed.rows("notifications").map{it.str("id")}.toSet())).apply()}
+        if(ScmNotifications.allowed(ctx)){valid.forEach{n->val id=n.str("id");if(id.isNotBlank()&&id !in seen){if(show(ctx,id,n.optInt("slot"),n.str("title"),n.str("body"),settings.optBoolean("sound",true),settings.optBoolean("lockscreen_preview"),if(n.str("kind")=="reminder"&&n.optInt("minutes") in listOf(5,10,15))"reminder_${n.optInt("minutes")}" else n.str("kind"),n.optLong("target_uid"),n.optLong("topup_id"),n.str("room")))seen.add(id)}};p.edit().putStringSet("seen",seen.intersect(feed.rows("notifications").map{it.str("id")}.toSet())).apply()}
         p.edit().putLong("cutoff",cutoff).apply()
         // Release discovery is independent of the notification feed expiry/cutoff.
-        if(settings.optBoolean("updates",true)&&!BuildConfig.DEBUG){
+        if((event.isBlank()||event.startsWith("update:"))&&settings.optBoolean("updates",true)&&!BuildConfig.DEBUG){
             val r=goldAction(token,"chat","release_latest",json("version_code" to BuildConfig.VERSION_CODE)).optJSONObject("release")
             val code=r?.optLong("version_code")?:0L
             if(goldVault(ctx).read()==token&&code>BuildConfig.VERSION_CODE&&code>p.getLong("notified_release",0L)){
                 if(show(ctx,"update:$code",0,"Обновление SCM Party","Доступна версия ${r?.str("version_name").orEmpty()}",settings.optBoolean("sound",true),settings.optBoolean("lockscreen_preview"),"update"))p.edit().putLong("notified_release",code).apply()
             }
         }
-        return true
+        true
     }
 }
+class GoldPushRegisterWorker(ctx:Context,params:WorkerParameters):CoroutineWorker(ctx,params){override suspend fun doWork():Result=try{GoldPush.register(applicationContext);Result.success()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:ApiError){if(e.status in listOf(401,403))Result.success()else Result.retry()}catch(_:Exception){Result.retry()}}
 class GoldPushWorker(ctx:Context,params:WorkerParameters):CoroutineWorker(ctx,params){override suspend fun doWork():Result=try{GoldPush.sync(applicationContext,inputData.getString("event").orEmpty());Result.success()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:ApiError){if(e.status==401||(e.status==403&&e.detail=="access_denied")){goldVault(applicationContext).clear();GoldPush.clear(applicationContext);Result.success()}else Result.retry()}catch(_:Exception){Result.retry()}}
-class GoldFirebaseService:FirebaseMessagingService(){override fun onNewToken(token:String){GoldPush.enqueue(this)};override fun onMessageReceived(message:RemoteMessage){if(message.data["type"]=="refresh")GoldPush.enqueue(this,message.data["event"].orEmpty())}}
+class GoldFirebaseService:FirebaseMessagingService(){override fun onNewToken(token:String){GoldPush.enqueueRegistration(this);GoldPush.enqueue(this)};override fun onMessageReceived(message:RemoteMessage){if(message.data["type"]=="refresh")GoldPush.enqueue(this,message.data["event"].orEmpty())}}
 class GoldBootReceiver:android.content.BroadcastReceiver(){override fun onReceive(context:Context,intent:Intent){GoldPush.schedule(context)}}

@@ -39,11 +39,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-@Composable internal fun GoldParty(vault:TokenVault, foreground:Boolean, notificationSlot:Int, updateSignal:Int, staffNotice:StaffNoticeTarget?, staffAccess:StaffAccess, staffAuthMessage:String, authenticate:(StaffIdentity,Boolean)->Unit, lockStaff:()->Unit, hasStaffPin:(Long)->Boolean, submitStaffPin:(StaffIdentity,String,Boolean)->Unit, staffBiometric:Boolean, staffDeviceSecure:Boolean, motion:Boolean, onMotion:(Boolean)->Unit) {
+@Composable internal fun GoldParty(vault:TokenVault, foreground:Boolean, notice:GoldNoticeRoute?, consumeNotice:(Int)->Unit, staffAccess:StaffAccess, staffAuthMessage:String, authenticate:(StaffIdentity,Boolean)->Unit, lockStaff:()->Unit, hasStaffPin:(Long)->Boolean, submitStaffPin:(StaffIdentity,String,Boolean)->Unit, staffBiometric:Boolean, staffDeviceSecure:Boolean, motion:Boolean, onMotion:(Boolean)->Unit) {
     val ctx=LocalContext.current
     val prefs=remember { ctx.getSharedPreferences("scm_gold_setup",Context.MODE_PRIVATE) }
     var configured by remember { mutableStateOf(prefs.getBoolean("done",false)) }
-    var splash by remember { mutableStateOf(true) }
+    var splash by remember { mutableStateOf(notice==null||vault.read()==null) }
     var token by remember { mutableStateOf(vault.read()) }
     var challenge by remember { mutableStateOf<JSONObject?>(null) }
     var home by remember { mutableStateOf<JSONObject?>(null) }
@@ -68,6 +68,7 @@ import org.json.JSONObject
     var staffPending by remember(token){mutableStateOf<Int?>(null)}
     var staffTasks by remember(token){mutableStateOf<List<JSONObject>>(emptyList())}
     var staffFromCollections by remember(token){mutableStateOf(false)}
+    var chatFocus by remember(token){mutableStateOf<GoldNoticeRoute?>(null)}
     var availableVersion by remember(token){mutableStateOf("")}
     var authHealth by remember { mutableStateOf<Boolean?>(null) }
     val scope=rememberCoroutineScope()
@@ -80,7 +81,7 @@ import org.json.JSONObject
     }
     val profile=home?.optJSONObject("profile")
     val role=profile?.str("role")
-    fun clear(){ctx.stopService(Intent(ctx,GoldRosterOverlay::class.java));artworkRequest=null;artworkSelection=null;lockStaff();actorId=0;unreadChats=0;vault.clear();GoldPush.clear(ctx);token=null;home=null;verified=false;challenge=null;page=ScmPage.HOME;sub="";slot=0;error=""}
+    fun clear(){notice?.let{consumeNotice(it.sequence)};chatFocus=null;ctx.stopService(Intent(ctx,GoldRosterOverlay::class.java));artworkRequest=null;artworkSelection=null;lockStaff();actorId=0;unreadChats=0;vault.clear();GoldPush.clear(ctx);token=null;home=null;verified=false;challenge=null;page=ScmPage.HOME;sub="";slot=0;error=""}
     suspend fun logout(){val current=token;busy=true;logoutNotice="";clear();try{if(current!=null)gold("/auth/logout",current,JSONObject())}catch(e:CancellationException){throw e}catch(e:Exception){logoutNotice="Вы вышли на этом устройстве. Сервер не подтвердил завершение сеанса."}finally{busy=false}}
     suspend fun refresh(){
         val current=token?:return
@@ -110,7 +111,7 @@ import org.json.JSONObject
         }finally{refreshLock.unlock()}
     }
     fun updateIdentity(value:JSONObject){identityRevision++;identityData=value}
-    fun openPage(p:ScmPage){staffFromCollections=false;if(p==ScmPage.STAFF&&!isStaffRole(role))return;if(p!=ScmPage.STAFF){if(!staffAccess.retainOnNavigation(staffIdentity(actorId,role,token)))lockStaff();pendingStaffNotice=null};page=p;sub="";slot=0;error="";staffSection="";staffInitialSlot=1}
+    fun openPage(p:ScmPage){chatFocus=null;staffFromCollections=false;if(p==ScmPage.STAFF&&!isStaffRole(role))return;if(p!=ScmPage.STAFF){if(!staffAccess.retainOnNavigation(staffIdentity(actorId,role,token)))lockStaff();pendingStaffNotice=null};page=p;sub="";slot=0;error="";staffSection="";staffInitialSlot=1}
     fun openCollectionStaff(section:String){
         if(!isStaffRole(role))return
         openPage(ScmPage.STAFF);staffFromCollections=true;staffSection=section;pendingStaffNotice=null
@@ -135,17 +136,33 @@ import org.json.JSONObject
         while(true){try{unreadChats=if(page==ScmPage.CHAT&&sub!="support")0 else goldAction(t,"chat","rooms").rows("rooms").firstOrNull{it.str("id")=="scm"}?.optInt("unread")?.coerceIn(0,999)?:0}catch(e:CancellationException){throw e}catch(_:Exception){unreadChats=0};delay(20000)}
     }
     LaunchedEffect(challenge,foreground){val c=challenge?:return@LaunchedEffect;if(!foreground)return@LaunchedEffect;while(challenge==c){try{val r=gold("/auth/exchange",data=json("challenge" to c.str("challenge"),"device_secret" to c.str("device_secret")));if(challenge!=c)break;if(r.str("status")=="approved"){val t=r.getString("access_token");vault.save(t);token=t;challenge=null;verified=true;error="";break}else if(r.str("status")=="pending")error=""}catch(e:CancellationException){throw e}catch(e:ApiError){if(e.status in listOf(401,403)){challenge=null;error=if(e.status==401)"Код входа истёк. Нажмите «Перейти в SCM Bot» ещё раз." else goldError(e);break}else error=goldError(e)}catch(e:Exception){error=goldError(e)};delay(3000)}}
-    LaunchedEffect(notificationSlot){if(notificationSlot in 1..2){openPage(ScmPage.COLLECTIONS);slot=notificationSlot}}
-    LaunchedEffect(staffNotice,role){if(staffNotice!=null&&isStaffRole(role))openApplication(staffNotice)}
+    fun openNotice(target:GoldNoticeRoute){
+        when(target.kind){
+            "staff_receipt"->if(isStaffRole(role))target.staff?.let{openApplication(it)}
+            "chat","support"->{openPage(ScmPage.CHAT);sub=if(target.kind=="support")"support" else "";chatFocus=target}
+            "update"->{openPage(ScmPage.PROFILE);sub="updates"}
+            "receipt"->{openPage(ScmPage.PROFILE);sub="receipts"}
+            "collection"->{openPage(ScmPage.COLLECTIONS);slot=target.slot}
+            else->{openPage(ScmPage.PROFILE);sub="notifications"}
+        }
+    }
+    LaunchedEffect(notice,token,home!=null,actorId,role,configured,verified){
+        val target=notice?:return@LaunchedEffect
+        if(!configured||token==null||home==null||actorId<=0||verified)return@LaunchedEffect
+        openNotice(target);consumeNotice(target.sequence)
+    }
+    LaunchedEffect(token,foreground,configured,role){
+        if(token==null||!foreground||!configured)return@LaunchedEffect
+        while(true){GoldPush.enqueue(ctx);delay(if(isStaffRole(role))5000 else 10000)}
+    }
     LaunchedEffect(token,foreground,role){
         val current=token
         if(current==null||!foreground||!isStaffRole(role)){staffPending=null;staffTasks=emptyList();return@LaunchedEffect}
         while(true){
             refreshApplications(current)
-            GoldPush.enqueue(ctx);delay(5000)
+            delay(5000)
         }
     }
-    LaunchedEffect(updateSignal){if(updateSignal>0){openPage(ScmPage.PROFILE);sub="updates"}}
     LaunchedEffect(token,foreground,configured){val t=token?:return@LaunchedEffect;if(!foreground||!configured)return@LaunchedEffect;while(true){try{val r=goldAction(t,"chat","release_latest",json("version_code" to BuildConfig.VERSION_CODE)).optJSONObject("release");availableVersion=r?.takeIf{it.optLong("version_code")>BuildConfig.VERSION_CODE}?.str("version_name").orEmpty()}catch(e:CancellationException){throw e}catch(_:Exception){availableVersion=""};delay(60000)}}
     fun goBack(){if(page==ScmPage.STAFF&&staffFromCollections){if(staffSection in listOf("receipts","topup")&&pendingStaffNotice!=null){pendingStaffNotice=null;staffSection="inbox"}else openPage(ScmPage.COLLECTIONS);return};if(page==ScmPage.CHAT&&sub=="support"){openPage(ScmPage.PROFILE);sub="about";return};if(page==ScmPage.STAFF&&staffSection.isNotBlank()){pendingStaffNotice=null;staffSection=staffParentSection(staffSection,role);return};if(sub in listOf("notifications","updates","permissions","about","account","appearance","language"))sub="settings" else if(sub.isNotEmpty())sub="" else if(slot!=0)slot=0 else openPage(ScmPage.HOME)}
     BackHandler(enabled=home!=null && (page!=ScmPage.HOME||sub.isNotEmpty()||slot!=0)){goBack()}
@@ -189,10 +206,10 @@ import org.json.JSONObject
                     GoldRoundDashboard(h.rows("collections"),t,role,staffPending,{slot=it},{openCollectionStaff("create")},{openCollectionStaff("inbox")},{openCollectionStaff("rounds")})
                 }else{h.rows("collections").firstOrNull{it.optInt("slot")==slot}?.let{GoldCollection(t,it,role,onStaffReceipts={selected->openCollectionStaff("current_receipts");staffInitialSlot=selected}){scope.launch{refresh()}}}}
             }
-            ScmPage.CHAT->key(sub){GoldChats(t,role,foreground,supportOnly=sub=="support",actorId=actorId,onBack={goBack()})}
+            ScmPage.CHAT->key(sub,chatFocus?.sequence){GoldChats(t,role,foreground,supportOnly=sub=="support",actorId=actorId,onBack={goBack()},noticeRoom=chatFocus?.room.orEmpty(),noticeMessage=chatFocus?.messageId?:0L)}
             ScmPage.PROFILE,ScmPage.NOTIFICATIONS->{
                 when(sub){
-                    "notifications"->GoldNoticeSettings(t,isStaffRole(role)){target->openApplication(target)}
+                    "notifications"->GoldNoticeSettings(t,isStaffRole(role),openNotice={target->openNotice(target)}){target->openApplication(target)}
                     "rating"->GoldRating(t)
                     "receipts"->GoldMyReceipts(t)
                     "participation"->{ScmSection("Мои участия","Текущие заявки и накопленная статистика");GoldMyReceipts(t);GoldOwnStats(t)}
@@ -242,7 +259,17 @@ import org.json.JSONObject
     GoldAccessRow(R.drawable.ic_scm_notification,"Уведомления","Сообщения, сборы и обновления",granted){if(Build.VERSION.SDK_INT>=33&&!granted)launcher.launch(Manifest.permission.POST_NOTIFICATIONS)else notificationSettings()}
     GoldAccessRow(R.drawable.ic_scm_folder,"Файлы и фото","Системный выбор чеков и аватарок",true)
     GoldAccessRow(R.drawable.ic_scm_camera,"Камера","Системная камера при съёмке чека",true)
-    GoldAccessRow(R.drawable.ic_scm_battery,"Работа в фоне",if(background)"Ограничение батареи снято" else "Дополнительная настройка энергосбережения",if(background)true else null){runCatching{ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))};Unit}
+    GoldAccessRow(R.drawable.ic_scm_battery,"Работа в фоне",if(background)"Ограничение батареи снято" else "Нажмите и разрешите работу в фоне",if(background)true else null){
+        val request=Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,Uri.parse("package:"+ctx.packageName))
+        if(!background){
+            if(runCatching{ctx.startActivity(request)}.isFailure)runCatching{ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))}
+        }else runCatching{ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+ctx.packageName)))}
+        Unit
+    }
+    if(!background&&Build.MANUFACTURER.equals("samsung",true))Text("Samsung: в настройках батареи добавьте SCM Party в список приложений, которые никогда не переходят в спящий режим.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    if(Build.VERSION.SDK_INT>=28&&ctx.getSystemService(android.app.ActivityManager::class.java)?.isBackgroundRestricted==true){
+        ScmOutline({runCatching{ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+ctx.packageName)))};Unit},Modifier.fillMaxWidth()){Text("Снять ограничение фоновой работы")}
+    }
     val sound=remember(tick,granted){val channel=ctx.getSystemService(android.app.NotificationManager::class.java).getNotificationChannel(GoldPush.CHANNEL);granted&&channel!=null&&channel.importance!=android.app.NotificationManager.IMPORTANCE_NONE&&channel.sound!=null}
     GoldAccessRow(R.drawable.ic_scm_sound,"Звуковые оповещения","Звук канала уведомлений",sound){runCatching{ctx.startActivity(GoldPush.channelSettings(ctx))};Unit}
     SideEffect{onProgress?.invoke(2+(if(granted)1 else 0)+(if(background)1 else 0)+(if(sound)1 else 0))}

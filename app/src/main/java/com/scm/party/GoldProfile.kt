@@ -134,7 +134,7 @@ private val goldAvatarCache=android.util.LruCache<String,Bitmap>(16)
 }
 
 @Composable internal fun GoldMyReceipts(token:String,slot:Int?=null){var rows by remember{mutableStateOf<List<JSONObject>?>(null)};var error by remember{mutableStateOf("")};LaunchedEffect(token){try{rows=goldAction(token,"receipts","mine").rows("receipts").filter{slot==null||it.optInt("slot")==slot}}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}};ScmSection("Мои чеки");if(error.isNotBlank())ScmBanner(error,true);if(rows?.isEmpty()==true)Text("Нет чеков в текущих сборах");rows.orEmpty().forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){Text("Сбор №${r.optInt("slot")} · ${roleLabel(r.str("role"))}");ScmReceiptStatus(r.str("status"));Text("Билеты: ${r.optInt("tickets")} · Алмазы: ${r.optInt("diamonds")}")}}}}
-@Composable internal fun GoldNoticeSettings(token:String,staff:Boolean=false,openTask:(StaffNoticeTarget)->Unit={}){
+@Composable internal fun GoldNoticeSettings(token:String,staff:Boolean=false,openNotice:(GoldNoticeRoute)->Unit={},openTask:(StaffNoticeTarget)->Unit={}){
     var data by remember(token){mutableStateOf<JSONObject?>(null)}
     var error by remember(token){mutableStateOf("")}
     var busy by remember(token){mutableStateOf(false)}
@@ -143,6 +143,8 @@ private val goldAvatarCache=android.util.LruCache<String,Bitmap>(16)
     suspend fun load(){data=goldAction(token,"chat","notifications");error=""}
     suspend fun task(f:suspend ()->Unit){if(busy)return;busy=true;try{f();error=""}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
     LaunchedEffect(token){while(true){task{load()};kotlinx.coroutines.delay(if(error.isBlank())8000 else 20000)}}
+    var serverPush by remember(token){mutableStateOf<Boolean?>(null)}
+    LaunchedEffect(token,tab){if(tab==1){serverPush=try{gold("/health").optBoolean("push_configured")}catch(e:CancellationException){throw e}catch(_:Exception){null};GoldPush.schedule(ctx)}}
     val settings=data?.optJSONObject("settings")
     val rows=data?.rows("notifications").orEmpty()
     val unread=rows.count{!it.optBoolean("read")}
@@ -164,12 +166,12 @@ private val goldAvatarCache=android.util.LruCache<String,Bitmap>(16)
         }
         if(rest.isNotEmpty()){
             ScmSection("Сообщения")
-            rest.forEach{n->GoldNoticeCard(n,false,openTask){scope.launch{task{goldAction(token,"chat","notification_ack",json("id" to n.str("id")));load()}}}}
+            rest.forEach{n->val route=goldNoticeRoute(n.str("kind"),n.optInt("slot"),n.str("room"),n.str("id"),0,0,(n.str("id").hashCode()));GoldNoticeCard(n,false,openTask,openDestination=route?.let{target->{openNotice(target)}}){scope.launch{task{goldAction(token,"chat","notification_ack",json("id" to n.str("id")));load()}}}}
         }
         if(data!=null&&rows.isEmpty())ScmCard(Modifier.fillMaxWidth()){Column(Modifier.fillMaxWidth().padding(18.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)){ScmGoldMedallion(R.drawable.ic_scm_check,diameter=48);Text("Новых уведомлений нет",color=GoldLight);Text("Здесь появятся сообщения о сборах и статусах заявок.",style=MaterialTheme.typography.bodySmall)}}
     }else{
         ScmSection("Доставка уведомлений")
-        ScmBanner(GoldPush.deliveryStatus(ctx))
+        ScmBanner(GoldPush.deliveryStatus(ctx,serverPush))
         listOf("chat" to "Новые сообщения","support" to "Поддержка","receipts" to "Статусы чеков","collection_opened" to "Открытие сборов","reminder_30" to "За 30 минут","reminder_15" to "За 15 минут","reminder_10" to "За 10 и 5 минут","updates" to "Новые версии","sound" to "Звук","lockscreen_preview" to "Текст на заблокированном экране").forEach{(k,label)->
             if(settings!=null)ScmSettingSwitch(label,"",settings.optBoolean(k)){v->scope.launch{task{goldAction(token,"chat","notification_settings_set",json(k to v));load()}}}
         }
@@ -186,7 +188,7 @@ private val goldAvatarCache=android.util.LruCache<String,Bitmap>(16)
     }
 }
 
-@Composable internal fun GoldNoticeCard(n:JSONObject,staffTask:Boolean,openTask:(StaffNoticeTarget)->Unit,ack:()->Unit){
+@Composable internal fun GoldNoticeCard(n:JSONObject,staffTask:Boolean,openTask:(StaffNoticeTarget)->Unit,openDestination:(()->Unit)?=null,ack:()->Unit){
     val kind=n.str("kind")
     val unread=!n.optBoolean("read")
     val icon=when(kind){
@@ -207,7 +209,10 @@ private val goldAvatarCache=android.util.LruCache<String,Bitmap>(16)
             if(unread)Box(Modifier.size(9.dp).clip(CircleShape).background(Color(0xFF70E6A2)))
         }
         if(staffTask)ScmButton({openTask(staffApplicationTarget(n))},Modifier.fillMaxWidth()){Text("Перейти к проверке")}
-        else if(unread)TextButton(onClick=ack,modifier=Modifier.align(Alignment.End)){Text("Прочитано")}
+        else {
+            if(openDestination!=null)ScmOutline(openDestination,Modifier.fillMaxWidth()){Text("Открыть")}
+            if(unread)TextButton(onClick=ack,modifier=Modifier.align(Alignment.End)){Text("Прочитано")}
+        }
     }}
 }
 
