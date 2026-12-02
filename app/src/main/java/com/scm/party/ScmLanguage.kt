@@ -739,7 +739,18 @@ internal object ScmTranslation{
         "Денежный перевод не требуется. Отправьте скриншот алмазов." to ("No monetary transfer is required. Submit a diamond screenshot." to "Грошовий переказ не потрібен. Надішліть знімок екрана з алмазами."),
         "Отправьте документ об оплате." to ("Submit the payment receipt." to "Надішліть документ про оплату."),
         "Чек не принят. Можно повторить отправку того же файла без повторной оплаты." to ("Receipt not accepted. You can resend the same file without paying again." to "Чек не прийнято. Можна повторно надіслати той самий файл без повторної оплати."),
-        "Номер скопирован" to ("Number copied" to "Номер скопійовано")
+        "Номер скопирован" to ("Number copied" to "Номер скопійовано"),
+        "Мои текущие сборы" to ("My current collections" to "Мої поточні збори"),
+        "Проверяем ваши заявки…" to ("Checking your requests…" to "Перевіряємо ваші заявки…"),
+        "Чек не отправлен" to ("Receipt not submitted" to "Чек не надіслано"),
+        "Чек получен · ожидает проверки" to ("Receipt received · awaiting review" to "Чек отримано · очікує перевірки"),
+        "Оплата подтверждена" to ("Payment confirmed" to "Оплату підтверджено"),
+        "Чек отклонён" to ("Receipt rejected" to "Чек відхилено"),
+        "Срок отправки чека истёк" to ("Receipt submission deadline expired" to "Термін надсилання чека минув"),
+        "Статус чека уточняется" to ("Receipt status is being checked" to "Статус чека уточнюється"),
+        "Если уже оплатили, просто приложите чек. Не оплачивайте повторно." to ("If you have already paid, attach the receipt. Do not pay again." to "Якщо вже сплатили, просто додайте чек. Не сплачуйте повторно."),
+        "Другой игровой профиль. Переключите профиль для действий." to ("Different game profile. Switch profiles to take action." to "Інший ігровий профіль. Перемкніть профіль для виконання дій."),
+        "Код ошибки" to ("Error code" to "Код помилки")
     )
     fun translate(value:String,lang:ScmLanguage):String{
         if(lang==ScmLanguage.RU)return value

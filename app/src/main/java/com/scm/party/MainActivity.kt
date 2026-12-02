@@ -55,7 +55,7 @@ internal const val SERVER = "https://bot-1787818964-2094-ivan-amen.bothost.tech/
 private val emerald: Color @Composable get() = MaterialTheme.colorScheme.primary
 private val gold: Color @Composable get() = MaterialTheme.colorScheme.secondary
 
-internal class ApiError(val status: Int, val detail: String = "") : Exception("HTTP $status")
+internal class ApiError(val status: Int, val detail: String = "", val phase:String="", val trace:String="") : Exception("HTTP $status")
 internal suspend fun request(path: String, token: String? = null, post: Boolean = false, body: JSONObject? = null): JSONObject = withContext(Dispatchers.IO) {
     val connection = URL(SERVER + path).openConnection() as HttpsURLConnection
     try {

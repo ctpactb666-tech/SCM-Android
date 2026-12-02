@@ -133,7 +133,71 @@ private val goldAvatarCache=android.util.LruCache<String,Bitmap>(16)
     if(result!=null&&rows.isEmpty())Text(scmTr("Нет участников в выбранном рейтинге"))
 }
 
-@Composable internal fun GoldMyReceipts(token:String,slot:Int?=null){var rows by remember{mutableStateOf<List<JSONObject>?>(null)};var error by remember{mutableStateOf("")};LaunchedEffect(token){try{rows=goldAction(token,"receipts","mine").rows("receipts").filter{slot==null||it.optInt("slot")==slot}}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}};ScmSection("Мои чеки");if(error.isNotBlank())ScmBanner(error,true);if(rows?.isEmpty()==true)Text(scmTr("Нет чеков в текущих сборах"));rows.orEmpty().forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){Text(scmTr("Сбор №")+"${r.optInt("slot")} · ${scmTr(roleLabel(r.str("role")))}");ScmReceiptStatus(r.str("status"));Text(scmTr("Билеты: ")+"${r.optInt("tickets")} · ${scmTr("Алмазы: ")}${r.optInt("diamonds")}")}}}}
+internal fun ownPaymentState(row:JSONObject):String{
+    val status=row.str("status")
+    val hasReceipt=row.optBoolean("has_receipt")
+    if(row.str("role")=="guest")return "confirmed"
+    if(!hasReceipt)return if(row.str("payment_state")=="expired")"expired" else "draft"
+    return when(status){"approved"->"confirmed";"pending","processing","pending_review"->"review";"rejected"->"rejected";else->"unknown"}
+}
+
+@Composable internal fun GoldPersonalCollections(token:String,rounds:List<JSONObject>,slot:Int?=null,home:Boolean=false,onOpen:((Int,Boolean)->Unit)?=null){
+    var rows by remember(token,slot){mutableStateOf<List<JSONObject>?>(null)}
+    var error by remember(token,slot){mutableStateOf("")}
+    var refreshing by remember(token,slot){mutableStateOf(false)}
+    val scope=rememberCoroutineScope()
+    suspend fun load(){
+        if(refreshing)return
+        refreshing=true
+        try{
+            rows=goldAction(token,"receipts","mine").rows("receipts").filter{(slot==null||it.optInt("slot")==slot)&&it.str("role") in listOf("donat","ruby","guest")}
+            error=""
+        }catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{refreshing=false}
+    }
+    LaunchedEffect(token,slot){while(true){load();kotlinx.coroutines.delay(10000)}}
+    if(home&&rows?.isEmpty()==true&&error.isBlank())return
+    ScmSection(if(home)"Мои текущие сборы" else "Мои чеки")
+    if(error.isNotBlank())ScmBanner(error,true)
+    if(rows==null&&error.isBlank())Text(scmTr("Проверяем ваши заявки…"))
+    if(!home&&rows?.isEmpty()==true)Text(scmTr("Нет чеков в текущих сборах"))
+    rows.orEmpty().sortedBy{it.optInt("slot")}.forEach{r->
+        val s=r.optInt("slot")
+        val state=ownPaymentState(r)
+        val active=r.optBoolean("active_profile")
+        val time=rounds.firstOrNull{it.optInt("slot")==s}?.str("time").orEmpty()
+        val role=r.str("role")
+        ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+            Text(scmTr("Сбор №")+"${s} · "+scmTr(roleLabel(role)),style=MaterialTheme.typography.titleMedium,color=GoldLight)
+            if(r.str("nick").isNotBlank())Text(r.str("nick"),style=MaterialTheme.typography.bodySmall)
+            if(time.isNotBlank())Text(scmTr("Начало: ")+time)
+            if(r.optInt("tickets")>0)Text(scmTr("Билеты: ")+r.optInt("tickets"))
+            if(r.optInt("diamonds")>0)Text(scmTr("Алмазы: ")+r.optInt("diamonds"))
+            if(r.optLong("price")>0)Text(scmTr("Сумма: ")+r.optLong("price")+" ₽")
+            val label=when(state){
+                "draft"->"Чек не отправлен"
+                "review"->"Чек получен · ожидает проверки"
+                "confirmed"->if(role=="guest")"Участие подтверждено" else "Оплата подтверждена"
+                "rejected"->"Чек отклонён"
+                "expired"->"Срок отправки чека истёк"
+                else->"Статус чека уточняется"
+            }
+            Text(scmTr(label),color=if(state in listOf("rejected","expired"))MaterialTheme.colorScheme.error else GoldLight,style=MaterialTheme.typography.titleSmall)
+            if(state=="draft")Text(scmTr("Если уже оплатили, просто приложите чек. Не оплачивайте повторно."),style=MaterialTheme.typography.bodySmall)
+            val canSend=state in listOf("draft","rejected")&&r.optBoolean("can_resume")&&active
+            if(onOpen!=null&&s in 1..2&&active){
+                if(canSend)ScmButton({onOpen(s,true)},Modifier.fillMaxWidth()){Text(scmTr(if(role=="ruby")"Отправить скриншот алмазов" else "Отправить чек"))}
+                else ScmOutline({onOpen(s,false)},Modifier.fillMaxWidth()){Text(scmTr("Открыть сбор"))}
+            }
+            if(r.has("active_profile")&&!active)Text(scmTr("Другой игровой профиль. Переключите профиль для действий."),style=MaterialTheme.typography.bodySmall)
+        }}
+    }
+    if(!home||error.isNotBlank())ScmOutline({scope.launch{load()}},Modifier.fillMaxWidth(),!refreshing){Text(scmTr("Обновить список"))}
+}
+
+@Composable internal fun GoldMyReceipts(token:String,slot:Int?=null,rounds:List<JSONObject> = emptyList(),onOpen:((Int,Boolean)->Unit)?=null){
+    GoldPersonalCollections(token,rounds,slot,false,onOpen)
+}
+
 @Composable internal fun GoldNoticeSettings(token:String,staff:Boolean=false,openNotice:(GoldNoticeRoute)->Unit={},openTask:(StaffNoticeTarget)->Unit={}){
     var data by remember(token){mutableStateOf<JSONObject?>(null)}
     var error by remember(token){mutableStateOf("")}

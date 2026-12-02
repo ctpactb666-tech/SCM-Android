@@ -201,6 +201,7 @@ import org.json.JSONObject
                 "events"->GoldEvents(t,h){scope.launch{refresh()}}
                 "rating"->GoldRating(t)
                 else->{GoldIdentity(t,h,identityData,onChanged=::updateIdentity);GoldBalance(wallet,walletError)
+                    GoldPersonalCollections(t,h.rows("collections"),home=true,onOpen={selected,resume->openPage(ScmPage.COLLECTIONS);slot=selected;sub=if(resume)"receipt" else ""})
                     if(availableVersion.isNotBlank())ScmActionTile("Доступно обновление $availableVersion","Открыть сведения о выпуске",R.drawable.ic_scm_download){openPage(ScmPage.SETTINGS);sub="updates"}
                     ScmSection("SCM Party")
                     ScmActionTile("Мероприятия",h.optJSONObject("events")?.optJSONObject("giveaway")?.let(::announcementTitle)?:"Анонсы SCM Party",R.drawable.ic_scm_gold_calendar){sub="events"}
@@ -211,7 +212,7 @@ import org.json.JSONObject
             ScmPage.COLLECTIONS->{
                 if(slot==0){
                     GoldRoundDashboard(h.rows("collections"),t,role,staffPending,{slot=it},{openCollectionStaff("create")},{openCollectionStaff("inbox")},{openCollectionStaff("rounds")})
-                }else{h.rows("collections").firstOrNull{it.optInt("slot")==slot}?.let{GoldCollection(t,it,role,onStaffReceipts={selected->openCollectionStaff("current_receipts");staffInitialSlot=selected}){scope.launch{refresh()}}}}
+                }else{h.rows("collections").firstOrNull{it.optInt("slot")==slot}?.let{GoldCollection(t,it,role,autoResume=sub=="receipt",onStaffReceipts={selected->openCollectionStaff("current_receipts");staffInitialSlot=selected}){scope.launch{refresh()}}}}
             }
             ScmPage.CHAT->key(sub,chatFocus?.sequence){GoldChats(t,role,foreground,supportOnly=sub=="support",actorId=actorId,onBack={goBack()},noticeRoom=chatFocus?.room.orEmpty(),noticeMessage=chatFocus?.messageId?:0L)}
             ScmPage.SETTINGS,ScmPage.NOTIFICATIONS->{
@@ -232,8 +233,8 @@ import org.json.JSONObject
                 }
             }
             ScmPage.PROFILE->{when(sub){
-                    "receipts"->GoldMyReceipts(t)
-                    "participation"->{ScmSection("Мои участия","Текущие заявки и накопленная статистика");GoldMyReceipts(t);GoldOwnStats(t)}
+                    "receipts"->GoldMyReceipts(t,rounds=h.rows("collections"),onOpen={selected,resume->openPage(ScmPage.COLLECTIONS);slot=selected;sub=if(resume)"receipt" else ""})
+                    "participation"->{ScmSection("Мои участия","Текущие заявки и накопленная статистика");GoldMyReceipts(t,rounds=h.rows("collections"),onOpen={selected,resume->openPage(ScmPage.COLLECTIONS);slot=selected;sub=if(resume)"receipt" else ""});GoldOwnStats(t)}
                     else->{ScmSection("Мой профиль","Личные данные SCM");GoldIdentity(t,h,identityData,editable=true,onChanged=::updateIdentity);GoldBalance(wallet,walletError);GoldGameProfiles(t){result->val selected=result.rows("profiles").firstOrNull{it.optInt("slot")==result.optInt("active")};if(selected!=null){home=JSONObject(h.toString()).apply{put("profile",JSONObject(h.optJSONObject("profile")!!.toString()).put("nickname",selected.str("nickname")).put("tag",selected.str("tag")))}};scope.launch{refresh()}};ScmActionTile("Мои участия и история","Текущие заявки и статистика",R.drawable.ic_scm_calendar){sub="participation"};ScmActionTile("Мои чеки","Статусы подтверждений",R.drawable.ic_scm_receipt){sub="receipts"};GoldOwnStats(t);OutlinedButton(onClick={scope.launch{logout()}},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=!busy,border=androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.error),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text(scmTr("Выйти из аккаунта"))}}
                 }
             }

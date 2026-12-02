@@ -41,8 +41,8 @@ internal fun participationAmountLabel(data:JSONObject):String {
     return "Сумма: ${data.optLong("price")} ₽"
 }
 
-@Composable internal fun GoldCollection(token:String,row:JSONObject,role:String?,onStaffReceipts:(Int)->Unit={},changed:()->Unit){
-    val slot=row.optInt("slot");val ctx=LocalContext.current;val scope=rememberCoroutineScope();var offer by remember(slot){mutableStateOf<JSONObject?>(null)};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var confirm by remember{mutableStateOf<Pair<String,JSONObject>?>(null)};var paid by remember{mutableStateOf<Pair<String,Boolean>?>(null)};var draft by rememberSaveable(stateSaver=Saver<JSONObject?,String>(save={it?.toString().orEmpty()},restore={it.takeIf(String::isNotEmpty)?.let(::JSONObject)})){mutableStateOf<JSONObject?>(null)};var quote by remember{mutableStateOf<JSONObject?>(null)};var quantity by rememberSaveable{mutableStateOf("")};var remaining by remember{mutableLongStateOf(0)};var roster by remember{mutableStateOf<List<JSONObject>?>(null)};var topups by remember{mutableStateOf<List<JSONObject>?>(null)};var tab by rememberSaveable(slot){mutableIntStateOf(0)};var participation by remember(token,slot){mutableStateOf<JSONObject?>(null)};var ownProof by remember(token,slot){mutableStateOf<ReceiptBytes?>(null)}
+@Composable internal fun GoldCollection(token:String,row:JSONObject,role:String?,onStaffReceipts:(Int)->Unit={},autoResume:Boolean=false,changed:()->Unit){
+    val slot=row.optInt("slot");val ctx=LocalContext.current;val scope=rememberCoroutineScope();var offer by remember(slot){mutableStateOf<JSONObject?>(null)};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var confirm by remember{mutableStateOf<Pair<String,JSONObject>?>(null)};var paid by remember{mutableStateOf<Pair<String,Boolean>?>(null)};var draft by rememberSaveable(token,slot,stateSaver=Saver<JSONObject?,String>(save={it?.toString().orEmpty()},restore={it.takeIf(String::isNotEmpty)?.let(::JSONObject)})){mutableStateOf<JSONObject?>(null)};var quote by remember{mutableStateOf<JSONObject?>(null)};var quantity by rememberSaveable{mutableStateOf("")};var remaining by remember{mutableLongStateOf(0)};var roster by remember{mutableStateOf<List<JSONObject>?>(null)};var topups by remember{mutableStateOf<List<JSONObject>?>(null)};var tab by rememberSaveable(slot){mutableIntStateOf(0)};var participation by remember(token,slot){mutableStateOf<JSONObject?>(null)};var ownProof by remember(token,slot){mutableStateOf<ReceiptBytes?>(null)}
     var liveRound by remember(token,slot){mutableStateOf<JSONObject?>(null)}
     var selectedParticipant by remember(token,slot){mutableStateOf<JSONObject?>(null)}
     val currentRound=liveRound?:row
@@ -72,6 +72,8 @@ internal fun participationAmountLabel(data:JSONObject):String {
     var preparing by remember{mutableStateOf(false)}
     var sending by remember{mutableStateOf(false)}
     var checkingProof by remember{mutableStateOf(false)}
+    var proofDiagnostic by rememberSaveable(token,slot){mutableStateOf("")}
+    var resumedFromHome by remember(token,slot){mutableStateOf(false)}
     var uncertainProof by rememberSaveable(token,slot){mutableStateOf(false)}
     var cameraUri by rememberSaveable(token,slot){mutableStateOf<String?>(null)}
     var cameraPath by rememberSaveable(token,slot){mutableStateOf<String?>(null)}
@@ -82,7 +84,7 @@ internal fun participationAmountLabel(data:JSONObject):String {
     fun chosen(uri:Uri,captured:String?=null){
         val fingerprint=draft?.str("draft").orEmpty()
         if(fingerprint.isBlank()){proofError="Заявка больше недоступна. Откройте её заново.";captured?.let{File(it).delete()};return}
-        clearProof();proofError="";proofNotice="";selectedDraft=fingerprint;capturePath=captured;selected=uri.toString()
+        clearProof();proofError="";proofDiagnostic="";proofNotice="";selectedDraft=fingerprint;capturePath=captured;selected=uri.toString()
     }
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         if(uri!=null){
@@ -127,7 +129,7 @@ internal fun participationAmountLabel(data:JSONObject):String {
         if(d.optLong("topup_id")==0L&&!d.optBoolean("topup")){
             participation=json("state" to "review","role" to d.str("role"),"tickets" to d.optInt("tickets"),"diamonds" to d.optInt("diamonds"),"price" to d.optLong("price"),"has_receipt" to true)
         }
-        draft=null;clearProof();proofError="";proofNotice=if(d.str("role")=="ruby")"Скриншот отправлен на проверку." else "Чек отправлен на проверку."
+        draft=null;clearProof();proofError="";proofDiagnostic="";proofNotice=if(d.str("role")=="ruby")"Скриншот отправлен на проверку." else "Чек отправлен на проверку."
         changed()
     }
     fun sharedProofReceived(d:JSONObject,state:JSONObject):Boolean{
@@ -141,14 +143,14 @@ internal fun participationAmountLabel(data:JSONObject):String {
         if(checkingProof||sending)return
         checkingProof=true
         try{
-            val state=withTimeoutOrNull(12000){goldAction(token,"payment","state",paymentStateArgs(d))}
+            val state=withTimeoutOrNull(12000){goldHttp("/payment/state",token,paymentStateArgs(d),connectMs=5000,readMs=8000).json()}
             if(state==null){proofError="Статус не подтверждён. Проверьте ещё раз. Не оплачивайте повторно.";uncertainProof=true;return}
             participation=state;topups=state.rows("topups")
             val top=d.optLong("topup_id")
             if(sharedProofReceived(d,state)){proofReceived(d);participation=state;return}
             val action=if(top>0)"topup_draft" else "draft"
             val args=paymentStateArgs(d).put("consent",true).apply{if(top>0)put("topup_id",top)}
-            val fresh=try{withTimeoutOrNull(12000){goldAction(token,"payment",action,args)}}catch(e:ApiError){
+            val fresh=try{withTimeoutOrNull(12000){goldHttp("/payment/"+action,token,args,connectMs=5000,readMs=8000).json()}}catch(e:ApiError){
                 if(e.status==409){
                     proofError="Заявка больше не принимает этот чек. Если вы оплатили, обратитесь в поддержку. Не оплачивайте повторно."
                     uncertainProof=true
@@ -167,7 +169,7 @@ internal fun participationAmountLabel(data:JSONObject):String {
         if(sending||busy||preparing||checkingProof||uncertainProof||remaining<=0)return
         val d=draft?:return;val value=proof?:return
         if(d.str("draft")!=selectedDraft){proofError="Заявка изменилась. Выберите файл заново.";return}
-        sending=true;proofError="";proofNotice="";uncertainProof=true
+        sending=true;proofError="";proofDiagnostic="";proofNotice="";uncertainProof=true
         var verify=false
         try{
             val path="/payment/upload?slot=$slot&profile=${d.optLong("profile")}&round=${enc(d.str("round"))}&draft=${enc(d.str("draft"))}"+(if(d.optLong("topup_id")>0)"&topup_id=${d.optLong("topup_id")}" else "")
@@ -177,18 +179,25 @@ internal fun participationAmountLabel(data:JSONObject):String {
         }catch(e:CancellationException){throw e}
         catch(e:Exception){
             proofError=if(e is ApiError)goldError(e) else "Сервер не подтвердил отправку. Сначала проверьте статус заявки."
+            proofDiagnostic=if(e is ApiError)listOf("HTTP "+e.status,e.detail.takeIf{it.matches(Regex("[a-z_]{1,60}"))}.orEmpty(),e.phase,e.trace).filter{it.isNotBlank()}.joinToString(" · ") else e.javaClass.simpleName
             verify=true
         }finally{sending=false}
         if(verify)checkProofStatus(d)
     }
     LaunchedEffect(token,slot,currentRound.optBoolean("open")){while(true){if(!sending&&!checkingProof&&!preparing&&draft==null&&quote==null&&paid==null&&confirm==null&&ownProof==null)operation{load()};delay(12000)}}
+    LaunchedEffect(autoResume,offer?.str("round"),participation?.str("state"),busy){
+        if(autoResume&&!resumedFromHome&&!busy&&draft==null&&offer!=null&&participation?.optBoolean("can_resume")==true){
+            resumedFromHome=true
+            operation{installDraft(goldAction(token,"payment","draft",base().put("consent",true)))}
+        }
+    }
     LaunchedEffect(token,slot,draft?.str("draft")){
         val d=draft?:return@LaunchedEffect
         while(draft?.str("draft")==d.str("draft")){
             delay(8000)
             if(sending||checkingProof||preparing||busy)continue
             try{
-                val state=withTimeoutOrNull(12000){goldAction(token,"payment","state",paymentStateArgs(d))}?:continue
+                val state=withTimeoutOrNull(12000){goldHttp("/payment/state",token,paymentStateArgs(d),connectMs=5000,readMs=8000).json()}?:continue
                 if(sending||checkingProof||preparing||busy||draft?.str("draft")!=d.str("draft"))continue
                 participation=state;topups=state.rows("topups")
                 if(sharedProofReceived(d,state)){proofReceived(d);participation=state;break}
@@ -265,6 +274,7 @@ internal fun participationAmountLabel(data:JSONObject):String {
         if(preparing||sending||checkingProof){LinearProgressIndicator(Modifier.fillMaxWidth());Text(scmTr(if(sending)"Отправка на сервер…" else if(checkingProof)"Проверяем статус заявки…" else "Открываем файл…"))}
         preview?.let{GoldReceiptZoom(it.image,if(diamond)"Скриншот алмазов" else "Выбранный чек")}
         if(proofError.isNotBlank())ScmBanner(proofError,true)
+        if(proofDiagnostic.isNotBlank()){Text(scmTr("Код ошибки"));ScmCopyText(proofDiagnostic,scmTr("Код ошибки"))}
         val ready=!busy&&!preparing&&!sending&&!checkingProof&&!uncertainProof&&remaining>0
         if(!sending&&!preparing)ScmOutline({scope.launch{checkProofStatus(d)}},Modifier.fillMaxWidth(),!checkingProof&&!busy){Text(scmTr("Проверить статус заявки"))}
         ScmButton({try{picker.launch(if(diamond)arrayOf("image/jpeg","image/png","image/webp") else arrayOf("image/jpeg","image/png","image/webp","application/pdf"))}catch(_:Exception){proofError="Не удалось открыть выбор файлов."}},Modifier.fillMaxWidth(),ready){Text(if(selected==null)"Выбрать $label" else "Заменить $label")}
@@ -301,7 +311,7 @@ internal fun participationAmountLabel(data:JSONObject):String {
     }
     if(tab==2){
         if(isStaffRole(role))ScmActionTile("Чеки текущего сбора","Просмотр и проверка документов · сбор №$slot",R.drawable.ic_scm_receipt){onStaffReceipts(slot)}
-        GoldMyReceipts(token,slot)
+        GoldMyReceipts(token,slot,listOf(currentRound),onOpen={_,resume->tab=0;if(resume&&draft==null)scope.launch{operation{installDraft(goldAction(token,"payment","draft",base().put("consent",true)))}}})
     }
     }
     selectedParticipant?.let{r->GoldRosterProfile(r,isStaffRole(role),token){selectedParticipant=null}}

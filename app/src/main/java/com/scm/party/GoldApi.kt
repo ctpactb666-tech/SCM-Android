@@ -19,16 +19,16 @@ internal fun java.io.InputStream.goldRead(max: Int): ByteArray {
     while(true) { val n=read(b); if(n<0)break; require(out.size()+n<=max){"Файл слишком большой"};out.write(b,0,n) }
     return out.toByteArray()
 }
-internal suspend fun goldHttp(path: String, token: String? = null, data: JSONObject? = null, raw: ByteArray? = null, max: Int = 4*1024*1024): GoldResponse = withContext(Dispatchers.IO) {
+internal suspend fun goldHttp(path: String, token: String? = null, data: JSONObject? = null, raw: ByteArray? = null, max: Int = 4*1024*1024, connectMs:Int=15000, readMs:Int=if(raw!=null)75000 else 30000): GoldResponse = withContext(Dispatchers.IO) {
     require(path.startsWith("/") && !path.startsWith("//"))
     val c=URL(GOLD_SERVER+path).openConnection() as HttpsURLConnection
     try {
-        c.instanceFollowRedirects=false;c.useCaches=false;c.connectTimeout=15000;c.readTimeout=if(raw!=null)120000 else 30000
+        c.instanceFollowRedirects=false;c.useCaches=false;c.connectTimeout=connectMs;c.readTimeout=readMs
         token?.let { c.setRequestProperty("Authorization","Bearer $it") }
         val body=raw ?: data?.toString()?.toByteArray(Charsets.UTF_8)
         if(body!=null){c.requestMethod="POST";c.doOutput=true;c.setRequestProperty("Content-Type",if(raw!=null)"application/octet-stream" else "application/json; charset=utf-8");c.setFixedLengthStreamingMode(body.size);c.outputStream.use{it.write(body)}}
         val status=c.responseCode
-        if(status !in 200..299)throw ApiError(status,runCatching { JSONObject(c.errorStream.use{it.goldRead(8192)}.toString(Charsets.UTF_8)).optString("error") }.getOrDefault("").take(300))
+        if(status !in 200..299){val failure=runCatching{JSONObject(c.errorStream.use{it.goldRead(8192)}.toString(Charsets.UTF_8))}.getOrDefault(JSONObject());throw ApiError(status,failure.str("error").take(300),failure.str("phase").takeIf{it.matches(Regex("[a-z_]{1,40}"))}.orEmpty(),failure.str("trace").takeIf{it.matches(Regex("[a-f0-9]{12}"))}.orEmpty())}
         GoldResponse(c.inputStream.use{it.goldRead(max)},c.contentType?.substringBefore(';').orEmpty())
     }finally{c.disconnect()}
 }
