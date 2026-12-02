@@ -171,7 +171,7 @@ internal class ScmDynamicOverlay:Service(){
     private fun layoutParams(w:Int,h:Int,focusable:Boolean=false)=WindowManager.LayoutParams(w,h,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or (if(focusable)0 else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE),PixelFormat.TRANSLUCENT).apply{gravity=Gravity.TOP or Gravity.LEFT;softInputMode=WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;if(Build.VERSION.SDK_INT>=30){setFitInsetsTypes(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout());setFitInsetsIgnoringVisibility(false)}}
     private fun shape(color:Int=ink,r:Int=12,stroke:Int=gold)=GradientDrawable().apply{setColor(color);cornerRadius=dp(r).toFloat();setStroke(dp(1),stroke)}
     private fun label(s:String,size:Float=13f,color:Int=textColor)=TextView(this).apply{text=s;textSize=size;setTextColor(color);setPadding(dp(6),dp(5),dp(6),dp(5))}
-    private fun button(s:String,action:()->Unit)=Button(this).apply{text=s;textSize=12f;isAllCaps=false;minHeight=dp(34);minimumHeight=dp(34);minWidth=0;minimumWidth=0;setTextColor(gold);setPadding(dp(5),dp(3),dp(5),dp(3));background=shape(0xFF20352A.toInt(),8,0xFF55715D.toInt());setOnClickListener{action()}}
+    private fun button(s:String,action:()->Unit)=Button(this).apply{text=s;textSize=12f;isAllCaps=false;minHeight=dp(34);minimumHeight=dp(34);minWidth=0;minimumWidth=0;setTextColor(gold);setPadding(dp(7),dp(3),dp(7),dp(3));background=android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x336DDEA6),shape(0xFF152A20.toInt(),9,0xFF345443.toInt()),null);setOnClickListener{action()}}
     private fun row()=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
     private fun column()=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
     private fun place(view:View?,p:WindowManager.LayoutParams?){if(view!=null&&p!=null)runCatching{wm.updateViewLayout(view,p)}}
@@ -283,23 +283,24 @@ internal class ScmDynamicOverlay:Service(){
         handle?.invalidate();placePtt();updateBadge()
         if(animate){closingPanel=old;old.animate().alpha(0f).translationX(if(edge=="left")-dp(35).toFloat() else if(edge=="right")dp(35).toFloat() else 0f).translationY(if(edge=="top")-dp(35).toFloat() else if(edge=="bottom")dp(35).toFloat() else 0f).setDuration(150).withEndAction{runCatching{wm.removeViewImmediate(old)};if(closingPanel===old)closingPanel=null}.start()}else runCatching{wm.removeViewImmediate(old)}
     }
-    private fun select(name:String){if(name in listOf("chat","roster")&&!staff)return;tab=name;error="";scrollPosition=0;mutedTarget="";positionPanel();render();scope.launch{loadData()}}
+    private fun select(name:String){if(name in listOf("chat","roster")&&!staff)return;if(name!="radio")engine?.cancelTest();tab=name;error="";scrollPosition=0;mutedTarget="";positionPanel();render();scope.launch{loadData()}}
     private fun render(){
         val root=panel?:return
         if(!staff&&tab in listOf("chat","roster"))tab="radio"
         val draft=messageInput?.text?.toString().orEmpty()
         scrollPosition=bodyScroll?.scrollY?:scrollPosition
         root.removeAllViews();messageInput=null
-        val top=row();top.addView(label("♛ SCM  ·  DYNAMIC",15f,gold),LinearLayout.LayoutParams(0,-2,1f));top.addView(button("−"){closePanel(true)});top.addView(button("×"){stopSelf()});root.addView(top)
+        val top=row();top.addView(label("♛  SCM Party",15f,gold).apply{typeface=Typeface.DEFAULT_BOLD},LinearLayout.LayoutParams(0,-2,1f));top.addView(button("−"){closePanel(true)}.apply{contentDescription="Свернуть оверлей"},LinearLayout.LayoutParams(dp(36),dp(36)));top.addView(button("×"){stopSelf()}.apply{contentDescription="Закрыть оверлей"},LinearLayout.LayoutParams(dp(36),dp(36)).apply{leftMargin=dp(5)});root.addView(top)
+        root.addView(label("Игровой оверлей  ·  "+(if(engine?.connected==true)"Рация онлайн" else "Рация офлайн"),10f,if(engine?.connected==true)emerald else dim))
         val wide=edge in listOf("top","bottom")
         val nav=if(wide)row()else column()
         val tabs=mutableListOf("radio" to "Рация","settings" to "Настройки")
         if(staff){tabs.add(1,"roster" to "Сборы");tabs.add(2,"chat" to "Чат")}
-        tabs.forEach{(key,name)->nav.addView(button(name){select(key)}.apply{if(tab==key){setTextColor(emerald);background=shape(0xFF294B37.toInt(),8,emerald)}},if(wide)LinearLayout.LayoutParams(0,dp(38),1f)else LinearLayout.LayoutParams(-1,dp(34)))}
+        tabs.forEach{(key,name)->nav.addView(button(name){select(key)}.apply{if(tab==key){setTextColor(emerald);background=shape(0xFF21543A.toInt(),9,emerald)}},if(wide)LinearLayout.LayoutParams(0,dp(34),1f).apply{rightMargin=dp(3)}else LinearLayout.LayoutParams(-1,dp(34)).apply{bottomMargin=dp(4)})}
         val area=column()
         if(wide)root.addView(nav)
         val sc=ScrollView(this).apply{isFillViewport=false};bodyScroll=sc;sc.addView(area)
-        if(wide)root.addView(sc,LinearLayout.LayoutParams(-1,0,1f))else{val split=row();split.addView(nav,LinearLayout.LayoutParams(dp(86),-1));split.addView(sc,LinearLayout.LayoutParams(0,-1,1f));root.addView(split,LinearLayout.LayoutParams(-1,0,1f))}
+        if(wide)root.addView(sc,LinearLayout.LayoutParams(-1,0,1f))else{val split=row();val navParams=LinearLayout.LayoutParams(dp(84),-1).apply{if(edge=="right")leftMargin=dp(5)else rightMargin=dp(5)};if(edge=="right"){split.addView(sc,LinearLayout.LayoutParams(0,-1,1f));split.addView(nav,navParams)}else{split.addView(nav,navParams);split.addView(sc,LinearLayout.LayoutParams(0,-1,1f))};root.addView(split,LinearLayout.LayoutParams(-1,0,1f))}
         if(error.isNotBlank())area.addView(label(error,12f,0xFFFFB4AC.toInt()))
         when(tab){
             "radio"->renderRadio(area)
@@ -314,12 +315,14 @@ internal class ScmDynamicOverlay:Service(){
         val header=row();header.addView(label("Общий эфир SCM",14f,gold),LinearLayout.LayoutParams(0,-2,1f));header.addView(button(if(e.active)"Отключить" else "Подключить"){e.toggle()});area.addView(header)
         speakerStatus=label(if(e.speaker.isNotBlank())"Говорит: "+e.speaker else e.status,15f,emerald).also{area.addView(it)}
         val controls=row();controls.addView(button(if(e.mic)"Микрофон ✓" else "Микрофон ×"){e.mic(!e.mic)},LinearLayout.LayoutParams(0,dp(38),1f));controls.addView(button(if(e.sound)"Звук ✓" else "Звук ×"){e.sound(!e.sound)},LinearLayout.LayoutParams(0,dp(38),1f));area.addView(controls)
-        slider(area,"Громкость",volume,100){volume=it;e.volume(it);store()}
+        slider(area,"Громкость (%)",volume,100){volume=it;e.volume(it);store()}
+        area.addView(button(if(e.testMode)"Завершить проверку" else "Проверка микрофона"){e.toggleTest()})
+        if(e.testMode){area.addView(label(e.testStatus,12f,emerald));area.addView(label("Удерживайте плавающий микрофон. Запись только на этом устройстве, без передачи в эфир.",11f,dim));if(ptt?.visibility!=View.VISIBLE)area.addView(button("Свернуть для проверки"){closePanel(true)})}
         area.addView(label("Участники эфира · "+e.members.size,13f,gold))
         for(m in e.members.sortedByDescending{it.optBoolean("speaking")}){
             val uid=m.str("user_id");val muted=m.optLong("muted_until")>System.currentTimeMillis()/1000
-            val state=when{muted->"Заглушён";m.optBoolean("speaking")->"Говорит";!m.optBoolean("mic_enabled",true)->"Микрофон выключен";else->"Слушает"}
-            val r=row();r.addView(label(m.str("name")+"\n"+state,12f,if(m.optBoolean("speaking"))emerald else textColor),LinearLayout.LayoutParams(0,-2,1f))
+            val state=when{muted->"Заглушён";uid==e.speakerId->"Говорит";!m.optBoolean("mic_enabled",true)->"Микрофон выключен";else->"Слушает"}
+            val r=row().apply{background=shape(0xFF11251A.toInt(),8,0xFF294737.toInt());setPadding(dp(4),dp(2),dp(4),dp(2))};r.addView(label(if(uid==e.speakerId)"▂▅▇" else "●",11f,if(uid==e.speakerId)emerald else dim));r.addView(label((if(m.str("role")=="superadmin")"♛ " else "")+m.str("name")+"\n"+state,12f,if(uid==e.speakerId)emerald else textColor),LinearLayout.LayoutParams(0,-2,1f))
             if(staff&&uid!=actor.toString()&&m.str("role")!="superadmin"&&(role=="superadmin"||m.str("role")!="admin"))r.addView(button("⋮"){mutedTarget=if(mutedTarget==uid)"" else uid;render()})
             area.addView(r)
             if(staff&&mutedTarget==uid){if(muted)area.addView(button("Снять заглушение"){e.moderate(uid,false);mutedTarget=""})else{area.addView(label("Заглушить на:",11f,dim));val times=row();listOf(10,15,20,30,60).forEach{n->times.addView(button(n.toString()){e.moderate(uid,true,n);mutedTarget=""},LinearLayout.LayoutParams(0,dp(34),1f))};area.addView(times)}}
@@ -327,14 +330,14 @@ internal class ScmDynamicOverlay:Service(){
     }
     private fun slider(area:LinearLayout,name:String,value:Int,max:Int,offset:Int=0,changed:(Int)->Unit){
         val title=label("$name: "+(value+offset),12f,dim);area.addView(title)
-        val seek=SeekBar(this).apply{this.max=max;progress=value;contentDescription=name}
+        val seek=SeekBar(this).apply{this.max=max;progress=value;contentDescription=name;progressTintList=ColorStateList.valueOf(emerald);thumbTintList=ColorStateList.valueOf(emerald);progressBackgroundTintList=ColorStateList.valueOf(0xFF30463A.toInt())}
         seek.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{override fun onProgressChanged(bar:SeekBar?,p:Int,fromUser:Boolean){if(fromUser){title.text="$name: "+(p+offset);changed(p)}};override fun onStartTrackingTouch(bar:SeekBar?){};override fun onStopTrackingTouch(bar:SeekBar?){} });area.addView(seek)
     }
     private fun renderSettings(area:LinearLayout){
-        area.addView(label("Плавающая кнопка PTT",14f,gold))
-        area.addView(button(if(editPosition)"✓ Завершить перемещение" else "Переместить PTT"){editPosition=!editPosition;engine?.up();radioChanged();render()})
-        slider(area,"Размер PTT (32–64 dp)",size-32,32,32){size=it+32;placePtt();store()}
-        slider(area,"Прозрачность PTT (%)",alphaPercent-25,75,25){alphaPercent=it+25;placePtt();store()}
+        area.addView(label("Плавающий микрофон",14f,gold))
+        area.addView(button(if(editPosition)"✓ Завершить перемещение" else "Переместить микрофон"){editPosition=!editPosition;engine?.up();radioChanged();render()})
+        slider(area,"Размер микрофона (32–64 dp)",size-32,32,32){size=it+32;placePtt();store()}
+        slider(area,"Прозрачность микрофона (%)",alphaPercent-25,75,25){alphaPercent=it+25;placePtt();store()}
         area.addView(button(if(engine?.noise==true)"Шумоподавление ✓" else "Шумоподавление ×"){engine?.let{it.noise=!it.noise};render()})
         slider(area,"Ширина панели (%)",panelWidth-70,30,70){panelWidth=it+70;positionPanel();store()}
         slider(area,"Высота панели (%)",panelHeight-70,30,70){panelHeight=it+70;positionPanel();store()}
