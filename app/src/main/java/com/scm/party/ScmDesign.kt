@@ -136,8 +136,8 @@ internal fun ScmActionTile(title: String, subtitle: String, icon: Int, enabled: 
     Surface(onClick = onClick, enabled = enabled, interactionSource=interaction,
         modifier = Modifier.fillMaxWidth().then(scmPress(interaction)).then(if(light)Modifier else Modifier.border(1.dp,metalEdge(),shape)), shape = shape,
         border = if(light)panelBorder() else null, color = c.surface, contentColor = c.onSurface) {
-        Row(Modifier.then(if(light)Modifier else Modifier.background(emeraldFill()).scmPanelLight()).heightIn(min=52.dp).padding(horizontal=11.dp,vertical=8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ScmGoldMedallion(icon,diameter=40)
+        Row(Modifier.then(if(light)Modifier else Modifier.background(emeraldFill()).scmPanelLight()).heightIn(min=48.dp).padding(horizontal=10.dp,vertical=7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ScmGoldMedallion(icon,diameter=34)
             Column(Modifier.weight(1f)) {
                 Text(scmTr(title), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall, color=if(enabled)c.onSurface else c.onSurfaceVariant)
                 if(subtitle.isNotBlank())Text(scmTr(subtitle), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)

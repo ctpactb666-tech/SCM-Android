@@ -62,9 +62,11 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     suspend fun load(background:Boolean=false){val epoch=refreshGeneration;val selectedSection=section;val selectedSlot=slot;val fetched=when(section){"inbox","current_receipts"->loadApplications();"roster"->goldAction(token,"collections","roster",base());"settings"->goldAction(token,"collections","settings",base());"live"->goldAction(token,"collections","live_settings",base());"receipts"->goldAction(token,"receipts","pending",base());"topup"->goldAction(token,"receipts","topup_pending",base());"users","security"->goldAction(token,"collections","users",json("section" to if(noRegistration)"no_registration" else "telegram","page" to page).apply{if(query.isNotBlank())put("query",query.trim())});"archive"->goldAction(token,"receipts","archive");"discipline"->goldAction(token,"receipts","discipline");"audit"->goldAction(token,"collections","audit");"reports"->null;else->null};if(background&&(busy||epoch!=refreshGeneration||selectedSection!=section||selectedSlot!=slot))return;if(fetched?.toString()!=data?.toString())data=fetched;if(section=="roster"){try{roundInfo=goldAction(token,"collections","round_details",base())}catch(e:ApiError){if(!e.isMissingApi())throw e;roundInfo=null}}}
     suspend fun task(f:suspend ()->Unit){if(busy)return;refreshGeneration++;busy=true;try{f();error=""}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
     LaunchedEffect(token,slot,section,page,noRegistration,notice){data=null;proof=null;proofRow=null;inlineApplication=null;task{load()}}
-    LaunchedEffect(token,section,slot,notice){
+    val liveChanges=LocalScmCollectionChanges.current
+    LaunchedEffect(token,section,slot,notice,liveChanges){
         if(section in listOf("inbox","current_receipts","receipts","topup","roster"))while(true){
-            kotlinx.coroutines.delay(10000)
+            val seen=liveChanges.value
+            scmAwaitCollectionChange(liveChanges,seen,20000)
             if(!busy&&command==null&&editor==null&&proof==null&&report==null){
                 try{load(background=true)}catch(e:CancellationException){throw e}catch(_:Exception){/* keep last successful data */}
             }

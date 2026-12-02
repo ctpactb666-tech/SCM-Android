@@ -6,14 +6,19 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.staticCompositionLocalOf
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeUnit
 
 /** Authenticated invalidation socket. Message contents only via authorized delta API. */
-internal class GoldChatLive(token:String):AutoCloseable{
+internal class GoldChatLive(token:String,collections:Boolean=false):AutoCloseable{
     val changes=Channel<Unit>(Channel.CONFLATED)
     @Volatile var connected=false
         private set
-    private val request=Request.Builder().url(GOLD_SERVER+"/chat-live").header("Authorization","Bearer "+token).build()
+    private val request=Request.Builder().url(GOLD_SERVER+if(collections)"/collections-live" else "/chat-live").header("Authorization","Bearer "+token).build()
     private val socket=client.newWebSocket(request,object:WebSocketListener(){
         override fun onOpen(webSocket:WebSocket,response:Response){connected=true;changes.trySend(Unit)}
         override fun onMessage(webSocket:WebSocket,text:String){changes.trySend(Unit)}
@@ -22,4 +27,11 @@ internal class GoldChatLive(token:String):AutoCloseable{
     })
     override fun close(){socket.cancel();connected=false;changes.close()}
     companion object{private val client=OkHttpClient.Builder().connectTimeout(10,TimeUnit.SECONDS).readTimeout(0,TimeUnit.SECONDS).pingInterval(20,TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false).build()}
+}
+
+// One collection socket per authenticated foreground session. Each visible screen
+// independently consumes coalesced invalidations without canceling an in-flight write.
+internal val LocalScmCollectionChanges=staticCompositionLocalOf<StateFlow<Long>>{MutableStateFlow(0L)}
+internal suspend fun scmAwaitCollectionChange(events:StateFlow<Long>,seen:Long,timeout:Long=30000L){
+    withTimeoutOrNull(timeout){events.first{it!=seen}}
 }

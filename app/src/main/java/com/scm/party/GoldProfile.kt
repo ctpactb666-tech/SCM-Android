@@ -154,7 +154,8 @@ internal fun ownPaymentState(row:JSONObject):String{
             error=""
         }catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{refreshing=false}
     }
-    LaunchedEffect(token,slot){while(true){load();kotlinx.coroutines.delay(10000)}}
+    val liveChanges=LocalScmCollectionChanges.current
+    LaunchedEffect(token,slot,liveChanges){while(true){val seen=liveChanges.value;load();scmAwaitCollectionChange(liveChanges,seen,20000)}}
     if(home&&rows?.isEmpty()==true&&error.isBlank())return
     ScmSection(if(home)"Мои текущие сборы" else "Мои чеки")
     if(error.isNotBlank())ScmBanner(error,true)
@@ -167,12 +168,14 @@ internal fun ownPaymentState(row:JSONObject):String{
         val time=rounds.firstOrNull{it.optInt("slot")==s}?.str("time").orEmpty()
         val role=r.str("role")
         ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
-            Text(scmTr("Сбор №")+"${s} · "+scmTr(roleLabel(role)),style=MaterialTheme.typography.titleMedium,color=GoldLight)
-            if(r.str("nick").isNotBlank())Text(r.str("nick"),style=MaterialTheme.typography.bodySmall)
-            if(time.isNotBlank())Text(scmTr("Начало: ")+time)
-            if(r.optInt("tickets")>0)Text(scmTr("Билеты: ")+r.optInt("tickets"))
-            if(r.optInt("diamonds")>0)Text(scmTr("Алмазы: ")+r.optInt("diamonds"))
-            if(r.optLong("price")>0)Text(scmTr("Сумма: ")+r.optLong("price")+" ₽")
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                ScmGoldMedallion(when(role){"ruby"->R.drawable.ic_scm_diamond;"guest"->R.drawable.ic_scm_guests;else->R.drawable.ic_scm_receipt},diameter=36)
+                Column(Modifier.weight(1f)){Text(scmTr("Сбор №")+"${s} · "+scmTr(roleLabel(role)),style=MaterialTheme.typography.titleMedium,color=GoldLight);if(r.str("nick").isNotBlank())Text(r.str("nick"),style=MaterialTheme.typography.bodySmall)}
+            }
+            if(time.isNotBlank())Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){ScmGlyph(R.drawable.ic_scm_calendar,Modifier.size(18.dp));Text(scmTr("Начало: ")+time+" МСК")}
+            val amount=when(role){"donat"->listOf(scmTr("Билеты: ")+r.optInt("tickets"),scmTr("Сумма: ")+r.optLong("price")+" ₽").joinToString(" · ");"ruby"->scmTr("Алмазы: ")+r.optInt("diamonds");else->""}
+            if(amount.isNotBlank())Text(amount,style=MaterialTheme.typography.bodyMedium)
+            HorizontalDivider(color=GoldMid.copy(alpha=.28f))
             val label=when(state){
                 "draft"->"Чек не отправлен"
                 "review"->"Чек получен · ожидает проверки"
@@ -204,9 +207,11 @@ internal fun ownPaymentState(row:JSONObject):String{
     var busy by remember(token){mutableStateOf(false)}
     var tab by androidx.compose.runtime.saveable.rememberSaveable{mutableIntStateOf(0)}
     val scope=rememberCoroutineScope();val ctx=LocalContext.current
-    suspend fun load(){data=goldAction(token,"chat","notifications");error=""}
-    suspend fun task(f:suspend ()->Unit){if(busy)return;busy=true;try{f();error=""}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
-    LaunchedEffect(token){while(true){task{load()};kotlinx.coroutines.delay(if(error.isBlank())8000 else 20000)}}
+    var noticeGeneration by remember(token){mutableLongStateOf(0L)}
+    val noticeChanges=LocalScmCollectionChanges.current
+    suspend fun load(background:Boolean=false){val epoch=noticeGeneration;val fresh=goldAction(token,"chat","notifications");if(!background||(!busy&&epoch==noticeGeneration)){data=fresh;error=""}}
+    suspend fun task(f:suspend ()->Unit){if(busy)return;noticeGeneration++;busy=true;try{f();error=""}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
+    LaunchedEffect(token,noticeChanges){while(true){val seen=noticeChanges.value;if(!busy)try{load(background=true)}catch(e:CancellationException){throw e}catch(e:Exception){if(data==null)error=goldError(e)};scmAwaitCollectionChange(noticeChanges,seen,12000)}}
     var serverPush by remember(token){mutableStateOf<Boolean?>(null)}
     LaunchedEffect(token,tab){if(tab==1){serverPush=try{gold("/health").optBoolean("push_configured")}catch(e:CancellationException){throw e}catch(_:Exception){null};GoldPush.schedule(ctx)}}
     val settings=data?.optJSONObject("settings")

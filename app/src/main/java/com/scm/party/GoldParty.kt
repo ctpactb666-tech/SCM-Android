@@ -61,6 +61,7 @@ import org.json.JSONObject
     var error by remember { mutableStateOf("") }
     var connectionLost by remember(token){mutableStateOf(false)}
     val refreshLock=remember(token){kotlinx.coroutines.sync.Mutex()}
+    val collectionChanges=remember(token){kotlinx.coroutines.flow.MutableStateFlow(0L)}
     var verified by remember { mutableStateOf(false) }
     var actorId by remember { mutableLongStateOf(0) }
     var unreadChats by remember { mutableIntStateOf(0) }
@@ -85,7 +86,7 @@ import org.json.JSONObject
     val role=profile?.str("role")
     fun clear(){runCatching{GoldArtworkCache(ctx).clearAll()};if(actorId>0){val old=actorId;GoldChatOutbox.clear(ctx,old);runCatching{GoldChatCache(ctx).use{it.clear(old)}}};notice?.let{consumeNotice(it.sequence)};chatFocus=null;ctx.stopService(Intent(ctx,GoldRosterOverlay::class.java));artworkRequest=null;artworkSelection=null;lockStaff();actorId=0;unreadChats=0;vault.clear();GoldPush.clear(ctx);token=null;home=null;verified=false;challenge=null;page=ScmPage.HOME;sub="";slot=0;error=""}
     suspend fun logout(){val current=token;busy=true;logoutNotice="";clear();try{if(current!=null)gold("/auth/logout",current,JSONObject())}catch(e:CancellationException){throw e}catch(e:Exception){logoutNotice="Вы вышли на этом устройстве. Сервер не подтвердил завершение сеанса."}finally{busy=false}}
-    suspend fun refresh(){
+    suspend fun refresh(collectionOnly:Boolean=false){
         val current=token?:return
         if(!refreshLock.tryLock())return
         try{
@@ -94,6 +95,7 @@ import org.json.JSONObject
             val h=gold("/home",current)
             if(token!=current)return
             home=h;error="";connectionLost=false
+            if(collectionOnly&&actorId>0)return
             val identity=goldAction(current,"chat","profile")
             if(token!=current)return
             actorId=identity.optLong("uid")
@@ -132,6 +134,20 @@ import org.json.JSONObject
     LaunchedEffect(Unit){delay(if(motion)650 else 180);splash=false}
     LaunchedEffect(token,foreground,configured){if(token==null&&foreground&&configured){authHealth=null;try{val status=gold("/health");authHealth=status.optBoolean("enabled")&&status.optBoolean("auth_ready")}catch(e:CancellationException){throw e}catch(e:ApiError){authHealth=if(e.status in listOf(404,405,503))false else null}catch(_:Exception){authHealth=null}}}
     LaunchedEffect(token,foreground,configured){if(token!=null&&foreground&&configured){GoldBackgroundDelivery.startIfEnabled(ctx);refresh();GoldPush.schedule(ctx);while(true){delay(30000);refresh()}}}
+    LaunchedEffect(token,foreground,configured){
+        val current=token?:return@LaunchedEffect
+        if(!foreground||!configured)return@LaunchedEffect
+        while(true){
+            val socket=runCatching{GoldChatLive(current,collections=true)}.getOrNull()
+            if(socket==null){delay(5000);continue}
+            try{for(signal in socket.changes){collectionChanges.value++;GoldPush.enqueue(ctx)}}finally{socket.close()}
+            delay(5000)
+        }
+    }
+    LaunchedEffect(token,foreground,configured){
+        if(token==null||!foreground||!configured)return@LaunchedEffect
+        while(true){val seen=collectionChanges.value;scmAwaitCollectionChange(collectionChanges,seen);if(collectionChanges.value!=seen)refresh(collectionOnly=true)}
+    }
     LaunchedEffect(token,foreground,page){
         val t=token?:return@LaunchedEffect
         if(!foreground)return@LaunchedEffect
@@ -164,8 +180,9 @@ import org.json.JSONObject
         val current=token
         if(current==null||!foreground||!isStaffRole(role)){staffPending=null;staffTasks=emptyList();return@LaunchedEffect}
         while(true){
+            val seen=collectionChanges.value
             refreshApplications(current)
-            delay(10000)
+            scmAwaitCollectionChange(collectionChanges,seen,20000)
         }
     }
     LaunchedEffect(token,foreground,configured){val t=token?:return@LaunchedEffect;if(!foreground||!configured)return@LaunchedEffect;while(true){try{val r=goldAction(t,"chat","release_latest",json("version_code" to BuildConfig.VERSION_CODE)).optJSONObject("release");availableVersion=r?.takeIf{it.optLong("version_code")>BuildConfig.VERSION_CODE}?.str("version_name").orEmpty()}catch(e:CancellationException){throw e}catch(_:Exception){availableVersion=""};delay(60000)}}
@@ -188,6 +205,7 @@ import org.json.JSONObject
     val t=token!!;val h=home!!
     LaunchedEffect(role,actorId,page,token){if(!isStaffRole(role)||token==null)ctx.stopService(Intent(ctx,GoldRosterOverlay::class.java));val identity=staffIdentity(actorId,role,token);if(identity==null||(staffAccess.grant!=null&&staffAccess.grant!=identity)||(page!=ScmPage.STAFF&&!staffAccess.retainOnNavigation(identity)))lockStaff()}
     LaunchedEffect(staffAccess.grant,staffAccess.expiresAt){if(staffAccess.grant!=null){delay((staffAccess.expiresAt-staffClock()).coerceAtLeast(0));lockStaff()}}
+    CompositionLocalProvider(LocalScmCollectionChanges provides collectionChanges){
     ScmTheme(if(page==ScmPage.CHAT)LocalScmChatStyle.current?:style else style){
     ScmShell(if(page==ScmPage.STAFF&&staffFromCollections)ScmPage.COLLECTIONS else page,role,true,busy,true,!connectionLost,{openPage(it)},{scope.launch{refresh()}},{openPage(ScmPage.SETTINGS);sub="notifications"},unreadChats=unreadChats,onStaffMode={advanced->openPage(ScmPage.STAFF);staffSection=if(advanced&&role=="superadmin")"super" else ""},routeKey=Triple(page,sub,slot),onBack=if(page!=ScmPage.HOME||sub.isNotBlank()||slot!=0)({goBack()})else null,screenTitle=when{slot in 1..2&&page==ScmPage.COLLECTIONS->"Сбор №$slot";sub=="events"->"Мероприятия";sub=="settings"->"Настройки";sub=="account"->"Аккаунт";sub=="notifications"->"Уведомления";sub=="appearance"->"Оформление";sub=="updates"->"Обновления";sub=="permissions"->"Разрешения";sub=="rating"->"Рейтинг";sub=="receipts"->"Мои чеки";sub=="participation"->"Мои участия";sub=="about"->"О приложении";sub=="support"->"Поддержка";sub=="language"->"Язык";page==ScmPage.STAFF->when{staffFromCollections&&staffSection=="inbox"->"Заявки на сборы";staffFromCollections&&staffSection=="create"->"Создать сбор";staffFromCollections->"Сборы · управление";staffSection=="super"->"Панель суперадмина";else->"Панель администратора"};page!=ScmPage.HOME->page.label;else->null}) {
         if(connectionLost)ScmBanner("Нет связи с сервером. Отображаются последние полученные данные.",true)
@@ -241,6 +259,7 @@ import org.json.JSONObject
             ScmPage.STAFF->{val identity=staffIdentity(actorId,role,t);if(identity==null)Text(scmTr("Доступ запрещён"))else if(staffAccess.allows(identity)||(staffFromCollections&&collectionWorkAllowed(role,staffSection)))key(staffFromCollections,staffSection,pendingStaffNotice){GoldStaff(t,role!!,actorId=actorId,notice=pendingStaffNotice,initialSection=staffSection,initialSlot=staffInitialSlot,collectionOnly=staffFromCollections&&collectionWorkAllowed(role,staffSection),onReceiptTask={target->openApplication(target)},onSectionChanged={pendingStaffNotice=null;staffSection=it},artworkSelection=artworkSelection,onArtworkConsumed={artworkSelection=null},pickArtwork={selectedSlot->artworkRequest=t to selectedSlot;artworkPicker.launch(arrayOf("image/jpeg","image/png","video/mp4"))},back={openPage(if(staffFromCollections)ScmPage.COLLECTIONS else ScmPage.HOME)},moderation={openPage(ScmPage.CHAT)},notifications={openPage(ScmPage.SETTINGS);sub="notifications"},onReviewed={if(staffFromCollections||pendingStaffNotice!=null){pendingStaffNotice=null;staffSection="inbox"};scope.launch{refreshApplications(t);refresh()}}){scope.launch{refresh()}}}else{GoldStaffUnlock(identity,staffAccess.pending!=null,staffAuthMessage,hasStaffPin(identity.userId),staffBiometric,staffDeviceSecure,foreground,submitStaffPin,authenticate)}}
         }
     }
+}
 }
 }
 @Composable internal fun GoldEntryFrame(stage:Any? = "setup", footer:(@Composable ColumnScope.()->Unit)?=null,content:@Composable ColumnScope.()->Unit){

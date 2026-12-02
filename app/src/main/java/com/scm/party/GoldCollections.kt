@@ -189,7 +189,8 @@ internal fun participationAmountLabel(data:JSONObject):String {
         }finally{sending=false}
         if(verify)checkProofStatus(d)
     }
-    LaunchedEffect(token,slot,currentRound.optBoolean("open")){while(true){if(!sending&&!checkingProof&&!preparing&&!busy&&draft==null&&quote==null&&paid==null&&confirm==null&&ownProof==null){try{load(background=true);error=""}catch(e:CancellationException){throw e}catch(e:Exception){if(offer==null)error=goldError(e)}};delay(12000)}}
+    val liveChanges=LocalScmCollectionChanges.current
+    LaunchedEffect(token,slot,currentRound.optBoolean("open"),liveChanges){while(true){val seen=liveChanges.value;if(!sending&&!checkingProof&&!preparing&&!busy&&draft==null&&quote==null&&paid==null&&confirm==null&&ownProof==null){try{load(background=true);error=""}catch(e:CancellationException){throw e}catch(e:Exception){if(offer==null)error=goldError(e)}};scmAwaitCollectionChange(liveChanges,seen,20000)}}
     LaunchedEffect(autoResume,offer?.str("round"),participation?.str("state"),busy){
         if(autoResume&&!resumedFromHome&&!busy&&draft==null&&offer!=null&&participation?.optBoolean("can_resume")==true){
             resumedFromHome=true
