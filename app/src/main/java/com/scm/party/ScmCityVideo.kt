@@ -141,6 +141,7 @@ private class CityTexture(ctx:Context,private val clip:CityClip):TextureView(ctx
     private var surface:Surface?=null
     private var vw=720
     private var vh=1280
+    private var prepared=false
     init{isOpaque=false;alpha=0f;surfaceTextureListener=this;isClickable=false;isFocusable=false;importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_NO}
     private fun crop(w:Int=width,h:Int=height){
         if(w<=0||h<=0||vw<=0||vh<=0)return
@@ -159,11 +160,23 @@ private class CityTexture(ctx:Context,private val clip:CityClip):TextureView(ctx
             p.setVolume(0f,0f)
             p.isLooping=true
             p.setOnVideoSizeChangedListener{_,x,y->vw=x;vh=y;crop()}
-            p.setOnPreparedListener{ready->if(player===ready){vw=ready.videoWidth;vh=ready.videoHeight;crop();ready.start()}}
+            p.setOnPreparedListener{ready->if(player===ready){prepared=true;vw=ready.videoWidth;vh=ready.videoHeight;crop();updatePlayback()}}
             p.setOnInfoListener{mp,what,_->if(player===mp&&what==MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START){animate().alpha(1f).setDuration(450L).start();true}else false}
             p.setOnErrorListener{mp,_,_->if(player===mp){alpha=0f;releasePlayer()};true}
             p.prepareAsync()
         }catch(_:Exception){alpha=0f;releasePlayer()}
+    }
+    private fun updatePlayback(){
+        val p=player?:return
+        if(!prepared)return
+        try{
+            if(windowVisibility==VISIBLE){if(!p.isPlaying)p.start()}
+            else if(p.isPlaying)p.pause()
+        }catch(_:IllegalStateException){releasePlayer()}
+    }
+    override fun onWindowVisibilityChanged(visibility:Int){
+        super.onWindowVisibilityChanged(visibility)
+        updatePlayback()
     }
     override fun onSurfaceTextureSizeChanged(texture:SurfaceTexture,w:Int,h:Int){crop(w,h)}
     override fun onSurfaceTextureUpdated(texture:SurfaceTexture){}
@@ -172,6 +185,7 @@ private class CityTexture(ctx:Context,private val clip:CityClip):TextureView(ctx
     fun releasePlayer(){
         animate().cancel()
         alpha=0f
+        prepared=false
         val old=player;player=null
         runCatching{old?.release()}
         surface?.release();surface=null
@@ -183,9 +197,9 @@ private val cityPosters=android.util.LruCache<String,Bitmap>(4)
     val style=LocalScmStyle.current
     val cfg=cityConfig(ctx)
     var automatic by remember{mutableStateOf(currentCityPhase())}
-    LaunchedEffect(Unit){while(true){automatic=currentCityPhase();delay(1000L)}}
+    LaunchedEffect(Unit){while(true){automatic=currentCityPhase();delay(60000L-System.currentTimeMillis()%60000L)}}
     val phase=ScmCityPhase.entries.firstOrNull{it.name==cfg.phase}?:automatic
-    val clip=remember(cfg.pack,phase,cfg.enabled){if(cfg.enabled&&city)cityClip(ctx,cfg.pack,phase)else null}
+    val clip=remember(ctx,cfg.pack,phase,cfg.enabled,city){if(cfg.enabled&&city)cityClip(ctx,cfg.pack,phase)else null}
     if(clip==null){ScmAtmosphere(modifier,city=city,animate=animate);return}
     var still by remember(clip){mutableStateOf<Bitmap?>(cityPosters.get(clip.path))}
     LaunchedEffect(clip){
