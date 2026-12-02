@@ -160,7 +160,7 @@ import org.json.JSONObject
         if(current==null||!foreground||!isStaffRole(role)){staffPending=null;staffTasks=emptyList();return@LaunchedEffect}
         while(true){
             refreshApplications(current)
-            delay(5000)
+            delay(2000)
         }
     }
     LaunchedEffect(token,foreground,configured){val t=token?:return@LaunchedEffect;if(!foreground||!configured)return@LaunchedEffect;while(true){try{val r=goldAction(t,"chat","release_latest",json("version_code" to BuildConfig.VERSION_CODE)).optJSONObject("release");availableVersion=r?.takeIf{it.optLong("version_code")>BuildConfig.VERSION_CODE}?.str("version_name").orEmpty()}catch(e:CancellationException){throw e}catch(_:Exception){availableVersion=""};delay(60000)}}

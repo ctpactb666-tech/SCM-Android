@@ -62,7 +62,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     LaunchedEffect(token,slot,section,page,noRegistration,notice){data=null;proof=null;proofRow=null;task{load()}}
     LaunchedEffect(token,section,slot,notice){
         if(section in listOf("inbox","current_receipts","receipts","topup","roster"))while(true){
-            kotlinx.coroutines.delay(5000)
+            kotlinx.coroutines.delay(2000)
             if(!busy&&command==null&&editor==null){
                 task{load()}
                 val request=proofRow
