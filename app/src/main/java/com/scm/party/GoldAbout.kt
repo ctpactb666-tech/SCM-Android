@@ -99,7 +99,7 @@ internal fun scmCreditIcon(role:String):Int=when(role){
     var commenting by remember{mutableStateOf<JSONObject?>(null)}
     suspend fun reload(){data=goldAction(token,"chat","about_get")}
     fun task(block:suspend ()->Unit){if(busy)return;busy=true;error="";scope.launch{try{block()}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}}
-    LaunchedEffect(token){task{reload()};while(true){delay(if(data==null||error.isNotBlank())30000 else 15000);if(!busy&&(data==null||error.isNotBlank()||(data?.rows("own")?.any{it.str("status")=="pending"}==true||data?.rows("stars_own")?.any{it.str("status") in listOf("pending","checkout")}==true)))task{reload()}}}
+    LaunchedEffect(token){task{reload()};while(true){delay(if(data==null||error.isNotBlank())30000 else 15000);if(!busy)task{reload()}}}
     ScmBrandHeader("О приложении")
     ScmCard(Modifier.fillMaxWidth()){Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){ScmGoldMedallion(R.drawable.ic_scm_crown,diameter=46);Column(Modifier.weight(1f)){Text("Sunday City Mafia",color=GoldLight,style=MaterialTheme.typography.titleMedium);Text(scmTr("Версия ")+BuildConfig.VERSION_NAME,style=MaterialTheme.typography.bodySmall);Text(scmTr("Официальное приложение сообщества"),style=MaterialTheme.typography.labelSmall)}}}
     ScmActionTile("Поддержка","Личное обращение к администрации",R.drawable.ic_scm_support,onClick=onSupport)
@@ -142,13 +142,42 @@ internal fun scmCreditIcon(role:String):Int=when(role){
                 Text("${r.optInt("amount")} ★ · "+when(r.str("status")){"paid"->"Подтверждено";"refunded"->"Возвращено";"checkout"->"Ожидание подтверждения Telegram";else->"Счёт создан"},style=MaterialTheme.typography.bodySmall)
             }
         }}
-        ScmSection("Пожертвования","Последние подтверждённые переводы")
-        if(d.rows("donations").isEmpty())Text(if(error.isBlank())scmTr("Пока нет подтверждённых пожертвований.") else scmTr("Последние сведения не удалось обновить."))
-        d.rows("donations").forEach{r->
-            ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                ScmActionTile(r.str("nickname"),tonAmount(r.optLong("amount_nano"))+" TON",R.drawable.ic_scm_profile){openContact(ctx,r.optLong("uid").toString())}
-                if(r.str("comment").isNotBlank())Text(r.str("comment"))
+        ScmSection("Пожертвования","Общая лента поддержки SCM")
+        if(d.optBoolean("donation_feed_supported")){
+            val totals=d.optJSONObject("donation_totals")
+            ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                Text("Всего подтверждено: "+(totals?.optInt("count")?:0),style=MaterialTheme.typography.labelMedium)
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    Column(Modifier.weight(1f)){Text((totals?.optLong("stars")?:0L).toString()+" ★",color=GoldLight,style=MaterialTheme.typography.titleLarge);Text("Telegram Stars",style=MaterialTheme.typography.bodySmall)}
+                    Column(Modifier.weight(1f)){Text(tonAmount(totals?.optLong("ton_nano")?:0L)+" TON",color=GoldLight,style=MaterialTheme.typography.titleLarge);Text("Фактически получено",style=MaterialTheme.typography.bodySmall)}
+                }
             }}
+            val feed=d.rows("donation_feed")
+            if(feed.isEmpty())Text("Пока нет подтверждённых пожертвований.")
+            feed.forEach{r->
+                val anonymous=r.optBoolean("anonymous",true)
+                val display=if(anonymous)"Анонимное пожертвование" else r.str("nickname").ifBlank{"Участник SCM"}
+                val sum=if(r.str("currency")=="XTR")r.optLong("amount").toString()+" ★" else tonAmount(r.optLong("amount_nano"))+" TON"
+                val time=java.time.Instant.ofEpochSecond(r.optDouble("created",0.0).toLong()).atZone(java.time.ZoneId.of("Europe/Moscow")).format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))
+                ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        ScmGoldMedallion(R.drawable.ic_scm_heart,diameter=34)
+                        Column(Modifier.weight(1f)){Text(display,style=MaterialTheme.typography.titleSmall);Text(time+" МСК",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+                        Text(sum,color=GoldLight,style=MaterialTheme.typography.titleMedium)
+                    }
+                    if(!anonymous&&r.str("comment").isNotBlank())Text(r.str("comment"),style=MaterialTheme.typography.bodySmall)
+                }}
+            }
+            if(feed.size>=100)Text("Показаны 100 последних подтверждённых пожертвований.",style=MaterialTheme.typography.bodySmall)
+        }else{
+            if(d.rows("donations").isEmpty())Text("Пока нет подтверждённых пожертвований.")
+            d.rows("donations").forEach{r->
+                ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                    Text(r.str("nickname").ifBlank{"Анонимное пожертвование"},style=MaterialTheme.typography.titleSmall)
+                    Text(tonAmount(r.optLong("amount_nano"))+" TON",color=GoldLight)
+                    if(r.str("comment").isNotBlank())Text(r.str("comment"))
+                }}
+            }
         }
         if(d.rows("own").isNotEmpty()){
             ScmSection("Мои переводы","Проверка блокчейна выполняется автоматически")
@@ -183,29 +212,37 @@ internal fun scmCreditIcon(role:String):Int=when(role){
             }},confirmButton={ScmButton({task{goldAction(token,"chat","about_save",json("founded" to founded,"history" to history,"team" to team,"confirm" to true));editing=false;reload()}},enabled=!busy&&history.isNotBlank()){Text(scmTr("Сохранить"))}},dismissButton={TextButton(onClick={editing=false}){Text(scmTr("Отмена"))}})
         }
         if(donating){
+            val forceAnonymous=d.optBoolean("donation_force_anonymous")
+            var anonymous by remember{mutableStateOf(forceAnonymous)}
             var amount by remember{mutableStateOf("")}
             var consent by remember{mutableStateOf(false)}
             ScmDialog(onDismissRequest={donating=false},title={Text(scmTr("Поддержать SCM"))},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 OutlinedTextField(amount,{amount=it.take(20)},label={Text(scmTr("Сумма TON"))},singleLine=true,modifier=Modifier.fillMaxWidth())
                 Text(scmTr("После создания платежа откроется TON-кошелёк с суммой и уникальным кодом. Запись появится только после подтверждения поступления в блокчейне; затем можно оставить комментарий."))
-                Row(verticalAlignment=Alignment.CenterVertically){Checkbox(consent,{consent=it});Text(scmTr("Согласен на публикацию имени, ссылки на Telegram, фактически полученной суммы и комментария."))}
+                Row(verticalAlignment=Alignment.CenterVertically){Checkbox(anonymous||forceAnonymous,{anonymous=it},enabled=!forceAnonymous);Text("Не отображать моё имя")}
+                if(forceAnonymous)Text("Пожертвования администрации этого уровня всегда анонимны.",style=MaterialTheme.typography.bodySmall)
+                Row(verticalAlignment=Alignment.CenterVertically){Checkbox(consent,{consent=it});Text(if(anonymous||forceAnonymous)"Подтверждаю добровольный перевод и публикацию суммы без имени." else "Подтверждаю добровольный перевод и публикацию суммы, имени и комментария.")}
             }},confirmButton={ScmButton({task{
-                val invoice=goldAction(token,"chat","donation_invoice",json("amount" to amount.replace(',','.'),"consent" to consent))
+                val invoice=goldAction(token,"chat","donation_invoice",json("amount" to amount.replace(',','.'),"consent" to consent,"anonymous" to (anonymous||forceAnonymous)))
                 donating=false
                 openTon(ctx,invoice.str("wallet"),invoice.optLong("requested"),invoice.str("memo"))
                 reload()
             }},enabled=!busy&&consent&&amount.isNotBlank()){Text(scmTr("Создать платёж"))}},dismissButton={TextButton(onClick={donating=false}){Text(scmTr("Отмена"))}})
         }
         if(donatingStars){
+            val forceAnonymous=d.optBoolean("donation_force_anonymous")
+            var anonymous by remember{mutableStateOf(forceAnonymous)}
             var stars by remember{mutableStateOf("10")}
             var consent by remember{mutableStateOf(false)}
             val amount=stars.toIntOrNull()
             ScmDialog(onDismissRequest={if(!busy)donatingStars=false},title={Text(scmTr("Поддержать SCM в Stars"))},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 listOf(listOf(10,100),listOf(250,500)).forEach{group->Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){group.forEach{n->FilterChip(selected=amount==n,onClick={stars=n.toString()},label={Text("$n ★")},modifier=Modifier.weight(1f))}}}
                 OutlinedTextField(stars,{stars=it.filter(Char::isDigit).take(6)},label={Text(scmTr("Своя сумма · от 10 Stars"))},singleLine=true,modifier=Modifier.fillMaxWidth(),keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Number))
-                Row(verticalAlignment=Alignment.CenterVertically){Checkbox(consent,{consent=it});Text(scmTr("Подтверждаю добровольное пожертвование. Оплата производится в Telegram."))}
+                Row(verticalAlignment=Alignment.CenterVertically){Checkbox(anonymous||forceAnonymous,{anonymous=it},enabled=!forceAnonymous);Text("Не отображать моё имя")}
+                if(forceAnonymous)Text("Пожертвования администрации этого уровня всегда анонимны.",style=MaterialTheme.typography.bodySmall)
+                Row(verticalAlignment=Alignment.CenterVertically){Checkbox(consent,{consent=it});Text(if(anonymous||forceAnonymous)"Подтверждаю пожертвование и публикацию суммы без имени." else "Подтверждаю пожертвование и публикацию имени и суммы. Оплата в Telegram.")}
             }},confirmButton={ScmButton({task{
-                val invoice=goldAction(token,"chat","stars_invoice",json("amount" to amount,"confirm" to true))
+                val invoice=goldAction(token,"chat","stars_invoice",json("amount" to amount,"confirm" to true,"anonymous" to (anonymous||forceAnonymous)))
                 val uri=Uri.parse(invoice.str("url"))
                 require(uri.scheme=="https"&&uri.host=="t.me"&&uri.getQueryParameter("start")?.matches(Regex("scmstars_[0-9a-f]{32}"))==true)
                 donatingStars=false
