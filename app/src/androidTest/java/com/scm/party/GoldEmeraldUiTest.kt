@@ -158,6 +158,14 @@ class GoldEmeraldUiTest {
         rule.runOnIdle{assertEquals("reply",chosen)}
     }
 
+    @Test fun participationAmountsRespectCurrency(){
+        assertEquals("Алмазы: 200",participationAmountLabel(json("role" to "ruby","amount" to 200,"price" to 0)))
+        assertEquals("Алмазы: 350",participationAmountLabel(json("role" to "ruby","diamonds" to 350,"price" to 0)))
+        assertEquals("Алмазы: 50",participationAmountLabel(json("role" to "ruby","quantity" to 50,"price" to 0)))
+        assertEquals("Денежный перевод не требуется",participationAmountLabel(json("role" to "ruby","price" to 0)))
+        assertEquals("Сумма: 250 ₽",participationAmountLabel(json("role" to "donat","price" to 250)))
+    }
+
     @Test fun collectionDashboardRoles(){
         val diamonds=JSONObject("""{"slot":2,"open":true,"diamonds_only":true,"min_diamonds":350,"capacity":{"sponsor":{"limit":8,"free":0},"dealer":{"limit":0},"guest":{"limit":0}}}""")
         check(diamondOnlyRound(diamonds)&&diamondMinimumLabel(diamonds)=="Минимум для участия: 350 алмазов")
