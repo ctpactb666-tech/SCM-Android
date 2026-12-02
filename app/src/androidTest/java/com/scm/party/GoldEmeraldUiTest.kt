@@ -405,6 +405,11 @@ class GoldEmeraldUiTest {
         rule.onNodeWithText("Выговор").assertDoesNotExist()
     }
     @Test fun notificationCardOpensExactReceipt(){
+        assertEquals(ScmCityPhase.NIGHT,scmCityPhase(359))
+        assertEquals(ScmCityPhase.DAWN,scmCityPhase(360))
+        assertEquals(ScmCityPhase.DAY,scmCityPhase(480))
+        assertEquals(ScmCityPhase.SUNSET,scmCityPhase(960))
+        assertEquals(ScmCityPhase.NIGHT,scmCityPhase(1080))
         assertEquals(0f,scmDaylight(0).daylight)
         assertEquals(0f,scmDaylight(360).daylight)
         assertEquals(1f,scmDaylight(720).daylight)

@@ -241,7 +241,7 @@ import org.json.JSONObject
             ScmPage.SETTINGS,ScmPage.NOTIFICATIONS->{
                 when(sub){
                     "notifications"->GoldNoticeSettings(t,isStaffRole(role),openNotice={target->openNotice(target)}){target->openApplication(target)}
-                    "appearance"->{ScmSection("Оформление","Выберите тему приложения");ScmStyleChoices(style,changeStyle);ScmSettingSwitch("Анимации интерфейса","Переходы, золотые блики и эффекты нажатия",motion,onMotion)}
+                    "appearance"->{ScmSection("Оформление","Выберите тему приложения");ScmStyleChoices(style,changeStyle);ScmSettingSwitch("Анимации интерфейса","Переходы, золотые блики и эффекты нажатия",motion,onMotion);ScmCitySettings()}
                     "language"->{
                         val language=LocalScmLanguage.current
                         val changeLanguage=LocalScmLanguageChange.current
@@ -269,7 +269,7 @@ import org.json.JSONObject
 }
 @Composable internal fun GoldEntryFrame(stage:Any? = "setup", footer:(@Composable ColumnScope.()->Unit)?=null,content:@Composable ColumnScope.()->Unit){
     Box(Modifier.fillMaxSize()){
-        ScmAtmosphere(Modifier.matchParentSize(),city=true)
+        ScmCityBackground(Modifier.matchParentSize(),city=true)
         Column(Modifier.safeDrawingPadding().align(Alignment.TopCenter).widthIn(max=440.dp).fillMaxWidth().fillMaxHeight().padding(horizontal=12.dp,vertical=6.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).then(scmReveal(stage)).padding(top=4.dp,bottom=if(footer==null)64.dp else 8.dp),verticalArrangement=Arrangement.spacedBy(6.dp),content=content)
             if(footer!=null) Column(Modifier.fillMaxWidth().padding(horizontal=4.dp,vertical=4.dp),verticalArrangement=Arrangement.spacedBy(6.dp),content=footer)

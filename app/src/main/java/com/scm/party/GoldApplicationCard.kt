@@ -16,9 +16,9 @@ import org.json.JSONObject
     val actorLabel=scmTr(if(row.str("reviewer_role")=="superadmin")"администратором" else "модератором")
     val tone=when(status){"approved"->Color(0xFF79DDA0);"rejected"->MaterialTheme.colorScheme.error;else->GoldLight}
     ScmCard(Modifier.fillMaxWidth()){
-        Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+        Column(Modifier.padding(9.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
-                ScmGoldMedallion(R.drawable.ic_scm_receipt,diameter=36)
+                ScmGoldMedallion(R.drawable.ic_scm_receipt,diameter=32)
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
                     Text(scmTr("Сбор №")+"${row.optInt("slot")} · "+scmTr(if(row.optLong("topup_id")>0)"Докупка" else "Заявка"),color=GoldLight,fontWeight=FontWeight.Bold)
                     Text(row.str("nick").ifBlank{row.str("nickname").ifBlank{"ID ${row.optLong("uid")}"}},style=MaterialTheme.typography.titleSmall)
@@ -26,7 +26,7 @@ import org.json.JSONObject
                 }
                 ScmGlyph(when(status){"approved"->R.drawable.ic_scm_check;"rejected"->R.drawable.ic_scm_warning;else->R.drawable.ic_scm_receipt},Modifier.size(21.dp))
             }
-            Text(listOf(scmTr(roleLabel(row.str("role"))),if(row.str("role")=="donat")scmTr("Билеты: ")+row.optInt("tickets") else scmTr("Алмазы: ")+row.optInt("diamonds"),if(row.optInt("price")>0)scmTr("Сумма: ")+"${row.optInt("price")} ₽" else "").filter{it.isNotBlank()}.joinToString(" · "),style=MaterialTheme.typography.bodySmall)
+            Text(listOf(scmTr(roleLabel(row.str("role"))),when(row.str("role")){"donat"->scmTr("Билеты: ")+row.optInt("tickets");"ruby"->scmTr("Алмазы: ")+row.optInt("diamonds");else->""},if(row.optInt("price")>0)scmTr("Сумма: ")+"${row.optInt("price")} ₽" else "").filter{it.isNotBlank()}.joinToString(" · "),style=MaterialTheme.typography.bodySmall)
             HorizontalDivider(color=GoldMid.copy(alpha=.28f))
             Text(scmTr(when(status){"approved"->"Подтверждена";"rejected"->"Отклонена";else->"Ожидает проверки"}),color=tone,fontWeight=FontWeight.Bold)
             if(status!="pending"){
