@@ -39,7 +39,9 @@ internal object GoldOverlayAuto {
         ScmNotifications.channels(ctx)
         val pi=PendingIntent.getForegroundService(ctx,8500+slot,openIntent(ctx,actor,slot,round),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n=NotificationCompat.Builder(ctx,ScmNotifications.CHANNEL).setSmallIcon(R.drawable.ic_scm_notification).setContentTitle("SCM Party · "+ScmTranslation.text(ctx,"Сбор №")+slot).setContentText(ScmTranslation.text(ctx,"До сбора не более 10 минут")).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setAutoCancel(true).setTimeoutAfter((start-System.currentTimeMillis()).coerceAtLeast(1L)).setContentIntent(pi).addAction(R.drawable.ic_scm_overlay_launch,ScmTranslation.text(ctx,"Открыть игровой список"),pi).build()
-        runCatching{NotificationManagerCompat.from(ctx).notify("overlay:$round",8500+slot,n)}
+        if(android.os.Build.VERSION.SDK_INT>=33&&ContextCompat.checkSelfPermission(ctx,android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return
+        try{NotificationManagerCompat.from(ctx).notify("overlay:$round",8500+slot,n)}
+        catch(_:SecurityException){/* Permission may be revoked between check and delivery. */}
     }
     @Synchronized fun reconcile(ctx:Context,schedule:JSONObject?,onlySlot:Int=0){
         if(onlySlot==0)cancel(ctx)

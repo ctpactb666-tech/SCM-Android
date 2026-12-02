@@ -359,7 +359,7 @@ class GoldEmeraldUiTest {
         }}}
         rule.onNodeWithText("Игрок: SCM Test").assertExists()
         rule.onNodeWithText("Роль: Администратор").assertExists()
-        rule.onNodeWithText("Баланс:",substring=true).assertExists()
+        rule.onNodeWithText("Ебалы:",substring=true).assertExists()
         rule.onNodeWithText("Пропуски: 3 шт.").assertExists()
         rule.onNodeWithText("Войти в приложение").performScrollTo()
         shot("06-verified-profile")
