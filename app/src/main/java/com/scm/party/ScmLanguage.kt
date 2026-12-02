@@ -477,12 +477,86 @@ internal object ScmTranslation{
         "Участий: " to ("Participations: " to "Участей: "),
         "Пользователей: " to ("Users: " to "Користувачів: "),
         "Подтверждена" to ("Approved" to "Підтверджено"),
-        "Отклонена" to ("Rejected" to "Відхилено")
+        "Отклонена" to ("Rejected" to "Відхилено"),
+        "Аккаунт" to ("Account" to "Акаунт"),
+        "Обновления" to ("Updates" to "Оновлення"),
+        "Разрешения" to ("Permissions" to "Дозволи"),
+        "Сборы · управление" to ("Collections · management" to "Збори · керування"),
+        "Сбор набран" to ("Collection full" to "Збір заповнено"),
+        "Идёт набор" to ("Registration open" to "Триває набір"),
+        "Закрыт" to ("Closed" to "Закрито"),
+        "Места уточняются" to ("Availability pending" to "Кількість місць уточнюється"),
+        "Нет свободных мест" to ("No available spots" to "Немає вільних місць"),
+        "Сбор закрыт" to ("Collection closed" to "Збір закрито"),
+        "Запись для вашего профиля сейчас недоступна" to ("Registration is currently unavailable for your profile" to "Запис для вашого профілю наразі недоступний"),
+        "Сначала завершите текущую операцию" to ("Complete the current operation first" to "Спочатку завершіть поточну операцію"),
+        "Гости выбираются рандомайзером" to ("Guests are selected at random" to "Гостей відбирають випадковим чином"),
+        "Запись за Е или пропуск для вашего профиля недоступна" to ("Registration with E-points or a pass is unavailable for your profile" to "Запис за Е-бали або перепустку для вашого профілю недоступний"),
+        "Докупка" to ("Add-on" to "Додаткова покупка"),
+        "Заявка" to ("Request" to "Заявка"),
+        "суперадминистратором" to ("superadministrator" to "суперадміністратором"),
+        "модератором" to ("moderator" to "модератором"),
+        "Кто проверил: сведения не сохранены" to ("Reviewer: information not saved" to "Хто перевірив: відомості не збережено"),
+        "Принята %1\$s: %2\$s" to ("Approved by %1\$s: %2\$s" to "Прийнято %1\$s: %2\$s"),
+        "Отклонена %1\$s: %2\$s" to ("Rejected by %1\$s: %2\$s" to "Відхилено %1\$s: %2\$s"),
+        "Вынесен выговор №1" to ("Warning #1 issued" to "Оголошено догану №1"),
+        "Строгий выговор №2" to ("Severe warning #2" to "Сувора догана №2"),
+        "Снятие с должности · выговор №3" to ("Removed from position · warning #3" to "Зняття з посади · догана №3"),
+        "Сборы и напоминания" to ("Collections and reminders" to "Збори та нагадування"),
+        "Сообщения чатов" to ("Chat messages" to "Повідомлення чатів"),
+        "Результат проверки моего чека" to ("My receipt review result" to "Результат перевірки мого чека"),
+        "Администрация · новый чек" to ("Staff · new receipt" to "Адміністрація · новий чек"),
+        "Сбор · 15 минут" to ("Collection · 15 minutes" to "Збір · 15 хвилин"),
+        "Сбор · 10 минут" to ("Collection · 10 minutes" to "Збір · 10 хвилин"),
+        "Сбор · 5 минут" to ("Collection · 5 minutes" to "Збір · 5 хвилин"),
+        "SCM Party · уведомления" to ("SCM Party · notifications" to "SCM Party · сповіщення"),
+        "SCM Party · без звука" to ("SCM Party · silent" to "SCM Party · без звуку"),
+        "Проверка уведомлений" to ("Notification test" to "Перевірка сповіщень"),
+        "Новое уведомление" to ("New notification" to "Нове сповіщення"),
+        "Обновление SCM Party" to ("SCM Party update" to "Оновлення SCM Party"),
+        "Доступна версия %1\$s" to ("Version %1\$s is available" to "Доступна версія %1\$s"),
+        "Напоминания SCM Party" to ("SCM Party reminders" to "Нагадування SCM Party"),
+        "Собиратель готов. Откройте сбор, чтобы увидеть приглашение и войти в игру." to ("The organizer is ready. Open the collection to view the invitation and enter the game." to "Організатор готовий. Відкрийте збір, щоб переглянути запрошення та увійти в гру."),
+        "Сбор №%1\$d — входим в игру!" to ("Collection #%1\$d — join the game!" to "Збір №%1\$d — заходимо в гру!"),
+        "Проверка уведомлений SCM" to ("SCM notification test" to "Перевірка сповіщень SCM"),
+        "До сбора №%1\$d осталось %2\$d мин." to ("Collection #%1\$d starts in %2\$d min." to "До збору №%1\$d залишилося %2\$d хв."),
+        "Звук и всплывающее уведомление настроены." to ("Sound and pop-up notifications are configured." to "Звук і спливні сповіщення налаштовано."),
+        "Начало в %1\$s (время SCM). Вы записаны на сбор." to ("Starts at %1\$s (SCM time). You are registered for the collection." to "Початок о %1\$s (час SCM). Ви записані на збір."),
+        "Открыть SCM" to ("Open SCM" to "Відкрити SCM"),
+        "Фоновая синхронизация SCM" to ("SCM background sync" to "Фонова синхронізація SCM"),
+        "SCM · фоновая доставка" to ("SCM · background delivery" to "SCM · фонова доставка"),
+        "Резервная доставка · Android требует служебное уведомление" to ("Fallback delivery · Android requires a service notification" to "Резервна доставка · Android вимагає службове сповіщення"),
+        "Выключить" to ("Turn off" to "Вимкнути"),
+        "Развернуть тестовый игровой список" to ("Expand demo game list" to "Розгорнути навчальний ігровий список"),
+        "Развернуть игровой список, нет связи" to ("Expand game list, offline" to "Розгорнути ігровий список, немає зв’язку"),
+        "Развернуть игровой список" to ("Expand game list" to "Розгорнути ігровий список"),
+        "Нет связи · сохранённый список · к отправке: %1\$d" to ("Offline · saved list · pending: %1\$d" to "Немає зв’язку · збережений список · до надсилання: %1\$d"),
+        "Синхронизация · к отправке: %1\$d" to ("Syncing · pending: %1\$d" to "Синхронізація · до надсилання: %1\$d"),
+        "Добавлено: %1\$d / %2\$d" to ("Added: %1\$d / %2\$d" to "Додано: %1\$d / %2\$d"),
+        "Сбор №%1\$d. Нажмите для настройки размера текста; удерживайте и перетаскивайте для перемещения окна" to ("Collection #%1\$d. Tap to adjust text size; hold and drag to move the window" to "Збір №%1\$d. Торкніться для налаштування розміру тексту; утримуйте та перетягуйте для переміщення вікна"),
+        "Скопировано: " to ("Copied: " to "Скопійовано: "),
+        "Свободно: " to ("Available: " to "Вільно: "),
+        "Доступно для записи за Е / пропуск: " to ("Available with E-points / pass: " to "Доступно для запису за Е-бали / перепустку: "),
+        "Доступна " to ("Available: " to "Доступна "),
+        "На проверке" to ("Under review" to "На перевірці"),
+        "Спонсор · алмазы" to ("Sponsor · diamonds" to "Спонсор · алмази"),
+        "Дилер · билеты" to ("Dealer · tickets" to "Дилер · квитки"),
+        "Актуальные" to ("Current" to "Актуальні"),
+        "Архив" to ("Archive" to "Архів"),
+        "Мои" to ("Mine" to "Мої"),
+        "Е-баллы" to ("E-points" to "Е-бали"),
+        "Гостевой пропуск" to ("Guest pass" to "Гостьова перепустка")
     )
     fun translate(value:String,lang:ScmLanguage):String{
+        if(lang==ScmLanguage.RU)return value
         val pair=words[value]?:return value
         return when(lang){ScmLanguage.RU->value;ScmLanguage.EN->pair.first;ScmLanguage.UK->pair.second}
     }
+    fun text(ctx:Context,value:String)=translate(value,saved(ctx))
+    fun format(value:String,lang:ScmLanguage,vararg args:Any):String=String.format(when(lang){ScmLanguage.RU->java.util.Locale.forLanguageTag("ru");ScmLanguage.EN->java.util.Locale.ENGLISH;ScmLanguage.UK->java.util.Locale.forLanguageTag("uk")},translate(value,lang),*args)
+    fun format(ctx:Context,value:String,vararg args:Any)=format(value,saved(ctx),*args)
     fun saved(ctx:Context)=ScmLanguage.from(ctx.getSharedPreferences("scm_appearance",Context.MODE_PRIVATE).getString("language",null))
 }
 @Composable internal fun scmTr(value:String)=ScmTranslation.translate(value,LocalScmLanguage.current)
+
+@Composable internal fun scmFormat(value:String,vararg args:Any)=ScmTranslation.format(value,LocalScmLanguage.current,*args)

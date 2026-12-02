@@ -57,7 +57,7 @@ class GoldBackgroundService:Service(){
 
     private fun promote(){
         val manager=getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel(CHANNEL,"SCM · фоновая доставка",NotificationManager.IMPORTANCE_LOW).apply{
+        manager.createNotificationChannel(NotificationChannel(CHANNEL,ScmTranslation.text(this,"SCM · фоновая доставка"),NotificationManager.IMPORTANCE_LOW).apply{
             setSound(null,null);enableVibration(false);setShowBadge(false);lockscreenVisibility=android.app.Notification.VISIBILITY_PRIVATE
         })
         val open=PendingIntent.getActivity(this,ID,Intent(this,MainActivity::class.java)
@@ -66,8 +66,8 @@ class GoldBackgroundService:Service(){
         val stop=PendingIntent.getService(this,ID+1,Intent(this,GoldBackgroundService::class.java).setAction(STOP),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n=NotificationCompat.Builder(this,CHANNEL)
             .setSmallIcon(R.drawable.ic_scm_notification).setContentTitle("SCM Party")
-            .setContentText("Резервная доставка · Android требует служебное уведомление").setContentIntent(open)
-            .addAction(R.drawable.ic_scm_close_small,"Выключить",stop)
+            .setContentText(ScmTranslation.text(this,"Резервная доставка · Android требует служебное уведомление")).setContentIntent(open)
+            .addAction(R.drawable.ic_scm_close_small,ScmTranslation.text(this,"Выключить"),stop)
             .setOngoing(true).setOnlyAlertOnce(true).setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_LOW).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).build()
         ServiceCompat.startForeground(this,ID,n,if(Build.VERSION.SDK_INT>=34)ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)

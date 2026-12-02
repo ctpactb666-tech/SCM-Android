@@ -46,7 +46,7 @@ internal object ScmNotifications {
     }
     fun channels(ctx: Context) {
         val audio = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT).build()
-        val channel = NotificationChannel(CHANNEL, "Напоминания SCM Party", NotificationManager.IMPORTANCE_HIGH).apply {
+        val channel = NotificationChannel(CHANNEL, ScmTranslation.text(ctx,"Напоминания SCM Party"), NotificationManager.IMPORTANCE_HIGH).apply {
             description = "Звуковые напоминания о подтверждённых сборах"
             enableVibration(true)
             setSound(Uri.parse("android.resource://${ctx.packageName}/${R.raw.scm_reminder}"), audio)
@@ -129,12 +129,12 @@ internal object ScmNotifications {
             if(delivered.has(id) || !allowed(ctx))continue
             val intent=Intent(ctx,MainActivity::class.java).putExtra(EXTRA_SLOT,slot).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             val open=PendingIntent.getActivity(ctx,slot,intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            val message="Собиратель готов. Откройте сбор, чтобы увидеть приглашение и войти в игру."
+            val message=ScmTranslation.text(ctx,"Собиратель готов. Откройте сбор, чтобы увидеть приглашение и войти в игру.")
             val notification=NotificationCompat.Builder(ctx,CHANNEL).setSmallIcon(R.drawable.ic_scm_notification)
-                .setContentTitle("Сбор №$slot — входим в игру!").setContentText(message).setStyle(NotificationCompat.BigTextStyle().bigText(message))
+                .setContentTitle(ScmTranslation.format(ctx,"Сбор №%1\$d — входим в игру!",slot)).setContentText(message).setStyle(NotificationCompat.BigTextStyle().bigText(message))
                 .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_EVENT)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setAutoCancel(true).setTimeoutAfter(expiry-now).setContentIntent(open)
-                .addAction(R.drawable.ic_scm_notification,"Открыть сбор",open).build()
+                .addAction(R.drawable.ic_scm_notification,ScmTranslation.text(ctx,"Открыть сбор"),open).build()
             try { NotificationManagerCompat.from(ctx).notify(id,slot*100+1,notification);delivered.put(id,expiry) } catch(_:SecurityException) { }
         }
         // Cancel removed/closed invitations but retain their deduplication record until expiry.
@@ -145,13 +145,13 @@ internal object ScmNotifications {
         if(!allowed(ctx))return false
         val intent=Intent(ctx,MainActivity::class.java).putExtra(EXTRA_SLOT,slot).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val open=PendingIntent.getActivity(ctx,slot,intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val title=if(slot==0) "Проверка уведомлений SCM" else "До сбора №$slot осталось $minutes минут!"
-        val description=if(slot==0) "Звук и всплывающее уведомление настроены." else "Начало в $time (время SCM). Вы записаны на сбор."
+        val title=if(slot==0) ScmTranslation.text(ctx,"Проверка уведомлений SCM") else ScmTranslation.format(ctx,"До сбора №%1\$d осталось %2\$d мин.",slot,minutes)
+        val description=if(slot==0) ScmTranslation.text(ctx,"Звук и всплывающее уведомление настроены.") else ScmTranslation.format(ctx,"Начало в %1\$s (время SCM). Вы записаны на сбор.",time)
         val notification=NotificationCompat.Builder(ctx,CHANNEL).setSmallIcon(R.drawable.ic_scm_notification)
             .setContentTitle(title).setContentText(description).setStyle(NotificationCompat.BigTextStyle().bigText(description))
             .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setAutoCancel(true).setContentIntent(open)
-            .addAction(R.drawable.ic_scm_notification,if(slot==0) "Открыть SCM" else "Открыть сбор",open).build()
+            .addAction(R.drawable.ic_scm_notification,ScmTranslation.text(ctx,if(slot==0) "Открыть SCM" else "Открыть сбор"),open).build()
         try { NotificationManagerCompat.from(ctx).notify(id,slot*100+minutes,notification);return true } catch(_:SecurityException) {return false}
     }
     fun test(ctx: Context) { channels(ctx);show(ctx,0,0,"","scm-test") }
@@ -162,9 +162,9 @@ class ScmNotificationWorker(context: Context, params: WorkerParameters): Worker(
     override fun getForegroundInfo(): ForegroundInfo {
         val ctx=applicationContext
         val id="scm_background_sync_v1"
-        ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(id,"Фоновая синхронизация SCM",NotificationManager.IMPORTANCE_LOW))
+        ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(id,ScmTranslation.text(ctx,"Фоновая синхронизация SCM"),NotificationManager.IMPORTANCE_LOW))
         val notification=NotificationCompat.Builder(ctx,id).setSmallIcon(R.drawable.ic_scm_notification)
-            .setContentTitle("SCM Party").setContentText("Проверяем время сборов").setSilent(true).setOngoing(true).build()
+            .setContentTitle("SCM Party").setContentText(ScmTranslation.text(ctx,"Проверяем время сборов")).setSilent(true).setOngoing(true).build()
         return ForegroundInfo(901,notification)
     }
     override fun doWork(): Result = synchronized(ScmNotifications.workerLock) {

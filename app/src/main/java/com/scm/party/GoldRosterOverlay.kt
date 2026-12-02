@@ -215,7 +215,7 @@ internal class GoldRosterOverlay:Service(){
                 background=GradientDrawable().apply{shape=GradientDrawable.OVAL;setColor(ink);setStroke(dp(1),gold)}
                 outlineProvider=ViewOutlineProvider.BACKGROUND;clipToOutline=true
                 alpha=if(connected||demoMode).88f else .62f
-                contentDescription=if(demoMode)"Развернуть тестовый игровой список" else if(!connected)"Развернуть игровой список, нет связи" else "Развернуть игровой список"
+                contentDescription=tr(if(demoMode)"Развернуть тестовый игровой список" else if(!connected)"Развернуть игровой список, нет связи" else "Развернуть игровой список")
             }
             root.addView(badge,LinearLayout.LayoutParams(-1,-1));drag(badge){expand()}
             return
@@ -225,14 +225,14 @@ internal class GoldRosterOverlay:Service(){
         val rows=d.rows("participants")
         val bar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
         val title=label(if(demoMode)"ТЕСТ SCM" else tr("Сбор №")+slot,13f,gold).apply{maxLines=2}
-        bar.addView(title,LinearLayout.LayoutParams(0,dp(38),1f));drag(title){controlsExpanded=!controlsExpanded;fill()};title.contentDescription="Сбор №$slot. Нажмите для настройки размера текста; удерживайте и перетаскивайте для перемещения окна"
+        bar.addView(title,LinearLayout.LayoutParams(0,-2,1f));drag(title){controlsExpanded=!controlsExpanded;fill()};title.contentDescription=ScmTranslation.format(this,"Сбор №%1\$d. Нажмите для настройки размера текста; удерживайте и перетаскивайте для перемещения окна",slot)
         bar.addView(control(R.drawable.ic_scm_overlay_minus,"Уменьшить окно"){widthDp=(widthDp-25).coerceAtLeast(210);heightDp=(heightDp-35).coerceAtLeast(230);sizeWindow();saveDisplay()},LinearLayout.LayoutParams(dp(32),dp(36)))
         bar.addView(control(R.drawable.ic_scm_overlay_plus,"Увеличить окно"){widthDp=(widthDp+25).coerceAtMost(500);heightDp=(heightDp+35).coerceAtMost(650);sizeWindow();saveDisplay()},LinearLayout.LayoutParams(dp(32),dp(36)))
         bar.addView(control(R.drawable.ic_scm_overlay_minimize,"Свернуть к краю экрана"){minimize()},LinearLayout.LayoutParams(dp(32),dp(36)))
         bar.addView(control(R.drawable.ic_scm_overlay_close,"Закрыть оверлей",true){stopSelf()},LinearLayout.LayoutParams(dp(32),dp(36)))
         root.addView(bar)
         if(demoMode)root.addView(label("Учебный список · без изменений на сервере",10f,muted))
-        else root.addView(label(if(!connected)"Нет связи · сохранённый список · к отправке: ${offline?.pendingCount?:0}" else if((offline?.pendingCount?:0)>0)"Синхронизация · к отправке: ${offline?.pendingCount}" else "Синхронизировано",10f,if(!connected)gold else muted))
+        else root.addView(label(if(!connected)ScmTranslation.format(this,"Нет связи · сохранённый список · к отправке: %1\$d",offline?.pendingCount?:0) else if((offline?.pendingCount?:0)>0)ScmTranslation.format(this,"Синхронизация · к отправке: %1\$d",offline?.pendingCount?:0) else "Синхронизировано",10f,if(!connected)gold else muted))
         if(controlsExpanded){
         val scaleRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
         val scaleValue=label("Aa $textPercent%",11f,gold)
@@ -246,13 +246,13 @@ internal class GoldRosterOverlay:Service(){
         scaleRow.addView(seek,LinearLayout.LayoutParams(0,dp(32),1f));root.addView(scaleRow)
         }
         val completed=rows.count{it.optBoolean("done")}
-        progress=label("Добавлено: $completed / ${rows.size}",12f,gold).also{root.addView(it)}
-        val meter=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=rows.size.coerceAtLeast(1);progress=completed;progressTintList=android.content.res.ColorStateList.valueOf(gold);contentDescription="Добавлено $completed из ${rows.size}"}
+        progress=label(ScmTranslation.format(this,"Добавлено: %1\$d / %2\$d",completed,rows.size),12f,gold).also{root.addView(it)}
+        val meter=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=rows.size.coerceAtLeast(1);progress=completed;progressTintList=android.content.res.ColorStateList.valueOf(gold);contentDescription=ScmTranslation.format(this@GoldRosterOverlay,"Добавлено: %1\$d / %2\$d",completed,rows.size)}
         root.addView(meter,LinearLayout.LayoutParams(-1,dp(5)))
         val filters=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
         listOf("Все","Осталось","Готово").forEachIndexed{i,name->
             filters.addView(button(name){filter=i;savedScroll=0;scroll?.scrollTo(0,0);fill()}.apply{
-                alpha=if(filter==i)1f else .8f;isSelected=filter==i;contentDescription=name
+                alpha=if(filter==i)1f else .8f;isSelected=filter==i;contentDescription=tr(name)
                 if(filter==i){setTextColor(ground);background=GradientDrawable().apply{setColor(gold);cornerRadius=dp(8).toFloat()}}
                 textSize=11f
             },LinearLayout.LayoutParams(0,dp(34),1f))
