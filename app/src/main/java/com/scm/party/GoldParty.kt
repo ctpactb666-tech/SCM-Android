@@ -135,7 +135,7 @@ import org.json.JSONObject
         if(!foreground)return@LaunchedEffect
         while(true){try{unreadChats=if(page==ScmPage.CHAT&&sub!="support")0 else goldAction(t,"chat","rooms").rows("rooms").firstOrNull{it.str("id")=="scm"}?.optInt("unread")?.coerceIn(0,999)?:0}catch(e:CancellationException){throw e}catch(_:Exception){unreadChats=0};delay(20000)}
     }
-    LaunchedEffect(challenge,foreground){val c=challenge?:return@LaunchedEffect;if(!foreground)return@LaunchedEffect;while(challenge==c){try{val r=gold("/auth/exchange",data=json("challenge" to c.str("challenge"),"device_secret" to c.str("device_secret")));if(challenge!=c)break;if(r.str("status")=="approved"){val t=r.getString("access_token");vault.save(t);token=t;challenge=null;verified=true;error="";break}else if(r.str("status")=="pending")error=""}catch(e:CancellationException){throw e}catch(e:ApiError){if(e.status in listOf(401,403)){challenge=null;error=if(e.status==401)"Код входа истёк. Нажмите «Перейти в SCM Bot» ещё раз." else goldError(e);break}else error=goldError(e)}catch(e:Exception){error=goldError(e)};delay(3000)}}
+    LaunchedEffect(challenge,foreground){val c=challenge?:return@LaunchedEffect;if(!foreground)return@LaunchedEffect;while(challenge==c){try{val r=gold("/auth/exchange",data=json("challenge" to c.str("challenge"),"device_secret" to c.str("device_secret")));if(challenge!=c)break;if(r.str("status")=="approved"){val t=r.getString("access_token");vault.save(t);token=t;challenge=null;verified=true;error="";break}else if(r.str("status")=="pending")error=""}catch(e:CancellationException){throw e}catch(e:ApiError){if(e.status in listOf(401,403)){challenge=null;error=if(e.status==401)"Код входа истёк. Нажмите «Войти через Telegram» ещё раз." else goldError(e);break}else error=goldError(e)}catch(e:Exception){error=goldError(e)};delay(3000)}}
     fun openNotice(target:GoldNoticeRoute){
         when(target.kind){
             "staff_receipt"->if(isStaffRole(role))target.staff?.let{openApplication(it)}
@@ -167,6 +167,7 @@ import org.json.JSONObject
     fun goBack(){if(page==ScmPage.STAFF&&staffFromCollections){if(staffSection in listOf("receipts","topup")&&pendingStaffNotice!=null){pendingStaffNotice=null;staffSection="inbox"}else openPage(ScmPage.COLLECTIONS);return};if(page==ScmPage.CHAT&&sub=="support"){openPage(ScmPage.SETTINGS);sub="about";return};if(page==ScmPage.STAFF&&staffSection.isNotBlank()){pendingStaffNotice=null;staffSection=staffParentSection(staffSection,role);return};if(sub.isNotEmpty())sub="" else if(slot!=0)slot=0 else openPage(ScmPage.HOME)}
     BackHandler(enabled=home!=null && (page!=ScmPage.HOME||sub.isNotEmpty()||slot!=0)){goBack()}
     if(splash){ScmStartup(foreground);return}
+    if(configured&&token!=null&&home==null&&error.isBlank()&&!connectionLost){ScmStartup(foreground,connecting=true);return}
     if(!configured){GoldSetup{prefs.edit().putBoolean("done",true).apply();configured=true};return}
     if(home==null || token==null || verified){GoldEntryFrame(if(verified && home!=null) "verified" else if(token!=null) "connecting" else "auth") {
         ScmBrandHeader(if(verified && home!=null) "Авторизация" else if(token!=null) "Подключение" else "Авторизация")
@@ -390,7 +391,7 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
     }
     ScmButton(onEnter,Modifier.fillMaxWidth(),!busy){
         if(busy){CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp,color=Color(0xFFD4CBA7));Spacer(Modifier.width(8.dp))}
-        Text(if(busy)"Подключение…" else "Перейти в SCM Bot",fontWeight=FontWeight.Bold)
+        Text(if(busy)"Подключение…" else "Войти через Telegram",fontWeight=FontWeight.Bold)
     }
     if(error.isNotBlank())ScmBanner(error,true)
     ScmCard(Modifier.fillMaxWidth()){Row(Modifier.padding(10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){

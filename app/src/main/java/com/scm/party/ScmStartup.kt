@@ -1,7 +1,10 @@
 package com.scm.party
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -13,21 +16,27 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
-/** Static branded startup. No media playback, sound or network dependency. */
+/** Branded loading view. Never invents a download percentage. */
 @Composable
-internal fun ScmStartup(foreground: Boolean) {
+internal fun ScmStartup(foreground: Boolean, connecting:Boolean=false) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val compact = maxHeight < 440.dp
-        ScmAtmosphere(Modifier.matchParentSize(),city=true)
-        Column(Modifier.align(Alignment.Center).safeDrawingPadding().padding(20.dp).then(scmReveal(Unit,4f)),
-            horizontalAlignment=Alignment.CenterHorizontally, verticalArrangement=Arrangement.spacedBy(if(compact) 6.dp else 14.dp)) {
-            Image(painterResource(R.drawable.scm_logo),"SCM Party",Modifier.size(if(compact) 100.dp else 220.dp))
-            Text("SCM Party",color=GoldLight,fontFamily=FontFamily.Serif,fontWeight=FontWeight.Bold,
-                style=if(compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium)
-            Text("Официальное приложение сообщества\nSunday City Mafia",color=Color(0xFFF1F5EF),
-                textAlign=TextAlign.Center,style=MaterialTheme.typography.bodyMedium)
-            if(foreground&&LocalScmMotion.current) CircularProgressIndicator(Modifier.size(30.dp),color=GoldMid,strokeWidth=2.dp)
-            Text("Загрузка ресурсов...",color=GoldLight,style=MaterialTheme.typography.labelMedium)
+        ScmAtmosphere(Modifier.matchParentSize(),city=true,animate=foreground)
+        Box(Modifier.fillMaxSize().safeDrawingPadding().padding(8.dp).border(1.dp,metalEdge(),RoundedCornerShape(24.dp))) {
+            Column(Modifier.align(Alignment.Center).widthIn(max=420.dp).fillMaxWidth().padding(horizontal=24.dp,vertical=if(compact)8.dp else 24.dp),
+                horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(if(compact)4.dp else 12.dp)) {
+                Image(painterResource(R.drawable.scm_logo),"SCM Party",Modifier.size(if(compact)96.dp else 218.dp))
+                Text("SCM Party",color=GoldLight,fontFamily=FontFamily.Serif,fontWeight=FontWeight.Bold,
+                    style=if(compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge)
+                Text("Официальное приложение сообщества\nSunday City Mafia",color=Color(0xFFF1F5EF),
+                    textAlign=TextAlign.Center,style=MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(if(compact)2.dp else 18.dp))
+                Text(if(connecting)"Подключение к серверу…" else "Загрузка…",color=GoldLight,style=MaterialTheme.typography.labelLarge)
+                val track=Modifier.fillMaxWidth(.7f).height(9.dp).border(1.dp,metalEdge(),RoundedCornerShape(20.dp)).padding(2.dp)
+                if(foreground&&LocalScmMotion.current)LinearProgressIndicator(modifier=track,color=GoldMid,trackColor=Color(0xFF173224))
+                else Box(track.background(Color(0xFF173224),RoundedCornerShape(20.dp)))
+                if(connecting)Text("Проверяем сессию и загружаем профиль",color=Color(0xFFB7CFBE),style=MaterialTheme.typography.bodySmall,textAlign=TextAlign.Center)
+            }
         }
     }
 }

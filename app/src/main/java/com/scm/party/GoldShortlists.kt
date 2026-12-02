@@ -99,7 +99,7 @@ internal object GoldOverlayPreference {
     ScmCard(Modifier.fillMaxWidth()){
         Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
             ScmSection("Тест игрового оверлея","12 учебных участников · без записи в базу")
-            Text("Проверьте копирование тега, галочки, прокрутку, масштаб текста, размер и сворачивание окна.",style=MaterialTheme.typography.bodySmall)
+            Text("Проверьте копирование тега, галочки, фильтры, прокрутку, масштаб текста, размер и сворачивание в значок у края экрана.",style=MaterialTheme.typography.bodySmall)
             if(!enabled||!allowed)Text("Включите оверлей и выдайте разрешение Android.",style=MaterialTheme.typography.bodySmall)
             ScmButton(onTest,Modifier.fillMaxWidth(),enabled&&allowed){Text("Запустить тест оверлея")}
         }
@@ -127,6 +127,7 @@ internal object GoldOverlayPreference {
         if(uri!=null&&content!=null)scope.launch{task{withContext(Dispatchers.IO){ctx.contentResolver.openOutputStream(uri)?.use{it.write(content.toByteArray(Charsets.UTF_8))}?:error("Не удалось сохранить список")}}}
     }
     LaunchedEffect(token,slot,selected){data=null;busy=false;task{load()}}
+    LaunchedEffect(token,slot,selected){if(selected==null)while(true){kotlinx.coroutines.delay(2000);if(!busy){try{data=goldAction(token,"collections","shortlist",json("slot" to slot))}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}}}}
     ScmSection("Короткие списки","Только подтверждённые участники")
     ScmTabStrip(listOf("Сбор №1","Сбор №2"),slot-1,!busy){slot=it+1}
     if(error.isNotBlank())ScmBanner(error,true)

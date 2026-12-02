@@ -98,9 +98,9 @@ class GoldEmeraldUiTest {
             GoldEntryFrame("auth"){ScmBrandHeader("Авторизация");GoldAuthContent(false,"",null,{taps++},{})}
         }}}
         rule.onNodeWithText("Вход через Telegram").assertIsDisplayed()
-        rule.onNodeWithText("Перейти в SCM Bot").performScrollTo().assertIsEnabled()
+        rule.onNodeWithText("Войти через Telegram").performScrollTo().assertIsEnabled()
         shot("01-authorization")
-        rule.onNodeWithText("Перейти в SCM Bot").performClick()
+        rule.onNodeWithText("Войти через Telegram").performClick()
         rule.runOnIdle{assertEquals(1,taps)}
     }
 
