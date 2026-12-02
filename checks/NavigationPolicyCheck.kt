@@ -3,8 +3,8 @@ package com.scm.party
 fun main() {
     var count = 0
     fun verify(condition: Boolean) { check(condition); count++ }
-    verify(allowedPages("user") == listOf(ScmPage.HOME, ScmPage.COLLECTIONS, ScmPage.CHAT, ScmPage.NOTIFICATIONS, ScmPage.PROFILE))
-    verify(allowedPages("admin") == listOf(ScmPage.HOME, ScmPage.COLLECTIONS, ScmPage.CHAT, ScmPage.NOTIFICATIONS, ScmPage.PROFILE, ScmPage.STAFF))
+    verify(allowedPages("user") == listOf(ScmPage.HOME, ScmPage.COLLECTIONS, ScmPage.CHAT, ScmPage.NOTIFICATIONS, ScmPage.PROFILE, ScmPage.SETTINGS))
+    verify(allowedPages("admin") == listOf(ScmPage.HOME, ScmPage.COLLECTIONS, ScmPage.CHAT, ScmPage.NOTIFICATIONS, ScmPage.PROFILE, ScmPage.SETTINGS, ScmPage.STAFF))
     verify(allowedPages("superadmin") == allowedPages("admin"))
     verify(ScmPage.entries.toSet() == allowedPages("superadmin").toSet())
     verify(ScmPage.STAFF in allowedPages("admin"))
@@ -37,7 +37,7 @@ fun main() {
     verify(staffSections("superadmin",false) == listOf(StaffSection.COLLECTIONS,StaffSection.PEOPLE,StaffSection.RELEASES))
     verify(staffSections("user",true).isEmpty())
     verify(staffSections(null,true).isEmpty())
-    verify(mainNavigation() == listOf(ScmPage.HOME, ScmPage.COLLECTIONS, ScmPage.CHAT, ScmPage.PROFILE))
+    verify(mainNavigation() == listOf(ScmPage.HOME, ScmPage.COLLECTIONS, ScmPage.CHAT, ScmPage.SETTINGS))
     println("Navigation policy: $count checks passed")
     println("Staff access: ${checkStaffAccess()} checks passed")
     println("List policy: ${checkListPolicy()} checks passed")

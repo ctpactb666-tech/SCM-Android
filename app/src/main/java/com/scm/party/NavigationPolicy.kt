@@ -1,12 +1,12 @@
 package com.scm.party
 
 internal enum class ScmPage(val label: String) {
-    HOME("Главная"), COLLECTIONS("Сборы"), CHAT("Чаты"), NOTIFICATIONS("Уведомления"), PROFILE("Профиль"), STAFF("Управление")
+    HOME("Главная"), COLLECTIONS("Сборы"), CHAT("Чаты"), NOTIFICATIONS("Уведомления"), PROFILE("Профиль"), SETTINGS("Настройки"), STAFF("Управление")
 }
 
 internal fun isStaffRole(role: String?) = role == "admin" || role == "superadmin"
 // SCM Party is a collection-management client, not SCM Bank or SCM Games.
-private val partyPages = listOf(ScmPage.HOME, ScmPage.COLLECTIONS, ScmPage.CHAT, ScmPage.NOTIFICATIONS, ScmPage.PROFILE)
+private val partyPages = listOf(ScmPage.HOME, ScmPage.COLLECTIONS, ScmPage.CHAT, ScmPage.NOTIFICATIONS, ScmPage.PROFILE, ScmPage.SETTINGS)
 internal fun allowedPages(role: String?): List<ScmPage> =
     if (isStaffRole(role)) partyPages + ScmPage.STAFF else partyPages
 internal fun permittedPage(page: ScmPage, role: String?) = if (page in allowedPages(role)) page else ScmPage.HOME
@@ -35,4 +35,4 @@ internal fun staffSections(role: String?, reports: Boolean): List<StaffSection> 
     else -> emptyList()
 }
 
-internal fun mainNavigation() = listOf(ScmPage.HOME, ScmPage.COLLECTIONS, ScmPage.CHAT, ScmPage.PROFILE)
+internal fun mainNavigation() = listOf(ScmPage.HOME, ScmPage.COLLECTIONS, ScmPage.CHAT, ScmPage.SETTINGS)

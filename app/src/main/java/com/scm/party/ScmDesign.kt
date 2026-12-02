@@ -150,6 +150,7 @@ private fun pageIcon(page: ScmPage) = when (page) {
     ScmPage.CHAT -> R.drawable.ic_scm_chat
     ScmPage.NOTIFICATIONS -> R.drawable.ic_scm_notification
     ScmPage.PROFILE -> R.drawable.ic_scm_profile
+    ScmPage.SETTINGS -> R.drawable.ic_scm_settings
     ScmPage.STAFF -> R.drawable.ic_scm_staff
 }
 
@@ -225,7 +226,7 @@ internal fun ScmFloatingNavigation(page:ScmPage,busy:Boolean,unreadChats:Int,onP
             .border(1.dp,colors.secondary.copy(alpha=.62f),shape).padding(horizontal=4.dp,vertical=3.dp).selectableGroup(),
             horizontalArrangement=Arrangement.spacedBy(3.dp),verticalAlignment=Alignment.CenterVertically){
             mainNavigation().forEach{item->
-                val selected=page==item||(page in listOf(ScmPage.STAFF,ScmPage.NOTIFICATIONS)&&item==ScmPage.PROFILE)
+                val selected=page==item||(page==ScmPage.NOTIFICATIONS&&item==ScmPage.SETTINGS)
                 val cellShape=RoundedCornerShape(26.dp)
                 val tint=if(selected)colors.secondary else colors.secondary.copy(alpha=.82f)
                 Column(Modifier.weight(1f).clip(cellShape)

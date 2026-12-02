@@ -140,10 +140,10 @@ import org.json.JSONObject
         when(target.kind){
             "staff_receipt"->if(isStaffRole(role))target.staff?.let{openApplication(it)}
             "chat","support"->{openPage(ScmPage.CHAT);sub=if(target.kind=="support")"support" else "";chatFocus=target}
-            "update"->{openPage(ScmPage.PROFILE);sub="updates"}
+            "update"->{openPage(ScmPage.SETTINGS);sub="updates"}
             "receipt"->{openPage(ScmPage.PROFILE);sub="receipts"}
             "collection"->{openPage(ScmPage.COLLECTIONS);slot=target.slot}
-            else->{openPage(ScmPage.PROFILE);sub="notifications"}
+            else->{openPage(ScmPage.SETTINGS);sub="notifications"}
         }
     }
     LaunchedEffect(notice,token,home!=null,actorId,role,configured,verified){
@@ -164,7 +164,7 @@ import org.json.JSONObject
         }
     }
     LaunchedEffect(token,foreground,configured){val t=token?:return@LaunchedEffect;if(!foreground||!configured)return@LaunchedEffect;while(true){try{val r=goldAction(t,"chat","release_latest",json("version_code" to BuildConfig.VERSION_CODE)).optJSONObject("release");availableVersion=r?.takeIf{it.optLong("version_code")>BuildConfig.VERSION_CODE}?.str("version_name").orEmpty()}catch(e:CancellationException){throw e}catch(_:Exception){availableVersion=""};delay(60000)}}
-    fun goBack(){if(page==ScmPage.STAFF&&staffFromCollections){if(staffSection in listOf("receipts","topup")&&pendingStaffNotice!=null){pendingStaffNotice=null;staffSection="inbox"}else openPage(ScmPage.COLLECTIONS);return};if(page==ScmPage.CHAT&&sub=="support"){openPage(ScmPage.PROFILE);sub="about";return};if(page==ScmPage.STAFF&&staffSection.isNotBlank()){pendingStaffNotice=null;staffSection=staffParentSection(staffSection,role);return};if(sub in listOf("notifications","updates","permissions","about","account","appearance","language"))sub="settings" else if(sub.isNotEmpty())sub="" else if(slot!=0)slot=0 else openPage(ScmPage.HOME)}
+    fun goBack(){if(page==ScmPage.STAFF&&staffFromCollections){if(staffSection in listOf("receipts","topup")&&pendingStaffNotice!=null){pendingStaffNotice=null;staffSection="inbox"}else openPage(ScmPage.COLLECTIONS);return};if(page==ScmPage.CHAT&&sub=="support"){openPage(ScmPage.SETTINGS);sub="about";return};if(page==ScmPage.STAFF&&staffSection.isNotBlank()){pendingStaffNotice=null;staffSection=staffParentSection(staffSection,role);return};if(sub.isNotEmpty())sub="" else if(slot!=0)slot=0 else openPage(ScmPage.HOME)}
     BackHandler(enabled=home!=null && (page!=ScmPage.HOME||sub.isNotEmpty()||slot!=0)){goBack()}
     if(splash){ScmStartup(foreground);return}
     if(!configured){GoldSetup{prefs.edit().putBoolean("done",true).apply();configured=true};return}
@@ -182,48 +182,50 @@ import org.json.JSONObject
     val t=token!!;val h=home!!
     LaunchedEffect(role,actorId,page,token){if(!isStaffRole(role)||token==null)ctx.stopService(Intent(ctx,GoldRosterOverlay::class.java));val identity=staffIdentity(actorId,role,token);if(identity==null||(staffAccess.grant!=null&&staffAccess.grant!=identity)||(page!=ScmPage.STAFF&&!staffAccess.retainOnNavigation(identity)))lockStaff()}
     LaunchedEffect(staffAccess.grant,staffAccess.expiresAt){if(staffAccess.grant!=null){delay((staffAccess.expiresAt-staffClock()).coerceAtLeast(0));lockStaff()}}
-    ScmShell(if(page==ScmPage.STAFF&&staffFromCollections)ScmPage.COLLECTIONS else page,role,true,busy,true,!connectionLost,{openPage(it)},{scope.launch{refresh()}},{openPage(ScmPage.PROFILE);sub="notifications"},unreadChats=unreadChats,onStaffMode={advanced->openPage(ScmPage.STAFF);staffSection=if(advanced&&role=="superadmin")"super" else ""},routeKey=Triple(page,sub,slot),onBack=if(page!=ScmPage.HOME||sub.isNotBlank()||slot!=0)({goBack()})else null,screenTitle=when{slot in 1..2&&page==ScmPage.COLLECTIONS->"Сбор №$slot";sub=="events"->"Мероприятия";sub=="settings"->"Настройки";sub=="account"->"Аккаунт";sub=="notifications"->"Уведомления";sub=="appearance"->"Оформление";sub=="updates"->"Обновления";sub=="permissions"->"Разрешения";sub=="rating"->"Участники";sub=="receipts"->"Мои чеки";sub=="participation"->"Мои участия";sub=="about"->"О приложении";sub=="support"->"Поддержка";sub=="language"->"Язык";page==ScmPage.STAFF->when{staffFromCollections&&staffSection=="inbox"->"Заявки на сборы";staffFromCollections&&staffSection=="create"->"Создать сбор";staffFromCollections->"Сборы · управление";staffSection=="super"->"Панель суперадмина";else->"Панель администратора"};page!=ScmPage.HOME->page.label;else->null}) {
+    ScmShell(if(page==ScmPage.STAFF&&staffFromCollections)ScmPage.COLLECTIONS else page,role,true,busy,true,!connectionLost,{openPage(it)},{scope.launch{refresh()}},{openPage(ScmPage.SETTINGS);sub="notifications"},unreadChats=unreadChats,onStaffMode={advanced->openPage(ScmPage.STAFF);staffSection=if(advanced&&role=="superadmin")"super" else ""},routeKey=Triple(page,sub,slot),onBack=if(page!=ScmPage.HOME||sub.isNotBlank()||slot!=0)({goBack()})else null,screenTitle=when{slot in 1..2&&page==ScmPage.COLLECTIONS->"Сбор №$slot";sub=="events"->"Мероприятия";sub=="settings"->"Настройки";sub=="account"->"Аккаунт";sub=="notifications"->"Уведомления";sub=="appearance"->"Оформление";sub=="updates"->"Обновления";sub=="permissions"->"Разрешения";sub=="rating"->"Рейтинг";sub=="receipts"->"Мои чеки";sub=="participation"->"Мои участия";sub=="about"->"О приложении";sub=="support"->"Поддержка";sub=="language"->"Язык";page==ScmPage.STAFF->when{staffFromCollections&&staffSection=="inbox"->"Заявки на сборы";staffFromCollections&&staffSection=="create"->"Создать сбор";staffFromCollections->"Сборы · управление";staffSection=="super"->"Панель суперадмина";else->"Панель администратора"};page!=ScmPage.HOME->page.label;else->null}) {
         if(connectionLost)ScmBanner("Нет связи с сервером. Отображаются последние полученные данные.",true)
         else if(error.isNotEmpty())ScmBanner(error,true)
-        if(isStaffRole(role)&&(page==ScmPage.HOME||(page==ScmPage.COLLECTIONS&&slot==0&&sub.isBlank()))&&staffTasks.isNotEmpty()){
+        if(isStaffRole(role)&&((page==ScmPage.HOME&&sub.isBlank())||(page==ScmPage.COLLECTIONS&&slot==0&&sub.isBlank()))&&staffTasks.isNotEmpty()){
             val newest=staffTasks.first()
             ScmActionTile("Новая заявка · Сбор №"+newest.optInt("slot"),newest.str("nickname").ifBlank{"Открыть заявку"}+" · Ожидают: "+staffTasks.size,R.drawable.ic_scm_receipt){openApplication(staffApplicationTarget(newest))}
         }
         when(page){
-            ScmPage.HOME->{GoldIdentity(t,h,identityData,onChanged=::updateIdentity);GoldBalance(wallet,walletError)
-                if(availableVersion.isNotBlank())ScmActionTile("Доступно обновление $availableVersion","Открыть сведения о выпуске",R.drawable.ic_scm_download){openPage(ScmPage.PROFILE);sub="updates"}
-                ScmTileGrid(listOf(
-                    ScmTileSpec("Сборы","Участие, расписание и управление",R.drawable.ic_scm_gathering){openPage(ScmPage.COLLECTIONS);collectionTab=0},
-                    ScmTileSpec("Мероприятия","Анонсы, правила и информация",R.drawable.ic_scm_gold_calendar){openPage(ScmPage.COLLECTIONS);sub="events"},
-                    ScmTileSpec("Участники","Список игроков и рейтинг",R.drawable.ic_scm_gold_people){openPage(ScmPage.PROFILE);sub="rating"},
-                    ScmTileSpec("Профиль","Мои данные, статус и настройки",R.drawable.ic_scm_gold_profile){openPage(ScmPage.PROFILE)}))
-                // The approved home screen uses four primary tiles; the full round list lives in Сборы.
-
+            ScmPage.HOME->when(sub){
+                "events"->GoldEvents(h){scope.launch{refresh()}}
+                "rating"->GoldRating(t)
+                else->{GoldIdentity(t,h,identityData,onChanged=::updateIdentity);GoldBalance(wallet,walletError)
+                    if(availableVersion.isNotBlank())ScmActionTile("Доступно обновление $availableVersion","Открыть сведения о выпуске",R.drawable.ic_scm_download){openPage(ScmPage.SETTINGS);sub="updates"}
+                    ScmSection("SCM Party")
+                    ScmActionTile("Мероприятия","Розыгрыши и Mega Party",R.drawable.ic_scm_gold_calendar){sub="events"}
+                    ScmTileGrid(listOf(
+                        ScmTileSpec("Рейтинг","Лидеры и статистика игроков",R.drawable.ic_scm_ranking){sub="rating"},
+                        ScmTileSpec("Профиль","Мои данные и игровые аккаунты",R.drawable.ic_scm_gold_profile){openPage(ScmPage.PROFILE)}))
+                }
             }
             ScmPage.COLLECTIONS->{
-                if(sub=="events"){ScmSection("Мероприятия","Анонсы дневного и вечернего сборов");val upcoming=h.rows("collections");if(upcoming.isEmpty())ScmBanner("Расписание пока не опубликовано.");GoldRoundGrid(upcoming,t){sub="";slot=it}}
-                else if(slot==0){
+                if(slot==0){
                     GoldRoundDashboard(h.rows("collections"),t,role,staffPending,{slot=it},{openCollectionStaff("create")},{openCollectionStaff("inbox")},{openCollectionStaff("rounds")})
                 }else{h.rows("collections").firstOrNull{it.optInt("slot")==slot}?.let{GoldCollection(t,it,role,onStaffReceipts={selected->openCollectionStaff("current_receipts");staffInitialSlot=selected}){scope.launch{refresh()}}}}
             }
             ScmPage.CHAT->key(sub,chatFocus?.sequence){GoldChats(t,role,foreground,supportOnly=sub=="support",actorId=actorId,onBack={goBack()},noticeRoom=chatFocus?.room.orEmpty(),noticeMessage=chatFocus?.messageId?:0L)}
-            ScmPage.PROFILE,ScmPage.NOTIFICATIONS->{
+            ScmPage.SETTINGS,ScmPage.NOTIFICATIONS->{
                 when(sub){
                     "notifications"->GoldNoticeSettings(t,isStaffRole(role),openNotice={target->openNotice(target)}){target->openApplication(target)}
-                    "rating"->GoldRating(t)
-                    "receipts"->GoldMyReceipts(t)
-                    "participation"->{ScmSection("Мои участия","Текущие заявки и накопленная статистика");GoldMyReceipts(t);GoldOwnStats(t)}
-                    "account"->{ScmSection("Аккаунт","Профиль SCM Bot и аватар");GoldIdentity(t,h,identityData,true,::updateIdentity)}
                     "appearance"->{ScmSection("Оформление","Фирменная тема Gold Emerald");ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){ScmBrandHeader("Gold Emerald");Text("Чёрно-изумрудная тема с золотыми акцентами");ScmPill("Активная тема",true)}};ScmSettingSwitch("Анимации интерфейса","Переходы, золотые блики и эффекты нажатия",motion,onMotion)}
                     "language"->{ScmSection("Язык приложения");ScmCard(Modifier.fillMaxWidth()){Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){ScmGlyph(R.drawable.ic_scm_check);Text("Русский",Modifier.weight(1f));ScmPill("Выбран",true)}}}
                     "updates"->GoldUpdatePanel(t,role)
                     "permissions"->{ScmSection("Разрешения приложения");GoldPermissionRows();if(isStaffRole(role))GoldOverlayPermission(actorId)}
                     "about"->GoldAbout(t){openPage(ScmPage.CHAT);sub="support"}
-                    "settings"->{ScmSection("Настройки");ScmActionTile("Аккаунт","Данные профиля и аватар",R.drawable.ic_scm_profile){sub="account"};ScmActionTile("Уведомления","Звук, вибрация, напоминания",R.drawable.ic_scm_notification){sub="notifications"};ScmActionTile("Разрешения приложения","Системные доступы и работа в фоне",R.drawable.ic_scm_lock){sub="permissions"};ScmActionTile("Оформление","Gold Emerald",R.drawable.ic_scm_palette){sub="appearance"};ScmActionTile("Язык","Русский",R.drawable.ic_scm_language){sub="language"};ScmActionTile("Обновления приложения",if(availableVersion.isNotBlank())"Доступна $availableVersion" else "Версия ${BuildConfig.VERSION_NAME}",R.drawable.ic_scm_download){sub="updates"};ScmActionTile("О приложении","Команда, благодарности и поддержка",R.drawable.ic_scm_info){sub="about"}}
-                    else->{ScmSection("Мой профиль");GoldIdentity(t,h,identityData,onChanged=::updateIdentity);GoldBalance(wallet,walletError);GoldGameProfiles(t){result->val selected=result.rows("profiles").firstOrNull{it.optInt("slot")==result.optInt("active")};if(selected!=null){home=JSONObject(h.toString()).apply{put("profile",JSONObject(h.optJSONObject("profile")!!.toString()).put("nickname",selected.str("nickname")).put("tag",selected.str("tag")))}};scope.launch{refresh()}};ScmActionTile("Мои участия и история","Текущие заявки и статистика",R.drawable.ic_scm_calendar){sub="participation"};ScmActionTile("Мои чеки","Статусы подтверждений",R.drawable.ic_scm_receipt){sub="receipts"};ScmActionTile("Рейтинг и статистика","История участия",R.drawable.ic_scm_ranking){sub="rating"};ScmActionTile("Настройки приложения","Уведомления, разрешения и обновления",R.drawable.ic_scm_settings){sub="settings"};OutlinedButton(onClick={scope.launch{logout()}},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=!busy,border=androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.error),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("Выйти из аккаунта")}}
+                    else->{ScmSection("Настройки приложения","Управление этим устройством");ScmActionTile("Уведомления","Звук, вибрация, напоминания",R.drawable.ic_scm_notification){sub="notifications"};ScmActionTile("Разрешения приложения","Системные доступы и работа в фоне",R.drawable.ic_scm_lock){sub="permissions"};ScmActionTile("Оформление","Gold Emerald",R.drawable.ic_scm_palette){sub="appearance"};ScmActionTile("Язык","Русский",R.drawable.ic_scm_language){sub="language"};ScmActionTile("Обновления приложения",if(availableVersion.isNotBlank())"Доступна $availableVersion" else "Версия ${BuildConfig.VERSION_NAME}",R.drawable.ic_scm_download){sub="updates"};ScmActionTile("О приложении","Команда, благодарности и поддержка",R.drawable.ic_scm_info){sub="about"}}
                 }
             }
-            ScmPage.STAFF->{val identity=staffIdentity(actorId,role,t);if(identity==null)Text("Доступ запрещён")else if(staffAccess.allows(identity)||(staffFromCollections&&collectionWorkAllowed(role,staffSection)))key(staffFromCollections,staffSection,pendingStaffNotice){GoldStaff(t,role!!,actorId=actorId,notice=pendingStaffNotice,initialSection=staffSection,initialSlot=staffInitialSlot,collectionOnly=staffFromCollections&&collectionWorkAllowed(role,staffSection),onReceiptTask={target->openApplication(target)},onSectionChanged={pendingStaffNotice=null;staffSection=it},artworkSelection=artworkSelection,onArtworkConsumed={artworkSelection=null},pickArtwork={selectedSlot->artworkRequest=t to selectedSlot;artworkPicker.launch(arrayOf("image/jpeg","image/png","video/mp4"))},back={openPage(if(staffFromCollections)ScmPage.COLLECTIONS else ScmPage.HOME)},moderation={openPage(ScmPage.CHAT)},notifications={openPage(ScmPage.PROFILE);sub="notifications"},onReviewed={if(staffFromCollections){pendingStaffNotice=null;staffSection="inbox"};scope.launch{refreshApplications(t)}}){scope.launch{refresh()}}}else{GoldStaffUnlock(identity,staffAccess.pending!=null,staffAuthMessage,hasStaffPin(identity.userId),staffBiometric,staffDeviceSecure,foreground,submitStaffPin,authenticate)}}
+            ScmPage.PROFILE->{when(sub){
+                    "receipts"->GoldMyReceipts(t)
+                    "participation"->{ScmSection("Мои участия","Текущие заявки и накопленная статистика");GoldMyReceipts(t);GoldOwnStats(t)}
+                    else->{ScmSection("Мой профиль","Личные данные SCM");GoldIdentity(t,h,identityData,editable=true,onChanged=::updateIdentity);GoldBalance(wallet,walletError);GoldGameProfiles(t){result->val selected=result.rows("profiles").firstOrNull{it.optInt("slot")==result.optInt("active")};if(selected!=null){home=JSONObject(h.toString()).apply{put("profile",JSONObject(h.optJSONObject("profile")!!.toString()).put("nickname",selected.str("nickname")).put("tag",selected.str("tag")))}};scope.launch{refresh()}};ScmActionTile("Мои участия и история","Текущие заявки и статистика",R.drawable.ic_scm_calendar){sub="participation"};ScmActionTile("Мои чеки","Статусы подтверждений",R.drawable.ic_scm_receipt){sub="receipts"};GoldOwnStats(t);OutlinedButton(onClick={scope.launch{logout()}},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=!busy,border=androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.error),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("Выйти из аккаунта")}}
+                }
+            }
+            ScmPage.STAFF->{val identity=staffIdentity(actorId,role,t);if(identity==null)Text("Доступ запрещён")else if(staffAccess.allows(identity)||(staffFromCollections&&collectionWorkAllowed(role,staffSection)))key(staffFromCollections,staffSection,pendingStaffNotice){GoldStaff(t,role!!,actorId=actorId,notice=pendingStaffNotice,initialSection=staffSection,initialSlot=staffInitialSlot,collectionOnly=staffFromCollections&&collectionWorkAllowed(role,staffSection),onReceiptTask={target->openApplication(target)},onSectionChanged={pendingStaffNotice=null;staffSection=it},artworkSelection=artworkSelection,onArtworkConsumed={artworkSelection=null},pickArtwork={selectedSlot->artworkRequest=t to selectedSlot;artworkPicker.launch(arrayOf("image/jpeg","image/png","video/mp4"))},back={openPage(if(staffFromCollections)ScmPage.COLLECTIONS else ScmPage.HOME)},moderation={openPage(ScmPage.CHAT)},notifications={openPage(ScmPage.SETTINGS);sub="notifications"},onReviewed={if(staffFromCollections){pendingStaffNotice=null;staffSection="inbox"};scope.launch{refreshApplications(t)}}){scope.launch{refresh()}}}else{GoldStaffUnlock(identity,staffAccess.pending!=null,staffAuthMessage,hasStaffPin(identity.userId),staffBiometric,staffDeviceSecure,foreground,submitStaffPin,authenticate)}}
         }
     }
 }

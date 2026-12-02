@@ -114,18 +114,18 @@ private val goldAvatarCache=android.util.LruCache<String,Bitmap>(16)
     var reload by remember{mutableIntStateOf(0)}
     val categories=listOf("all" to "Общий","donat" to "Дилеры","ruby" to "Спонсоры","guest" to "Гости")
     LaunchedEffect(token,category,reload){result=null;error="";try{result=goldAction(token,"reports","rating",json("category" to category,"limit" to 50))}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}}
-    ScmSection("Рейтинг и статистика","Успешно завершённые сборы · текущий период рейтинга")
-    categories.chunked(2).forEach{items->Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){items.forEach{(key,label)->ScmOutline({category=key},Modifier.weight(1f)){Text(if(category==key)"✓ $label" else label)}}}}
+    ScmSection("Рейтинг игроков","Успешно завершённые сборы · текущий период")
+    ScmTabStrip(categories.map{it.second},categories.indexOfFirst{it.first==category}.coerceAtLeast(0)){category=categories[it].first}
     OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),label={Text("Поиск среди лидеров")},singleLine=true)
     ScmOutline({reload++},Modifier.fillMaxWidth()){Text("Обновить рейтинг")}
     if(error.isNotBlank())ScmBanner(error,true)
     if(result==null&&error.isBlank())LinearProgressIndicator(Modifier.fillMaxWidth())
-    result?.optJSONObject("mine")?.let{mine->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){Text("Ваше место: "+mine.optInt("rank").takeIf{it>0}.let{it?.toString()?:"—"},color=GoldLight);Text("Дилер: ${mine.optInt("donat")} · Спонсор: ${mine.optInt("ruby")} · Гость: ${mine.optInt("guest")}")}}}
+    result?.optJSONObject("mine")?.let{mine->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){Text("Ваше место: "+mine.optInt("rank").takeIf{it>0}.let{it?.toString()?:"—"},color=GoldLight,style=MaterialTheme.typography.titleLarge);Text("Дилер: ${mine.optInt("donat")} · Спонсор: ${mine.optInt("ruby")} · Гость: ${mine.optInt("guest")}")}}}
     val rows=result?.rows("rows").orEmpty().filter{it.str("name").contains(query.trim(),ignoreCase=true)}
     rows.forEach{item->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
             ScmGoldMedallion(if(item.optInt("rank")<=3)R.drawable.ic_scm_crown else R.drawable.ic_scm_ranking,diameter=36)
-            Text("#${item.optInt("rank")}",color=GoldLight);Column(Modifier.weight(1f)){ScmCopyText(item.str("name"),"Имя");Text("Участий: ${item.optInt("total",item.optInt("donat")+item.optInt("ruby")+item.optInt("guest"))}")}
+            Text("#${item.optInt("rank")}",color=GoldLight,style=MaterialTheme.typography.titleLarge);Column(Modifier.weight(1f)){ScmCopyText(item.str("name"),"Имя");Text("Участий: ${item.optInt("total",item.optInt("donat")+item.optInt("ruby")+item.optInt("guest"))}")}
         }
         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf("donat" to "Дилер","ruby" to "Спонсор","guest" to "Гость").forEach{(key,label)->Column(Modifier.weight(1f)){Text(label,style=MaterialTheme.typography.labelSmall);Text(item.optInt(key).toString(),color=GoldLight,style=MaterialTheme.typography.titleMedium)}}}
         Text("Билеты: ${item.optInt("tickets")} · Алмазы: ${item.optInt("diamonds")}",style=MaterialTheme.typography.bodySmall)

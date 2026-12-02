@@ -231,10 +231,9 @@ class GoldEmeraldUiTest {
                 ScmServerStatus(false)
                 ScmBrandHeader("Главная")
                 ScmTileGrid(listOf(
-                    ScmTileSpec("Сборы","Запись",R.drawable.ic_scm_gold_calendar){target="rounds"},
-                    ScmTileSpec("Мероприятия","Анонсы и расписание",R.drawable.ic_scm_gold_calendar){target="events"},
-                    ScmTileSpec("Участники","Рейтинг",R.drawable.ic_scm_gold_people){target="people"},
-                    ScmTileSpec("Профиль","Настройки",R.drawable.ic_scm_gold_profile){target="profile"}))
+                    ScmTileSpec("Мероприятия","Розыгрыши и Mega Party",R.drawable.ic_scm_gold_calendar){target="events"},
+                    ScmTileSpec("Рейтинг","Лидеры",R.drawable.ic_scm_ranking){target="people"},
+                    ScmTileSpec("Профиль","Мои данные",R.drawable.ic_scm_gold_profile){target="profile"}))
                 ScmActionTile("Оформление","Gold Emerald",R.drawable.ic_scm_settings){target="appearance"}
             }
         }}}
@@ -246,8 +245,11 @@ class GoldEmeraldUiTest {
         rule.runOnIdle{assertEquals("telegram",target)}
         rule.onNodeWithContentDescription("Уведомления и разрешения").performClick()
         rule.runOnIdle{assertEquals("notifications",target)}
-        rule.onNodeWithText("Сборы").performScrollTo().performClick()
-        rule.runOnIdle{assertEquals("rounds",target)}
+        rule.onNodeWithText("Сборы").assertDoesNotExist()
+        rule.onNodeWithText("Мероприятия").performScrollTo().performClick()
+        rule.runOnIdle{assertEquals("events",target)}
+        rule.onNodeWithText("Рейтинг").performScrollTo().performClick()
+        rule.runOnIdle{assertEquals("people",target)}
         shot("04-main-tiles")
         rule.onNodeWithText("Оформление").performScrollTo().performClick()
         rule.runOnIdle{assertEquals("appearance",target)}
@@ -266,6 +268,9 @@ class GoldEmeraldUiTest {
         rule.onNodeWithTag("scm_nav_CHAT").performClick()
         rule.runOnIdle{assertEquals(ScmPage.CHAT,selected)}
         rule.onNodeWithTag("scm_nav_CHAT").assertIsSelected()
+        rule.onNodeWithTag("scm_nav_PROFILE").assertDoesNotExist()
+        rule.onNodeWithTag("scm_nav_SETTINGS").performClick()
+        rule.runOnIdle{assertEquals(ScmPage.SETTINGS,selected)}
         rule.onNodeWithContentDescription("Меню").performClick()
         rule.onNodeWithText("Панель администратора").performClick()
         rule.runOnIdle{assertEquals(ScmPage.STAFF,selected)}

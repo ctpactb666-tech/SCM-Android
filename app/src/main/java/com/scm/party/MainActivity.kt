@@ -812,7 +812,7 @@ class MainActivity : FragmentActivity() {
                     }
                 } else {
                     if(page == ScmPage.CHAT && token!=null) key(token) { ScmChat(token!!,foreground) }
-                    if(page == ScmPage.NOTIFICATIONS) NotificationSettingsScreen(this@MainActivity)
+                    if(page == ScmPage.NOTIFICATIONS || page == ScmPage.SETTINGS) NotificationSettingsScreen(this@MainActivity)
                     if(page == ScmPage.PROFILE) {
                         ScmSection("Профиль", "Учётная запись и настройки приложения")
                         ScmProfile(data, token)
