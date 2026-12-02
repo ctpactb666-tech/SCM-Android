@@ -23,7 +23,41 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     var roundInfo by remember(token,slot){mutableStateOf<JSONObject?>(null)}
     var rosterProfile by remember(token,slot){mutableStateOf<JSONObject?>(null)}
     fun base()=json("slot" to slot)
-    suspend fun load(){data=when(section){"inbox"->goldAction(token,"receipts","applications");"roster"->goldAction(token,"collections","roster",base());"settings"->goldAction(token,"collections","settings",base());"live"->goldAction(token,"collections","live_settings",base());"receipts"->goldAction(token,"receipts","pending",base());"current_receipts"->goldAction(token,"receipts","current",base());"topup"->goldAction(token,"receipts","topup_pending",base());"users","security"->goldAction(token,"collections","users",json("section" to if(noRegistration)"no_registration" else "telegram","page" to page).apply{if(query.isNotBlank())put("query",query.trim())});"archive"->goldAction(token,"receipts","archive");"discipline"->goldAction(token,"receipts","discipline");"audit"->goldAction(token,"collections","audit");"reports"->null;else->null};if(section=="roster"){try{roundInfo=goldAction(token,"collections","round_details",base())}catch(e:ApiError){if(!e.isMissingApi())throw e;roundInfo=null}}}
+    var legacyApplications by remember(token){mutableStateOf(false)}
+    suspend fun loadApplications():JSONObject{
+        try{
+            val result=goldAction(token,"receipts","applications")
+            require(result.optJSONArray("tasks")!=null){"Сервер не вернул список заявок"}
+            legacyApplications=false
+            return result
+        }catch(e:ApiError){
+            if(!e.isMissingApi()&&e.detail !in listOf("invalid_slot","invalid slot"))throw e
+        }
+        // Older deployed API: explicitly request each collection. Do not invent
+        // reviewer identity, history or a warning capability from these rows.
+        val tasks=org.json.JSONArray()
+        for(n in 1..2){
+            val request=json("slot" to n)
+            val pending=goldAction(token,"receipts","pending",request)
+            val current=try{goldAction(token,"receipts","current",request)}
+                catch(e:ApiError){if(e.isMissingApi()||e.detail in listOf("invalid_slot","invalid slot","unknown_action"))null else throw e}
+            val seen=mutableSetOf<Long>()
+            pending.rows("receipts").forEach{r->
+                seen.add(r.optLong("uid"))
+                tasks.put(JSONObject(r.toString()).put("slot",n).put("round",pending.str("round")).put("status","pending").put("nickname",r.str("nick")).put("legacy",true))
+            }
+            current?.rows("receipts")?.filter{it.optLong("uid") !in seen&&it.str("status") in listOf("approved","rejected")}?.forEach{r->
+                tasks.put(JSONObject(r.toString()).put("slot",n).put("round",current.str("round")).put("can_warn",false).put("legacy",true))
+            }
+        }
+        try{
+            val top=goldAction(token,"receipts","topup_pending",json("slot" to 2))
+            top.rows("receipts").forEach{r->tasks.put(JSONObject(r.toString()).put("slot",2).put("round",top.str("round")).put("status","pending").put("legacy",true))}
+        }catch(e:ApiError){if(!e.isMissingApi()&&e.detail !in listOf("invalid_slot","invalid slot","unknown_action"))throw e}
+        legacyApplications=true
+        return json("tasks" to tasks,"count" to (0 until tasks.length()).count{tasks.optJSONObject(it)?.str("status")=="pending"})
+    }
+    suspend fun load(){data=when(section){"inbox"->loadApplications();"roster"->goldAction(token,"collections","roster",base());"settings"->goldAction(token,"collections","settings",base());"live"->goldAction(token,"collections","live_settings",base());"receipts"->goldAction(token,"receipts","pending",base());"current_receipts"->goldAction(token,"receipts","current",base());"topup"->goldAction(token,"receipts","topup_pending",base());"users","security"->goldAction(token,"collections","users",json("section" to if(noRegistration)"no_registration" else "telegram","page" to page).apply{if(query.isNotBlank())put("query",query.trim())});"archive"->goldAction(token,"receipts","archive");"discipline"->goldAction(token,"receipts","discipline");"audit"->goldAction(token,"collections","audit");"reports"->null;else->null};if(section=="roster"){try{roundInfo=goldAction(token,"collections","round_details",base())}catch(e:ApiError){if(!e.isMissingApi())throw e;roundInfo=null}}}
     suspend fun task(f:suspend ()->Unit){if(busy)return;busy=true;try{f();error=""}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
     LaunchedEffect(token,slot,section,page,noRegistration,notice){data=null;proof=null;proofRow=null;task{load()}}
     LaunchedEffect(token,section){if(section=="inbox")while(true){kotlinx.coroutines.delay(5000);task{load()}}}
@@ -80,15 +114,16 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             var filter by remember{mutableIntStateOf(0)}
             var status by remember{mutableIntStateOf(0)}
             ScmSection("Заявки на сборы",if(data==null)"Загрузка очереди" else "Всего: ${tasks.size} · Новых: ${data?.optInt("count")?:0}")
+            if(legacyApplications)ScmBanner("Старый сервер: показаны доступные чеки обоих сборов. Для истории решений, имён проверяющих и выговоров требуется обновление SCM Bot.")
             ScmTabStrip(listOf("Все","Сбор №1","Сбор №2"),filter,!busy){filter=it}
             ScmTabStrip(listOf("Все","Новые","Принятые","Отклонены"),status,!busy){status=it}
             val visible=tasks.filter{(filter==0||it.optInt("slot")==filter)&&(status==0||it.str("status")==listOf("","pending","approved","rejected")[status])}
             if(data!=null&&visible.isEmpty())ScmBanner("Нет заявок в этой категории")
             visible.forEach{r->
                 GoldApplicationCard(r,role,!busy,
-                    review={onReceiptTask(staffApplicationTarget(r))},
+                    review={onReceiptTask(if(r.optBoolean("legacy"))StaffNoticeTarget(r.optInt("slot"),r.optLong("uid"),r.optLong("topup_id"),"") else staffApplicationTarget(r))},
                     preview={scope.launch{task{
-                        val res=goldHttp("/receipts/application_media",token,json("slot" to r.optInt("slot"),"round" to r.str("round"),"uid" to r.optLong("uid"),"decision_id" to r.optLong("decision_id"),"topup_id" to r.optLong("topup_id"),"view_token" to r.str("view_token")),max=20*1024*1024)
+                        val res=goldHttp(if(r.optBoolean("legacy"))"/receipts/current_media" else "/receipts/application_media",token,json("slot" to r.optInt("slot"),"round" to r.str("round"),"uid" to r.optLong("uid"),"decision_id" to r.optLong("decision_id"),"topup_id" to r.optLong("topup_id"),"view_token" to r.str("view_token")),max=20*1024*1024)
                         report="Чек текущего сбора" to res
                     }}},
                     warn={command=StaffCommand("receipts","warn",json("approval_id" to r.optLong("approval_id"),"confirm" to true),"Вынести выговор модератору ${r.str("reviewer_name")}? Третье взыскание снимает должность и аннулирует Е.")}
