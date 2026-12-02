@@ -82,17 +82,18 @@ internal suspend fun renderReceipt(context: Context, proof: ReceiptBytes, index:
 }
 
 @Composable
-internal fun ReceiptDialog(context: Context, proof: ReceiptBytes, name: String, details: String, busy: Boolean, onDismiss: () -> Unit, onDecision: (Boolean) -> Unit) {
+internal fun ReceiptDialog(context: Context, proof: ReceiptBytes, name: String, details: String, busy: Boolean, onDismiss: () -> Unit, failure:String="", onDecision: (Boolean) -> Unit) {
     var index by remember(proof) { mutableIntStateOf(0) }
     var page by remember(proof) { mutableStateOf<ReceiptPage?>(null) }
     var error by remember(proof) { mutableStateOf("") }
-    var decision by remember(proof) { mutableStateOf<Boolean?>(null) }
+    var submitting by remember(proof) { mutableStateOf(false) }
+    LaunchedEffect(busy){if(!busy)submitting=false}
     LaunchedEffect(proof, index) {
         page = null; error = ""
         try { page = renderReceipt(context, proof, index) }
         catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; error = "Не удалось открыть страницу чека" }
     }
-    ScmDialog(onDismissRequest = { if (!busy) onDismiss() }, wide = true, title = { Text(scmTr("Проверка подтверждения")) },
+    ScmDialog(onDismissRequest = { if (!busy) onDismiss() }, wide = true, title = { Text(scmTr("Проверка заявки")) },
         text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ScmCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(name, style = MaterialTheme.typography.titleMedium)
@@ -100,6 +101,7 @@ internal fun ReceiptDialog(context: Context, proof: ReceiptBytes, name: String, 
                 Text(details)
             } }
             if (error.isNotEmpty()) ScmBanner(error, failure = true)
+            if (failure.isNotBlank()) ScmBanner(failure, failure=true)
             if (page == null && error.isEmpty()) { Text(scmTr("Загрузка страницы чека…")); LinearProgressIndicator(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.secondary) }
             page?.let { rendered ->
                 GoldReceiptZoom(rendered.image,"Подтверждение оплаты")
@@ -110,17 +112,20 @@ internal fun ReceiptDialog(context: Context, proof: ReceiptBytes, name: String, 
                 }
             }
             Text(scmTr("Сверьте сумму, дату и исполнение операции. Подтверждение фиксирует ответственного администратора."))
-            if (decision != null) Text(if (decision == true) "Подтвердить выбранный чек?" else "Отклонить выбранный чек?")
         } },
         confirmButton = {
-            if (decision == null) ScmButton(enabled = !busy && page != null, onClick = { decision = true }) { Text(scmTr("Принять в сбор")) }
-            else ScmButton(enabled = !busy, onClick = { onDecision(decision!!) }) { Text(if(decision==true)"Подтвердить" else "Отклонить заявку") }
-        },
-        dismissButton = {
-            if(decision==null) {
-                TextButton(enabled=!busy,onClick=onDismiss){Text(scmTr("Закрыть"))}
-                TextButton(enabled=!busy&&page!=null,onClick={decision=false},colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text(scmTr("Отклонить"))}
-            } else TextButton(enabled=!busy,onClick={decision=null}){Text(scmTr("Назад"))}
+            Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                if(busy||submitting)LinearProgressIndicator(Modifier.fillMaxWidth(),color=MaterialTheme.colorScheme.secondary)
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    Button(enabled=!busy&&!submitting&&page!=null,onClick={submitting=true;onDecision(true)},modifier=Modifier.weight(1f).heightIn(min=48.dp),colors=ButtonDefaults.buttonColors(containerColor=androidx.compose.ui.graphics.Color(0xFF176B36),contentColor=androidx.compose.ui.graphics.Color.White)){
+                        Text(scmTr("Принять"))
+                    }
+                    Button(enabled=!busy&&!submitting&&page!=null,onClick={submitting=true;onDecision(false)},modifier=Modifier.weight(1f).heightIn(min=48.dp),colors=ButtonDefaults.buttonColors(containerColor=androidx.compose.ui.graphics.Color(0xFFA42B27),contentColor=androidx.compose.ui.graphics.Color.White)){
+                        Text(scmTr("Отклонить"))
+                    }
+                }
+                TextButton(enabled=!busy&&!submitting,onClick=onDismiss,modifier=Modifier.fillMaxWidth()){Text(scmTr("Закрыть"))}
+            }
         })
 
 }
