@@ -130,6 +130,13 @@ internal fun participationAmountLabel(data:JSONObject):String {
         draft=null;clearProof();proofError="";proofNotice=if(d.str("role")=="ruby")"Скриншот отправлен на проверку." else "Чек отправлен на проверку."
         changed()
     }
+    fun sharedProofReceived(d:JSONObject,state:JSONObject):Boolean{
+        val top=d.optLong("topup_id")
+        if(top>0)return state.rows("topups").any{it.optLong("topup_id")==top&&it.str("status") in listOf("pending_review","approved")}
+        if(!state.optBoolean("has_receipt")||state.str("role")!=d.str("role"))return false
+        return if(d.optBoolean("topup"))state.str("state")=="review"
+               else state.str("state") in listOf("review","confirmed")
+    }
     suspend fun checkProofStatus(d:JSONObject){
         if(checkingProof||sending)return
         checkingProof=true
@@ -138,10 +145,7 @@ internal fun participationAmountLabel(data:JSONObject):String {
             if(state==null){proofError="Статус не подтверждён. Проверьте ещё раз. Не оплачивайте повторно.";uncertainProof=true;return}
             participation=state;topups=state.rows("topups")
             val top=d.optLong("topup_id")
-            val accepted=if(top>0)topups.orEmpty().any{it.optLong("topup_id")==top&&it.str("status") in listOf("pending_review","approved")}
-                else state.str("state") in listOf("review","confirmed")&&state.optBoolean("has_receipt")&&state.str("role")==d.str("role")&&!d.optBoolean("topup")
-            if(accepted){proofReceived(d);participation=state;return}
-            if(state.str("state")=="review"&&state.optBoolean("has_receipt")&&top==0L&&d.optBoolean("topup")){proofReceived(d);participation=state;return}
+            if(sharedProofReceived(d,state)){proofReceived(d);participation=state;return}
             val action=if(top>0)"topup_draft" else "draft"
             val args=paymentStateArgs(d).put("consent",true).apply{if(top>0)put("topup_id",top)}
             val fresh=try{withTimeoutOrNull(12000){goldAction(token,"payment",action,args)}}catch(e:ApiError){
@@ -168,7 +172,7 @@ internal fun participationAmountLabel(data:JSONObject):String {
         try{
             val path="/payment/upload?slot=$slot&profile=${d.optLong("profile")}&round=${enc(d.str("round"))}&draft=${enc(d.str("draft"))}"+(if(d.optLong("topup_id")>0)"&topup_id=${d.optLong("topup_id")}" else "")
             val result=goldHttp(path,token,raw=value.bytes).json()
-            check(result.optBoolean("ok")&&result.str("status")=="pending"){"Сервер не подтвердил отправку. Проверьте статус."}
+            check(result.optBoolean("ok")&&result.str("status")==if(d.optLong("topup_id")>0)"pending_review" else "pending"){"Сервер не подтвердил отправку. Проверьте статус."}
             proofReceived(d)
         }catch(e:CancellationException){throw e}
         catch(e:Exception){
@@ -178,6 +182,19 @@ internal fun participationAmountLabel(data:JSONObject):String {
         if(verify)checkProofStatus(d)
     }
     LaunchedEffect(token,slot,currentRound.optBoolean("open")){while(true){if(!sending&&!checkingProof&&!preparing&&draft==null&&quote==null&&paid==null&&confirm==null&&ownProof==null)operation{load()};delay(12000)}}
+    LaunchedEffect(token,slot,draft?.str("draft")){
+        val d=draft?:return@LaunchedEffect
+        while(draft?.str("draft")==d.str("draft")){
+            delay(8000)
+            if(sending||checkingProof||preparing||busy)continue
+            try{
+                val state=withTimeoutOrNull(12000){goldAction(token,"payment","state",paymentStateArgs(d))}?:continue
+                if(sending||checkingProof||preparing||busy||draft?.str("draft")!=d.str("draft"))continue
+                participation=state;topups=state.rows("topups")
+                if(sharedProofReceived(d,state)){proofReceived(d);participation=state;break}
+            }catch(e:CancellationException){throw e}catch(_:Exception){}
+        }
+    }
     LaunchedEffect(draft){while(draft!=null){remaining=(draft!!.optDouble("deadline",Double.NaN).let{if(it.isNaN())Long.MAX_VALUE else (it.toLong()-System.currentTimeMillis()/1000).coerceAtLeast(0)});delay(1000)}}
     ScmSection("Сбор №$slot (${if(slot==1)"Дневной" else "Вечерний"})");if(tab==0)ScmRoundArtwork(slot,token=token);if(error.isNotBlank())ScmBanner(error,true);if(compatibility.isNotBlank())ScmBanner(compatibility)
     if(busy)LinearProgressIndicator(Modifier.fillMaxWidth(),color=GoldMid)
@@ -262,7 +279,7 @@ internal fun participationAmountLabel(data:JSONObject):String {
         },Modifier.fillMaxWidth(),ready){Text(scmTr("Сфотографировать ")+"$label")}
         if(proof!=null)ScmButton({scope.launch{sendProof()}},Modifier.fillMaxWidth(),ready){Text(scmTr("Отправить на проверку"))}
         if(selected!=null)ScmOutline({clearProof();proofError=""},Modifier.fillMaxWidth(),!sending&&!preparing&&!checkingProof&&!uncertainProof){Text(scmTr("Удалить выбранный файл"))}
-        if(remaining==0L)Text(scmTr("Срок заявки истёк. Проверьте статус участия."))
+        if(remaining==0L)ScmBanner("Срок заявки истёк. Если уже оплатили, передайте этот же чек администратору через поддержку. Не оплачивайте повторно.",true)
         Text(if(diamond)scmTr("После отправки дождитесь решения модератора.") else scmTr("При неопределённом результате не оплачивайте повторно. Проверьте статус заявки."))
     }}}
 
