@@ -41,6 +41,11 @@ internal class ScmPttEngine(
     @Volatile var noise=true
     var active=false;private set
     private var held=false
+    var testMode=false;private set
+    var testStatus="";private set
+    @Volatile private var testHeld=false
+    private var testJob:Job?=null
+    private var captureCleanup:Job?=null
     private var socket:WebSocket?=null
     private var runner:Job?=null
     private var playback:Job?=null
@@ -69,7 +74,7 @@ internal class ScmPttEngine(
                     val ws=http.newWebSocket(Request.Builder().url(URL).header("Authorization","Bearer $ticket").build(),object:WebSocketListener(){
                         override fun onOpen(webSocket:WebSocket,response:Response){scope.launch{if(id==generation){status="Проверка подключения…";changed()}else webSocket.cancel()}}
                         override fun onMessage(webSocket:WebSocket,text:String){scope.launch{if(id==generation)runCatching{handle(JSONObject(text))}}}
-                        override fun onMessage(webSocket:WebSocket,bytes:ByteString){scope.launch{if(id==generation&&sound&&connected)frames?.trySend(bytes.toByteArray())}}
+                        override fun onMessage(webSocket:WebSocket,bytes:ByteString){scope.launch{if(id==generation&&sound&&connected&&!testMode)frames?.trySend(bytes.toByteArray())}}
                         override fun onFailure(webSocket:WebSocket,t:Throwable,response:Response?){end.complete(Unit)}
                         override fun onClosing(webSocket:WebSocket,code:Int,reason:String){webSocket.close(code,reason);end.complete(Unit)}
                         override fun onClosed(webSocket:WebSocket,code:Int,reason:String){end.complete(Unit)}
@@ -105,17 +110,19 @@ internal class ScmPttEngine(
         when(o.str("type")){
             "welcome"->{connected=true;ownId=o.str("user_id");role=o.str("role");status="Подключено";sendAudio()}
             "members"->{members=o.rows("members");val own=members.firstOrNull{it.str("user_id")==ownId};if(own!=null)role=own.str("role");val s=members.firstOrNull{it.optBoolean("speaking")};speakerId=s?.str("user_id").orEmpty();speaker=s?.str("name").orEmpty();if(own?.optLong("muted_until")?.let{it>System.currentTimeMillis()/1000}==true)up()}
-            "speaker"->{if(o.optBoolean("speaking")){speakerId=o.str("user_id");speaker=o.str("name");if(speakerId==ownId){if(held&&mic)captureStart()else send("ptt_stop")}}else if(speakerId==o.str("user_id")){speakerId="";speaker="";stopCapture()}}
+            "speaker"->{if(o.optBoolean("speaking")){speakerId=o.str("user_id");speaker=o.str("name");if(speakerId==ownId){if(held&&mic&&!testMode)captureStart()else send("ptt_stop")}}else if(speakerId==o.str("user_id")){speakerId="";speaker="";stopCapture()}}
             "muted","channel_busy"->{held=false;stopCapture();status=if(o.str("type")=="muted")"Микрофон ограничен" else "Эфир занят"}
         }
         changed()
     }
     fun down(){
+        if(testMode){testDown();return}
+        if(testJob?.isActive==true)return
         if(held||!connected||!mic||speakerId.isNotBlank()&&speakerId!=ownId)return
         if(ContextCompat.checkSelfPermission(context,Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)return
         held=true;if(!send("ptt_start"))held=false
     }
-    fun up(){val wasHeld=held;held=false;stopCapture();if(wasHeld||speakerId==ownId&&ownId.isNotBlank())send("ptt_stop")}
+    fun up(){if(testMode){testHeld=false;return};val wasHeld=held;held=false;stopCapture();if(wasHeld||speakerId==ownId&&ownId.isNotBlank())send("ptt_stop")}
     @SuppressLint("MissingPermission")
     private fun captureStart(){
         if(recording.getAndSet(true))return
@@ -143,10 +150,63 @@ internal class ScmPttEngine(
             }
         }
     }
-    private fun stopCapture(){captureEpoch.incrementAndGet();recording.set(false);capture?.cancel();capture=null}
+    private fun stopCapture(){captureEpoch.incrementAndGet();recording.set(false);capture?.let{it.cancel();captureCleanup=it};capture=null}
+    fun toggleTest(){
+        if(testMode){cancelTest();return}
+        up();testMode=true;testStatus="Удерживайте микрофон и произнесите «раз, два»"
+        frames?.let{q->while(q.tryReceive().isSuccess){}}
+        changed()
+    }
+    fun cancelTest(){
+        testHeld=false;testMode=false;testJob?.cancel();testStatus="";changed()
+    }
+    @SuppressLint("MissingPermission")
+    private fun testDown(){
+        if(!testMode||testJob?.isActive==true)return
+        if(ContextCompat.checkSelfPermission(context,Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){testStatus="Нет разрешения микрофона";changed();return}
+        testHeld=true;testStatus="Запись… отпустите для прослушивания";changed()
+        val previous=captureCleanup
+        testJob=scope.launch{
+            try{
+                previous?.join()
+                val pcm=withContext(Dispatchers.IO){
+                    val result=java.io.ByteArrayOutputStream()
+                    val buffer=max(AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT),4096)
+                    val rec=AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION,16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,buffer)
+                    try{
+                        check(rec.state==AudioRecord.STATE_INITIALIZED)
+                        if(!testHeld)return@withContext ByteArray(0)
+                        rec.startRecording()
+                        val frame=ByteArray(640)
+                        while(isActive&&testHeld&&result.size()<256000){
+                            val n=rec.read(frame,0,frame.size)
+                            if(n<0)error("AudioRecord read failed")
+                            if(n>0)result.write(frame,0,n)
+                        }
+                        result.toByteArray()
+                    }finally{runCatching{rec.stop()};rec.release()}
+                }
+                testHeld=false
+                if(pcm.size<3200){testStatus="Слишком короткая запись. Повторите.";changed();return@launch}
+                testStatus="Воспроизведение вашей записи…";changed()
+                withContext(Dispatchers.IO){
+                    val track=AudioTrack.Builder().setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).setAudioFormat(AudioFormat.Builder().setSampleRate(16000).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()).setBufferSizeInBytes(max(pcm.size,AudioTrack.getMinBufferSize(16000,AudioFormat.CHANNEL_OUT_MONO,AudioFormat.ENCODING_PCM_16BIT))).setTransferMode(AudioTrack.MODE_STATIC).build()
+                    try{
+                        check(track.state==AudioTrack.STATE_INITIALIZED)
+                        check(track.write(pcm,0,pcm.size)==pcm.size)
+                        track.setVolume(output);track.play()
+                        delay(pcm.size*1000L/32000+150L)
+                    }finally{runCatching{track.stop()};track.release()}
+                }
+                testStatus="Проверка завершена. Слышно ваш голос?";changed()
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){testStatus="Не удалось записать или воспроизвести звук";changed()}
+            finally{testHeld=false}
+        }
+    }
     fun moderate(uid:String,mute:Boolean,minutes:Int=15){
         if(connected&&isStaffRole(role))send(if(mute)"mute" else "unmute","user_id" to uid,"minutes" to minutes)
     }
     private fun resetConnection(){held=false;stopCapture();connected=false;speaker="";speakerId="";ownId="";members=emptyList();role="user";changed()}
-    fun disconnect(){active=false;up();generation++;runner?.cancel();runner=null;socket?.cancel();socket=null;frames?.close();frames=null;playback?.cancel();playback=null;status="Отключено";resetConnection()}
+    fun disconnect(){cancelTest();active=false;up();generation++;runner?.cancel();runner=null;socket?.cancel();socket=null;frames?.close();frames=null;playback?.cancel();playback=null;status="Отключено";resetConnection()}
 }

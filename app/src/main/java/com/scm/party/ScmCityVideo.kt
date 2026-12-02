@@ -53,7 +53,7 @@ private fun currentCityPhase():ScmCityPhase{
 private data class CityConfig(val pack:String,val enabled:Boolean,val phase:String,val strength:Int)
 private fun cityPrefs(ctx:Context)=ctx.getSharedPreferences("scm_city_background",Context.MODE_PRIVATE)
 private fun cityRoot(ctx:Context)=File(ctx.noBackupFilesDir,"scm_city")
-private fun config(p:SharedPreferences)=CityConfig(p.getString("pack","").orEmpty(),p.getBoolean("enabled",true),p.getString("phase","auto").orEmpty(),p.getInt("strength",58).coerceIn(35,85))
+private fun config(p:SharedPreferences)=CityConfig(p.getString("pack","").orEmpty(),p.getBoolean("enabled",true),p.getString("phase","auto").orEmpty(),p.getInt("strength",44).coerceIn(25,85))
 @Composable private fun cityConfig(ctx:Context):CityConfig{
     val p=remember(ctx){cityPrefs(ctx)}
     var state by remember(p){mutableStateOf(config(p))}
@@ -147,7 +147,7 @@ private class CityTexture(ctx:Context,private val clip:CityClip):TextureView(ctx
         if(w<=0||h<=0||vw<=0||vh<=0)return
         val scale=maxOf(w.toFloat()/vw,h.toFloat()/vh)
         val matrix=Matrix()
-        matrix.setScale(vw*scale/w,vh*scale/h,w/2f,h.toFloat())
+        matrix.setScale(vw*scale/w,vh*scale/h,w/2f,h/2f)
         setTransform(matrix)
     }
     override fun onSurfaceTextureAvailable(texture:SurfaceTexture,w:Int,h:Int){
@@ -209,11 +209,11 @@ private val cityPosters=android.util.LruCache<String,Bitmap>(4)
     }
     val playback=LocalScmMotion.current&&animate
     Box(modifier.background(style.background)){
-        still?.let{Image(it.asImageBitmap(),null,Modifier.matchParentSize(),alignment=Alignment.BottomCenter,contentScale=ContentScale.Crop)}
+        still?.let{Image(it.asImageBitmap(),null,Modifier.matchParentSize(),alignment=Alignment.Center,contentScale=ContentScale.Crop)}
         if(playback)key(clip){AndroidView(factory={CityTexture(it,clip)},modifier=Modifier.matchParentSize(),onReset=null,onRelease={it.releasePlayer()})}
         val strength=cfg.strength/100f
         val tint=style.background
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to tint.copy(alpha=if(style==ScmStyle.WHITE).90f else strength),.60f to tint.copy(alpha=if(style==ScmStyle.WHITE).88f else strength),1f to tint.copy(alpha=if(style==ScmStyle.WHITE).74f else strength*.35f))))
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to tint.copy(alpha=if(style==ScmStyle.WHITE).84f else strength),.60f to tint.copy(alpha=if(style==ScmStyle.WHITE).80f else strength),1f to tint.copy(alpha=if(style==ScmStyle.WHITE).67f else strength*.45f))))
     }
 }
 @Composable internal fun ScmCitySettings(){
@@ -231,12 +231,13 @@ private val cityPosters=android.util.LruCache<String,Bitmap>(4)
             finally{busy=false}
         }
     }
-    ScmSection("Городской видеофон","Рассвет, день, закат и ночь по времени Москвы")
-    ScmSettingSwitch("Видеофон",if(available)"Четыре ролика доступны офлайн" else "Пока используется резервная анимация",cfg.enabled){p.edit().putBoolean("enabled",it).apply()}
+    ScmSection("Видеообои SCM","Рассвет, день, закат и ночь по времени Москвы")
+    ScmSettingSwitch("Видеофон",if(available)"Четыре встроенных видео доступны офлайн" else "Пока используется резервная анимация",cfg.enabled){p.edit().putBoolean("enabled",it).apply()}
     if(cfg.enabled){
         ScmButton({picker.launch(arrayOf("application/zip","application/x-zip-compressed","application/octet-stream"))},Modifier.fillMaxWidth(),!busy){Text(scmTr(if(available)"Заменить пакет видео" else "Импортировать пакет видео"))}
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         if(message.isNotBlank())ScmBanner(message,failed)
+        Text("Текущий фон: "+(ScmCityPhase.entries.firstOrNull{it.name==cfg.phase}?:currentCityPhase()).label,style=MaterialTheme.typography.titleSmall,color=MaterialTheme.colorScheme.secondary)
         val modes=listOf("auto" to "Автоматически")+ScmCityPhase.entries.map{it.name to it.label}
         modes.forEach{(value,label)->
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -245,7 +246,7 @@ private val cityPosters=android.util.LruCache<String,Bitmap>(4)
             }
         }
         Text(scmTr("Затемнение фона")+": "+cfg.strength+"%",style=MaterialTheme.typography.bodySmall)
-        Slider(value=cfg.strength.toFloat(),onValueChange={p.edit().putInt("strength",it.toInt()).apply()},valueRange=35f..85f)
+        Slider(value=cfg.strength.toFloat(),onValueChange={p.edit().putInt("strength",it.toInt()).apply()},valueRange=25f..85f)
         Text(scmTr("Без звука. При отключении анимаций используется неподвижный кадр."),style=MaterialTheme.typography.bodySmall)
     }
 }

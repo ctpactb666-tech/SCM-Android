@@ -96,8 +96,8 @@ internal fun ScmCard(modifier: Modifier = Modifier, content: @Composable ColumnS
     val shape = MaterialTheme.shapes.medium
     val light = LocalScmLight.current
     Surface(modifier = if(light) modifier else modifier.border(1.dp,metalEdge(),shape), shape = shape,
-        border = if(light) panelBorder() else null, color = c.surface, contentColor = c.onSurface,shadowElevation=if(light)0.dp else 2.dp) {
-        Column(Modifier.background(if(light) Brush.verticalGradient(listOf(c.surface,c.surface)) else emeraldFill()).then(if(light)Modifier else Modifier.scmPanelLight()), content = content)
+        border = if(light) panelBorder() else null, color = Color.Transparent, contentColor = c.onSurface,shadowElevation=0.dp) {
+        Column(Modifier.background(if(light) Brush.verticalGradient(listOf(c.surface.copy(alpha=.96f),c.surface.copy(alpha=.91f))) else Brush.verticalGradient(listOf(Color(0xF0173526),Color(0xE6081810)))).then(if(light)Modifier else Modifier.scmPanelLight()), content = content)
     }
 }
 
@@ -144,7 +144,7 @@ internal fun ScmActionTile(title: String, subtitle: String, icon: Int, enabled: 
     val light = LocalScmLight.current
     Surface(onClick = onClick, enabled = enabled, interactionSource=interaction,
         modifier = Modifier.fillMaxWidth().then(scmPress(interaction)).then(if(light)Modifier else Modifier.border(1.dp,metalEdge(),shape)), shape = shape,
-        border = if(light)panelBorder() else null, color = c.surface, contentColor = c.onSurface) {
+        border = if(light)panelBorder() else null, color = c.surface.copy(alpha=.94f), contentColor = c.onSurface) {
         Row(Modifier.then(if(light)Modifier else Modifier.background(emeraldFill()).scmPanelLight()).heightIn(min=48.dp).padding(horizontal=10.dp,vertical=7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             ScmGoldMedallion(icon,diameter=34)
             Column(Modifier.weight(1f)) {
@@ -189,7 +189,7 @@ private fun openScmMainTopic(ctx:android.content.Context){
 
 @Composable internal fun ScmHeaderActions(onTelegram:()->Unit,onNotifications:()->Unit,onOverlay:(()->Unit)?=null){
     val tint=MaterialTheme.colorScheme.secondary
-    if(onOverlay!=null)IconButton(onClick=onOverlay,modifier=Modifier.size(44.dp)){Icon(painterResource(R.drawable.ic_scm_overlay_launch),scmTr("Игровой оверлей"),Modifier.size(23.dp),tint=tint)}
+    if(onOverlay!=null)IconButton(onClick=onOverlay,modifier=Modifier.size(44.dp)){Icon(painterResource(R.drawable.ic_scm_overlay_launch),scmTr("Игровой оверлей и рация"),Modifier.size(24.dp),tint=tint)}
     IconButton(onClick=onTelegram){
         Icon(painterResource(R.drawable.ic_scm_telegram),"Основной чат SCM в Telegram",Modifier.size(24.dp),tint=tint)
     }
@@ -269,8 +269,8 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
     Box(Modifier.fillMaxSize()) {
     ScmCityBackground(Modifier.matchParentSize(),city=true,animate=!chatKeyboard)
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-        if(!compactChat) Surface(color = colors.surface,contentColor=colors.onSurface) {
-            Row(Modifier.fillMaxWidth().background(if(LocalScmLight.current)Brush.verticalGradient(listOf(colors.surface,colors.surface)) else Brush.verticalGradient(listOf(Color(0xFF102C1D),EmeraldBlack))).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if(!compactChat) Surface(color = Color.Transparent,contentColor=colors.onSurface) {
+            Row(Modifier.fillMaxWidth().background(if(LocalScmLight.current)Brush.verticalGradient(listOf(colors.surface.copy(alpha=.97f),colors.surface.copy(alpha=.93f))) else Brush.verticalGradient(listOf(Color(0xF2123122),Color(0xEA06150D)))).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if(onBack!=null)IconButton(onClick=onBack){Icon(painterResource(R.drawable.ic_scm_back),"Назад",tint=colors.secondary)}
                 else if(connected&&isStaffRole(role))ScmBurgerMenu(page,role,busy,canRefresh,unreadChats,onPage,onRefresh,onStaffMode) else ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(36.dp))
                 Column(Modifier.weight(1f).padding(start = 4.dp)) {

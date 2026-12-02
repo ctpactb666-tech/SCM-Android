@@ -14,8 +14,8 @@ android {
         minSdk = 26
         targetSdk = 35
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 140
-        versionName = "0.140.0-alpha"
+        versionCode = 141
+        versionName = "0.141.0-alpha"
         val apiBase = providers.gradleProperty("scmPartyApiBase").orElse("https://bot-1787818964-2094-ivan-amen.bothost.tech/api/party/android").get()
         require(apiBase.matches(Regex("https://[A-Za-z0-9.-]+/api/party/android/?")))
         buildConfigField("String", "PARTY_API_BASE", "\"$apiBase\"")
@@ -56,4 +56,21 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+}
+
+ // Built-in, locally generated video assets. No dependency on an external video host.
+val scmCityAssets = layout.buildDirectory.dir("generated/scmCityAssets")
+val generateScmCityVideos = tasks.register<Exec>("generateScmCityVideos") {
+    val generator = rootProject.file("tools/generate_city_videos.py")
+    val output = scmCityAssets.get().dir("scm_city").asFile
+    inputs.file(generator)
+    inputs.files(fileTree("src/main/assets/scm_city"))
+    outputs.dir(output)
+    val python = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) "python" else "python3"
+    commandLine(python, generator.absolutePath, output.absolutePath)
+}
+android.sourceSets.getByName("main").assets.srcDir(scmCityAssets)
+tasks.named("preBuild").configure { dependsOn(generateScmCityVideos) }
+tasks.configureEach {
+    if (name.startsWith("merge") && name.endsWith("Assets")) dependsOn(generateScmCityVideos)
 }
