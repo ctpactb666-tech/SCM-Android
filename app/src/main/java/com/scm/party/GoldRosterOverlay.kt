@@ -219,18 +219,15 @@ internal class GoldRosterOverlay:Service(){
         val rows=d.rows("participants")
         val bar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
         val title=label(if(demoMode)"ТЕСТ SCM" else "♛ Сбор №$slot",13f,gold).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END}
-        bar.addView(title,LinearLayout.LayoutParams(0,dp(38),1f));drag(title){}
-        bar.addView(button("⚙"){controlsExpanded=!controlsExpanded;fill()}.apply{contentDescription="Размер окна и текста"},LinearLayout.LayoutParams(dp(38),dp(38)))
-        bar.addView(button("−"){minimize()}.apply{contentDescription="Свернуть к краю экрана"},LinearLayout.LayoutParams(dp(38),dp(38)))
-        bar.addView(button("×"){stopSelf()}.apply{contentDescription="Закрыть оверлей";setTextColor(0xFFFFB4AC.toInt());background=border(0xFF451F22.toInt(),10)},LinearLayout.LayoutParams(dp(38),dp(38)))
+        bar.addView(title,LinearLayout.LayoutParams(0,dp(38),1f));drag(title){controlsExpanded=!controlsExpanded;fill()};title.contentDescription="Сбор №$slot. Нажмите для настройки размера текста; удерживайте и перетаскивайте для перемещения окна"
+        bar.addView(button("−"){widthDp=(widthDp-25).coerceAtLeast(210);heightDp=(heightDp-35).coerceAtLeast(230);sizeWindow();saveDisplay()}.apply{contentDescription="Уменьшить окно"},LinearLayout.LayoutParams(dp(32),dp(36)))
+        bar.addView(button("+"){widthDp=(widthDp+25).coerceAtMost(500);heightDp=(heightDp+35).coerceAtMost(650);sizeWindow();saveDisplay()}.apply{contentDescription="Увеличить окно"},LinearLayout.LayoutParams(dp(32),dp(36)))
+        bar.addView(button("▣"){minimize()}.apply{contentDescription="Свернуть к краю экрана"},LinearLayout.LayoutParams(dp(32),dp(36)))
+        bar.addView(button("×"){stopSelf()}.apply{contentDescription="Закрыть оверлей";setTextColor(0xFFFFB4AC.toInt());background=border(0xFF451F22.toInt(),10)},LinearLayout.LayoutParams(dp(32),dp(36)))
         root.addView(bar)
         if(demoMode)root.addView(label("Учебный список · без изменений на сервере",10f,muted))
         else root.addView(label(if(!connected)"Нет связи · сохранённый список · к отправке: ${offline?.pendingCount?:0}" else if((offline?.pendingCount?:0)>0)"Синхронизация · к отправке: ${offline?.pendingCount}" else "Синхронизировано",10f,if(!connected)gold else muted))
         if(controlsExpanded){
-        val sizeRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-        sizeRow.addView(button("− Размер"){widthDp=(widthDp-35).coerceAtLeast(210);heightDp=(heightDp-55).coerceAtLeast(230);sizeWindow();saveDisplay()},LinearLayout.LayoutParams(0,dp(36),1f))
-        sizeRow.addView(button("+ Размер"){widthDp=(widthDp+35).coerceAtMost(500);heightDp=(heightDp+55).coerceAtMost(650);sizeWindow();saveDisplay()},LinearLayout.LayoutParams(0,dp(36),1f))
-        root.addView(sizeRow)
         val scaleRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
         val scaleValue=label("Aa $textPercent%",11f,gold)
         scaleRow.addView(scaleValue,LinearLayout.LayoutParams(dp(70),-2))
@@ -284,12 +281,12 @@ internal class GoldRosterOverlay:Service(){
         }
         }
         applyCardScale();sv.addView(body);root.addView(sv,LinearLayout.LayoutParams(-1,0,1f));sv.post{sv.scrollTo(0,savedScroll)}
-        val resize=label("⠿  Изменить размер",11f,gold).apply{gravity=Gravity.CENTER;contentDescription="Потяните, чтобы изменить ширину и высоту окна"}
+        val resize=label("⠿  Размер · Aa",11f,gold).apply{gravity=Gravity.CENTER;contentDescription="Потяните, чтобы изменить ширину и высоту окна"}
         var sx=0f;var sy=0f;var startWidth=0;var startHeight=0
         resize.setOnTouchListener{view,event->when(event.actionMasked){
             MotionEvent.ACTION_DOWN->{sx=event.rawX;sy=event.rawY;startWidth=widthDp;startHeight=heightDp;true}
             MotionEvent.ACTION_MOVE->{val density=resources.displayMetrics.density;widthDp=(startWidth+((event.rawX-sx)/density).toInt()).coerceIn(210,500);heightDp=(startHeight+((event.rawY-sy)/density).toInt()).coerceIn(230,650);sizeWindow();true}
-            MotionEvent.ACTION_UP->{saveDisplay();view.performClick();true}
+            MotionEvent.ACTION_UP->{saveDisplay();if(kotlin.math.abs(event.rawX-sx)+kotlin.math.abs(event.rawY-sy)<dp(7)){controlsExpanded=!controlsExpanded;fill()};view.performClick();true}
             MotionEvent.ACTION_CANCEL->{saveDisplay();true}
             else->false
         }}

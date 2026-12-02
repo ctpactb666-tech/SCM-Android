@@ -28,6 +28,7 @@ private fun eventTelegram(ctx:android.content.Context,username:String,arg:String
     val ctx=LocalContext.current
     val events=home.optJSONObject("events")
     val giveaway=events?.optJSONObject("giveaway")
+    LaunchedEffect(token,events!=null,giveaway?.optLong("id")){if(events!=null&&giveaway==null)kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldArtworkCache(ctx).clear(0)}}
     ScmSection("Мероприятия","Специальные события SCM Party")
     ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
