@@ -258,6 +258,7 @@ internal fun ownPaymentState(row:JSONObject):String{
     val kind=n.str("kind")
     val unread=!n.optBoolean("read")
     val icon=when(kind){
+        "invite"->R.drawable.ic_scm_crown
         "staff_receipt","receipt"->R.drawable.ic_scm_receipt
         "chat"->R.drawable.ic_scm_chat
         "support"->R.drawable.ic_scm_support
@@ -274,6 +275,7 @@ internal fun ownPaymentState(row:JSONObject):String{
             }
             if(unread)Box(Modifier.size(9.dp).clip(CircleShape).background(Color(0xFF70E6A2)))
         }
+        if(kind=="invite")GoldInviteDetails(n)
         if(staffTask)ScmButton({openTask(staffApplicationTarget(n))},Modifier.fillMaxWidth()){Text(scmTr("Перейти к проверке"))}
         else {
             if(openDestination!=null)ScmOutline(openDestination,Modifier.fillMaxWidth()){Text(scmTr("Открыть"))}

@@ -73,6 +73,10 @@ import org.json.JSONObject
     var staffFromCollections by remember(token){mutableStateOf(false)}
     var chatFocus by remember(token){mutableStateOf<GoldNoticeRoute?>(null)}
     var availableVersion by remember(token){mutableStateOf("")}
+    val inviteFeed by GoldGameInvites.feed.collectAsState()
+    val invites=inviteFeed?.takeIf{it.token==token}?.rows.orEmpty()
+    var selectedInvite by remember(token){mutableStateOf("")}
+    val shownInvites=remember(token){mutableSetOf<String>()}
     var authHealth by remember { mutableStateOf<Boolean?>(null) }
     val scope=rememberCoroutineScope()
     var logoutNotice by remember{mutableStateOf("")}
@@ -160,9 +164,10 @@ import org.json.JSONObject
     LaunchedEffect(challenge,foreground){val c=challenge?:return@LaunchedEffect;if(!foreground)return@LaunchedEffect;while(challenge==c){try{val r=gold("/auth/exchange",data=json("challenge" to c.str("challenge"),"device_secret" to c.str("device_secret")));if(challenge!=c)break;if(r.str("status")=="approved"){val t=r.getString("access_token");vault.save(t);token=t;challenge=null;verified=true;error="";break}else if(r.str("status")=="pending")error=""}catch(e:CancellationException){throw e}catch(e:ApiError){if(e.status in listOf(401,403)){challenge=null;error=if(e.status==401)"Код входа истёк. Нажмите «Войти через Telegram» ещё раз." else goldError(e);break}else error=goldError(e)}catch(e:Exception){error=goldError(e)};delay(3000)}}
     fun openNotice(target:GoldNoticeRoute){
         val current=token
-        if(target.kind!="staff_receipt"&&current!=null&&target.eventId.isNotBlank()&&!target.eventId.startsWith("test:"))scope.launch{try{GoldPush.acknowledge(ctx,current,target.eventId)}catch(e:CancellationException){throw e}catch(_:Exception){}}
+        if(target.kind !in listOf("staff_receipt","invite")&&current!=null&&target.eventId.isNotBlank()&&!target.eventId.startsWith("test:"))scope.launch{try{GoldPush.acknowledge(ctx,current,target.eventId)}catch(e:CancellationException){throw e}catch(_:Exception){}}
         if(target.kind=="update"&&target.eventId.removePrefix("update:").toLongOrNull()?.let{it<=BuildConfig.VERSION_CODE}==true)return
         when(target.kind){
+            "invite"->{selectedInvite=target.eventId;GoldPush.enqueue(ctx,target.eventId)}
             "staff_receipt"->if(isStaffRole(role))target.staff?.let{openApplication(it)}
             "chat","support"->{openPage(ScmPage.CHAT);sub=if(target.kind=="support")"support" else "";chatFocus=target}
             "update"->{openPage(ScmPage.SETTINGS);sub="updates"}
@@ -212,6 +217,24 @@ import org.json.JSONObject
     CompositionLocalProvider(LocalScmCollectionChanges provides collectionChanges){
     ScmTheme(if(page==ScmPage.CHAT)LocalScmChatStyle.current?:style else style){
     if(overlayQuick&&isStaffRole(role))GoldOverlayQuickDialog(t,actorId){overlayQuick=false}
+    LaunchedEffect(invites,foreground,selectedInvite,overlayQuick){
+        if(foreground&&!overlayQuick&&selectedInvite.isBlank()){
+            invites.firstOrNull{!it.optBoolean("read")&&it.str("id") !in shownInvites&&goldInviteActive(it)}?.let{
+                shownInvites.add(it.str("id"));selectedInvite=it.str("id")
+            }
+        }
+    }
+    val chosenInvite=invites.firstOrNull{it.str("id")==selectedInvite&&goldInviteActive(it)}
+    if(foreground&&chosenInvite!=null)GoldInviteDialog(chosenInvite){
+        val id=chosenInvite.str("id")
+        shownInvites.add(id);selectedInvite=""
+        scope.launch{try{GoldPush.acknowledge(ctx,t,id);GoldPush.enqueue(ctx)}catch(e:CancellationException){throw e}catch(_:Exception){}}
+    }
+    LaunchedEffect(selectedInvite,inviteFeed){
+        if(selectedInvite.isNotBlank()&&inviteFeed?.token==t&&chosenInvite==null){
+            delay(10000);if(invites.none{it.str("id")==selectedInvite&&goldInviteActive(it)})selectedInvite=""
+        }
+    }
     ScmShell(if(page==ScmPage.STAFF&&staffFromCollections)ScmPage.COLLECTIONS else page,role,true,busy,true,!connectionLost,{openPage(it)},{scope.launch{refresh()}},{openPage(ScmPage.SETTINGS);sub="notifications"},unreadChats=unreadChats,onOverlay=if(isStaffRole(role)&&actorId>0)({overlayQuick=true})else null,onStaffMode={advanced->openPage(ScmPage.STAFF);staffSection=if(advanced&&role=="superadmin")"super" else ""},routeKey=Triple(page,sub,slot),onBack=if(page!=ScmPage.HOME||sub.isNotBlank()||slot!=0)({goBack()})else null,screenTitle=when{slot in 1..2&&page==ScmPage.COLLECTIONS->"Сбор №$slot";sub=="events"->"Мероприятия";sub=="settings"->"Настройки";sub=="account"->"Аккаунт";sub=="notifications"->"Уведомления";sub=="appearance"->"Оформление";sub=="updates"->"Обновления";sub=="permissions"->"Разрешения";sub=="rating"->"Рейтинг";sub=="receipts"->"Мои чеки";sub=="participation"->"Мои участия";sub=="about"->"О приложении";sub=="support"->"Поддержка";sub=="language"->"Язык";sub=="moderation"->"Модерация чата";page==ScmPage.STAFF->when{staffFromCollections&&staffSection=="inbox"->"Заявки на сборы";staffFromCollections&&staffSection=="create"->"Создать сбор";staffFromCollections->"Сборы · управление";staffSection=="super"->"Панель суперадмина";else->"Панель администратора"};page!=ScmPage.HOME->page.label;else->null}) {
         if(connectionLost)ScmBanner("Нет связи с сервером. Отображаются последние полученные данные.",true)
         else if(error.isNotEmpty())ScmBanner(error,true)
@@ -224,6 +247,7 @@ import org.json.JSONObject
                 "events"->GoldEvents(t,h){scope.launch{refresh()}}
                 "rating"->GoldRating(t)
                 else->{GoldIdentity(t,h,identityData,onChanged=::updateIdentity);GoldBalance(wallet,walletError)
+                    invites.filter(::goldInviteActive).forEach{row->GoldInviteCard(row){selectedInvite=row.str("id")}}
                     GoldPersonalCollections(t,h.rows("collections"),home=true,onOpen={selected,resume->openPage(ScmPage.COLLECTIONS);slot=selected;sub=if(resume)"receipt" else ""})
                     if(availableVersion.isNotBlank())ScmActionTile("Доступно обновление $availableVersion","Открыть сведения о выпуске",R.drawable.ic_scm_download){openPage(ScmPage.SETTINGS);sub="updates"}
                     ScmSection("SCM Party")

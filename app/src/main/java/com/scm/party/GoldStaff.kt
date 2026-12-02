@@ -96,6 +96,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
         ScmSection("Создание сбора");ScmButton({createRound=true},Modifier.fillMaxWidth()){Text(scmTr("Открыть мастер создания"))};ScmOutline(back,Modifier.fillMaxWidth()){Text(scmTr("Назад к сборам"))}
     }else if(section=="rounds"){
         ScmSection("Управление сборами","Выберите действие")
+        GoldInviteControls(token)
         ScmTileGrid(listOf(
             ScmTileSpec("Создать сбор","Мастер подготовки",R.drawable.ic_scm_calendar){createRound=true},
             ScmTileSpec("Участники","Перенос, завершение",R.drawable.ic_scm_guests){open("roster")},
