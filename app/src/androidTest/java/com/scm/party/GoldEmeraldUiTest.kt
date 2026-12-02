@@ -405,6 +405,12 @@ class GoldEmeraldUiTest {
         rule.onNodeWithText("Выговор").assertDoesNotExist()
     }
     @Test fun notificationCardOpensExactReceipt(){
+        assertEquals("draft",ownPaymentState(JSONObject("""{"role":"donat","status":"not_submitted","has_receipt":false}""")))
+        assertEquals("draft",ownPaymentState(JSONObject("""{"role":"donat","status":"pending","has_receipt":false}""")))
+        assertEquals("review",ownPaymentState(JSONObject("""{"role":"donat","status":"pending","has_receipt":true}""")))
+        assertEquals("confirmed",ownPaymentState(JSONObject("""{"role":"donat","status":"approved","has_receipt":true}""")))
+        assertEquals("expired",ownPaymentState(JSONObject("""{"role":"donat","status":"not_submitted","has_receipt":false,"payment_state":"expired"}""")))
+        assertEquals("rejected",ownPaymentState(JSONObject("""{"role":"ruby","status":"rejected","has_receipt":true}""")))
         val now=1000L
         val readReceipt=JSONObject("""{"kind":"receipt","id":"receipt:1","read":true,"expires":2000}""")
         val freshReceipt=JSONObject("""{"kind":"receipt","id":"receipt:2","read":false,"expires":2000}""")
