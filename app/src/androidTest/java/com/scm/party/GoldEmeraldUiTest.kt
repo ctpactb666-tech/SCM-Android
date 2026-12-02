@@ -159,6 +159,9 @@ class GoldEmeraldUiTest {
     }
 
     @Test fun collectionDashboardRoles(){
+        val diamonds=JSONObject("""{"slot":2,"open":true,"diamonds_only":true,"min_diamonds":350,"capacity":{"sponsor":{"limit":8,"free":0},"dealer":{"limit":0},"guest":{"limit":0}}}""")
+        check(diamondOnlyRound(diamonds)&&diamondMinimumLabel(diamonds)=="Минимум для участия: 350 алмазов")
+        check(!diamondOnlyRound(JSONObject("""{"open":true,"capacity":{"dealer":{"limit":4,"free":0},"sponsor":{"limit":8},"guest":{"limit":0}}}""")))
         var role by mutableStateOf("user")
         var target=""
         var count by mutableIntStateOf(4)

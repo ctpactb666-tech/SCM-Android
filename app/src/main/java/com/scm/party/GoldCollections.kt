@@ -27,6 +27,7 @@ import androidx.core.content.FileProvider
     var liveRound by remember(token,slot){mutableStateOf<JSONObject?>(null)}
     var selectedParticipant by remember(token,slot){mutableStateOf<JSONObject?>(null)}
     val currentRound=liveRound?:row
+    val diamondsOnly=diamondOnlyRound(currentRound)
     var compatibility by remember(token,slot){mutableStateOf("")}
     suspend fun load(){
         val warnings=mutableListOf<String>()
@@ -57,7 +58,7 @@ import androidx.core.content.FileProvider
         GoldRoundSummary(currentRound)
         HorizontalDivider(color=GoldMid.copy(alpha=.35f))
         GoldRoundTerms(currentRound)
-        GoldDetailLine(R.drawable.ic_scm_info,"Правила","За ебалы или пропуск — не чаще одного раза в 14 суток")
+        if(!diamondsOnly)GoldDetailLine(R.drawable.ic_scm_info,"Правила","За ебалы или пропуск — не чаще одного раза в 14 суток")
     }}
     if(currentRound.optBoolean("open")){
         ScmSection("Участие")
@@ -80,17 +81,19 @@ import androidx.core.content.FileProvider
         val full=roundRecruitmentFull(currentRound)
         if(full)ScmBanner("Все места заняты. Новые заявки недоступны. Ранее созданные заявки остаются доступны по своему статусу.")
         if(isNew&&!full){
-        ScmSection("Дилер","Билеты")
+        if(!diamondsOnly){ScmSection("Дилер","Билеты")
         ScmActionTile("Купить билеты",if(isNew&&state?.optBoolean("can_dealer")==true)"Выбрать количество билетов" else if(isNew)"Места или билеты недоступны" else "Недоступно при текущей заявке",R.drawable.ic_scm_receipt,canAct&&isNew&&state?.optBoolean("can_dealer")==true){paid="donat" to false;quantity=""}
-        ScmSection("Спонсор","Алмазы")
+        }
+        ScmSection("Спонсор",if(diamondsOnly)diamondMinimumLabel(currentRound) else "Алмазы")
         ScmActionTile("Участвовать за алмазы",if(isNew&&state?.optBoolean("can_sponsor")==true)"Выбрать количество алмазов" else if(isNew)"Места недоступны" else "Недоступно при текущей заявке",R.drawable.ic_scm_diamond,canAct&&isNew&&state?.optBoolean("can_sponsor")==true){paid="ruby" to false;quantity=""}
-        ScmSection("Гость","Е-баллы или пропуск")
+        if(!diamondsOnly){ScmSection("Гость","Е-баллы или пропуск")
         if(o!=null){
             val available=isNew&&o.optInt("available")>0&&o.str("wait_message").isBlank()&&o.str("round").isNotBlank()
             if(isNew&&o.str("wait_message").isNotBlank())ScmBanner(o.str("wait_message"))
             if(isNew&&o.optInt("available")<=0)Text("Свободных гостевых мест нет",color=MaterialTheme.colorScheme.onSurfaceVariant)
             ScmButton(enabled=canAct&&available&&o.optLong("cost")>0&&o.optLong("balance")>=o.optLong("cost"),onClick={confirm="guest_e" to json("slot" to slot,"round" to o.str("round"),"profile_id" to o.optLong("profile_id"),"cost" to o.optLong("cost"),"confirm" to true)},modifier=Modifier.fillMaxWidth()){Text("Участвовать за ${o.optLong("cost")} Е")}
             o.rows("passes").forEach{pass->ScmOutline(enabled=canAct&&available,onClick={confirm="guest_pass" to json("slot" to slot,"round" to o.str("round"),"profile_id" to o.optLong("profile_id"),"pass_id" to pass.optLong("id"),"confirm" to true)},modifier=Modifier.fillMaxWidth()){Text("Использовать пропуск: ${pass.str("title")}")}}
+        }
         }
         }
         if(phase=="confirmed"&&state?.optBoolean("can_topup")==true&&currentRole in listOf("donat","ruby"))ScmOutline({paid=currentRole to true;quantity=""},Modifier.fillMaxWidth(),canAct){Text(if(currentRole=="donat")"Докупить билеты" else "Добавить алмазы")}
@@ -102,7 +105,7 @@ import androidx.core.content.FileProvider
     if(tab==1){
         ScmSection("Участники",roster?.let{"Подтверждённых: ${it.size}"}?:"Загрузка списка")
         ScmOutline({scope.launch{operation{load()}}},Modifier.fillMaxWidth(),!busy){ScmGlyph(R.drawable.ic_scm_refresh);Spacer(Modifier.width(6.dp));Text("Обновить список")}
-        listOf("donat","ruby","guest").forEach{kind->
+        (if(diamondsOnly)listOf("ruby") else listOf("donat","ruby","guest")).forEach{kind->
             val group=roster.orEmpty().filter{it.str("role")==kind}
             if(group.isNotEmpty()){
                 ScmSection(when(kind){"donat"->"Дилеры";"ruby"->"Спонсоры";else->"Гости"},"Участников: ${group.size}")
@@ -140,6 +143,7 @@ import androidx.core.content.FileProvider
     if(!row.optBoolean("open"))return
     val terms=row.optJSONObject("terms")
     val mode=row.str("guest_mode")
+    if(diamondOnlyRound(row))return // Minimum is already displayed prominently in GoldRoundSummary.
     GoldDetailLine(R.drawable.ic_scm_ticket,"Минимум для дилера",terms?.optInt("min_tickets",0)?.takeIf{it>0}?.let{"$it бил."}?:"Уточняется")
     GoldDetailLine(R.drawable.ic_scm_coins,"Цена одного билета",terms?.optLong("ticket_price",0)?.takeIf{it>0}?.let{"$it ₽"}?:"Не указана")
     GoldDetailLine(R.drawable.ic_scm_diamond,"Минимум для спонсора",terms?.optInt("min_diamonds",0)?.takeIf{it>0}?.let{"$it алмазов"}?:"Уточняется")

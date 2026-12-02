@@ -330,7 +330,8 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
 @Composable internal fun GoldRoundSummary(row:JSONObject){
     val cap=row.optJSONObject("capacity")
     val active=row.optBoolean("open")
-    val roles=listOf(Triple("dealer","Дилеры",R.drawable.ic_scm_crown),Triple("sponsor","Спонсоры",R.drawable.ic_scm_diamond),Triple("guest","Гости",R.drawable.ic_scm_guests))
+    val diamondsOnly=diamondOnlyRound(row)
+    val roles=listOf(Triple("dealer","Дилеры",R.drawable.ic_scm_crown),Triple("sponsor","Спонсоры",R.drawable.ic_scm_diamond),Triple("guest","Гости",R.drawable.ic_scm_guests)).filter{!diamondsOnly||it.first=="sponsor"}
     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
         ScmGoldMedallion(R.drawable.ic_scm_calendar,diameter=40)
         Column(Modifier.weight(1f)){Text("Сбор №${row.optInt("slot")}",fontWeight=FontWeight.Bold,color=GoldLight,style=MaterialTheme.typography.titleMedium);Text(if(row.optInt("slot")==1)"Дневной" else "Вечерний",style=MaterialTheme.typography.bodySmall)}
@@ -345,7 +346,7 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGlyph(R.drawable.ic_scm_guests);Text("Занято мест: ${counters.sumOf{it.optInt("occupied")}} / ${counters.sumOf{it.optInt("limit")}}",style=MaterialTheme.typography.bodyMedium)}
         }
         val mode=when(row.str("guest_mode")){"e","legacy"->"За ебалы";"random"->"Рандомайзер";"none"->"Без гостей";else->"Не указан"}
-        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGlyph(R.drawable.ic_scm_settings);Text("Режим гостей: $mode",style=MaterialTheme.typography.bodySmall)}
+        if(diamondsOnly){GoldRoundLine(R.drawable.ic_scm_diamond,"Сбор за алмазы");Text(diamondMinimumLabel(row),color=GoldLight,fontWeight=FontWeight.Bold)}else Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGlyph(R.drawable.ic_scm_settings);Text("Режим гостей: $mode",style=MaterialTheme.typography.bodySmall)}
         HorizontalDivider(color=GoldMid.copy(alpha=.3f))
         Text("Свободные места",color=GoldLight,style=MaterialTheme.typography.labelLarge)
         roles.forEach{(key,label,icon)->
@@ -356,7 +357,7 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
                 Text(counter?.takeIf{it.has("free")}?.optInt("free")?.toString()?:"—",color=GoldLight,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
             }
         }
-        cap.optJSONObject("ticket")?.takeIf{it.has("free")}?.let{Text("Осталось билетов: ${it.optInt("free")} из ${it.optInt("limit")}",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+        if(!diamondsOnly)cap.optJSONObject("ticket")?.takeIf{it.has("free")}?.let{Text("Осталось билетов: ${it.optInt("free")} из ${it.optInt("limit")}",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
     }else if(active)Text("Данные о местах пока недоступны",style=MaterialTheme.typography.bodySmall)
 }
 @Composable private fun GoldRoundGrid(rows:List<JSONObject>,token:String,open:(Int)->Unit){

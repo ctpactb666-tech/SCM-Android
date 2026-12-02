@@ -46,14 +46,29 @@ import org.json.JSONObject
     }
 }
 
+internal fun diamondOnlyRound(row:JSONObject):Boolean{
+    if(!row.optBoolean("open"))return false
+    if(row.has("diamonds_only"))return row.optBoolean("diamonds_only")
+    val cap=row.optJSONObject("capacity")?:return false
+    val dealer=cap.optJSONObject("dealer")?:return false
+    val sponsor=cap.optJSONObject("sponsor")?:return false
+    val guest=cap.optJSONObject("guest")
+    return dealer.has("limit")&&dealer.optInt("limit")==0&&sponsor.optInt("limit")>0&&(row.str("guest_mode")=="none"||(guest?.has("limit")==true&&guest.optInt("limit")==0))
+}
+internal fun diamondMinimumLabel(row:JSONObject):String{
+    val min=row.optInt("min_diamonds").takeIf{it>0}?:row.optJSONObject("terms")?.optInt("min_diamonds")?.takeIf{it>0}
+    return if(min!=null)"Минимум для участия: $min алмазов" else "Минимум для участия: уточняется"
+}
+
 @Composable internal fun GoldRoundDashboardCard(row:JSONObject,token:String?,compact:Boolean,open:()->Unit){
     val cap=row.optJSONObject("capacity")
     val active=row.optBoolean("open")
     val full=roundRecruitmentFull(row)
     val slot=row.optInt("slot")
-    val roles=listOf(Triple("dealer","Дилеры",R.drawable.ic_scm_crown),Triple("sponsor","Спонсоры",R.drawable.ic_scm_diamond),Triple("guest","Гости",R.drawable.ic_scm_guests))
+    val diamondsOnly=diamondOnlyRound(row)
+    val roles=listOf(Triple("dealer","Дилеры",R.drawable.ic_scm_crown),Triple("sponsor","Спонсоры",R.drawable.ic_scm_diamond),Triple("guest","Гости",R.drawable.ic_scm_guests)).filter{!diamondsOnly||it.first=="sponsor"}
     val counters=roles.mapNotNull{cap?.optJSONObject(it.first)}
-    val count=if(counters.size==3&&counters.all{it.has("occupied")&&it.has("limit")}) "${counters.sumOf{it.optInt("occupied")}} / ${counters.sumOf{it.optInt("limit")}}" else "—"
+    val count=if(counters.size==roles.size&&counters.all{it.has("occupied")&&it.has("limit")}) "${counters.sumOf{it.optInt("occupied")}} / ${counters.sumOf{it.optInt("limit")}}" else "—"
     val mode=when(row.str("guest_mode")){"e","legacy"->"За ебалы";"random"->"Рандомайзер";"none"->"Без гостей";else->"Не указан"}
     ScmCard(Modifier.fillMaxWidth().testTag("round_card_$slot")){
         BoxWithConstraints(Modifier.fillMaxWidth().padding(if(compact)9.dp else 11.dp)){
@@ -61,7 +76,7 @@ import org.json.JSONObject
             val availableWidth=maxWidth
             val thumbnail=availableWidth>=244.dp&&scale<=1.35f
             val inline=compact&&availableWidth>=310.dp&&scale<=1.10f
-            val combineMeta=thumbnail&&availableWidth>=302.dp&&scale<=1.1f&&active
+            val combineMeta=thumbnail&&availableWidth>=302.dp&&scale<=1.1f&&active&&!diamondsOnly
             Column(verticalArrangement=Arrangement.spacedBy(if(compact)6.dp else 9.dp)){
                 if(!thumbnail)ScmRoundArtwork(slot,Modifier.fillMaxWidth().height(104.dp),showLabel=false,token=token)
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
@@ -78,10 +93,14 @@ import org.json.JSONObject
                             }
                         }else{
                             RoundMeta(R.drawable.ic_scm_calendar,row.str("time").ifBlank{"Не назначено"})
-                            if(active)RoundMeta(R.drawable.ic_scm_settings,mode)
+                            if(active&&!diamondsOnly)RoundMeta(R.drawable.ic_scm_settings,mode)
                         }
                     }
                     if(inline&&!active)RoundDashboardButton(false,false,Modifier.widthIn(max=124.dp),open)
+                }
+                if(diamondsOnly){
+                    RoundMeta(R.drawable.ic_scm_diamond,"Сбор за алмазы")
+                    Text(diamondMinimumLabel(row),color=MaterialTheme.colorScheme.secondary,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.bodyMedium)
                 }
                 if(active&&cap!=null){
                     HorizontalDivider(color=GoldMid.copy(alpha=.32f))
@@ -97,7 +116,7 @@ import org.json.JSONObject
                         }
                         if(inline&&!full)RoundDashboardButton(true,false,Modifier.widthIn(max=128.dp),open)
                     }
-                    cap.optJSONObject("ticket")?.takeIf{it.has("free")}?.let{Text("Билетов осталось: ${it.optInt("free")}",Modifier.fillMaxWidth(),textAlign=if(compact)TextAlign.Start else TextAlign.Center,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+                    if(!diamondsOnly)cap.optJSONObject("ticket")?.takeIf{it.has("free")}?.let{Text("Билетов осталось: ${it.optInt("free")}",Modifier.fillMaxWidth(),textAlign=if(compact)TextAlign.Start else TextAlign.Center,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
                 }
                 if(full){ScmBanner("Все доступные места заняты. Набор завершён.")}
                 if(!inline||full||(active&&cap==null))RoundDashboardButton(active,full,Modifier.fillMaxWidth(),open)
