@@ -26,7 +26,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-internal fun shortlistDate(seconds:Long):String=if(seconds<=0)"" else Instant.ofEpochSecond(seconds).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))
+internal fun shortlistDate(seconds:Long):String=if(seconds<=0)"" else Instant.ofEpochSecond(seconds).atZone(ZoneId.of("Europe/Moscow")).format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))
 internal fun shortlistCopy(ctx:Context,tag:String):Boolean{
     if(tag.isBlank()||tag=="—")return false
     return runCatching{
@@ -68,10 +68,12 @@ internal fun overlaySettings(ctx:Context){
 internal object GoldOverlayPreference {
     private fun prefs(ctx:Context)=ctx.getSharedPreferences("scm_overlay_preferences",Context.MODE_PRIVATE)
     fun enabled(ctx:Context,uid:Long)=uid>0&&prefs(ctx).getBoolean("enabled_$uid",false)
+    fun automatic(ctx:Context,uid:Long)=enabled(ctx,uid)&&prefs(ctx).getBoolean("auto_$uid",true)
+    fun setAutomatic(ctx:Context,uid:Long,value:Boolean){prefs(ctx).edit().putBoolean("auto_$uid",value).apply();if(value)GoldPush.enqueue(ctx)else GoldOverlayAuto.cancel(ctx)}
     fun set(ctx:Context,uid:Long,value:Boolean){
         if(uid<=0)return
         prefs(ctx).edit().putBoolean("enabled_$uid",value).apply()
-        if(!value)ctx.stopService(Intent(ctx,GoldRosterOverlay::class.java))
+        if(!value){GoldOverlayAuto.cancel(ctx);ctx.stopService(Intent(ctx,GoldRosterOverlay::class.java))}else GoldPush.enqueue(ctx)
     }
 }
 @Composable internal fun GoldOverlayPermission(uid:Long){
@@ -85,6 +87,7 @@ internal object GoldOverlayPreference {
         GoldOverlayPreference.set(ctx,uid,value);enabled=value
         if(value&&!allowed)overlaySettings(ctx)
     }
+    if(enabled){var automatic by remember(uid){mutableStateOf(GoldOverlayPreference.automatic(ctx,uid))};ScmSettingSwitch("Оверлей за 10 минут","Автоматически открыть список перед сбором",automatic){automatic=it;GoldOverlayPreference.setAutomatic(ctx,uid,it)};if(automatic&&!ScmNotifications.exact(ctx))ScmActionTile("Точные напоминания","Разрешите точные будильники Android",R.drawable.ic_scm_calendar){runCatching{ctx.startActivity(ScmNotifications.exactSettings(ctx))}}}
     if(enabled)ScmActionTile("Поверх других приложений",if(allowed)"Разрешено" else "Требуется разрешение Android",R.drawable.ic_scm_staff){overlaySettings(ctx)}
     if(enabled)Text("Снимки экрана: используйте обычную комбинацию кнопок Android. Оверлей не блокирует снимки; ограничения самой игры сохраняются.",style=MaterialTheme.typography.bodySmall)
     GoldOverlayTestPanel(enabled,allowed){

@@ -24,6 +24,7 @@
             <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
         </service>
         <receiver android:name=".ScmReminderReceiver" android:exported="false" />
+        <receiver android:name=".GoldOverlayAlarm" android:exported="false" />
         <receiver android:name=".GoldBootReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

@@ -751,7 +751,15 @@ internal object ScmTranslation{
         "Если уже оплатили, просто приложите чек. Не оплачивайте повторно." to ("If you have already paid, attach the receipt. Do not pay again." to "Якщо вже сплатили, просто додайте чек. Не сплачуйте повторно."),
         "Другой игровой профиль. Переключите профиль для действий." to ("Different game profile. Switch profiles to take action." to "Інший ігровий профіль. Перемкніть профіль для виконання дій."),
         "Ебалы" to ("E-points" to "Єбали"),
-        "Код ошибки" to ("Error code" to "Код помилки")
+        "Код ошибки" to ("Error code" to "Код помилки"),
+        "Оверлей за 10 минут" to ("Overlay 10 minutes before start" to "Оверлей за 10 хвилин"),
+        "Автоматически открыть список перед сбором" to ("Automatically open the roster before the collection" to "Автоматично відкрити список перед збором"),
+        "Точные напоминания" to ("Exact reminders" to "Точні нагадування"),
+        "Разрешите точные будильники Android" to ("Allow Android exact alarms" to "Дозвольте точні будильники Android"),
+        "Выберите сбор" to ("Choose a collection" to "Оберіть збір"),
+        "Нет активного сбора" to ("No active collection" to "Немає активного збору"),
+        "Открыть игровой список" to ("Open game roster" to "Відкрити ігровий список"),
+        "До сбора не более 10 минут" to ("Collection starts within 10 minutes" to "До збору не більше 10 хвилин")
     )
     fun translate(value:String,lang:ScmLanguage):String{
         if(lang==ScmLanguage.RU)return value

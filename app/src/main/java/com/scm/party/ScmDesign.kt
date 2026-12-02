@@ -187,11 +187,12 @@ private fun openScmMainTopic(ctx:android.content.Context){
     android.widget.Toast.makeText(ctx,"Не удалось открыть группу SCM в Telegram",android.widget.Toast.LENGTH_SHORT).show()
 }
 
-@Composable internal fun ScmHeaderActions(onTelegram:()->Unit,onNotifications:()->Unit){
+@Composable internal fun ScmHeaderActions(onTelegram:()->Unit,onNotifications:()->Unit,onOverlay:(()->Unit)?=null){
     val tint=MaterialTheme.colorScheme.secondary
     IconButton(onClick=onTelegram){
         Icon(painterResource(R.drawable.ic_scm_telegram),"Основной чат SCM в Telegram",Modifier.size(24.dp),tint=tint)
     }
+    if(onOverlay!=null)IconButton(onClick=onOverlay,modifier=Modifier.size(44.dp)){Icon(painterResource(R.drawable.ic_scm_overlay_launch),scmTr("Игровой оверлей"),Modifier.size(23.dp),tint=tint)}
     IconButton(onClick=onNotifications){
         Icon(painterResource(R.drawable.ic_scm_notification),"Уведомления и разрешения",Modifier.size(24.dp),tint=tint)
     }
@@ -258,7 +259,7 @@ internal fun ScmFloatingNavigation(page:ScmPage,busy:Boolean,unreadChats:Int,onP
 @Composable
 internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Boolean, canRefresh: Boolean, serverOnline: Boolean,
                       onPage: (ScmPage) -> Unit, onRefresh: () -> Unit, onNotifications: () -> Unit,
-                      unreadChats: Int = 0, onStaffMode:(Boolean)->Unit={onPage(ScmPage.STAFF)}, routeKey: Any? = page, onBack: (() -> Unit)? = null, screenTitle: String? = null, content: @Composable ColumnScope.() -> Unit) {
+                      unreadChats: Int = 0, onStaffMode:(Boolean)->Unit={onPage(ScmPage.STAFF)}, routeKey: Any? = page, onBack: (() -> Unit)? = null, screenTitle: String? = null, onOverlay:(()->Unit)?=null, content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
     val ctx=LocalContext.current
     val configuration = LocalConfiguration.current
@@ -278,7 +279,7 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
                     if(screenTitle!=null){Text(scmTr(screenTitle),Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=colors.onSurface,textAlign=TextAlign.Center,softWrap=true)}else{Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(22.dp));Text("SCM Party", style = if(configuration.screenWidthDp<360)MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, fontFamily=FontFamily.Serif,fontWeight = FontWeight.Bold, color = colors.secondary,maxLines=1,overflow=TextOverflow.Ellipsis)};ScmServerStatus(serverOnline)}
                 }
                 if (connected && isStaffRole(role) && screenTitle!=null && onBack!=null)ScmBurgerMenu(page,role,busy,canRefresh,unreadChats,onPage,onRefresh,onStaffMode)
-                if (connected && screenTitle==null) ScmHeaderActions({openScmMainTopic(ctx)},onNotifications)
+                if (connected && screenTitle==null) ScmHeaderActions({openScmMainTopic(ctx)},onNotifications,onOverlay)
                 if(!connected)IconButton(enabled = !busy && canRefresh, onClick = onRefresh) {
                     Icon(painterResource(R.drawable.ic_scm_refresh), "Обновить данные", tint = if (!busy && canRefresh) colors.secondary else colors.onSurface.copy(alpha = .38f))
                 }

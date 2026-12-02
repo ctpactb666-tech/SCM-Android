@@ -23,6 +23,7 @@ internal class GoldRosterOverlay:Service(){
     private var list:JSONObject?=null
     private var job:Job?=null
     private var demoMode=false
+    private var requireActive=false
     private var offline:GoldOverlayOffline?=null
     private var connected=false
     private var lastVerified=0L
@@ -73,9 +74,12 @@ internal class GoldRosterOverlay:Service(){
         if(intent==null||!Settings.canDrawOverlays(this)){stopSelf();return START_NOT_STICKY}
         val token=goldVault(this).read()
         val demo=intent.action==GoldOverlayDemo.ACTION
+        val auto=intent.getBooleanExtra("automatic",false)
         val s=if(demo)1 else intent.getIntExtra("slot",0);val key=if(demo)"demo" else intent.getStringExtra("round").orEmpty()
         val uid=intent.getLongExtra("actor",0)
         if(token.isNullOrBlank()||!GoldOverlayPreference.enabled(this,uid)||s !in 1..2||key.length !in 1..128){stopSelf();return START_NOT_STICKY}
+        if(auto&&window!=null&&actor==uid&&slot==s&&round==key)return START_NOT_STICKY
+        requireActive=intent.getBooleanExtra("require_active",false)
         val manager=getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel("scm_roster_overlay","SCM · Игровой список",NotificationManager.IMPORTANCE_LOW).apply{lockscreenVisibility=Notification.VISIBILITY_SECRET})
         val stop=PendingIntent.getService(this,8101,Intent(this,GoldRosterOverlay::class.java).setAction("stop"),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -98,7 +102,7 @@ internal class GoldRosterOverlay:Service(){
                         val identity=goldAction(token,"chat","profile")
                         if(!allowed()||identity.optLong("uid")!=actor||!isStaffRole(identity.str("role"))){stopSelf();return@launch}
                         val server=goldAction(token,"collections","shortlist",json("slot" to slot,"round" to round))
-                        if(!allowed()||!cache.accept(server)){stopSelf();return@launch}
+                        if(!allowed()||(requireActive&&server.str("status")!="active")||!cache.accept(server)){stopSelf();return@launch}
                         list=cache.snapshot
                         lastVerified=SystemClock.elapsedRealtime();connected=true
                         if(window==null)showWindow()
@@ -201,7 +205,7 @@ internal class GoldRosterOverlay:Service(){
         val p=WindowManager.LayoutParams(dp(widthDp),dp(heightDp),WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT).apply{gravity=Gravity.TOP or Gravity.START;x=dp(10);y=dp(90);title="SCM roster"}
         params=p;window=root
-        try{wm.addView(root,p);sizeWindow();fill()}catch(_:Exception){stopSelf()}
+        try{wm.addView(root,p);sizeWindow();fill();if(!demoMode)GoldOverlayAuto.markOpened(this,actor,slot,round)}catch(_:Exception){stopSelf()}
     }
     private fun fill(){
         val root=content?:return

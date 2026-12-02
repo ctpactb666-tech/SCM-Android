@@ -280,8 +280,9 @@ internal data class ScmTileSpec(val title:String,val subtitle:String,val icon:In
     BoxWithConstraints(Modifier.fillMaxWidth().clip(shape).background(if(LocalScmStyle.current==ScmStyle.EMERALD)EmeraldBlack else MaterialTheme.colorScheme.surface).border(1.dp,MaterialTheme.colorScheme.secondary.copy(alpha=.65f),shape).padding(3.dp)){
         val translatedLabels = labels.map { scmTr(it) }
         val widestLabel = translatedLabels.maxOfOrNull { it.length } ?: 0
-        val minCellWidth = (widestLabel * 7 + 24).coerceIn(76, 220).dp
-        val cells=(maxWidth.value / (minCellWidth.value*LocalDensity.current.fontScale.coerceAtLeast(1f))).toInt().coerceIn(1,labels.size.coerceAtLeast(1))
+        val minCellWidth = (widestLabel * 5 + 15).coerceIn(64, 200).dp
+        val fit=(maxWidth.value / (minCellWidth.value*LocalDensity.current.fontScale.coerceAtLeast(1f))).toInt().coerceIn(1,labels.size.coerceAtLeast(1))
+        val cells=if(labels.size==4&&fit==3)2 else fit
         Column(Modifier.fillMaxWidth().selectableGroup(),verticalArrangement=Arrangement.spacedBy(3.dp)){
             labels.withIndex().chunked(cells).forEach{group->
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(3.dp)){
