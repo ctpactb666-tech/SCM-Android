@@ -44,12 +44,12 @@ import org.json.JSONObject
                 scope.launch{action("game_profile_switch",json("slot" to slot))}
             }
         }
-        if(d.rows("profiles").none{it.optInt("slot")==2})ScmOutline({create=true},Modifier.fillMaxWidth(),!busy){Text("+ Создать второй профиль")}
-    }?:ScmOutline({scope.launch{action("game_profiles")}},Modifier.fillMaxWidth(),!busy){Text("Загрузить игровые профили")}
-    if(create)ScmDialog(onDismissRequest={if(!busy)create=false},title={Text("Второй игровой профиль")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-        Text("Отдельный игровой ник и тег. Аккаунт Telegram и баланс остаются общими.")
-        OutlinedTextField(nickname,{nickname=it.take(30)},label={Text("Игровой ник")},singleLine=true)
-        OutlinedTextField(tag,{tag=it.take(20)},label={Text("Игровой тег")},singleLine=true)
+        if(d.rows("profiles").none{it.optInt("slot")==2})ScmOutline({create=true},Modifier.fillMaxWidth(),!busy){Text(scmTr("+ Создать второй профиль"))}
+    }?:ScmOutline({scope.launch{action("game_profiles")}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Загрузить игровые профили"))}
+    if(create)ScmDialog(onDismissRequest={if(!busy)create=false},title={Text(scmTr("Второй игровой профиль"))},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+        Text(scmTr("Отдельный игровой ник и тег. Аккаунт Telegram и баланс остаются общими."))
+        OutlinedTextField(nickname,{nickname=it.take(30)},label={Text(scmTr("Игровой ник"))},singleLine=true)
+        OutlinedTextField(tag,{tag=it.take(20)},label={Text(scmTr("Игровой тег"))},singleLine=true)
         if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
-    }},confirmButton={ScmButton({scope.launch{action("game_profile_create",json("nickname" to nickname.trim(),"tag" to tag.trim()))}},enabled=!busy&&nickname.isNotBlank()&&tag.isNotBlank()){Text("Создать")}},dismissButton={TextButton(onClick={create=false},enabled=!busy){Text("Отмена")}})
+    }},confirmButton={ScmButton({scope.launch{action("game_profile_create",json("nickname" to nickname.trim(),"tag" to tag.trim()))}},enabled=!busy&&nickname.isNotBlank()&&tag.isNotBlank()){Text(scmTr("Создать"))}},dismissButton={TextButton(onClick={create=false},enabled=!busy){Text(scmTr("Отмена"))}})
 }

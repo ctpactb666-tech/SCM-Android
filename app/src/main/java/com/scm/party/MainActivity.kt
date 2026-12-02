@@ -741,9 +741,9 @@ class MainActivity : FragmentActivity() {
                 if (confirm != null) {
                     val payload = confirm!!
                     ScmDialog(onDismissRequest = { if (!busy) confirm = null }, title = { Text("Подтвердить запись") },
-                        text = { Text("Сбор №${payload.optInt("slot")} · ${if(payload.optString("method") == "pass") "Использовать один гостевой пропуск" else "Списать ${payload.optInt("cost")} Е"}. Запись действует по общим правилам SCM: один гость за Е или пропуск за 14 суток.") },
-                        confirmButton = { ScmButton(enabled = !busy, onClick = { scope.launch { submitJoin(payload) } }) { Text("Подтвердить") } },
-                        dismissButton = { TextButton(enabled = !busy, onClick = { confirm = null }) { Text("Отмена") } })
+                        text = { Text(scmTr("Сбор №")+"${payload.optInt("slot")} · ${if(payload.optString("method") == "pass") "Использовать один гостевой пропуск" else "Списать ${payload.optInt("cost")} Е"}. Запись действует по общим правилам SCM: один гость за Е или пропуск за 14 суток.") },
+                        confirmButton = { ScmButton(enabled = !busy, onClick = { scope.launch { submitJoin(payload) } }) { Text(scmTr("Подтвердить")) } },
+                        dismissButton = { TextButton(enabled = !busy, onClick = { confirm = null }) { Text(scmTr("Отмена")) } })
                 }
                 paidOffer?.let { offer ->
                     PaidDialog(offer,dashboard?.optString("paid_consent").orEmpty(),busy,
@@ -757,7 +757,7 @@ class MainActivity : FragmentActivity() {
                     ScmDialog(onDismissRequest = { if (!busy) removal = null }, title = { Text("Удалить участника?") },
                         text = { Text("$removalName · Сбор №${payload.optInt("slot")}. Место будет освобождено. Если гость оплатил участие Е или пропуском, исходная оплата будет возвращена. Другой сбор не изменится.") },
                         confirmButton = { ScmButton(enabled = !busy, onClick = { scope.launch { submitRemoval(payload) } }) { Text("Удалить и вернуть") } },
-                        dismissButton = { TextButton(enabled = !busy, onClick = { removal = null }) { Text("Отмена") } })
+                        dismissButton = { TextButton(enabled = !busy, onClick = { removal = null }) { Text(scmTr("Отмена")) } })
                 }
                 if (staffView) actionConfirm?.let { saved ->
                     val kind=saved.optString("kind")
@@ -772,8 +772,8 @@ class MainActivity : FragmentActivity() {
                         confirmButton={ScmButton(enabled=!busy && (kind!="block" || actionReason.isNotBlank()),onClick={
                             if(kind in listOf("block","release")) payload.put("reason",if(kind=="block") actionReason.trim() else "")
                             scope.launch{submitStaffAction(saved)}
-                        }) { Text("Подтвердить") }},
-                        dismissButton={TextButton(enabled=!busy,onClick={actionConfirm=null}){Text("Отмена")}})
+                        }) { Text(scmTr("Подтвердить")) }},
+                        dismissButton={TextButton(enabled=!busy,onClick={actionConfirm=null}){Text(scmTr("Отмена"))}})
                 }
                 if (staffView) reviewProof?.let { proof ->
                     ReceiptDialog(this@MainActivity, proof, reviewName, reviewDetails, busy,
@@ -798,7 +798,7 @@ class MainActivity : FragmentActivity() {
                                 if(e is kotlinx.coroutines.CancellationException) throw e
                                 error = if (pair != null) "Откройте SCM-бота кнопкой ниже" else "Не удалось начать вход"
                             } finally { busy = false }
-                        } }) { Text("Войти через Telegram") }
+                        } }) { Text(scmTr("Войти через Telegram")) }
                     } else {
                         ScmSection(connectionMessage(connectionState), if (connectionState == ConnectionState.PAIRING) "Подтверждение входа" else "Сеанс сохранён")
                         if (connectionState != ConnectionState.PAIRING) {
@@ -810,7 +810,7 @@ class MainActivity : FragmentActivity() {
                             Text("Код подтверждения: ${p.optString("confirmation_code")}", color = gold)
                             ScmOutline(onClick = { openTelegram(p) }) { Text("Открыть SCM-бота") }
                         }
-                        ScmButton(enabled=!busy && !refreshing,onClick = { scope.launch { refresh() } }) { Text("Проверить подключение") }
+                        ScmButton(enabled=!busy && !refreshing,onClick = { scope.launch { refresh() } }) { Text(scmTr("Проверить подключение")) }
                         if (refreshInterval(connectionState, connectionFailures) != null)
                             Text("Повторная проверка выполняется автоматически, пока приложение открыто.", style=MaterialTheme.typography.bodySmall)
                     }
@@ -869,8 +869,8 @@ class MainActivity : FragmentActivity() {
                             } else ScmOutline(enabled=!busy,onClick={staffMenu=true;peopleView=false;peopleData=null;peopleResultFilter=null;registrationOpen=false}) { Text("← Меню управления") }
                             ScmActionTile("Заблокировать управление", "Закрыть защищённый раздел", R.drawable.ic_scm_lock) { lockStaff() }
                             if(!staffMenu) FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                FilterChip(selected=!peopleView,enabled=!busy,onClick={peopleView=false; peopleData=null; peopleResultFilter=null},label={Text("Сборы")})
-                                FilterChip(selected=peopleView,enabled=!busy,onClick={peopleView=true; scope.launch{loadPeople()}},label={Text("Пользователи")})
+                                FilterChip(selected=!peopleView,enabled=!busy,onClick={peopleView=false; peopleData=null; peopleResultFilter=null},label={Text(scmTr("Сборы"))})
+                                FilterChip(selected=peopleView,enabled=!busy,onClick={peopleView=true; scope.launch{loadPeople()}},label={Text(scmTr("Пользователи"))})
                             }
                             staffPending?.let { saved ->
                                 ScmCard(Modifier.fillMaxWidth()){ Column(Modifier.padding(16.dp)){
@@ -885,13 +885,13 @@ class MainActivity : FragmentActivity() {
                                     scope.launch { submitStaffAction(JSONObject().put("kind","registration").put("payload",payload)) }
                                 })
                                 FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                    FilterChip(selected=peopleSection=="telegram",enabled=!busy,onClick={peopleSection="telegram"; scope.launch{loadPeople()}},label={Text("В боте")})
-                                    FilterChip(selected=peopleSection=="no_registration",enabled=!busy,onClick={peopleSection="no_registration";scope.launch{loadPeople()}},label={Text("Без регистрации")})
+                                    FilterChip(selected=peopleSection=="telegram",enabled=!busy,onClick={peopleSection="telegram"; scope.launch{loadPeople()}},label={Text(scmTr("В боте"))})
+                                    FilterChip(selected=peopleSection=="no_registration",enabled=!busy,onClick={peopleSection="no_registration";scope.launch{loadPeople()}},label={Text(scmTr("Без регистрации"))})
                                 }
                                 OutlinedTextField(value=peopleQuery,enabled=!busy,onValueChange={peopleQuery=it.take(80); peopleData=null; peopleResultFilter=null},label={Text("Ник, тег или ID")},singleLine=true,modifier=Modifier.fillMaxWidth())
-                                ScmButton(enabled=!busy,onClick={scope.launch{loadPeople()}}){Text("Найти")}
+                                ScmButton(enabled=!busy,onClick={scope.launch{loadPeople()}}){Text(scmTr("Найти"))}
                                 peopleData?.takeIf { peopleResultFilter == currentPeopleFilter() }?.let { list ->
-                                    Text("Пользователей: ${list.optInt("total")}")
+                                    Text(scmTr("Пользователей: ")+"${list.optInt("total")}")
                                     val rows=list.optJSONArray("people")
                                     if ((rows?.length() ?: 0) == 0) Text("Пользователи не найдены", style=MaterialTheme.typography.bodySmall)
                                     for(i in 0 until (rows?.length() ?: 0)) {
@@ -903,15 +903,15 @@ class MainActivity : FragmentActivity() {
                                             if(person.optLong("profile_id")>0 && !person.optBoolean("blocked")) ScmOutline(enabled=!busy && staffPending==null,onClick={registrationId=person.optLong("profile_id");registrationOpen=true}){Text("Изменить регистрацию")}
                                             person.optJSONObject("action")?.let { snap ->
                                                 val blocked=snap.optBoolean("blocked")
-                                                ScmOutline(enabled=!busy && staffPending==null,onClick={prepareAction(if(blocked) "release" else "block",snap,person.optString("nickname"))}) {Text(if(blocked) "Разблокировать" else "Заблокировать")}
+                                                ScmOutline(enabled=!busy && staffPending==null,onClick={prepareAction(if(blocked) "release" else "block",snap,person.optString("nickname"))}) {Text(if(blocked) scmTr("Разблокировать") else scmTr("Заблокировать"))}
                                             }
                                         }}
                                     }
                                     val page=list.optInt("page"); val pages=list.optInt("pages",1)
                                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
-                                        TextButton(enabled=!busy && page>0,onClick={scope.launch{loadPeople(page-1)}}){Text("Назад")}
+                                        TextButton(enabled=!busy && page>0,onClick={scope.launch{loadPeople(page-1)}}){Text(scmTr("Назад"))}
                                         Text("${page+1}/$pages")
-                                        TextButton(enabled=!busy && page+1<pages,onClick={scope.launch{loadPeople(page+1)}}){Text("Далее")}
+                                        TextButton(enabled=!busy && page+1<pages,onClick={scope.launch{loadPeople(page+1)}}){Text(scmTr("Далее"))}
                                     }
                                     Text("Последние операции APK",style=MaterialTheme.typography.titleMedium)
                                     val history=remember(list) { list.optJSONArray("history").objects() }
@@ -932,7 +932,7 @@ class MainActivity : FragmentActivity() {
                     }
                     if(page == ScmPage.COLLECTIONS) {
                         ScmSection("Сборы", "Единые заявки Android и Telegram")
-                        Text("Игровой профиль: ${data.optString("active_nickname")} · ${data.optString("active_tag")}")
+                        Text(scmTr("Игровой профиль: ")+"${data.optString("active_nickname")} · ${data.optString("active_tag")}")
                         data.optString("guest_wait").takeIf { it.isNotBlank() }?.let { Text(it, color = gold) }
                     }
                     if(page == ScmPage.COLLECTIONS || (staffView && !staffMenu && !peopleView)) {
@@ -966,7 +966,7 @@ class MainActivity : FragmentActivity() {
                             ScmFreePlaces(row)
                             if (staffView) {
                                 val rosterCount=row.optJSONArray("roster")?.length() ?: 0
-                                Text("Участников в списке: $rosterCount", style=MaterialTheme.typography.labelLarge)
+                                Text(scmTr("Участников в списке: ")+"$rosterCount", style=MaterialTheme.typography.labelLarge)
                                 val jobs=data.optJSONArray("launches")
                                 val last=(0 until (jobs?.length() ?: 0)).mapNotNull { jobs?.optJSONObject(it) }.firstOrNull { it.optInt("slot")==row.optInt("slot") }
                                 val status=last?.optString("status") ?: ""
@@ -1142,7 +1142,7 @@ class MainActivity : FragmentActivity() {
                                         HorizontalDivider()
                                         ScmParticipant(nickname,tag,p.optString("role"),p.optString("source"),p.optString("staff_role"),p.avatarRef(),token)
                                         ScmReceiptStatus("pending")
-                                        p.optJSONObject("review")?.let { snap -> ScmButton(enabled=!busy,modifier=Modifier.fillMaxWidth(),onClick={scope.launch{openReview(snap,"$nickname · $tag")}}) { Text("Открыть чек") } }
+                                        p.optJSONObject("review")?.let { snap -> ScmButton(enabled=!busy,modifier=Modifier.fillMaxWidth(),onClick={scope.launch{openReview(snap,"$nickname · $tag")}}) { Text(scmTr("Открыть чек")) } }
                                     }
                                     Text("Чеки докупок",style=MaterialTheme.typography.titleMedium)
                                     ScmPagedRows(topups,"topups:$rosterReset",busy,"Нет чеков докупок на проверке") { snap ->
@@ -1244,7 +1244,7 @@ private fun LaunchDialog(slot: Int, busy: Boolean, onDismiss: () -> Unit, onSubm
         val p=JSONObject().put("slot",slot).put("request_id",key).put("mode",mode).put("time",time.trim()).put("announcement",announce).put("collector_nick",nick).put("collector_tag",tag).put("guest_mode",guest)
         if(!Regex("(?:[01][0-9]|2[0-3]):[0-5][0-9]").matches(time.trim())||announce.isBlank()||nick.isBlank()||tag.isBlank()||fields.values.any{it.toIntOrNull()==null}) warning="Заполните все поля, время и числовые параметры"
         else { fields.forEach { (k,v)->p.put(k,v.toInt()) };onSubmit(p) }
-    }){Text("Опубликовать")}},dismissButton={TextButton(enabled=!busy,onClick=onDismiss){Text("Отмена")}})
+    }){Text("Опубликовать")}},dismissButton={TextButton(enabled=!busy,onClick=onDismiss){Text(scmTr("Отмена"))}})
 }
 
 
@@ -1258,7 +1258,7 @@ private fun PaidDialog(offer:JSONObject, consent:String, busy:Boolean, onDismiss
     val valid=count in minimum..maximum
     val dealer=offer.optString("role")=="donat"
     val total=count.toLong()*offer.optLong("unit_price")
-    ScmDialog(onDismissRequest={if(!busy)onDismiss()},title={Text("Сбор №${offer.optInt("slot")} · ${if(offer.optBoolean("topup")) "Докупка" else if(dealer) "Дилер" else "Спонсор"}")},
+    ScmDialog(onDismissRequest={if(!busy)onDismiss()},title={Text(scmTr("Сбор №")+"${offer.optInt("slot")} · ${if(offer.optBoolean("topup")) "Докупка" else if(dealer) "Дилер" else "Спонсор"}")},
         text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             OutlinedTextField(value=amount,onValueChange={if(it.length<=4 && it.all(Char::isDigit))amount=it},label={Text(if(dealer) "Количество билетов ($minimum–$maximum)" else "Количество алмазов ($minimum–$maximum)")},singleLine=true, modifier=Modifier.fillMaxWidth(), isError=!valid, keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Number))
             ScmBanner(if(dealer) "Стоимость: $total ₽" else "Денежный перевод не требуется")
@@ -1270,5 +1270,5 @@ private fun PaidDialog(offer:JSONObject, consent:String, busy:Boolean, onDismiss
             for(k in listOf("slot","profile_id","round","role","quote","consent_version","request_id"))payload.put(k,offer.get(k))
             if(offer.optBoolean("topup")) payload.put("topup",true)
             payload.put("amount",count);payload.put("total",total);payload.put("accepted",true);onSubmit(payload)
-        }){Text("Подтвердить")}},dismissButton={TextButton(enabled=!busy,onClick=onDismiss){Text("Отмена")}})
+        }){Text(scmTr("Подтвердить"))}},dismissButton={TextButton(enabled=!busy,onClick=onDismiss){Text(scmTr("Отмена"))}})
 }

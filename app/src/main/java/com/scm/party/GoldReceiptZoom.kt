@@ -55,13 +55,13 @@ internal fun receiptZoomScale(value:Float)=value.coerceIn(1f,6f)
     var full by remember(bitmap){mutableStateOf(false)}
     val height=(LocalConfiguration.current.screenHeightDp*.42f).coerceIn(140f,460f).dp
     ReceiptZoomSurface(bitmap,description,Modifier.fillMaxWidth().height(height))
-    ScmOutline({full=true},Modifier.fillMaxWidth()){Text("На весь экран")}
+    ScmOutline({full=true},Modifier.fillMaxWidth()){Text(scmTr("На весь экран"))}
     if(full)Dialog(onDismissRequest={full=false},properties=DialogProperties(usePlatformDefaultWidth=false)){
         Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
             Column(Modifier.fillMaxSize().padding(8.dp)){
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     Text(description,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
-                    TextButton(onClick={full=false}){Text("Закрыть")}
+                    TextButton(onClick={full=false}){Text(scmTr("Закрыть"))}
                 }
                 ReceiptZoomSurface(bitmap,description,Modifier.weight(1f).fillMaxWidth())
             }
@@ -84,15 +84,15 @@ internal fun receiptDate(raw:String):String{
         ScmGoldMedallion(when(type){"ruby"->R.drawable.ic_scm_diamond;"donat"->R.drawable.ic_scm_ticket;"guest"->R.drawable.ic_scm_guests;else->R.drawable.ic_scm_receipt},diameter=36)
         Column(Modifier.weight(1f)){
             Text(r.str("nick").ifBlank{"Участник"},color=GoldLight,style=MaterialTheme.typography.titleSmall)
-            Text("Сбор №$slot · "+if(slot==1)"Дневной" else "Вечерний",style=MaterialTheme.typography.bodySmall)
+            Text(scmTr("Сбор №")+"$slot · "+if(slot==1)"Дневной" else "Вечерний",style=MaterialTheme.typography.bodySmall)
             if(r.str("tag").isNotBlank())Text(r.str("tag"),style=MaterialTheme.typography.bodySmall)
         }
         ScmReceiptStatus(r.str("status").ifBlank{"pending"})
     }
     Text(receiptType(r),style=MaterialTheme.typography.bodyMedium,color=GoldLight)
     when(type){
-        "ruby"->Text("Алмазы: "+r.optInt("diamonds")+" · не денежный чек",style=MaterialTheme.typography.bodySmall)
-        "donat"->Text("Билеты: "+r.optInt("tickets")+" · "+r.optLong("price")+" ₽",style=MaterialTheme.typography.bodySmall)
+        "ruby"->Text(scmTr("Алмазы: ")+r.optInt("diamonds")+" · не денежный чек",style=MaterialTheme.typography.bodySmall)
+        "donat"->Text(scmTr("Билеты: ")+r.optInt("tickets")+" · "+r.optLong("price")+" ₽",style=MaterialTheme.typography.bodySmall)
     }
     Text((if(archive)"Архивирован: " else r.str("record_at_label").ifBlank{"Дата записи"}+": ")+receiptDate(r.str(if(archive)"archived_at" else "record_at")),style=MaterialTheme.typography.bodySmall)
 }

@@ -145,7 +145,7 @@ internal class GoldRosterOverlay:Service(){
         scaledButtons.forEach{view->view.textSize=11f*textPercent/100f;view.minHeight=scaledDp(34).coerceAtLeast(dp(32));view.minimumHeight=view.minHeight;view.minWidth=0;view.minimumWidth=0;view.setPadding(scaledDp(9),scaledDp(3),scaledDp(9),scaledDp(3))}
         scaledChecks.forEach{view->val scale=(textPercent/100f).coerceIn(.8f,1.3f);view.scaleX=scale;view.scaleY=scale}
     }
-    private fun button(text:String,action:()->Unit)=Button(this).apply{this.text=text;isAllCaps=false;textSize=12f;setTextColor(gold);background=border(ink,10);minHeight=dp(32);minimumHeight=dp(32);minWidth=0;minimumWidth=0;setPadding(dp(5),dp(2),dp(5),dp(2));setOnClickListener{action()}}
+    private fun button(text:String,action:()->Unit)=Button(this).apply{this.text=tr(text);isAllCaps=false;textSize=12f;setTextColor(gold);background=border(ink,10);minHeight=dp(32);minimumHeight=dp(32);minWidth=0;minimumWidth=0;setPadding(dp(5),dp(2),dp(5),dp(2));setOnClickListener{action()}}
     private fun control(icon:Int,description:String,destructive:Boolean=false,action:()->Unit)=ImageButton(this).apply{
         setImageResource(icon);contentDescription=tr(description);setColorFilter(if(destructive)0xFFFFB4AC.toInt() else gold)
         background=border(if(destructive)0xFF451F22.toInt() else ink,9);scaleType=ImageView.ScaleType.CENTER_INSIDE
@@ -224,7 +224,7 @@ internal class GoldRosterOverlay:Service(){
         val d=list?:return
         val rows=d.rows("participants")
         val bar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-        val title=label(if(demoMode)"ТЕСТ SCM" else tr("Сбор №$slot"),13f,gold).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END}
+        val title=label(if(demoMode)"ТЕСТ SCM" else tr("Сбор №")+slot,13f,gold).apply{maxLines=2}
         bar.addView(title,LinearLayout.LayoutParams(0,dp(38),1f));drag(title){controlsExpanded=!controlsExpanded;fill()};title.contentDescription="Сбор №$slot. Нажмите для настройки размера текста; удерживайте и перетаскивайте для перемещения окна"
         bar.addView(control(R.drawable.ic_scm_overlay_minus,"Уменьшить окно"){widthDp=(widthDp-25).coerceAtLeast(210);heightDp=(heightDp-35).coerceAtLeast(230);sizeWindow();saveDisplay()},LinearLayout.LayoutParams(dp(32),dp(36)))
         bar.addView(control(R.drawable.ic_scm_overlay_plus,"Увеличить окно"){widthDp=(widthDp+25).coerceAtMost(500);heightDp=(heightDp+35).coerceAtMost(650);sizeWindow();saveDisplay()},LinearLayout.LayoutParams(dp(32),dp(36)))
@@ -237,7 +237,7 @@ internal class GoldRosterOverlay:Service(){
         val scaleRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
         val scaleValue=label("Aa $textPercent%",11f,gold)
         scaleRow.addView(scaleValue,LinearLayout.LayoutParams(dp(70),-2))
-        val seek=SeekBar(this).apply{max=70;progress=textPercent-80;contentDescription="Размер текста списка";progressTintList=android.content.res.ColorStateList.valueOf(gold);thumbTintList=android.content.res.ColorStateList.valueOf(gold)}
+        val seek=SeekBar(this).apply{max=70;progress=textPercent-80;contentDescription=tr("Размер текста списка");progressTintList=android.content.res.ColorStateList.valueOf(gold);thumbTintList=android.content.res.ColorStateList.valueOf(gold)}
         seek.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
             override fun onProgressChanged(bar:SeekBar?,value:Int,fromUser:Boolean){if(!fromUser)return;textPercent=value+80;scaleValue.text="Aa $textPercent%";applyCardScale()}
             override fun onStartTrackingTouch(bar:SeekBar?){}
@@ -281,7 +281,7 @@ internal class GoldRosterOverlay:Service(){
                 addView(scaledLabel(shortlistRoleDetails(r),12f,if(style==ScmStyle.EMERALD&&r.str("role")=="ruby")0xFF9EDAFF.toInt() else muted))
             }
             top.addView(names,LinearLayout.LayoutParams(0,-2,1f))
-            val cb=CheckBox(this).apply{isChecked=done;contentDescription="Добавлен: "+r.str("nick");buttonTintList=android.content.res.ColorStateList.valueOf(gold);setOnCheckedChangeListener{_,value->mark(r,value)}}
+            val cb=CheckBox(this).apply{isChecked=done;contentDescription=tr("Добавлен: ")+r.str("nick");buttonTintList=android.content.res.ColorStateList.valueOf(gold);setOnCheckedChangeListener{_,value->mark(r,value)}}
             top.addView(cb);scaledChecks.add(cb);row.addView(top)
             row.addView(button(if(done)"✓ Добавлен" else "Копировать тег"){
                 if(!allowed()){stopSelf();return@button}
@@ -291,7 +291,7 @@ internal class GoldRosterOverlay:Service(){
         }
         }
         applyCardScale();sv.addView(body);root.addView(sv,LinearLayout.LayoutParams(-1,0,1f));sv.post{sv.scrollTo(0,savedScroll)}
-        val resize=label("⠿  Размер · Aa",11f,gold).apply{gravity=Gravity.CENTER;contentDescription="Потяните, чтобы изменить ширину и высоту окна";val icon=getDrawable(R.drawable.ic_scm_overlay_resize)?.mutate();icon?.setTint(gold);icon?.setBounds(0,0,dp(13),dp(13));setCompoundDrawables(icon,null,null,null);compoundDrawablePadding=dp(4)}
+        val resize=label("⠿  Размер · Aa",11f,gold).apply{gravity=Gravity.CENTER;contentDescription=tr("Потяните, чтобы изменить ширину и высоту окна");val icon=getDrawable(R.drawable.ic_scm_overlay_resize)?.mutate();icon?.setTint(gold);icon?.setBounds(0,0,dp(13),dp(13));setCompoundDrawables(icon,null,null,null);compoundDrawablePadding=dp(4)}
         var sx=0f;var sy=0f;var startWidth=0;var startHeight=0
         resize.setOnTouchListener{view,event->when(event.actionMasked){
             MotionEvent.ACTION_DOWN->{sx=event.rawX;sy=event.rawY;startWidth=widthDp;startHeight=heightDp;true}
