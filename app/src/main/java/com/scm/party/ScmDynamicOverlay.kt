@@ -1,0 +1,284 @@
+package com.scm.party
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.*
+import android.content.*
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.os.IBinder
+import android.provider.Settings
+import android.view.*
+import android.widget.*
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.*
+import org.json.JSONObject
+import java.util.UUID
+import kotlin.math.abs
+
+/** User-started overlay. Three independent touchable windows; never covers the entire game. */
+@SuppressLint("SetTextI18n","ClickableViewAccessibility")
+internal class ScmDynamicOverlay:Service(){
+    private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
+    private lateinit var wm:WindowManager
+    private val prefs by lazy{getSharedPreferences("scm_dynamic_overlay",MODE_PRIVATE)}
+    private var token=""
+    private var actor=0L
+    private var role="user"
+    private var verified=false
+    private var engine:ScmPttEngine?=null
+    private var authJob:Job?=null
+    private var dataJob:Job?=null
+    private var handle:TextView?=null
+    private var handleParams:WindowManager.LayoutParams?=null
+    private var panel:LinearLayout?=null
+    private var panelParams:WindowManager.LayoutParams?=null
+    private var ptt:TextView?=null
+    private var pttParams:WindowManager.LayoutParams?=null
+    private var edge="top"
+    private var along=.5f
+    private var px=.88f
+    private var py=.72f
+    private var tab="radio"
+    private var expanded=false
+    private var editPosition=false
+    private var volume=75
+    private var size=42
+    private var alphaPercent=90
+    private var mutedTarget=""
+    private var slot=1
+    private var roster:JSONObject?=null
+    private var messages=emptyList<JSONObject>()
+    private var messageInput:EditText?=null
+    private var error=""
+    private var hiding=false
+    private var speakerStatus:TextView?=null
+    private var scrollPosition=0
+    private var bodyScroll:ScrollView?=null
+    private val gold=0xFFE0C483.toInt()
+    private val emerald=0xFF6DDEA6.toInt()
+    private val ink=0xF5101C16.toInt()
+    private val textColor=0xFFF0E9D7.toInt()
+    private val dim=0xFF93A99B.toInt()
+    private val staff get()=verified&&isStaffRole(role)
+    private fun dp(value:Int)=(value*resources.displayMetrics.density+.5f).toInt()
+    private fun orientationKey()=if(resources.configuration.orientation==Configuration.ORIENTATION_LANDSCAPE)"landscape" else "portrait"
+    private fun positionKey(key:String)="${actor}_${orientationKey()}_${key}"
+    private fun loadPosition(){edge=prefs.getString(positionKey("edge"),"top")?.takeIf{it in listOf("top","bottom","left","right")}?: "top";along=prefs.getFloat(positionKey("along"),.5f).coerceIn(0f,1f);px=prefs.getFloat(positionKey("px"),.88f).coerceIn(0f,1f);py=prefs.getFloat(positionKey("py"),.72f).coerceIn(0f,1f)}
+    private fun savePosition(){prefs.edit().putString(positionKey("edge"),edge).putFloat(positionKey("along"),along).putFloat(positionKey("px"),px).putFloat(positionKey("py"),py).apply()}
+    private fun store(){prefs.edit().putInt("volume_$actor",volume).putInt("size_$actor",size).putInt("alpha_$actor",alphaPercent).apply()}
+    override fun onBind(intent:Intent?):IBinder?=null
+    override fun onCreate(){super.onCreate();wm=getSystemService(WindowManager::class.java);val filter=IntentFilter().apply{addAction(Intent.ACTION_SCREEN_OFF);addAction(Intent.ACTION_USER_PRESENT)}
+        if(Build.VERSION.SDK_INT>=33)registerReceiver(screen,filter,Context.RECEIVER_NOT_EXPORTED)else @Suppress("DEPRECATION") registerReceiver(screen,filter)
+    }
+    private val screen=object:BroadcastReceiver(){override fun onReceive(context:Context?,intent:Intent?){when(intent?.action){Intent.ACTION_SCREEN_OFF->{engine?.up();hiding=true;removeWindows()};Intent.ACTION_USER_PRESENT->{hiding=false;if(valid())showWindows()else stopSelf()}}}}
+    private fun valid()=token.isNotBlank()&&goldVault(this).read()==token&&Settings.canDrawOverlays(this)
+    override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int{
+        if(intent?.action=="stop"){stopSelf();return START_NOT_STICKY}
+        if(engine!=null)return START_NOT_STICKY
+        token=goldVault(this).read().orEmpty()
+        if(!valid()||ContextCompat.checkSelfPermission(this,Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){stopSelf();return START_NOT_STICKY}
+        val nm=getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel("scm_dynamic","SCM · Игровой оверлей и рация",NotificationManager.IMPORTANCE_LOW))
+        val stop=PendingIntent.getService(this,891,Intent(this,ScmDynamicOverlay::class.java).setAction("stop"),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val notice=Notification.Builder(this,"scm_dynamic").setSmallIcon(R.drawable.ic_scm_notification).setContentTitle("SCM Dynamic Overlay").setContentText("Рация · управление игровым оверлеем").setOngoing(true).setVisibility(Notification.VISIBILITY_SECRET).addAction(Notification.Action.Builder(null,"Закрыть",stop).build()).build()
+        try{if(Build.VERSION.SDK_INT>=29)startForeground(891,notice,ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)else startForeground(891,notice)}catch(_:Exception){stopSelf();return START_NOT_STICKY}
+        authJob=scope.launch{
+            while(isActive&&valid()){
+                try{
+                    val identity=goldAction(token,"chat","profile")
+                    val uid=identity.optLong("uid")
+                    if(uid<=0||actor!=0L&&actor!=uid){stopSelf();return@launch}
+                    val initial=actor==0L
+                    val nextRole=identity.str("role")
+                    val changedRole=role!=nextRole||!verified
+                    actor=uid;role=nextRole;verified=true
+                    if(!staff){roster=null;messages=emptyList();if(tab in listOf("chat","roster"))tab="radio"}
+                    if(initial){
+                        volume=prefs.getInt("volume_$actor",75).coerceIn(0,100);size=prefs.getInt("size_$actor",42).coerceIn(32,64);alphaPercent=prefs.getInt("alpha_$actor",90).coerceIn(25,100);loadPosition()
+                        engine=ScmPttEngine(this@ScmDynamicOverlay,token,scope,::radioChanged){stopSelf()}.also{it.volume(volume)}
+                        showWindows();engine?.connect()
+                    }else if(changedRole&&expanded)render()
+                }catch(e:CancellationException){throw e}catch(e:ApiError){if(e.status==401||e.status==403){stopSelf();return@launch};restrict()}catch(_:Exception){restrict()}
+                delay(15000)
+            }
+            stopSelf()
+        }
+        dataJob=scope.launch{
+            while(isActive){delay(4000);if(!valid()){stopSelf();break};if(expanded&&staff&&tab in listOf("roster","chat"))loadData()}
+        }
+        return START_NOT_STICKY
+    }
+    private fun restrict(){verified=false;role="user";roster=null;messages=emptyList();if(tab in listOf("chat","roster"))tab="radio";if(expanded)render()}
+    private fun metrics():Pair<Int,Int>{
+        if(Build.VERSION.SDK_INT>=30){val m=wm.currentWindowMetrics;return m.bounds.width() to m.bounds.height()}
+        @Suppress("DEPRECATION") val dm=android.util.DisplayMetrics().also{wm.defaultDisplay.getMetrics(it)}
+        return dm.widthPixels to dm.heightPixels
+    }
+    private fun layoutParams(w:Int,h:Int,focusable:Boolean=false)=WindowManager.LayoutParams(w,h,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or (if(focusable)0 else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE),PixelFormat.TRANSLUCENT).apply{gravity=Gravity.TOP or Gravity.LEFT;softInputMode=WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE}
+    private fun shape(color:Int=ink,r:Int=12,stroke:Int=gold)=GradientDrawable().apply{setColor(color);cornerRadius=dp(r).toFloat();setStroke(dp(1),stroke)}
+    private fun label(s:String,size:Float=13f,color:Int=textColor)=TextView(this).apply{text=s;textSize=size;setTextColor(color);setPadding(dp(6),dp(5),dp(6),dp(5))}
+    private fun button(s:String,action:()->Unit)=Button(this).apply{text=s;textSize=12f;isAllCaps=false;minHeight=dp(34);minimumHeight=dp(34);minWidth=0;minimumWidth=0;setTextColor(gold);setPadding(dp(5),dp(3),dp(5),dp(3));background=shape(0xFF20352A.toInt(),8,0xFF55715D.toInt());setOnClickListener{action()}}
+    private fun row()=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+    private fun column()=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+    private fun place(view:View?,p:WindowManager.LayoutParams?){if(view!=null&&p!=null)runCatching{wm.updateViewLayout(view,p)}}
+    private fun add(view:View,p:WindowManager.LayoutParams){try{wm.addView(view,p)}catch(_:Exception){stopSelf()}}
+    private fun showWindows(){
+        if(hiding||!valid()||actor<=0)return
+        if(handle==null){
+            handle=label("SCM",12f,gold).apply{gravity=Gravity.CENTER;background=shape(ink,10);contentDescription="Развернуть или переместить оверлей SCM"}
+            handleParams=layoutParams(dp(96),dp(30));dockHandle();add(handle!!,handleParams!!)
+            var sx=0f;var sy=0f;var moving=false
+            handle!!.setOnTouchListener{v,e->when(e.actionMasked){
+                MotionEvent.ACTION_DOWN->{sx=e.rawX;sy=e.rawY;moving=false;true}
+                MotionEvent.ACTION_MOVE->{if(abs(e.rawX-sx)+abs(e.rawY-sy)>dp(8))moving=true;if(moving){closePanel();val(w,h)=metrics();val x=e.rawX.coerceIn(0f,w.toFloat());val y=e.rawY.coerceIn(0f,h.toFloat());val d=listOf(y,w-x,h-y,x);edge=listOf("top","right","bottom","left")[d.indices.minByOrNull{d[it]}?:0];along=if(edge=="top"||edge=="bottom")x/w else y/h;dockHandle()};true}
+                MotionEvent.ACTION_UP->{if(moving)savePosition()else{v.performClick();if(expanded)closePanel(true)else openPanel()};true}
+                MotionEvent.ACTION_CANCEL->{savePosition();true}
+                else->false
+            }}
+        }
+        if(ptt==null){
+            ptt=label("PTT",12f,emerald).apply{gravity=Gravity.CENTER;contentDescription="Удерживайте для передачи голоса";background=shape(ink,50,emerald)}
+            pttParams=layoutParams(dp(size),dp(size));placePtt();add(ptt!!,pttParams!!)
+            ptt!!.setOnTouchListener{v,e->when(e.actionMasked){
+                MotionEvent.ACTION_DOWN->{if(!editPosition)engine?.down();true}
+                MotionEvent.ACTION_MOVE->{if(editPosition){val(w,h)=metrics();px=(e.rawX/w).coerceIn(0f,1f);py=(e.rawY/h).coerceIn(0f,1f);placePtt()};true}
+                MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{engine?.up();if(editPosition)savePosition();if(e.actionMasked==MotionEvent.ACTION_UP)v.performClick();true}
+                else->false
+            }}
+        }
+        radioChanged()
+    }
+    private fun dockHandle(){
+        val p=handleParams?:return;val(w,h)=metrics();val vertical=edge=="left"||edge=="right"
+        p.width=dp(if(vertical)30 else 96);p.height=dp(if(vertical)96 else 30)
+        val cx=(w*along-p.width/2).toInt().coerceIn(0,(w-p.width).coerceAtLeast(0))
+        val cy=(h*along-p.height/2).toInt().coerceIn(0,(h-p.height).coerceAtLeast(0))
+        p.x=when(edge){"left"->0;"right"->(w-p.width).coerceAtLeast(0);else->cx}
+        p.y=when(edge){"top"->0;"bottom"->(h-p.height).coerceAtLeast(0);else->cy}
+        handle?.text=when(edge){"left"->"S\nC\nM ›";"right"->"S\nC\nM ‹";"bottom"->"SCM ⌃";else->"SCM ⌄"};place(handle,p)
+    }
+    private fun placePtt(){val p=pttParams?:return;val(w,h)=metrics();p.width=dp(size);p.height=dp(size);p.x=(w*px-p.width/2).toInt().coerceIn(0,(w-p.width).coerceAtLeast(0));p.y=(h*py-p.height/2).toInt().coerceIn(0,(h-p.height).coerceAtLeast(0));ptt?.alpha=alphaPercent/100f;place(ptt,p)}
+    private fun radioChanged(){
+        val e=engine
+        val color=when{e?.connected!=true||!e.mic->dim;e.speakerId==e.ownId&&e.ownId.isNotBlank()->gold;e.speakerId.isNotBlank()->0xFFEB7772.toInt();else->emerald}
+        ptt?.apply{background=shape(ink,50,color);setTextColor(color);text=if(editPosition)"↕" else if(e?.mic==false)"OFF" else "PTT";contentDescription=if(editPosition)"Переместить PTT" else if(e?.speaker?.isNotBlank()==true)"Говорит: "+e.speaker else "Удерживайте для передачи голоса"}
+        speakerStatus?.text=if(e?.speaker?.isNotBlank()==true)"Говорит: "+e.speaker else e?.status.orEmpty()
+        if(expanded&&tab=="radio")render()
+    }
+    private fun openPanel(){
+        if(!valid()||panel!=null)return
+        val root=column().apply{background=shape(ink,16);setPadding(dp(9),dp(9),dp(9),dp(9))}
+        panel=root;expanded=true;panelParams=layoutParams(dp(300),dp(350),staff&&tab=="chat");positionPanel();render();add(root,panelParams!!)
+        root.translationX=when(edge){"left"->-dp(40).toFloat();"right"->dp(40).toFloat();else->0f};root.translationY=when(edge){"top"->-dp(40).toFloat();"bottom"->dp(40).toFloat();else->0f}
+        root.alpha=0f;root.animate().alpha(1f).translationX(0f).translationY(0f).setDuration(180).start()
+        scope.launch{loadData()}
+    }
+    private fun positionPanel(){
+        val p=panelParams?:return;val(w,h)=metrics();val vertical=edge in listOf("left","right")
+        p.width=if(vertical)minOf(dp(310),(w-dp(42)).coerceAtLeast(dp(160))) else minOf(dp(520),(w-dp(12)).coerceAtLeast(dp(160)))
+        p.height=minOf(dp(if(vertical)480 else 390),(h-dp(44)).coerceAtLeast(dp(120)))
+        p.x=when(edge){"left"->dp(30);"right"->(w-dp(30)-p.width).coerceAtLeast(0);else->(w*along-p.width/2).toInt().coerceIn(0,(w-p.width).coerceAtLeast(0))}
+        p.y=when(edge){"top"->dp(30);"bottom"->(h-dp(30)-p.height).coerceAtLeast(0);else->(h*along-p.height/2).toInt().coerceIn(0,(h-p.height).coerceAtLeast(0))}
+        p.flags=WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or if(staff&&tab=="chat")0 else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        place(panel,p)
+    }
+    private fun closePanel(animate:Boolean=false){
+        val old=panel?:return;expanded=false;panel=null;panelParams=null;messageInput=null;bodyScroll=null;speakerStatus=null;mutedTarget="";roster=null;messages=emptyList()
+        if(animate){old.animate().alpha(0f).translationX(if(edge=="left")-dp(35).toFloat() else if(edge=="right")dp(35).toFloat() else 0f).translationY(if(edge=="top")-dp(35).toFloat() else if(edge=="bottom")dp(35).toFloat() else 0f).setDuration(150).withEndAction{runCatching{wm.removeViewImmediate(old)}}.start()}else runCatching{wm.removeViewImmediate(old)}
+    }
+    private fun select(name:String){if(name in listOf("chat","roster")&&!staff)return;tab=name;error="";scrollPosition=0;mutedTarget="";positionPanel();render();scope.launch{loadData()}}
+    private fun render(){
+        val root=panel?:return
+        if(!staff&&tab in listOf("chat","roster"))tab="radio"
+        val draft=messageInput?.text?.toString().orEmpty()
+        scrollPosition=bodyScroll?.scrollY?:scrollPosition
+        root.removeAllViews();messageInput=null
+        val top=row();top.addView(label("♛ SCM  ·  DYNAMIC",15f,gold),LinearLayout.LayoutParams(0,-2,1f));top.addView(button("−"){closePanel(true)});top.addView(button("×"){stopSelf()});root.addView(top)
+        val wide=edge in listOf("top","bottom")
+        val nav=if(wide)row()else column()
+        val tabs=mutableListOf("radio" to "Рация","settings" to "Настройки")
+        if(staff){tabs.add(1,"roster" to "Сборы");tabs.add(2,"chat" to "Чат")}
+        tabs.forEach{(key,name)->nav.addView(button(name){select(key)}.apply{if(tab==key){setTextColor(emerald);background=shape(0xFF294B37.toInt(),8,emerald)}},if(wide)LinearLayout.LayoutParams(0,dp(38),1f)else LinearLayout.LayoutParams(-1,dp(34)))}
+        val area=column()
+        if(wide)root.addView(nav)
+        val sc=ScrollView(this).apply{isFillViewport=false};bodyScroll=sc;sc.addView(area)
+        if(wide)root.addView(sc,LinearLayout.LayoutParams(-1,0,1f))else{val split=row();split.addView(nav,LinearLayout.LayoutParams(dp(86),-1));split.addView(sc,LinearLayout.LayoutParams(0,-1,1f));root.addView(split,LinearLayout.LayoutParams(-1,0,1f))}
+        if(error.isNotBlank())area.addView(label(error,12f,0xFFFFB4AC.toInt()))
+        when(tab){
+            "radio"->renderRadio(area)
+            "settings"->renderSettings(area)
+            "roster"->if(staff)renderRoster(area)
+            "chat"->if(staff)renderChat(area,draft)
+        }
+        sc.post{sc.scrollTo(0,scrollPosition)}
+    }
+    private fun renderRadio(area:LinearLayout){
+        val e=engine?:return
+        val header=row();header.addView(label("Общий эфир SCM",14f,gold),LinearLayout.LayoutParams(0,-2,1f));header.addView(button(if(e.active)"Отключить" else "Подключить"){e.toggle()});area.addView(header)
+        speakerStatus=label(if(e.speaker.isNotBlank())"Говорит: "+e.speaker else e.status,15f,emerald).also{area.addView(it)}
+        val controls=row();controls.addView(button(if(e.mic)"Микрофон ✓" else "Микрофон ×"){e.mic(!e.mic)},LinearLayout.LayoutParams(0,dp(38),1f));controls.addView(button(if(e.sound)"Звук ✓" else "Звук ×"){e.sound(!e.sound)},LinearLayout.LayoutParams(0,dp(38),1f));area.addView(controls)
+        slider(area,"Громкость",volume,100){volume=it;e.volume(it);store()}
+        area.addView(label("Участники эфира · "+e.members.size,13f,gold))
+        for(m in e.members.sortedByDescending{it.optBoolean("speaking")}){
+            val uid=m.str("user_id");val muted=m.optLong("muted_until")>System.currentTimeMillis()/1000
+            val state=when{muted->"Заглушён";m.optBoolean("speaking")->"Говорит";!m.optBoolean("mic_enabled",true)->"Микрофон выключен";else->"Слушает"}
+            val r=row();r.addView(label(m.str("name")+"\n"+state,12f,if(m.optBoolean("speaking"))emerald else textColor),LinearLayout.LayoutParams(0,-2,1f))
+            if(staff&&uid!=actor.toString()&&m.str("role")!="superadmin"&&(role=="superadmin"||m.str("role")!="admin"))r.addView(button("⋮"){mutedTarget=if(mutedTarget==uid)"" else uid;render()})
+            area.addView(r)
+            if(staff&&mutedTarget==uid){if(muted)area.addView(button("Снять заглушение"){e.moderate(uid,false);mutedTarget=""})else{area.addView(label("Заглушить на:",11f,dim));val times=row();listOf(10,15,20,30,60).forEach{n->times.addView(button(n.toString()){e.moderate(uid,true,n);mutedTarget=""},LinearLayout.LayoutParams(0,dp(34),1f))};area.addView(times)}}
+        }
+    }
+    private fun slider(area:LinearLayout,name:String,value:Int,max:Int,changed:(Int)->Unit){
+        val title=label("$name: $value",12f,dim);area.addView(title)
+        val seek=SeekBar(this).apply{this.max=max;progress=value;contentDescription=name}
+        seek.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{override fun onProgressChanged(bar:SeekBar?,p:Int,fromUser:Boolean){if(fromUser){title.text="$name: $p";changed(p)}};override fun onStartTrackingTouch(bar:SeekBar?){};override fun onStopTrackingTouch(bar:SeekBar?){} });area.addView(seek)
+    }
+    private fun renderSettings(area:LinearLayout){
+        area.addView(label("Плавающая кнопка PTT",14f,gold))
+        area.addView(button(if(editPosition)"✓ Завершить перемещение" else "Переместить PTT"){editPosition=!editPosition;engine?.up();radioChanged();render()})
+        slider(area,"Размер PTT (32–64 dp)",size-32,32){size=it+32;placePtt();store()}
+        slider(area,"Прозрачность PTT",alphaPercent-25,75){alphaPercent=it+25;placePtt();store()}
+        area.addView(button(if(engine?.noise==true)"Шумоподавление ✓" else "Шумоподавление ×"){engine?.let{it.noise=!it.noise};render()})
+        area.addView(label("Перетащите выступ SCM к любому краю экрана.",12f,dim))
+        area.addView(button("Сбросить положение"){edge="top";along=.5f;px=.88f;py=.72f;savePosition();dockHandle();placePtt();positionPanel()})
+    }
+    private fun renderRoster(area:LinearLayout){
+        val slots=row();for(n in 1..2)slots.addView(button("Сбор №$n"){slot=n;roster=null;render();scope.launch{loadData()}},LinearLayout.LayoutParams(0,dp(36),1f));area.addView(slots)
+        val data=roster
+        if(data==null||data.str("status")!="active"){area.addView(label("Нет активного списка сбора №$slot",12f,dim));return}
+        for(m in data.rows("participants")){
+            val done=m.optBoolean("done");val r=row();r.alpha=if(done).45f else 1f
+            r.addView(label(m.str("nick")+"\n"+m.str("tag"),12f),LinearLayout.LayoutParams(0,-2,1f))
+            r.addView(button("Тег"){if(staff&&!done)shortlistCopy(this,m.str("tag"))}.apply{isEnabled=!done})
+            r.addView(CheckBox(this).apply{isChecked=done;setOnCheckedChangeListener{_,v->if(staff)scope.launch{try{goldAction(token,"collections","shortlist_mark",json("slot" to slot,"round" to data.str("round"),"uid" to m.optLong("uid"),"done" to v));loadData()}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e);render()}}}})
+            area.addView(r)
+        }
+    }
+    private fun renderChat(area:LinearLayout,draft:String){
+        area.addView(label("SCM Чат",14f,gold))
+        for(m in messages)area.addView(label(m.str("nickname")+" · "+m.str("body"),12f))
+        val input=EditText(this).apply{hint="Сообщение…";setTextColor(textColor);setHintTextColor(dim);textSize=13f;maxLines=3;setText(draft)}
+        messageInput=input;area.addView(input)
+        area.addView(button("Отправить"){val body=input.text.toString().trim();if(!staff||body.isBlank())return@button;scope.launch{try{goldAction(token,"chat","send",json("room" to "scm","body" to body,"client_key" to UUID.randomUUID().toString().replace("-","")));input.setText("");loadData()}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e);render()}}})
+    }
+    private val loading=kotlinx.coroutines.sync.Mutex()
+    private suspend fun loadData(){
+        if(!expanded||!staff||!loading.tryLock())return
+        val selected=tab;val selectedSlot=slot
+        try{
+            when(selected){
+                "roster"->{val value=goldAction(token,"collections","shortlist",json("slot" to selectedSlot));if(expanded&&staff&&tab==selected&&slot==selectedSlot&&roster?.toString()!=value.toString()){roster=value;render()}}
+                "chat"->{if(messageInput?.hasFocus()==true)return;val value=goldAction(token,"chat","messages",json("room" to "scm","limit" to 30)).rows("messages");if(expanded&&staff&&tab==selected&&messages.toString()!=value.toString()){messages=value;render()}}
+            }
+        }catch(e:CancellationException){throw e}catch(e:ApiError){if(e.status==401||e.status==403)restrict()else{error=goldError(e);if(expanded)render()}}catch(e:Exception){error=goldError(e);if(expanded)render()}finally{loading.unlock()}
+    }
+    private fun removeWindows(){closePanel();handle?.let{runCatching{wm.removeViewImmediate(it)}};ptt?.let{runCatching{wm.removeViewImmediate(it)}};handle=null;handleParams=null;ptt=null;pttParams=null}
+    override fun onConfigurationChanged(newConfig:Configuration){super.onConfigurationChanged(newConfig);engine?.up();loadPosition();dockHandle();placePtt();positionPanel();if(expanded)render()}
+    override fun onDestroy(){engine?.disconnect();engine=null;scope.cancel();removeWindows();runCatching{unregisterReceiver(screen)};stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy()}
+}
