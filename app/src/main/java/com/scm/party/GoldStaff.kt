@@ -86,7 +86,6 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     fun open(s:String){if(collectionOnly&&!collectionWorkAllowed(role,s)){back();return};if(s=="moderation"){moderation();return};if(s=="notifications"){notifications();return};noticeHandled=true;section=s;onSectionChanged(s);page=0;data=null;error=""}
     if(section.isBlank())ScmSection("Рабочая панель");ScmCard(Modifier.fillMaxWidth()){Row(Modifier.fillMaxWidth().padding(10.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGoldMedallion(if(role=="superadmin")R.drawable.ic_scm_crown else R.drawable.ic_scm_staff,diameter=38);Column(Modifier.weight(1f)){Text(staffRoleLabel(role),color=GoldLight,fontWeight=androidx.compose.ui.text.font.FontWeight.Bold);Text(scmTr("Управление SCM Party"),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}};if(error.isNotBlank())ScmBanner(error,true)
     if(section.isBlank()){
-        ScmActionTile("Заявки на сборы","Общая очередь модераторов",R.drawable.ic_scm_receipt){open("inbox")}
         GoldStaffMenu(role, false, {open(it)}, back)
     }else if(section=="super"&&role=="superadmin"){
         GoldStaffMenu(role,true,{open(it)},{open("")})
@@ -299,7 +298,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     }else{
         ScmTileGrid(listOf(
             ScmTileSpec("Управление сборами","Создание и запуск",R.drawable.ic_scm_calendar){open("rounds")},
-            ScmTileSpec("Чеки и заявки","Проверка и докупки",R.drawable.ic_scm_receipt){open("proofs")},
+            ScmTileSpec("Заявки на сборы","Проверка и докупки",R.drawable.ic_scm_receipt){open("inbox")},
             ScmTileSpec("Пользователи","Поиск и контакты",R.drawable.ic_scm_guests){open("users")},
             ScmTileSpec("Модерация чата","Сообщения SCM CHAT",R.drawable.ic_scm_moderation){open("moderation")},
             ScmTileSpec("Уведомления","Заявки и настройки",R.drawable.ic_scm_notification){open("notifications")},

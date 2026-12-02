@@ -85,9 +85,9 @@ private val goldAvatarCache=android.util.LruCache<String,Bitmap>(16)
         }
     }
     val profile=home.optJSONObject("profile")?:JSONObject()
-    ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+    ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-            GoldAvatar(token,user?.str("avatar_version").orEmpty(),size=if(editable)76.dp else 64.dp)
+            GoldAvatar(token,user?.str("avatar_version").orEmpty(),size=if(editable)68.dp else 58.dp)
             Column(Modifier.weight(1f)){
                 ScmName(profile.str("nickname"),profile.str("role"))
                 ScmCopyText(profile.str("tag"),"Игровой тег")

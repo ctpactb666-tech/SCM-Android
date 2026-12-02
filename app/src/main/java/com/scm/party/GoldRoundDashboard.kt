@@ -109,7 +109,7 @@ internal fun diamondMinimumLabel(row:JSONObject):String{
                             roles.forEach{(key,label,icon)->
                                 Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
                                     ScmGlyph(icon,Modifier.size(if(compact)19.dp else 24.dp))
-                                    Text(label,style=MaterialTheme.typography.labelSmall,textAlign=TextAlign.Center)
+                                    Text(scmTr(label),style=MaterialTheme.typography.labelSmall,textAlign=TextAlign.Center)
                                     Text(cap.optJSONObject(key)?.takeIf{it.has("free")}?.optInt("free")?.toString()?:"—",color=MaterialTheme.colorScheme.secondary,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
                                 }
                             }
@@ -128,7 +128,7 @@ internal fun diamondMinimumLabel(row:JSONObject):String{
 @Composable private fun RoundMeta(icon:Int,label:String,modifier:Modifier=Modifier){
     Row(modifier,verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
         ScmGlyph(icon,Modifier.size(15.dp))
-        Text(label,style=MaterialTheme.typography.bodySmall)
+        Text(scmTr(label),style=MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -144,21 +144,20 @@ internal fun diamondMinimumLabel(row:JSONObject):String{
         HorizontalDivider(Modifier.weight(1f),color=GoldMid.copy(alpha=.48f))
     }
     BoxWithConstraints(Modifier.fillMaxWidth()){
-        val columns=if(maxWidth>=294.dp&&LocalDensity.current.fontScale<=1.2f)3 else if(maxWidth>=220.dp&&LocalDensity.current.fontScale<=1.4f)2 else 1
+        val columns=if(maxWidth>=680.dp&&LocalDensity.current.fontScale<=1.2f)3 else 1
         val tiles=listOf(Triple("Создать сбор",R.drawable.ic_scm_plus,create),Triple("Заявки на сборы",R.drawable.ic_scm_receipt,inbox),Triple("Управление сборами",R.drawable.ic_scm_settings,manage))
         Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
             tiles.chunked(columns).forEachIndexed{r,group->
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     group.forEachIndexed{i,(title,icon,action)->
                         val index=r*columns+i
-                        Surface(onClick=action,modifier=Modifier.weight(1f).fillMaxHeight().heightIn(min=100.dp).testTag("round_quick_$index").border(1.dp,metalEdge(),MaterialTheme.shapes.medium),
+                        Surface(onClick=action,modifier=Modifier.weight(1f).fillMaxHeight().heightIn(min=48.dp).testTag("round_quick_$index").border(1.dp,metalEdge(),MaterialTheme.shapes.medium),
                             shape=MaterialTheme.shapes.medium,color=EmeraldBlack,contentColor=Color(0xFFF8F5EB)){
-                            Column(Modifier.fillMaxWidth().fillMaxHeight().background(emeraldFill()).scmPanelLight().padding(horizontal=5.dp,vertical=9.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp,Alignment.CenterVertically)){
-                                Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
-                                    ScmGlyph(icon,Modifier.size(32.dp))
-                                    if(index==1&&count!=null&&count>0)Badge(Modifier.align(Alignment.TopEnd).semantics{contentDescription="Новых заявок: $count"},containerColor=Color(0xFFD52B28),contentColor=Color.White){Text(if(count>99)"99+" else "+$count",fontWeight=FontWeight.Bold)}
-                                }
-                                Text(title,style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center)
+                            Row(Modifier.fillMaxWidth().fillMaxHeight().background(emeraldFill()).scmPanelLight().padding(horizontal=10.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                ScmGlyph(icon,Modifier.size(24.dp))
+                                Text(scmTr(title),Modifier.weight(1f),style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.SemiBold)
+                                if(index==1&&count!=null&&count>0)Badge(Modifier.semantics{contentDescription="Новых заявок: $count"},containerColor=Color(0xFFD52B28),contentColor=Color.White){Text(if(count>99)"99+" else "+$count",fontWeight=FontWeight.Bold)}
+                                ScmGlyph(R.drawable.ic_scm_arrow,Modifier.size(16.dp))
                             }
                         }
                     }

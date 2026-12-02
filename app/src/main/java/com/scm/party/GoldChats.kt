@@ -36,11 +36,11 @@ import kotlinx.coroutines.flow.first
 import org.json.JSONObject
 import org.json.JSONArray
 
-@Composable internal fun ColumnScope.GoldChats(token:String,role:String?,foreground:Boolean,supportOnly:Boolean=false,actorId:Long=0,onBack:()->Unit={},noticeRoom:String="",noticeMessage:Long=0,onApplications:()->Unit={},pendingApplications:Int=0){
+@Composable internal fun ColumnScope.GoldChats(token:String,role:String?,foreground:Boolean,supportOnly:Boolean=false,actorId:Long=0,onBack:()->Unit={},noticeRoom:String="",noticeMessage:Long=0,onApplications:()->Unit={},pendingApplications:Int=0,openModeration:Boolean=false){
     if(!supportOnly){
         if(actorId<=0){LinearProgressIndicator(Modifier.fillMaxWidth());return}
         val common=remember(token){json("id" to "scm","kind" to "public","title" to "SCM CHAT")}
-        key(token,actorId){GoldRoom(token,common,actorId,role,foreground,onBack,{},focusMessage=noticeMessage,onApplications=onApplications,pendingApplications=pendingApplications)}
+        key(token,actorId){GoldRoom(token,common,actorId,role,foreground,onBack,{},focusMessage=noticeMessage,onApplications=onApplications,pendingApplications=pendingApplications,openModeration=openModeration)}
         return
     }
     var rooms by remember(token,supportOnly){mutableStateOf<List<JSONObject>>(emptyList())};var loaded by remember(token){mutableStateOf(false)};var active by remember(token,supportOnly){mutableStateOf<JSONObject?>(null)};var uid by remember(token){mutableLongStateOf(0)};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var create by remember{mutableStateOf(false)};var archived by remember{mutableStateOf<List<JSONObject>?>(null)};var deleteArchived by remember{mutableStateOf<JSONObject?>(null)};val scope=rememberCoroutineScope()
@@ -62,8 +62,8 @@ import org.json.JSONArray
     }
 
 }
-@Composable private fun ColumnScope.GoldRoom(token:String,room:JSONObject,uid:Long,role:String?,foreground:Boolean,back:()->Unit,changed:()->Unit,focusMessage:Long=0,onApplications:()->Unit={},pendingApplications:Int=0){
-    val id=room.str("id");val scope=rememberCoroutineScope();var messages by remember{mutableStateOf<List<JSONObject>>(emptyList())};var pinned by remember{mutableLongStateOf(0)};var input by rememberSaveable(id){mutableStateOf("")};var reply by remember{mutableStateOf<JSONObject?>(null)};var edit by remember{mutableStateOf<JSONObject?>(null)};var selected by remember{mutableStateOf<JSONObject?>(null)};var search by remember{mutableStateOf("")};var searchOpen by rememberSaveable(id){mutableStateOf(false)};var query by remember{mutableStateOf("")};var before by remember{mutableLongStateOf(0)};var next by remember{mutableLongStateOf(0)};var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var confirm by remember{mutableStateOf<Pair<String,JSONObject>?>(null)};var manage by remember{mutableStateOf(false)};var audit by remember{mutableStateOf<List<JSONObject>?>(null)};var moderation by remember{mutableStateOf(false)};var moderationTab by remember{mutableIntStateOf(0)};val list=rememberLazyListState()
+@Composable private fun ColumnScope.GoldRoom(token:String,room:JSONObject,uid:Long,role:String?,foreground:Boolean,back:()->Unit,changed:()->Unit,focusMessage:Long=0,onApplications:()->Unit={},pendingApplications:Int=0,openModeration:Boolean=false){
+    val id=room.str("id");val scope=rememberCoroutineScope();var messages by remember{mutableStateOf<List<JSONObject>>(emptyList())};var pinned by remember{mutableLongStateOf(0)};var input by rememberSaveable(id){mutableStateOf("")};var reply by remember{mutableStateOf<JSONObject?>(null)};var edit by remember{mutableStateOf<JSONObject?>(null)};var selected by remember{mutableStateOf<JSONObject?>(null)};var search by remember{mutableStateOf("")};var searchOpen by rememberSaveable(id){mutableStateOf(false)};var query by remember{mutableStateOf("")};var before by remember{mutableLongStateOf(0)};var next by remember{mutableLongStateOf(0)};var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var confirm by remember{mutableStateOf<Pair<String,JSONObject>?>(null)};var manage by remember{mutableStateOf(false)};var audit by remember{mutableStateOf<List<JSONObject>?>(null)};var moderation by remember(id,openModeration){mutableStateOf(openModeration&&isStaffRole(role))};var moderationTab by remember{mutableIntStateOf(0)};val list=rememberLazyListState()
     val ctx=LocalContext.current
     val cache=remember(ctx,id,uid){if(id=="scm"&&uid>0)GoldChatCache(ctx) else null}
     DisposableEffect(cache){onDispose{cache?.close()}}

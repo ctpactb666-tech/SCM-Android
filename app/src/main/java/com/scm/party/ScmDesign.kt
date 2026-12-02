@@ -71,7 +71,16 @@ internal fun ScmTheme(light: Boolean, content: @Composable () -> Unit) = ScmThem
         outline = Color(0xFF827044), error = Color(0xFFFFAAA0), errorContainer = Color(0xFF49231F)
     )
     CompositionLocalProvider(LocalScmLight provides light,LocalScmStyle provides style) {
-        MaterialTheme(colorScheme = scheme, shapes = Shapes(
+        val defaults=Typography()
+        val type=if(style==ScmStyle.EMERALD)defaults.copy(
+            headlineSmall=defaults.headlineSmall.copy(fontSize=23.sp,lineHeight=29.sp),
+            titleLarge=defaults.titleLarge.copy(fontSize=20.sp,lineHeight=25.sp),
+            titleMedium=defaults.titleMedium.copy(fontSize=16.sp,lineHeight=21.sp),
+            bodyLarge=defaults.bodyLarge.copy(fontSize=15.sp,lineHeight=20.sp),
+            bodyMedium=defaults.bodyMedium.copy(fontSize=14.sp,lineHeight=19.sp),
+            labelLarge=defaults.labelLarge.copy(fontSize=13.sp,lineHeight=18.sp)
+        )else defaults
+        MaterialTheme(colorScheme = scheme, typography=type, shapes = Shapes(
             small = RoundedCornerShape(9.dp), medium = RoundedCornerShape(11.dp),
             large = RoundedCornerShape(20.dp), extraLarge = RoundedCornerShape(24.dp)
         )) { CompositionLocalProvider(LocalContentColor provides scheme.onSurface) { content() } }
@@ -97,7 +106,7 @@ internal fun ScmButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabl
                        content: @Composable RowScope.() -> Unit) {
     val c = MaterialTheme.colorScheme
     val light = LocalScmLight.current
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(11.dp)
     val gradient = enabled && !light
     val interaction = remember { MutableInteractionSource() }
     val pressedModifier = modifier.then(scmPress(interaction)).heightIn(min = 48.dp)
@@ -106,7 +115,7 @@ internal fun ScmButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabl
     Button(onClick = onClick, modifier = styled, enabled = enabled, shape = shape, interactionSource=interaction,
         colors = ButtonDefaults.buttonColors(containerColor = if (gradient) Color.Transparent else c.secondary,
             contentColor = if (light) c.onSecondary else Color(0xFF211600), disabledContainerColor=Color(0xFF3E422F),disabledContentColor=Color(0xFFD4CBA7)),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp), content = content)
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp), content = content)
 }
 
 @Composable
@@ -114,12 +123,12 @@ internal fun ScmOutline(onClick: () -> Unit, modifier: Modifier = Modifier, enab
                         content: @Composable RowScope.() -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val light=LocalScmLight.current
-    val shape=RoundedCornerShape(14.dp)
+    val shape=RoundedCornerShape(11.dp)
     val base=modifier.then(scmPress(interaction)).heightIn(min=48.dp)
     val styled=if(!light&&enabled)base.clip(shape).background(Brush.verticalGradient(listOf(Color(0xFF173E24),Color(0xFF08180D)))).border(1.dp,metalEdge(),shape)else base
     OutlinedButton(onClick = onClick, modifier = styled, enabled = enabled, interactionSource=interaction,
         shape = shape, border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = if(enabled) .65f else .22f)),
-        colors = ButtonDefaults.outlinedButtonColors(containerColor=Color.Transparent,contentColor = MaterialTheme.colorScheme.secondary), contentPadding=PaddingValues(horizontal=10.dp,vertical=8.dp), content = content)
+        colors = ButtonDefaults.outlinedButtonColors(containerColor=Color.Transparent,contentColor = MaterialTheme.colorScheme.secondary), contentPadding=PaddingValues(horizontal=10.dp,vertical=7.dp), content = content)
 }
 
 @Composable
@@ -222,18 +231,18 @@ private fun ScmBurgerMenu(page:ScmPage,role:String?,busy:Boolean,canRefresh:Bool
 internal fun ScmFloatingNavigation(page:ScmPage,busy:Boolean,unreadChats:Int,onPage:(ScmPage)->Unit){
     val colors=MaterialTheme.colorScheme
     val light=LocalScmLight.current
-    val shape=RoundedCornerShape(32.dp)
-    Box(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=5.dp),contentAlignment=Alignment.Center){
+    val shape=RoundedCornerShape(14.dp)
+    Box(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=4.dp),contentAlignment=Alignment.Center){
         Row(Modifier.widthIn(max=480.dp).fillMaxWidth().testTag("scm_floating_navigation")
             .clip(shape).background(Brush.verticalGradient(if(light)listOf(colors.surface.copy(alpha=.88f),colors.surfaceVariant.copy(alpha=.78f)) else listOf(Color(0xCC163B28),Color(0xAA06170F))))
             .border(1.dp,colors.secondary.copy(alpha=.62f),shape).padding(horizontal=4.dp,vertical=3.dp).selectableGroup(),
             horizontalArrangement=Arrangement.spacedBy(3.dp),verticalAlignment=Alignment.CenterVertically){
             mainNavigation().forEach{item->
                 val selected=page==item||(page==ScmPage.NOTIFICATIONS&&item==ScmPage.SETTINGS)
-                val cellShape=RoundedCornerShape(26.dp)
+                val cellShape=RoundedCornerShape(9.dp)
                 val tint=if(selected)colors.secondary else colors.secondary.copy(alpha=.82f)
                 Column(Modifier.weight(1f).clip(cellShape)
-                    .background(if(selected)colors.secondary.copy(alpha=if(light).16f else .20f) else Color.Transparent)
+                    .background(if(selected)colors.secondary.copy(alpha=if(light).16f else .14f) else Color.Transparent)
                     .selectable(selected=selected,enabled=!busy,role=Role.Tab,onClick={onPage(item)})
                     .testTag("scm_nav_"+item.name).heightIn(min=49.dp).padding(horizontal=2.dp,vertical=4.dp),
                     horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
@@ -259,7 +268,7 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
     val bg = if (LocalScmLight.current) listOf(colors.background, colors.background, colors.background)
              else listOf(Color(0xFF07291C), Color(0xFF050B08), Color(0xFF071E13))
     Box(Modifier.fillMaxSize()) {
-    if(!LocalScmLight.current) ScmAtmosphere(Modifier.matchParentSize(),city=page!=ScmPage.CHAT,animate=page==ScmPage.HOME)
+    if(!LocalScmLight.current) ScmAtmosphere(Modifier.matchParentSize(),city=page!=ScmPage.CHAT,animate=page==ScmPage.HOME||page==ScmPage.COLLECTIONS)
     Column(Modifier.fillMaxSize().then(if(LocalScmLight.current)Modifier.background(Brush.verticalGradient(bg)) else Modifier).safeDrawingPadding().imePadding()) {
         if(!compactChat) Surface(color = colors.surface,contentColor=colors.onSurface) {
             Row(Modifier.fillMaxWidth().background(if(LocalScmLight.current)Brush.verticalGradient(listOf(colors.surface,colors.surface)) else Brush.verticalGradient(listOf(Color(0xFF102C1D),EmeraldBlack))).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -282,13 +291,14 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
                 Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
                     key(page,routeKey) {
                         Column(Modifier.widthIn(max = 960.dp).fillMaxWidth().then(scmReveal(routeKey)).then(if(page==ScmPage.CHAT && connected) Modifier.fillMaxHeight() else Modifier.verticalScroll(rememberScrollState()))
-                        .padding(horizontal = if(compactChat)8.dp else if (wide) 24.dp else 12.dp, vertical = if(compactChat)4.dp else 9.dp),
-                        verticalArrangement = Arrangement.spacedBy(if(page==ScmPage.CHAT)4.dp else 9.dp), content = content) }
+                        .padding(horizontal = if(compactChat)8.dp else if (wide) 24.dp else 12.dp, vertical = if(compactChat)4.dp else 7.dp),
+                        verticalArrangement = Arrangement.spacedBy(if(page==ScmPage.CHAT)4.dp else 7.dp), content = content) }
                 }
             }
         }
         if (connected && !chatKeyboard) ScmFloatingNavigation(page,busy,unreadChats,onPage)
     }
+    if(!LocalScmLight.current&&!chatKeyboard)ScmWindowEdge(Modifier.matchParentSize())
     }
 }
 
@@ -584,4 +594,9 @@ internal fun ScmParticipantActions(participant: JSONObject, busy: Boolean, conte
         Text(if (expanded) "Скрыть действия" else "Действия участника")
     }
     if (expanded) Column(Modifier.fillMaxWidth().then(scmReveal(Unit,6f)), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
+}
+
+/** Decorative edge: no hit targets, no clipping of content, respects system bars. */
+@Composable internal fun ScmWindowEdge(modifier:Modifier=Modifier){
+    if(LocalScmStyle.current==ScmStyle.EMERALD)Box(modifier.safeDrawingPadding().padding(2.dp).border(.75.dp,metalEdge(),RoundedCornerShape(15.dp)))
 }
