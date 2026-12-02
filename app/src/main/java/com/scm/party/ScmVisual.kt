@@ -27,6 +27,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -75,44 +76,72 @@ internal fun Modifier.scmMetalIcon(): Modifier = graphicsLayer {
 
 internal fun emeraldFill() = Brush.verticalGradient(0f to Color(0xFF23442A),.10f to Color(0xFF102A1D),.40f to Color(0xFF08190F),1f to Color(0xFF030B06))
 
-// Static decoration, independent of content. Canvas scales to portrait, Fold and landscape.
+// A Moscow-time daylight cycle. Keep the content area dark for readability.
+internal data class ScmDaylight(val daylight:Float,val twilight:Float,val sunPosition:Float)
+internal fun scmDaylight(minute:Int):ScmDaylight{
+    val m=minute.coerceIn(0,1439).toFloat()
+    fun smooth(t:Float):Float{val p=t.coerceIn(0f,1f);return p*p*(3f-2f*p)}
+    val dawn=smooth((m-360f)/120f)
+    val dusk=1f-smooth((m-960f)/120f)
+    val day=dawn*dusk
+    val tw=(4f*day*(1f-day)).coerceIn(0f,1f)
+    return ScmDaylight(day,tw,((m-360f)/720f).coerceIn(0f,1f))
+}
+private fun scmMoscowMinute():Int{
+    val t=java.time.ZonedDateTime.now(java.time.ZoneId.of("Europe/Moscow"))
+    return t.hour*60+t.minute
+}
+// Scales to portrait, Fold and landscape; no video/network required.
 @Composable internal fun ScmAtmosphere(modifier: Modifier = Modifier, city: Boolean = false, animate:Boolean=true) {
     val style=LocalScmStyle.current
     if(style!=ScmStyle.EMERALD){Box(modifier.background(style.background));return}
     val motion=LocalScmMotion.current&&animate
     val phase=remember{Animatable(0f)}
+    var minute by remember{mutableIntStateOf(scmMoscowMinute())}
+    LaunchedEffect(Unit){while(true){minute=scmMoscowMinute();kotlinx.coroutines.delay(30000)}}
+    val light=scmDaylight(minute)
     LaunchedEffect(motion){if(motion){while(true){phase.animateTo(1f,tween(6500));phase.animateTo(0f,tween(6500))}}else phase.snapTo(0f)}
     Canvas(modifier) {
         val drift=phase.value
         val w=size.width; val h=size.height
         if(w<=0f || h<=0f) return@Canvas
         val scale=minOf(w,h*.62f)
-        drawRect(Brush.verticalGradient(0f to Color(0xFF010705),.23f to Color(0xFF041B0D),.55f to Color(0xFF030E07),1f to Color(0xFF010503)))
-        val focus=Offset(w*.5f,h*.39f)
-        drawCircle(Brush.radialGradient(listOf(Color(0x401AC849),Color(0x17207137),Color.Transparent),center=focus,radius=scale*.72f),scale*.72f,focus)
-        // Broad, feathered emerald spotlights instead of hard stripes.
-        for(i in 0..8){
-            val end=Offset(w*((i-1)/6f+(drift-.5f)*.10f),-h*.10f)
-            val spread=scale*(.032f+(i%3)*.018f)
-            val beam=Path().apply{moveTo(focus.x,focus.y);lineTo(end.x-spread,end.y);lineTo(end.x+spread,end.y);close()}
-            drawPath(beam,Brush.linearGradient(listOf(Color.Transparent,Color(0x162BD64A),Color.Transparent),start=focus,end=end))
+        val day=light.daylight;val night=1f-day
+        val horizon=h-minOf(18.dp.toPx(),h*.04f)
+        val cityHeight=minOf(h*.105f,scale*.26f)
+        drawRect(Brush.verticalGradient(0f to lerp(Color(0xFF010705),Color(0xFF103022),day),.48f to lerp(Color(0xFF041B0D),Color(0xFF10251A),day),.82f to lerp(Color(0xFF030E07),Color(0xFF233119),day),1f to Color(0xFF010503)))
+        val sunX=w*(.12f+.76f*light.sunPosition)
+        val sunY=horizon-h*.37f*kotlin.math.sin((Math.PI*light.sunPosition).toFloat())
+        val sun=Offset(sunX,sunY)
+        if(city&&(day>0f||light.twilight>0f)){
+            val warmth=(day*.22f+light.twilight*.36f).coerceAtMost(.48f)
+            drawCircle(Brush.radialGradient(listOf(Color(0xFFFFC46B).copy(alpha=warmth),Color(0xFF9B682F).copy(alpha=warmth*.35f),Color.Transparent),center=sun,radius=scale*.62f),scale*.62f,sun)
+            drawCircle(Color(0xFFFFE3A0).copy(alpha=day*.25f),scale*.055f,sun)
+        }
+        val focus=if(city)Offset(w*.5f,horizon-cityHeight*.72f) else Offset(w*.5f,h*.39f)
+        drawCircle(Brush.radialGradient(listOf(Color(0xFF1AC849).copy(alpha=.23f*night),Color(0xFF207137).copy(alpha=.08f*night),Color.Transparent),center=focus,radius=scale*.72f),scale*.72f,focus)
+        // Evening laser beams start on the rooftops rather than the centre of the screen.
+        if(night>.01f)for(i in 0..8){
+            val source=if(city)Offset(w*(.12f+i*.095f),horizon-cityHeight*(.25f+(i%4)*.17f)) else focus
+            val end=Offset(w*((i-1)/6f+(drift-.5f)*.14f),-h*.10f)
+            val spread=scale*(.025f+(i%3)*.012f)
+            val beam=Path().apply{moveTo(source.x,source.y);lineTo(end.x-spread,end.y);lineTo(end.x+spread,end.y);close()}
+            drawPath(beam,Brush.linearGradient(listOf(Color(0xFF2BD64A).copy(alpha=.14f*night),Color(0xFF2BD64A).copy(alpha=.045f*night),Color.Transparent),start=source,end=end))
             if(i%2==0){
-                drawLine(Brush.linearGradient(listOf(Color.Transparent,Color(0x3039DE5B),Color.Transparent),start=focus,end=end),focus,end,4.dp.toPx())
-                drawLine(Brush.linearGradient(listOf(Color.Transparent,Color(0x6249F875),Color.Transparent),start=focus,end=end),focus,end,.65.dp.toPx())
+                drawLine(Brush.linearGradient(listOf(Color(0xFF39DE5B).copy(alpha=.22f*night),Color.Transparent),start=source,end=end),source,end,4.dp.toPx())
+                drawLine(Brush.linearGradient(listOf(Color(0xFF49F875).copy(alpha=.55f*night),Color.Transparent),start=source,end=end),source,end,.65.dp.toPx())
             }
         }
         for(i in 0..25){
             val x=w*((i*73+19)%101)/101f;val y=h*((i*37+7)%43)/100f
             val r=(if(i%5==0)1.7f else .6f).dp.toPx()
             val pt=Offset(x,y+(if(i%5==0)drift*9.dp.toPx() else 0f))
-            if(i%5==0)drawCircle(Brush.radialGradient(listOf(Color(0x8839F560),Color.Transparent),center=pt,radius=r*7),r*7,pt)
-            drawCircle(if(i%5==0)Color(0xFFD3FFC0)else Color(0x5562E795),r,pt)
+            if(i%5==0)drawCircle(Brush.radialGradient(listOf(Color(0xFF39F560).copy(alpha=.53f*night),Color.Transparent),center=pt,radius=r*7),r*7,pt)
+            drawCircle(if(i%5==0)Color(0xFFD3FFC0).copy(alpha=night)else Color(0xFF62E795).copy(alpha=.33f*night),r,pt)
         }
         if(city){
-            val horizon=h-minOf(18.dp.toPx(),h*.04f)
-            val cityHeight=minOf(h*.105f,scale*.26f)
             val glow=Offset(w*.5f,horizon-cityHeight*.12f)
-            drawCircle(Brush.radialGradient(listOf(Color(0xC2F6B926),Color(0x667E4E07),Color.Transparent),center=glow,radius=scale*.54f),scale*.54f,glow)
+            drawCircle(Brush.radialGradient(listOf(Color(0xFFF6B926).copy(alpha=.56f+.18f*light.twilight),Color(0xFF7E4E07).copy(alpha=.32f),Color.Transparent),center=glow,radius=scale*.54f),scale*.54f,glow)
             // Layered skyline, illuminated roofs and reflections. Always anchored to bottom.
             val widths=26;val unit=w/widths
             val heights=intArrayOf(3,5,2,7,4,8,5,9,5,7,9,13,17,10,7,11,6,8,4,6,9,4,6,5,3,2)
@@ -129,7 +158,7 @@ internal fun emeraldFill() = Brush.verticalGradient(0f to Color(0xFF23442A),.10f
                 }
                 for(j in 1..heights[i])for(col in 0..1)if((i+j+col)%4!=0){
                     val pt=Offset(x+bw*(.17f+col*.43f),horizon-j*bh/(heights[i]+1))
-                    drawRect(if((i+j)%3==0)Color(0xFFFFE3A1)else Color(0xAAA6772B),pt,Size(bw*.16f,minOf(2.dp.toPx(),bh/(heights[i]+1)*.43f)))
+                    drawRect(if((i+j)%3==0)Color(0xFFFFE3A1).copy(alpha=.25f+.75f*night)else Color(0xFFA6772B).copy(alpha=.18f+.49f*night),pt,Size(bw*.16f,minOf(2.dp.toPx(),bh/(heights[i]+1)*.43f)))
                 }
             }
             val deck=horizon-cityHeight*.075f
