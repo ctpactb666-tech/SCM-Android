@@ -22,3 +22,7 @@ internal data class StaffAccess(val grant: StaffIdentity? = null, val pending: S
     // retain an existing grant, but allow a genuine outstanding prompt result.
     fun background() = if (grant != null) lock() else this
 }
+
+// Routine collection work is not the privileged administrative settings panel.
+internal fun collectionWorkAllowed(role:String?,section:String):Boolean =
+    isStaffRole(role) && section in setOf("create","inbox","receipts","topup","current_receipts")

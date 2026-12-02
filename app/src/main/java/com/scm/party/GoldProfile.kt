@@ -206,7 +206,7 @@ private val goldAvatarCache=android.util.LruCache<String,Bitmap>(16)
             }
             if(unread)Box(Modifier.size(9.dp).clip(CircleShape).background(Color(0xFF70E6A2)))
         }
-        if(staffTask)ScmButton({openTask(StaffNoticeTarget(n.optInt("slot"),n.optLong("target_uid"),n.optLong("topup_id")))},Modifier.fillMaxWidth()){Text("Перейти к проверке")}
+        if(staffTask)ScmButton({openTask(staffApplicationTarget(n))},Modifier.fillMaxWidth()){Text("Перейти к проверке")}
         else if(unread)TextButton(onClick=ack,modifier=Modifier.align(Alignment.End)){Text("Прочитано")}
     }}
 }

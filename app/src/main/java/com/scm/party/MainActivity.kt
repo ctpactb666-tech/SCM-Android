@@ -263,7 +263,7 @@ class MainActivity : FragmentActivity() {
     private var updateOpenSignal by mutableIntStateOf(0)
     private var staffNotice by mutableStateOf<StaffNoticeTarget?>(null)
     private var staffNoticeSequence=0
-    private fun readStaffNotice(intent:Intent){if(intent.getBooleanExtra("scm_staff_receipt",false)){val s=validCollectionSlot(intent.getIntExtra(ScmNotifications.EXTRA_SLOT,0));val uid=intent.getLongExtra("scm_target_uid",0);if(s in 1..2&&uid!=0L)staffNotice=StaffNoticeTarget(s,uid,intent.getLongExtra("scm_topup_id",0),++staffNoticeSequence)}}
+    private fun readStaffNotice(intent:Intent){if(intent.getBooleanExtra("scm_staff_receipt",false)){val s=validCollectionSlot(intent.getIntExtra(ScmNotifications.EXTRA_SLOT,0));val uid=intent.getLongExtra("scm_target_uid",0);if(s in 1..2&&uid!=0L)staffNotice=StaffNoticeTarget(s,uid,intent.getLongExtra("scm_topup_id",0),++staffNoticeSequence,intent.getStringExtra("scm_staff_event").orEmpty())}}
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)

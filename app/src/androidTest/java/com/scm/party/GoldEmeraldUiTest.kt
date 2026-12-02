@@ -177,6 +177,9 @@ class GoldEmeraldUiTest {
         rule.runOnIdle{assertEquals("appearance",target)}
     }
     @Test fun floatingNavigationAndBurger(){
+        check(collectionWorkAllowed("admin","create")&&collectionWorkAllowed("superadmin","inbox"))
+        check(collectionWorkAllowed("admin","receipts")&&collectionWorkAllowed("superadmin","topup"))
+        check(!collectionWorkAllowed("user","inbox")&&!collectionWorkAllowed("admin","security")&&!collectionWorkAllowed("superadmin","super"))
         var selected by mutableStateOf(ScmPage.COLLECTIONS)
         var refreshed=false
         rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){

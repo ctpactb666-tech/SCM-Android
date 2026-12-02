@@ -12,6 +12,7 @@ case "$2" in
   fullRoundReadOnly) screenshot=09-full-round.png ;;
   staffModesSeparate) screenshot=10-staff-modes.png ;;
   overlayDemoLocalOnlyAndControls) screenshot=overlay-test-panel.png ;;
+  floatingNavigationAndBurger) screenshot=15-floating-navigation.png ;;
   *) exit 2 ;;
 esac
 mkdir -p ui-audit
