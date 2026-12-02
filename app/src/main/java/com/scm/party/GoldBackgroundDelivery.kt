@@ -76,16 +76,17 @@ class GoldBackgroundService:Service(){
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int{
         if(intent?.action==STOP){GoldBackgroundDelivery.setEnabled(this,false);stopSelf();return START_NOT_STICKY}
         try{promote()}catch(_:Exception){stopSelf();return START_NOT_STICKY}
-        if(!GoldBackgroundDelivery.enabled(this)||goldVault(this).read()==null||!ScmNotifications.allowed(this)){
+        if(GoldPush.pushAvailable(this)||!GoldBackgroundDelivery.enabled(this)||goldVault(this).read()==null||!ScmNotifications.allowed(this)){
             stopSelf();return START_NOT_STICKY
         }
         GoldBackgroundDelivery.running=true
         if(worker?.isActive!=true)worker=scope.launch{
             var cycle=0
             var failures=0
-            while(isActive&&GoldBackgroundDelivery.enabled(this@GoldBackgroundService)&&goldVault(this@GoldBackgroundService).read()!=null&&ScmNotifications.allowed(this@GoldBackgroundService)){
+            while(isActive&&!GoldPush.pushAvailable(this@GoldBackgroundService)&&GoldBackgroundDelivery.enabled(this@GoldBackgroundService)&&goldVault(this@GoldBackgroundService).read()!=null&&ScmNotifications.allowed(this@GoldBackgroundService)){
                 try{
                     // Check every 15 seconds when connected. Release polling is less frequent.
+                    if(cycle%8==0)GoldPush.enqueueRegistration(this@GoldBackgroundService)
                     GoldPush.sync(this@GoldBackgroundService,if(cycle++%8==0)"" else "background")
                     failures=0
                 }catch(e:CancellationException){throw e}

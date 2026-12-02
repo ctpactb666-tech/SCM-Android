@@ -146,8 +146,8 @@ private val goldAvatarCache=android.util.LruCache<String,Bitmap>(16)
     var serverPush by remember(token){mutableStateOf<Boolean?>(null)}
     LaunchedEffect(token,tab){if(tab==1){serverPush=try{gold("/health").optBoolean("push_configured")}catch(e:CancellationException){throw e}catch(_:Exception){null};GoldPush.schedule(ctx)}}
     val settings=data?.optJSONObject("settings")
-    val rows=data?.rows("notifications").orEmpty()
-    val unread=rows.count{!it.optBoolean("read")}
+    val rows=data?.rows("notifications").orEmpty().filter{goldNoticeVisible(it,BuildConfig.VERSION_CODE.toLong(),staff,System.currentTimeMillis()/1000)}
+    val unread=rows.count{!it.optBoolean("read")||it.str("kind")=="staff_receipt"}
     ScmSection("Уведомления")
     ScmTabStrip(listOf("Входящие","Настройки"),tab){tab=it}
     if(error.isNotBlank())ScmBanner(error,true)
@@ -166,7 +166,7 @@ private val goldAvatarCache=android.util.LruCache<String,Bitmap>(16)
         }
         if(rest.isNotEmpty()){
             ScmSection("Сообщения")
-            rest.forEach{n->val route=goldNoticeRoute(n.str("kind"),n.optInt("slot"),n.str("room"),n.str("id"),0,0,(n.str("id").hashCode()));GoldNoticeCard(n,false,openTask,openDestination=route?.let{target->{openNotice(target)}}){scope.launch{task{goldAction(token,"chat","notification_ack",json("id" to n.str("id")));load()}}}}
+            rest.forEach{n->val route=goldNoticeRoute(n.str("kind"),n.optInt("slot"),n.str("room"),n.str("id"),0,0,(n.str("id").hashCode()));GoldNoticeCard(n,false,openTask,openDestination=route?.let{target->{openNotice(target)}}){scope.launch{task{GoldPush.acknowledge(ctx,token,n.str("id"));load()}}}}
         }
         if(data!=null&&rows.isEmpty())ScmCard(Modifier.fillMaxWidth()){Column(Modifier.fillMaxWidth().padding(18.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)){ScmGoldMedallion(R.drawable.ic_scm_check,diameter=48);Text(scmTr("Новых уведомлений нет"),color=GoldLight);Text(scmTr("Здесь появятся сообщения о сборах и статусах заявок."),style=MaterialTheme.typography.bodySmall)}}
     }else{
@@ -203,8 +203,8 @@ private val goldAvatarCache=android.util.LruCache<String,Bitmap>(16)
         Row(verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(9.dp)){
             ScmGoldMedallion(icon,diameter=40)
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
-                Text(n.str("title").ifBlank{"SCM Party"},color=GoldLight,style=MaterialTheme.typography.titleMedium)
-                Text(n.str("body"),style=MaterialTheme.typography.bodyMedium)
+                Text(if(kind=="receipt"&&n.optInt("slot") in 1..2)scmFormat("Заявка · Сбор №%1\$d",n.optInt("slot")) else scmTr(n.str("title").ifBlank{"SCM Party"}),color=GoldLight,style=MaterialTheme.typography.titleMedium)
+                Text(if(kind in listOf("chat","support"))n.str("body") else scmTr(n.str("body")),style=MaterialTheme.typography.bodyMedium)
             }
             if(unread)Box(Modifier.size(9.dp).clip(CircleShape).background(Color(0xFF70E6A2)))
         }

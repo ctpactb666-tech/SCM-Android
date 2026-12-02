@@ -1,15 +1,16 @@
 package com.scm.party
 
 import android.content.Intent
+import org.json.JSONObject
 
 /** Navigation only. Every destination still obtains its data with the active authenticated session. */
-internal data class GoldNoticeRoute(val kind:String,val slot:Int=0,val room:String="",val messageId:Long=0,val staff:StaffNoticeTarget?=null,val sequence:Int=0)
+internal data class GoldNoticeRoute(val kind:String,val slot:Int=0,val room:String="",val messageId:Long=0,val staff:StaffNoticeTarget?=null,val sequence:Int=0,val eventId:String="")
 
 internal fun goldNoticeRoute(kind:String,slot:Int,room:String,event:String,uid:Long,topup:Long,sequence:Int):GoldNoticeRoute?{
     if(event.startsWith("test:"))return GoldNoticeRoute("notifications",sequence=sequence)
     val s=validCollectionSlot(slot)
     val message=event.removePrefix("chat:").takeIf{event.startsWith("chat:")}?.toLongOrNull()?.takeIf{it>0}?:0
-    return when(kind){
+    return (when(kind){
         "staff_receipt"->if(s!=0&&uid!=0L)GoldNoticeRoute(kind,s,staff=StaffNoticeTarget(s,uid,topup,sequence,event),sequence=sequence)else null
         "chat"->if(room.isBlank()||room=="scm")GoldNoticeRoute(kind,room="scm",messageId=message,sequence=sequence)else GoldNoticeRoute("notifications",sequence=sequence)
         "support"->GoldNoticeRoute(kind,room=room.take(128),messageId=message,sequence=sequence)
@@ -18,7 +19,16 @@ internal fun goldNoticeRoute(kind:String,slot:Int,room:String,event:String,uid:L
         "reminder","reminder_15","reminder_10","reminder_5","collection","collection_opened"->if(s!=0)GoldNoticeRoute("collection",s,sequence=sequence)else null
         "notifications"->GoldNoticeRoute(kind,sequence=sequence)
         else->if(s!=0)GoldNoticeRoute("collection",s,sequence=sequence)else null
-    }
+    })?.copy(eventId=event)
+}
+
+internal fun goldNoticeUpdateCode(row:JSONObject):Long = row.optLong("version_code",0).takeIf{it>0} ?: row.str("id").takeIf{it.startsWith("update:")}?.removePrefix("update:")?.toLongOrNull() ?: 0L
+internal fun goldNoticeVisible(row:JSONObject,installed:Long,staff:Boolean,now:Long):Boolean {
+    val kind=row.str("kind")
+    if(row.has("expires")&&row.optDouble("expires")<=now)return false
+    if(kind=="staff_receipt")return staff
+    if(kind=="update")return goldNoticeUpdateCode(row)>installed && !row.optBoolean("read")
+    return !row.optBoolean("read")
 }
 internal fun goldNoticeFromIntent(intent:Intent,sequence:Int):GoldNoticeRoute?{
     val kind=when{

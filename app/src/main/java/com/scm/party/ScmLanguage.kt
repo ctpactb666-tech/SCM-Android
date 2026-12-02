@@ -725,7 +725,12 @@ internal object ScmTranslation{
         "Сервер не подтвердил отправку. Сначала проверьте статус заявки." to ("The server did not confirm delivery. Check the request status first." to "Сервер не підтвердив надсилання. Спочатку перевірте статус заявки."),
         "Сервер не смог обработать файл (HTTP 502). Проверьте статус заявки." to ("The server could not process the file (HTTP 502). Check the request status." to "Сервер не зміг опрацювати файл (HTTP 502). Перевірте статус заявки."),
         "Сервер занят обработкой документов. Повторите позже." to ("The server is processing documents. Try again later." to "Сервер зайнятий опрацюванням документів. Повторіть спробу пізніше."),
-        "Не удалось выполнить запрос. Проверьте связь. Если операция изменяла данные, сначала обновите их." to ("Request failed. Check your connection. If the operation changed data, refresh it first." to "Не вдалося виконати запит. Перевірте зв’язок. Якщо операція змінювала дані, спочатку оновіть їх.")
+        "Не удалось выполнить запрос. Проверьте связь. Если операция изменяла данные, сначала обновите их." to ("Request failed. Check your connection. If the operation changed data, refresh it first." to "Не вдалося виконати запит. Перевірте зв’язок. Якщо операція змінювала дані, спочатку оновіть їх."),
+        "Заявка · Сбор №%1\$d" to ("Request · Collection #%1\$d" to "Заявка · Збір №%1\$d"),
+        "Ваша заявка подтверждена" to ("Your request has been approved" to "Вашу заявку підтверджено"),
+        "Ваша заявка отклонена" to ("Your request has been rejected" to "Вашу заявку відхилено"),
+        "Ваша заявка отправлена на проверку" to ("Your request has been submitted for review" to "Вашу заявку надіслано на перевірку"),
+        "Входящие" to ("Inbox" to "Вхідні")
     )
     fun translate(value:String,lang:ScmLanguage):String{
         if(lang==ScmLanguage.RU)return value
