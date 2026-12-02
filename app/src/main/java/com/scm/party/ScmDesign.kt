@@ -47,17 +47,20 @@ private val scmDarkGold = Color(0xFFF8E08A)
 private val scmDeepGold = Color(0xFFD4AF37)
 
 @Composable
-internal fun ScmTheme(light: Boolean, content: @Composable () -> Unit) {
-    val scheme = if (light) lightColorScheme(
+internal fun ScmTheme(light: Boolean, content: @Composable () -> Unit) = ScmTheme(if(light)ScmStyle.WHITE else ScmStyle.EMERALD,content)
+
+@Composable internal fun ScmTheme(style:ScmStyle,content:@Composable ()->Unit){
+    val light=style!=ScmStyle.EMERALD
+    val scheme = if (style==ScmStyle.WHITE) lightColorScheme(
         primary = Color(0xFF00683E), onPrimary = Color.White,
         primaryContainer = Color(0xFFCEEFDB), onPrimaryContainer = Color(0xFF00351E),
         secondary = Color(0xFF785600), onSecondary = Color.White,
         secondaryContainer = Color(0xFFF7E6AF), onSecondaryContainer = Color(0xFF4C3500),
-        background = Color(0xFFF1F5F2), onBackground = Color(0xFF18251E),
+        background = Color.White, onBackground = Color(0xFF18251E),
         surface = Color(0xFFFFFFFF), onSurface = Color(0xFF18251E),
         surfaceVariant = Color(0xFFE3EBE6), onSurfaceVariant = Color(0xFF42534A),
         outline = Color(0xFF77877D)
-    ) else darkColorScheme(
+    ) else if(style!=ScmStyle.EMERALD) darkColorScheme(primary=style.accent,onPrimary=style.background,primaryContainer=style.own,onPrimaryContainer=style.text,secondary=style.accent,onSecondary=style.background,secondaryContainer=style.panel,onSecondaryContainer=style.text,background=style.background,onBackground=style.text,surface=style.panel,onSurface=style.text,surfaceVariant=style.own,onSurfaceVariant=style.muted,outline=style.accent.copy(alpha=.6f)) else darkColorScheme(
         primary = scmDarkGold, onPrimary = Color(0xFF211600),
         primaryContainer = Color(0xFF10472D), onPrimaryContainer = Color(0xFFB2F5CD),
         secondary = scmDarkGold, onSecondary = Color(0xFF211600),
@@ -67,7 +70,7 @@ internal fun ScmTheme(light: Boolean, content: @Composable () -> Unit) {
         surfaceVariant = Color(0xFF12372A), onSurfaceVariant = Color(0xFFCEDBD0),
         outline = Color(0xFF827044), error = Color(0xFFFFAAA0), errorContainer = Color(0xFF49231F)
     )
-    CompositionLocalProvider(LocalScmLight provides light) {
+    CompositionLocalProvider(LocalScmLight provides light,LocalScmStyle provides style) {
         MaterialTheme(colorScheme = scheme, shapes = Shapes(
             small = RoundedCornerShape(9.dp), medium = RoundedCornerShape(11.dp),
             large = RoundedCornerShape(20.dp), extraLarge = RoundedCornerShape(24.dp)
@@ -85,7 +88,7 @@ internal fun ScmCard(modifier: Modifier = Modifier, content: @Composable ColumnS
     val light = LocalScmLight.current
     Surface(modifier = if(light) modifier else modifier.border(1.dp,metalEdge(),shape), shape = shape,
         border = if(light) panelBorder() else null, color = c.surface, contentColor = c.onSurface,shadowElevation=if(light)0.dp else 2.dp) {
-        Column(Modifier.background(if(light) Brush.verticalGradient(listOf(c.surfaceVariant,c.surface)) else emeraldFill()).then(if(light)Modifier else Modifier.scmPanelLight()), content = content)
+        Column(Modifier.background(if(light) Brush.verticalGradient(listOf(c.surface,c.surface)) else emeraldFill()).then(if(light)Modifier else Modifier.scmPanelLight()), content = content)
     }
 }
 
@@ -253,13 +256,13 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
     val wide = useSideNavigation(configuration.screenWidthDp, configuration.screenHeightDp)
     val chatKeyboard = page==ScmPage.CHAT && WindowInsets.ime.getBottom(LocalDensity.current)>0
     val compactChat = connected && page==ScmPage.CHAT && (chatKeyboard || (wide && configuration.screenHeightDp<480))
-    val bg = if (LocalScmLight.current) listOf(colors.background, colors.surfaceVariant, colors.background)
+    val bg = if (LocalScmLight.current) listOf(colors.background, colors.background, colors.background)
              else listOf(Color(0xFF07291C), Color(0xFF050B08), Color(0xFF071E13))
     Box(Modifier.fillMaxSize()) {
     if(!LocalScmLight.current) ScmAtmosphere(Modifier.matchParentSize(),city=page!=ScmPage.CHAT,animate=page==ScmPage.HOME&&!busy)
     Column(Modifier.fillMaxSize().then(if(LocalScmLight.current)Modifier.background(Brush.verticalGradient(bg)) else Modifier).safeDrawingPadding().imePadding()) {
         if(!compactChat) Surface(color = colors.surface,contentColor=colors.onSurface) {
-            Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF102C1D),EmeraldBlack))).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().background(if(LocalScmLight.current)Brush.verticalGradient(listOf(colors.surface,colors.surface)) else Brush.verticalGradient(listOf(Color(0xFF102C1D),EmeraldBlack))).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if(onBack!=null)IconButton(onClick=onBack){Icon(painterResource(R.drawable.ic_scm_back),"Назад",tint=colors.secondary)}
                 else if(connected&&isStaffRole(role))ScmBurgerMenu(page,role,busy,canRefresh,unreadChats,onPage,onRefresh,onStaffMode) else ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(36.dp))
                 Column(Modifier.weight(1f).padding(start = 4.dp)) {

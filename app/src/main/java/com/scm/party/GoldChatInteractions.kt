@@ -80,7 +80,7 @@ import org.json.JSONObject
     Row(modifier.background(Color(0x331A5E35),RoundedCornerShape(6.dp)).padding(horizontal=6.dp,vertical=4.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){
         Box(Modifier.width(3.dp).height(32.dp).background(GoldMid,RoundedCornerShape(2.dp)))
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(1.dp)){
-            Text(name,color=GoldLight,style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
+            Text(name,color=MaterialTheme.colorScheme.secondary,style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
             Text(body,style=MaterialTheme.typography.bodySmall,maxLines=1,overflow=TextOverflow.Ellipsis,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -100,7 +100,7 @@ import org.json.JSONObject
         Surface(Modifier.padding(horizontal=16.dp).widthIn(max=340.dp).fillMaxWidth().heightIn(max=(LocalConfiguration.current.screenHeightDp*.84f).dp)
             .border(1.dp,metalEdge(),shape),shape=shape,color=c.surface,contentColor=c.onSurface){
             Column(Modifier.verticalScroll(rememberScrollState()).padding(10.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
-                Text(message.str("nickname").ifBlank{"Сообщение"},color=GoldLight,style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(horizontal=6.dp,vertical=2.dp))
+                Text(message.str("nickname").ifBlank{"Сообщение"},color=MaterialTheme.colorScheme.secondary,style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(horizontal=6.dp,vertical=2.dp))
                 Text(message.str("body"),style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(horizontal=6.dp,vertical=2.dp))
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){
                     listOf("👍","❤️","😂","🔥","👑","👎").forEach{emoji->
@@ -122,15 +122,15 @@ import org.json.JSONObject
     }
 }
 
-internal fun chatBubbleFill(own:Boolean)=Brush.verticalGradient(
-    if(own)listOf(Color(0xC9215436),Color(0xC010321F))
-    else listOf(Color(0xCE173A25),Color(0xBD091C11))
-)
+@Composable internal fun chatBubbleFill(own:Boolean):Brush {
+    val style=LocalScmStyle.current
+    return Brush.verticalGradient(if(style!=ScmStyle.EMERALD)listOf(if(own)style.own else style.panel,if(own)style.own else style.panel) else if(own)listOf(Color(0xC9215436),Color(0xC010321F)) else listOf(Color(0xCE173A25),Color(0xBD091C11)))
+}
 
 @Composable internal fun GoldMessageHeader(own:Boolean,name:String,role:String,online:Boolean,textSize:Float){
     Row(Modifier.fillMaxWidth().testTag("scm_message_header"),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
         Column(Modifier.weight(1f,fill=false)){
-            if(own)Text("Вы",color=GoldLight,fontSize=(textSize*.82f).coerceIn(11f,19f).sp,fontWeight=FontWeight.SemiBold)
+            if(own)Text("Вы",color=MaterialTheme.colorScheme.secondary,fontSize=(textSize*.82f).coerceIn(11f,19f).sp,fontWeight=FontWeight.SemiBold)
             else ScmName(name,role)
             if(online&&!own)Text("онлайн",color=Color(0xFF71E9A1),style=MaterialTheme.typography.labelSmall,fontSize=(textSize*.75f).coerceIn(10f,16f).sp)
         }
@@ -141,17 +141,17 @@ internal fun chatBubbleFill(own:Boolean)=Brush.verticalGradient(
     val shape=RoundedCornerShape(24.dp)
     val color=MaterialTheme.colorScheme.onSurface
     Surface(Modifier.fillMaxWidth().testTag("scm_chat_composer").border(1.dp,GoldMid.copy(alpha=.52f),shape),shape=shape,color=Color.Transparent){
-        Row(Modifier.background(Brush.verticalGradient(listOf(Color(0xBD143524),Color(0xB507180F)))).padding(start=10.dp,end=3.dp),
+        Row(Modifier.background(if(LocalScmStyle.current==ScmStyle.EMERALD)Brush.verticalGradient(listOf(Color(0xBD143524),Color(0xB507180F))) else Brush.verticalGradient(listOf(MaterialTheme.colorScheme.surface,MaterialTheme.colorScheme.surface))).padding(start=10.dp,end=3.dp),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
             BasicTextField(value=input,onValueChange=onInput,modifier=Modifier.weight(1f).heightIn(min=40.dp).focusRequester(focus).testTag("scm_chat_input"),
                 textStyle=MaterialTheme.typography.bodyMedium.copy(color=color,fontSize=textSize.sp,lineHeight=(textSize*1.28f).sp),
-                cursorBrush=SolidColor(GoldLight),maxLines=if(compactHeight)2 else 4,
+                cursorBrush=SolidColor(MaterialTheme.colorScheme.secondary),maxLines=if(compactHeight)2 else 4,
                 decorationBox={inner->Box(Modifier.fillMaxWidth().padding(horizontal=3.dp,vertical=6.dp),contentAlignment=Alignment.CenterStart){
                     if(input.isEmpty())Text("Сообщение…",fontSize=textSize.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     inner()
                 }})
             IconButton(modifier=Modifier.size(48.dp),enabled=canSend&&input.isNotBlank(),onClick=onSend,
-                colors=IconButtonDefaults.iconButtonColors(contentColor=GoldLight,disabledContentColor=GoldLight.copy(alpha=.35f))){
+                colors=IconButtonDefaults.iconButtonColors(contentColor=MaterialTheme.colorScheme.secondary,disabledContentColor=MaterialTheme.colorScheme.secondary.copy(alpha=.35f))){
                 Box(Modifier.size(34.dp).background(Color(0x604B5730),RoundedCornerShape(50)),contentAlignment=Alignment.Center){
                     Icon(painterResource(R.drawable.ic_scm_send),"Отправить",Modifier.size(20.dp))
                 }
