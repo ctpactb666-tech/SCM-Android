@@ -36,11 +36,11 @@ import kotlinx.coroutines.flow.first
 import org.json.JSONObject
 import org.json.JSONArray
 
-@Composable internal fun ColumnScope.GoldChats(token:String,role:String?,foreground:Boolean,supportOnly:Boolean=false,actorId:Long=0,onBack:()->Unit={},noticeRoom:String="",noticeMessage:Long=0){
+@Composable internal fun ColumnScope.GoldChats(token:String,role:String?,foreground:Boolean,supportOnly:Boolean=false,actorId:Long=0,onBack:()->Unit={},noticeRoom:String="",noticeMessage:Long=0,onApplications:()->Unit={},pendingApplications:Int=0){
     if(!supportOnly){
         if(actorId<=0){LinearProgressIndicator(Modifier.fillMaxWidth());return}
         val common=remember(token){json("id" to "scm","kind" to "public","title" to "SCM CHAT")}
-        key(token,actorId){GoldRoom(token,common,actorId,role,foreground,onBack,{},focusMessage=noticeMessage)}
+        key(token,actorId){GoldRoom(token,common,actorId,role,foreground,onBack,{},focusMessage=noticeMessage,onApplications=onApplications,pendingApplications=pendingApplications)}
         return
     }
     var rooms by remember(token,supportOnly){mutableStateOf<List<JSONObject>>(emptyList())};var loaded by remember(token){mutableStateOf(false)};var active by remember(token,supportOnly){mutableStateOf<JSONObject?>(null)};var uid by remember(token){mutableLongStateOf(0)};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var create by remember{mutableStateOf(false)};var archived by remember{mutableStateOf<List<JSONObject>?>(null)};var deleteArchived by remember{mutableStateOf<JSONObject?>(null)};val scope=rememberCoroutineScope()
@@ -62,7 +62,7 @@ import org.json.JSONArray
     }
 
 }
-@Composable private fun ColumnScope.GoldRoom(token:String,room:JSONObject,uid:Long,role:String?,foreground:Boolean,back:()->Unit,changed:()->Unit,focusMessage:Long=0){
+@Composable private fun ColumnScope.GoldRoom(token:String,room:JSONObject,uid:Long,role:String?,foreground:Boolean,back:()->Unit,changed:()->Unit,focusMessage:Long=0,onApplications:()->Unit={},pendingApplications:Int=0){
     val id=room.str("id");val scope=rememberCoroutineScope();var messages by remember{mutableStateOf<List<JSONObject>>(emptyList())};var pinned by remember{mutableLongStateOf(0)};var input by rememberSaveable(id){mutableStateOf("")};var reply by remember{mutableStateOf<JSONObject?>(null)};var edit by remember{mutableStateOf<JSONObject?>(null)};var selected by remember{mutableStateOf<JSONObject?>(null)};var search by remember{mutableStateOf("")};var searchOpen by rememberSaveable(id){mutableStateOf(false)};var query by remember{mutableStateOf("")};var before by remember{mutableLongStateOf(0)};var next by remember{mutableLongStateOf(0)};var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var confirm by remember{mutableStateOf<Pair<String,JSONObject>?>(null)};var manage by remember{mutableStateOf(false)};var audit by remember{mutableStateOf<List<JSONObject>?>(null)};var moderation by remember{mutableStateOf(false)};var moderationTab by remember{mutableIntStateOf(0)};val list=rememberLazyListState()
     val ctx=LocalContext.current
     val cache=remember(ctx,id,uid){if(id=="scm"&&uid>0)GoldChatCache(ctx) else null}
@@ -193,7 +193,11 @@ import org.json.JSONArray
         busy=true;generation++;error=""
         try{
             goldAction(token,"chat",a,p);selected=null
-            if(a=="delete_many")selection=emptySet()
+            if(a=="delete_many"||a=="delete"){
+                val ids=if(a=="delete")setOf(p.optLong("id")) else (0 until (p.optJSONArray("ids")?.length()?:0)).map{p.optJSONArray("ids")!!.optLong(it)}.toSet()
+                messages=messages.filter{it.optLong("id") !in ids}
+                selection=emptySet()
+            }
             if(a in listOf("archive","delete_room")){back();changed();return}
             if(a=="edit"){input="";reply=null;edit=null}
             if(!cacheReady)revision=-1
@@ -257,7 +261,7 @@ import org.json.JSONArray
     }
     if(selection.isNotEmpty()){
         val chosen=messages.filter{it.optLong("id") in selection}
-        val canDelete=chosen.size==selection.size&&chosen.all{isStaffRole(role)||(it.optLong("uid")==uid&&System.currentTimeMillis()/1000.0+serverOffset-it.optDouble("created",0.0)<=172800)}
+        val canDelete=isStaffRole(role)||(chosen.size==selection.size&&chosen.all{it.optLong("uid")==uid&&System.currentTimeMillis()/1000.0+serverOffset-it.optDouble("created",0.0)<=172800})
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             IconButton(onClick={selection=emptySet()}){Icon(painterResource(R.drawable.ic_scm_back),"Отменить выделение")}
             Text(scmTr("Выбрано: ")+"${selection.size}",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
@@ -277,6 +281,7 @@ import org.json.JSONArray
             DropdownMenu(expanded=roomMenu,onDismissRequest={roomMenu=false}){
                 DropdownMenuItem(text={Text(scmTr("Сменить фон"))},onClick={roomMenu=false;backgroundMenu=true})
                 DropdownMenuItem(text={Text(scmTr("Размер текста"))},leadingIcon={Text("Aa",color=MaterialTheme.colorScheme.secondary)},onClick={roomMenu=false;appearance=true})
+                if(isStaffRole(role)&&id=="scm")DropdownMenuItem(text={Text(scmTr("Заявки на сборы")+" · "+pendingApplications)},leadingIcon={Icon(painterResource(R.drawable.ic_scm_receipt),null,tint=MaterialTheme.colorScheme.secondary)},onClick={roomMenu=false;onApplications()})
                 if(isStaffRole(role))DropdownMenuItem(text={Text(scmTr("Модерация чата"))},leadingIcon={Icon(painterResource(R.drawable.ic_scm_staff),null,tint=MaterialTheme.colorScheme.secondary)},enabled=!busy,onClick={roomMenu=false;moderation=true;moderationTab=0})
                 if(isStaffRole(role)&&room.str("kind") in listOf("public","closed","private")&&id!="scm")DropdownMenuItem(text={Text(scmTr("Настройки комнаты"))},onClick={roomMenu=false;manage=true})
             }

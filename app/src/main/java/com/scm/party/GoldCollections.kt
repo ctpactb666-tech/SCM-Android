@@ -48,19 +48,24 @@ internal fun participationAmountLabel(data:JSONObject):String {
     val currentRound=liveRound?:row
     val diamondsOnly=diamondOnlyRound(currentRound)
     var compatibility by remember(token,slot){mutableStateOf("")}
-    suspend fun load(){
+    var loadGeneration by remember{mutableLongStateOf(0L)}
+    suspend fun load(background:Boolean=false){
+        val epoch=loadGeneration
         val warnings=mutableListOf<String>()
-        roster=goldAction(token,"collections","public_roster",json("slot" to slot)).rows("participants")
-        try{liveRound=goldAction(token,"collections","round_details",json("slot" to slot))}catch(e:ApiError){if(!e.isMissingApi())throw e;warnings.add("Подробные условия требуют обновления сервера.")}
-        val o=goldAction(token,"collections","guest_offer",json("slot" to slot));offer=o
-        if(o.str("round").isNotBlank()&&(liveRound?:row).optBoolean("open")){
-            try{participation=goldAction(token,"payment","state",json("slot" to slot,"round" to o.str("round"),"profile" to o.optLong("profile_id")));topups=participation?.rows("topups")}
+        val fetchedRoster=goldAction(token,"collections","public_roster",json("slot" to slot)).rows("participants")
+        var fetchedRound=liveRound
+        try{fetchedRound=goldAction(token,"collections","round_details",json("slot" to slot))}catch(e:ApiError){if(!e.isMissingApi())throw e;warnings.add("Подробные условия требуют обновления сервера.")}
+        val o=goldAction(token,"collections","guest_offer",json("slot" to slot))
+        var fetchedParticipation:JSONObject?=null
+        if(o.str("round").isNotBlank()&&(fetchedRound?:row).optBoolean("open")){
+            try{fetchedParticipation=goldAction(token,"payment","state",json("slot" to slot,"round" to o.str("round"),"profile" to o.optLong("profile_id")))}
             catch(e:ApiError){if(!e.isMissingApi())throw e;warnings.add("Для оформления участия обновите сервер SCM Bot.")}
         }
-        else {participation=null;topups=null}
+        if(background&&(busy||epoch!=loadGeneration||draft!=null))return
+        roster=fetchedRoster;liveRound=fetchedRound;offer=o;participation=fetchedParticipation;topups=fetchedParticipation?.rows("topups")
         compatibility=warnings.joinToString(" ")
     }
-    suspend fun operation(f:suspend ()->Unit){if(busy)return;busy=true;try{f();error=""}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
+    suspend fun operation(f:suspend ()->Unit){if(busy)return;loadGeneration++;busy=true;try{f();error=""}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
     fun base():JSONObject {val o=requireNotNull(offer);return json("slot" to slot,"round" to o.str("round"),"profile" to o.optLong("profile_id"))}
     var selected by rememberSaveable(token,slot){mutableStateOf<String?>(null)}
     var selectedDraft by rememberSaveable(token,slot){mutableStateOf("")}
@@ -184,7 +189,7 @@ internal fun participationAmountLabel(data:JSONObject):String {
         }finally{sending=false}
         if(verify)checkProofStatus(d)
     }
-    LaunchedEffect(token,slot,currentRound.optBoolean("open")){while(true){if(!sending&&!checkingProof&&!preparing&&draft==null&&quote==null&&paid==null&&confirm==null&&ownProof==null)operation{load()};delay(12000)}}
+    LaunchedEffect(token,slot,currentRound.optBoolean("open")){while(true){if(!sending&&!checkingProof&&!preparing&&!busy&&draft==null&&quote==null&&paid==null&&confirm==null&&ownProof==null){try{load(background=true);error=""}catch(e:CancellationException){throw e}catch(e:Exception){if(offer==null)error=goldError(e)}};delay(12000)}}
     LaunchedEffect(autoResume,offer?.str("round"),participation?.str("state"),busy){
         if(autoResume&&!resumedFromHome&&!busy&&draft==null&&offer!=null&&participation?.optBoolean("can_resume")==true){
             resumedFromHome=true

@@ -31,7 +31,7 @@ import org.json.JSONObject
             Text(scmTr(when(status){"approved"->"Подтверждена";"rejected"->"Отклонена";else->"Ожидает проверки"}),color=tone,fontWeight=FontWeight.Bold)
             if(status!="pending"){
                 Text(if(actor.isBlank())scmTr("Кто проверил: сведения не сохранены") else scmFormat(if(status=="approved")"Принята %1\$s: %2\$s" else "Отклонена %1\$s: %2\$s",actorLabel,actor),style=MaterialTheme.typography.bodySmall)
-                if(row.str("record_at").isNotBlank())Text(row.str("record_at_label")+": "+row.str("record_at").replace("T"," ").take(16),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                if(row.str("record_at").isNotBlank())Text(scmTr(row.str("record_at_label").replace(" (UTC)",""))+": "+scmMoscowStamp(row.str("record_at"))+" МСК",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if(status=="pending")ScmButton(review,Modifier.fillMaxWidth(),enabled){Text(scmTr("Открыть и проверить чек"))}
             else if(row.optBoolean("has_receipt"))ScmOutline(preview,Modifier.fillMaxWidth(),enabled){Text(scmTr("Открыть чек"))}
@@ -43,3 +43,8 @@ import org.json.JSONObject
         }
     }
 }
+
+internal fun scmMoscowStamp(raw:String):String=runCatching{
+    val stamp=runCatching{java.time.OffsetDateTime.parse(raw).toInstant()}.getOrElse{java.time.LocalDateTime.parse(raw).toInstant(java.time.ZoneOffset.UTC)}
+    java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm").withZone(java.time.ZoneId.of("Europe/Moscow")).format(stamp)
+}.getOrDefault(raw.replace("T"," ").take(16))

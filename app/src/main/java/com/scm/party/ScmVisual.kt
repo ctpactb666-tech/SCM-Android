@@ -252,11 +252,14 @@ internal data class ScmTileSpec(val title:String,val subtitle:String,val icon:In
         val translatedLabels = labels.map { scmTr(it) }
         val widestLabel = translatedLabels.maxOfOrNull { it.length } ?: 0
         val minCellWidth = (widestLabel * 7 + 24).coerceIn(76, 220).dp
-        val stacked = maxWidth < minCellWidth * labels.size || LocalDensity.current.fontScale > 1.2f
-        if(stacked)Column(Modifier.selectableGroup(),verticalArrangement=Arrangement.spacedBy(3.dp)){
-            labels.forEachIndexed{i,title->ScmSegment(title,i==selected,enabled,Modifier.fillMaxWidth()){onSelect(i)}}
-        }else Row(Modifier.fillMaxWidth().selectableGroup(),horizontalArrangement=Arrangement.spacedBy(3.dp)){
-            labels.forEachIndexed{i,title->ScmSegment(title,i==selected,enabled,Modifier.weight(1f)){onSelect(i)}}
+        val cells=(maxWidth.value / (minCellWidth.value*LocalDensity.current.fontScale.coerceAtLeast(1f))).toInt().coerceIn(1,labels.size.coerceAtLeast(1))
+        Column(Modifier.fillMaxWidth().selectableGroup(),verticalArrangement=Arrangement.spacedBy(3.dp)){
+            labels.withIndex().chunked(cells).forEach{group->
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(3.dp)){
+                    group.forEach{(i,title)->ScmSegment(title,i==selected,enabled,Modifier.weight(1f)){onSelect(i)}}
+                    repeat(cells-group.size){Spacer(Modifier.weight(1f))}
+                }
+            }
         }
     }
 }
@@ -268,14 +271,14 @@ internal data class ScmTileSpec(val title:String,val subtitle:String,val icon:In
     val palette=MaterialTheme.colorScheme
     val emerald=LocalScmStyle.current==ScmStyle.EMERALD
     val gradientColors = if (emerald) {
-        listOf(Color(0xFF213B22).copy(alpha = selection), Color(0xFF122517).copy(alpha = selection))
+        listOf(Color(0xFFF9E5A0).copy(alpha = selection), Color(0xFFC79632).copy(alpha = selection))
     } else {
         listOf(palette.primaryContainer.copy(alpha = selection), palette.primaryContainer.copy(alpha = selection))
     }
     Box(modifier.heightIn(min=48.dp).clip(shape).background(Brush.verticalGradient(gradientColors))
         .border(1.dp,if(active)GoldMid else Color.Transparent,shape).selectable(selected=active,enabled=enabled,role=Role.Tab,interactionSource=interaction,indication=null,onClick=onClick)
         .then(scmPress(interaction)).padding(horizontal=3.dp,vertical=7.dp),contentAlignment=Alignment.Center){
-        Text(scmTr(title),color=if(!enabled)palette.onSurfaceVariant.copy(alpha=.55f) else if(active)palette.onPrimaryContainer else palette.onSurface,textAlign=TextAlign.Center,
+        Text(scmTr(title),color=if(!enabled)palette.onSurfaceVariant.copy(alpha=.55f) else if(active&&emerald)Color(0xFF201606) else if(active)palette.onPrimaryContainer else palette.onSurface,textAlign=TextAlign.Center,
             fontWeight=if(active)FontWeight.Bold else FontWeight.Medium,style=MaterialTheme.typography.labelMedium)
     }
 }

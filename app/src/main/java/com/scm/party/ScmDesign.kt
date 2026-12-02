@@ -259,7 +259,7 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
     val bg = if (LocalScmLight.current) listOf(colors.background, colors.background, colors.background)
              else listOf(Color(0xFF07291C), Color(0xFF050B08), Color(0xFF071E13))
     Box(Modifier.fillMaxSize()) {
-    if(!LocalScmLight.current) ScmAtmosphere(Modifier.matchParentSize(),city=page!=ScmPage.CHAT,animate=page==ScmPage.HOME&&!busy)
+    if(!LocalScmLight.current) ScmAtmosphere(Modifier.matchParentSize(),city=page!=ScmPage.CHAT,animate=page==ScmPage.HOME)
     Column(Modifier.fillMaxSize().then(if(LocalScmLight.current)Modifier.background(Brush.verticalGradient(bg)) else Modifier).safeDrawingPadding().imePadding()) {
         if(!compactChat) Surface(color = colors.surface,contentColor=colors.onSurface) {
             Row(Modifier.fillMaxWidth().background(if(LocalScmLight.current)Brush.verticalGradient(listOf(colors.surface,colors.surface)) else Brush.verticalGradient(listOf(Color(0xFF102C1D),EmeraldBlack))).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
