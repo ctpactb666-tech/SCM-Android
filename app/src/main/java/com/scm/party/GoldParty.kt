@@ -191,12 +191,12 @@ import org.json.JSONObject
         }
         when(page){
             ScmPage.HOME->when(sub){
-                "events"->GoldEvents(h){scope.launch{refresh()}}
+                "events"->GoldEvents(t,h){scope.launch{refresh()}}
                 "rating"->GoldRating(t)
                 else->{GoldIdentity(t,h,identityData,onChanged=::updateIdentity);GoldBalance(wallet,walletError)
                     if(availableVersion.isNotBlank())ScmActionTile("Доступно обновление $availableVersion","Открыть сведения о выпуске",R.drawable.ic_scm_download){openPage(ScmPage.SETTINGS);sub="updates"}
                     ScmSection("SCM Party")
-                    ScmActionTile("Мероприятия","Розыгрыши и Mega Party",R.drawable.ic_scm_gold_calendar){sub="events"}
+                    ScmActionTile("Мероприятия",h.optJSONObject("events")?.optJSONObject("giveaway")?.let(::announcementTitle)?:"Анонсы SCM Party",R.drawable.ic_scm_gold_calendar){sub="events"}
                     ScmTileGrid(listOf(
                         ScmTileSpec("Рейтинг","Лидеры и статистика игроков",R.drawable.ic_scm_ranking){sub="rating"},
                         ScmTileSpec("Профиль","Мои данные и игровые аккаунты",R.drawable.ic_scm_gold_profile){openPage(ScmPage.PROFILE)}))

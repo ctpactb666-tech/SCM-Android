@@ -158,6 +158,11 @@ class GoldEmeraldUiTest {
         rule.runOnIdle{assertEquals("reply",chosen)}
     }
 
+    @Test fun announcementTitleMatchesBot(){
+        assertEquals("Мегапати",announcementTitle(json("title" to "Мегапати","description" to "Мегапати\nУсловия")))
+        assertEquals("Розыгрыш",announcementTitle(json("description" to "Розыгрыш\nУсловия")))
+    }
+
     @Test fun participationAmountsRespectCurrency(){
         assertEquals("Алмазы: 200",participationAmountLabel(json("role" to "ruby","amount" to 200,"price" to 0)))
         assertEquals("Алмазы: 350",participationAmountLabel(json("role" to "ruby","diamonds" to 350,"price" to 0)))

@@ -23,23 +23,31 @@ import java.security.MessageDigest
 private const val ART_MAX=16*1024*1024
 private data class ArtworkBytes(val bytes:ByteArray,val mime:String)
 
-@Composable internal fun GoldArtworkLayer(token:String,slot:Int,modifier:Modifier=Modifier,draft:Boolean=false,preview:JSONObject?=null){
-    var media by remember(token,slot,draft){mutableStateOf<ArtworkBytes?>(null)}
-    LaunchedEffect(token,slot,draft,preview?.str("revision")){
+@Composable internal fun GoldArtworkLayer(token:String,slot:Int,modifier:Modifier=Modifier,draft:Boolean=false,preview:JSONObject?=null,eventId:Long?=null){
+    var media by remember(token,slot,draft,eventId){mutableStateOf<ArtworkBytes?>(null)}
+    LaunchedEffect(token,slot,draft,preview?.str("revision"),eventId){
         var revision=""
         if(draft)media=null
         while(true){
             try{
-                val info=if(draft)preview else goldAction(token,"artwork","status",json("slot" to slot)).optJSONObject("active")
+                val request=json("slot" to slot,"event_id" to eventId).apply{if(eventId==null)remove("event_id")}
+                val shared=if(draft)null else try{
+                    goldAction(token,"announcement_media","status",request).optJSONObject("media")
+                }catch(e:ApiError){if(e.isMissingApi()||e.status==404)null else throw e}
+                val info=if(shared!=null)shared else if(draft)preview else if(eventId==null)goldAction(token,"artwork","status",json("slot" to slot)).optJSONObject("active") else null
                 val next=info?.str("revision").orEmpty()
-                if(next!=revision){
+                val key=if(next.isBlank())"" else (if(shared!=null)"telegram:" else "artwork:")+next
+                if(key!=revision){
                     if(next.isBlank()){media=null;revision=""}
                     else{
                         media=null
-                        val res=goldHttp("/artwork/"+(if(draft)"draft_media" else "active_media"),token,json("slot" to slot,"revision" to next),max=ART_MAX)
-                        val hash=withContext(Dispatchers.Default){MessageDigest.getInstance("SHA-256").digest(res.bytes).joinToString(""){"%02x".format(it.toInt() and 255)}}
-                        require(hash==next)
-                        media=ArtworkBytes(res.bytes,res.mime);revision=next
+                        val res=if(shared!=null)goldHttp("/announcement_media/download",token,request.put("revision",next),max=20*1024*1024)
+                            else goldHttp("/artwork/"+(if(draft)"draft_media" else "active_media"),token,json("slot" to slot,"revision" to next),max=ART_MAX)
+                        if(shared==null){
+                            val hash=withContext(Dispatchers.Default){MessageDigest.getInstance("SHA-256").digest(res.bytes).joinToString(""){"%02x".format(it.toInt() and 255)}}
+                            require(hash==next)
+                        }else require(res.mime==shared.str("mime"))
+                        media=ArtworkBytes(res.bytes,res.mime);revision=key
                     }
                 }
             }catch(e:CancellationException){throw e}catch(_:Exception){}
@@ -76,7 +84,7 @@ private data class ArtworkBytes(val bytes:ByteArray,val mime:String)
     }
     DisposableEffect(file){val current=file;onDispose{current?.delete()}}
     Box(modifier){
-        bitmap?.let{Image(it.asImageBitmap(),"Оформление сбора",Modifier.fillMaxSize(),contentScale=ContentScale.Crop)}
+        bitmap?.let{Image(it.asImageBitmap(),"Фото или видео анонса",Modifier.fillMaxSize(),contentScale=ContentScale.Crop)}
         val video=file
         if(motion&&video!=null){
             var player by remember(video){mutableStateOf<VideoView?>(null)}

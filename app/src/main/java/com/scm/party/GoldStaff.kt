@@ -45,6 +45,9 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
         GoldStaffMenu(role, false, {open(it)}, back)
     }else if(section=="super"&&role=="superadmin"){
         GoldStaffMenu(role,true,{open(it)},{open("")})
+    }else if(section=="events_admin"&&role=="superadmin"){
+        GoldEventAdmin(token)
+        ScmOutline({open("super")},Modifier.fillMaxWidth()){Text("Назад")}
     }else if(section=="create"){
         ScmSection("Создание сбора");ScmButton({createRound=true},Modifier.fillMaxWidth()){Text("Открыть мастер создания")};ScmOutline(back,Modifier.fillMaxWidth()){Text("Назад к сборам")}
     }else if(section=="rounds"){
@@ -232,6 +235,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             ScmTileSpec("Отчёты","PDF и реестры",R.drawable.ic_scm_ranking){open("reports")},
             ScmTileSpec("Дисциплина","Выговоры",R.drawable.ic_scm_warning){open("discipline")},
             ScmTileSpec("Оформление сборов","Фото и видео",R.drawable.ic_scm_palette){open("artwork")},
+            ScmTileSpec("Мероприятия","Розыгрыш · Мегапати",R.drawable.ic_scm_gold_calendar){open("events_admin")},
             ScmTileSpec("Релизы приложения","Закрытые APK",R.drawable.ic_scm_download){open("releases")},
             ScmTileSpec("Журнал действий","История операций",R.drawable.ic_scm_log){open("audit")}
         ),dense=true)
@@ -256,6 +260,6 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
 internal fun staffParentSection(section:String,role:String?):String=when{
     section in listOf("roster","settings","live","shortlists")->"rounds"
     section in listOf("receipts","current_receipts","topup","inbox")->"proofs"
-    role=="superadmin"&&section in listOf("reports","discipline","artwork","releases","audit","archive","security")->"super"
+    role=="superadmin"&&section in listOf("reports","discipline","artwork","releases","audit","archive","security","events_admin")->"super"
     else->""
 }

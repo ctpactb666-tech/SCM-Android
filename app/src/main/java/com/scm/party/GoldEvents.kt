@@ -5,7 +5,8 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import kotlinx.coroutines.CancellationException
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -13,7 +14,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 
-@Composable internal fun GoldEvents(home:JSONObject, refresh:()->Unit){
+internal fun announcementTitle(giveaway:JSONObject):String = giveaway.str("title").ifBlank{
+    giveaway.str("description").lineSequence().map{it.trim()}.firstOrNull{it.isNotBlank()}?:"Мероприятие"
+}
+
+private fun eventTelegram(ctx:android.content.Context,username:String,arg:String){
+    if(!username.matches(Regex("[A-Za-z0-9_]{5,32}")))return
+    try{ctx.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://t.me/$username?start=$arg")))}
+    catch(_:Exception){Toast.makeText(ctx,"Не удалось открыть Telegram",Toast.LENGTH_SHORT).show()}
+}
+
+@Composable internal fun GoldEvents(token:String,home:JSONObject, refresh:()->Unit){
     val ctx=LocalContext.current
     val events=home.optJSONObject("events")
     val giveaway=events?.optJSONObject("giveaway")
@@ -22,13 +33,19 @@ import org.json.JSONObject
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
             ScmGoldMedallion(R.drawable.ic_scm_gold_calendar,diameter=46)
             Column(Modifier.weight(1f)){
-                Text("Розыгрыши",style=MaterialTheme.typography.titleLarge,color=GoldLight,fontWeight=FontWeight.Bold)
-                Text(if(giveaway!=null)"Опубликованный розыгрыш" else if(events==null)"Данные сервера недоступны" else "Нет активного розыгрыша",style=MaterialTheme.typography.bodySmall)
+                Text(giveaway?.let(::announcementTitle)?:"Мероприятия",style=MaterialTheme.typography.titleLarge,color=GoldLight,fontWeight=FontWeight.Bold)
+                Text(if(giveaway!=null)"Опубликованный анонс" else if(events==null)"Данные сервера недоступны" else "Нет активных мероприятий",style=MaterialTheme.typography.bodySmall)
             }
             if(giveaway!=null)ScmPill("Активен",true)
         }
         if(giveaway!=null){
-            Text(giveaway.str("description"))
+            if(giveaway.optJSONObject("media")!=null&&giveaway.optLong("id")>0)Box(Modifier.fillMaxWidth().height(180.dp)){
+                GoldArtworkLayer(token,0,Modifier.matchParentSize(),eventId=giveaway.optLong("id"))
+            }
+            val description=giveaway.str("description").trim()
+            val title=announcementTitle(giveaway)
+            val body=if(description.lineSequence().firstOrNull()?.trim()==title)description.lineSequence().drop(1).joinToString("\n").trim() else description
+            if(body.isNotBlank())Text(body)
             val day=giveaway.optInt("day");val month=giveaway.optInt("month");val year=giveaway.optInt("year")
             if(day>0&&month>0&&year>0)Text("Дата: %02d.%02d.%04d %s".format(day,month,year,giveaway.str("time")).trim(),color=GoldLight)
             Text("Минимум для покупки: ${giveaway.optInt("min_tickets")} вечеринок")
@@ -39,20 +56,37 @@ import org.json.JSONObject
             else Text("Подтверждено билетов: $paid")
             Text("Участников: ${giveaway.optInt("participants")} · Достигли порога: ${giveaway.optInt("eligible")}",style=MaterialTheme.typography.bodySmall)
             val username=giveaway.str("bot_username")
-            if(username.matches(Regex("[A-Za-z0-9_]{5,32}")))ScmButton({
-                try{ctx.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://t.me/$username")))}
-                catch(_:Exception){Toast.makeText(ctx,"Не удалось открыть Telegram",Toast.LENGTH_SHORT).show()}
-            },Modifier.fillMaxWidth()){Text("Открыть розыгрыш в SCM Bot")}
-            Text("Для участия откройте бота и выберите «Розыгрыши».",style=MaterialTheme.typography.bodySmall)
+            if(username.matches(Regex("[A-Za-z0-9_]{5,32}"))&&giveaway.optLong("id")>0)ScmButton({
+                eventTelegram(ctx,username,"giveaway"+giveaway.optLong("id"))
+            },Modifier.fillMaxWidth()){Text("Участвовать через SCM Bot")}
         }else if(events==null)Text("Требуется совместимое обновление сервера SCM Bot.",style=MaterialTheme.typography.bodySmall)
-        else Text("Новый розыгрыш появится здесь после публикации в боте.",style=MaterialTheme.typography.bodySmall)
-    }}
-    ScmCard(Modifier.fillMaxWidth()){Row(Modifier.padding(14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-        ScmGoldMedallion(R.drawable.ic_scm_gathering,diameter=46)
-        Column(Modifier.weight(1f)){
-            Text("Mega Party",color=GoldLight,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
-            Text("Отдельные данные Mega Party пока не подключены к приложению.",style=MaterialTheme.typography.bodySmall)
-        }
+        else Text("Анонс появится здесь после публикации в боте.",style=MaterialTheme.typography.bodySmall)
     }}
     ScmOutline(refresh,Modifier.fillMaxWidth()){Text("Обновить мероприятия")}
+}
+
+@Composable internal fun GoldEventAdmin(token:String){
+    val ctx=LocalContext.current
+    var events by remember(token){mutableStateOf<JSONObject?>(null)}
+    var error by remember(token){mutableStateOf("")}
+    var reload by remember{mutableIntStateOf(0)}
+    LaunchedEffect(token,reload){
+        try{events=gold("/home",token).optJSONObject("events");error=""}
+        catch(e:CancellationException){throw e}
+        catch(e:Exception){error=goldError(e)}
+    }
+    ScmSection("Управление мероприятиями","Единый мастер розыгрыша и Мегапати")
+    val current=events?.optJSONObject("giveaway")
+    current?.let{ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){
+        Text(announcementTitle(it),color=GoldLight,style=MaterialTheme.typography.titleLarge)
+        if(it.optJSONObject("media")!=null&&it.optLong("id")>0)Box(Modifier.fillMaxWidth().height(180.dp)){
+            GoldArtworkLayer(token,0,Modifier.matchParentSize(),eventId=it.optLong("id"))
+        }
+        Text("Активное мероприятие")
+    }}}
+    val username=events?.str("bot_username").orEmpty()
+    ScmButton({eventTelegram(ctx,username,"scm_event_admin")},Modifier.fillMaxWidth(),username.matches(Regex("[A-Za-z0-9_]{5,32}"))){Text("Создать мероприятие в SCM Bot")}
+    Text("Выберите фото или видео в мастере бота. Первая строка анонса станет названием мероприятия в Android.",style=MaterialTheme.typography.bodySmall)
+    ScmOutline({reload++},Modifier.fillMaxWidth()){Text("Обновить")}
+    if(error.isNotBlank())ScmBanner(error,true)
 }
