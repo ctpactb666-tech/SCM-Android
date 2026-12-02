@@ -92,7 +92,7 @@ internal fun ReceiptDialog(context: Context, proof: ReceiptBytes, name: String, 
         try { page = renderReceipt(context, proof, index) }
         catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; error = "Не удалось открыть страницу чека" }
     }
-    ScmDialog(onDismissRequest = { if (!busy) onDismiss() }, wide = true, title = { Text("Проверка подтверждения") },
+    ScmDialog(onDismissRequest = { if (!busy) onDismiss() }, wide = true, title = { Text(scmTr("Проверка подтверждения")) },
         text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ScmCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(name, style = MaterialTheme.typography.titleMedium)
@@ -100,27 +100,27 @@ internal fun ReceiptDialog(context: Context, proof: ReceiptBytes, name: String, 
                 Text(details)
             } }
             if (error.isNotEmpty()) ScmBanner(error, failure = true)
-            if (page == null && error.isEmpty()) { Text("Загрузка страницы чека…"); LinearProgressIndicator(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.secondary) }
+            if (page == null && error.isEmpty()) { Text(scmTr("Загрузка страницы чека…")); LinearProgressIndicator(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.secondary) }
             page?.let { rendered ->
                 GoldReceiptZoom(rendered.image,"Подтверждение оплаты")
                 if (rendered.pages > 1) Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                    TextButton(enabled = index > 0 && !busy, onClick = { index-- }) { Text("Назад") }
+                    TextButton(enabled = index > 0 && !busy, onClick = { index-- }) { Text(scmTr("Назад")) }
                     Text("${index + 1}/${rendered.pages}")
-                    TextButton(enabled = index + 1 < rendered.pages && !busy, onClick = { index++ }) { Text("Далее") }
+                    TextButton(enabled = index + 1 < rendered.pages && !busy, onClick = { index++ }) { Text(scmTr("Далее")) }
                 }
             }
-            Text("Сверьте сумму, дату и исполнение операции. Подтверждение фиксирует ответственного администратора.")
+            Text(scmTr("Сверьте сумму, дату и исполнение операции. Подтверждение фиксирует ответственного администратора."))
             if (decision != null) Text(if (decision == true) "Подтвердить выбранный чек?" else "Отклонить выбранный чек?")
         } },
         confirmButton = {
-            if (decision == null) ScmButton(enabled = !busy && page != null, onClick = { decision = true }) { Text("Принять в сбор") }
+            if (decision == null) ScmButton(enabled = !busy && page != null, onClick = { decision = true }) { Text(scmTr("Принять в сбор")) }
             else ScmButton(enabled = !busy, onClick = { onDecision(decision!!) }) { Text(if(decision==true)"Подтвердить" else "Отклонить заявку") }
         },
         dismissButton = {
             if(decision==null) {
-                TextButton(enabled=!busy,onClick=onDismiss){Text("Закрыть")}
-                TextButton(enabled=!busy&&page!=null,onClick={decision=false},colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("Отклонить")}
-            } else TextButton(enabled=!busy,onClick={decision=null}){Text("Назад")}
+                TextButton(enabled=!busy,onClick=onDismiss){Text(scmTr("Закрыть"))}
+                TextButton(enabled=!busy&&page!=null,onClick={decision=false},colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text(scmTr("Отклонить"))}
+            } else TextButton(enabled=!busy,onClick={decision=null}){Text(scmTr("Назад"))}
         })
 
 }
@@ -133,11 +133,11 @@ internal fun ReceiptDialog(context: Context, proof: ReceiptBytes, name: String, 
         rendered=null;failed=false
         try{rendered=renderReceipt(context,proof,index)}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){failed=true}
     }
-    ScmDialog(onDismissRequest=onClose,wide=true,title={Text("Отправленный чек")},text={
+    ScmDialog(onDismissRequest=onClose,wide=true,title={Text(scmTr("Отправленный чек"))},text={
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())){
             if(failed)ScmBanner("Не удалось открыть чек",true)
             else if(rendered==null)LinearProgressIndicator(Modifier.fillMaxWidth())
-            rendered?.let{p->GoldReceiptZoom(p.image,"Ваш чек");if(p.pages>1)Row{TextButton(enabled=index>0,onClick={index--}){Text("Назад")};Text("${index+1}/${p.pages}");TextButton(enabled=index+1<p.pages,onClick={index++}){Text("Далее")}}}
+            rendered?.let{p->GoldReceiptZoom(p.image,"Ваш чек");if(p.pages>1)Row{TextButton(enabled=index>0,onClick={index--}){Text(scmTr("Назад"))};Text("${index+1}/${p.pages}");TextButton(enabled=index+1<p.pages,onClick={index++}){Text(scmTr("Далее"))}}}
         }
-    },confirmButton={TextButton(onClick=onClose){Text("Закрыть")}})
+    },confirmButton={TextButton(onClick=onClose){Text(scmTr("Закрыть"))}})
 }

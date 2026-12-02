@@ -97,7 +97,7 @@ private val goldAvatarCache=android.util.LruCache<String,Bitmap>(16)
             }
         }
         if(editable){
-            ScmOutline({picker.launch("image/*")},Modifier.fillMaxWidth(),!busy){Text(if(user?.str("avatar_version").isNullOrBlank())"Выбрать аватарку" else "Заменить аватарку")}
+            ScmOutline({picker.launch("image/*")},Modifier.fillMaxWidth(),!busy){Text(scmTr(if(user?.str("avatar_version").isNullOrBlank())"Выбрать аватарку" else "Заменить аватарку"))}
             if(!user?.str("avatar_version").isNullOrBlank())ScmOutline({confirmRemove=true},Modifier.fillMaxWidth(),!busy){Text(scmTr("Удалить аватарку"))}
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(status.isNotBlank())ScmBanner(status)
@@ -133,7 +133,7 @@ private val goldAvatarCache=android.util.LruCache<String,Bitmap>(16)
     if(result!=null&&rows.isEmpty())Text(scmTr("Нет участников в выбранном рейтинге"))
 }
 
-@Composable internal fun GoldMyReceipts(token:String,slot:Int?=null){var rows by remember{mutableStateOf<List<JSONObject>?>(null)};var error by remember{mutableStateOf("")};LaunchedEffect(token){try{rows=goldAction(token,"receipts","mine").rows("receipts").filter{slot==null||it.optInt("slot")==slot}}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}};ScmSection("Мои чеки");if(error.isNotBlank())ScmBanner(error,true);if(rows?.isEmpty()==true)Text(scmTr("Нет чеков в текущих сборах"));rows.orEmpty().forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){Text(scmTr("Сбор №")+"${r.optInt("slot")} · ${roleLabel(r.str("role"))}");ScmReceiptStatus(r.str("status"));Text(scmTr("Билеты: ")+"${r.optInt("tickets")} · Алмазы: ${r.optInt("diamonds")}")}}}}
+@Composable internal fun GoldMyReceipts(token:String,slot:Int?=null){var rows by remember{mutableStateOf<List<JSONObject>?>(null)};var error by remember{mutableStateOf("")};LaunchedEffect(token){try{rows=goldAction(token,"receipts","mine").rows("receipts").filter{slot==null||it.optInt("slot")==slot}}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}};ScmSection("Мои чеки");if(error.isNotBlank())ScmBanner(error,true);if(rows?.isEmpty()==true)Text(scmTr("Нет чеков в текущих сборах"));rows.orEmpty().forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){Text(scmTr("Сбор №")+"${r.optInt("slot")} · ${scmTr(roleLabel(r.str("role")))}");ScmReceiptStatus(r.str("status"));Text(scmTr("Билеты: ")+"${r.optInt("tickets")} · ${scmTr("Алмазы: ")}${r.optInt("diamonds")}")}}}}
 @Composable internal fun GoldNoticeSettings(token:String,staff:Boolean=false,openNotice:(GoldNoticeRoute)->Unit={},openTask:(StaffNoticeTarget)->Unit={}){
     var data by remember(token){mutableStateOf<JSONObject?>(null)}
     var error by remember(token){mutableStateOf("")}

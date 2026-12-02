@@ -134,7 +134,7 @@ import org.json.JSONObject
         Column(Modifier.weight(1f,fill=false)){
             if(own)Text(scmTr("Вы"),color=MaterialTheme.colorScheme.secondary,fontSize=(textSize*.82f).coerceIn(11f,19f).sp,fontWeight=FontWeight.SemiBold)
             else ScmName(name,role)
-            if(online&&!own)Text("онлайн",color=Color(0xFF71E9A1),style=MaterialTheme.typography.labelSmall,fontSize=(textSize*.75f).coerceIn(10f,16f).sp)
+            if(online&&!own)Text(scmTr("онлайн"),color=Color(0xFF71E9A1),style=MaterialTheme.typography.labelSmall,fontSize=(textSize*.75f).coerceIn(10f,16f).sp)
         }
     }
 }

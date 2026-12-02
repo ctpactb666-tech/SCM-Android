@@ -100,29 +100,29 @@ internal fun ColumnScope.ScmChat(token: String, foreground: Boolean) {
                 if(searchTerm!=null) { busy=true;scope.launch { try { gate.withLock {searchTerm=null;before=null;state=null;more=false};reload() } catch(e:Exception){failed(e)} finally{busy=false} } }
             } else searchOpen=true
         }) { Text(if(searchOpen) "Закрыть поиск" else "Поиск по чату") }
-        if(searchTerm!=null) Text("Последние 5 000 номеров сообщений",style=MaterialTheme.typography.labelSmall,modifier=Modifier.weight(1f))
+        if(searchTerm!=null) Text(scmTr("Последние 5 000 номеров сообщений"),style=MaterialTheme.typography.labelSmall,modifier=Modifier.weight(1f))
     }
     if(searchOpen) Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-        OutlinedTextField(searchInput,{searchInput=it.take(100)},modifier=Modifier.weight(1f),enabled=!busy,singleLine=true,placeholder={Text("Найти сообщение")})
+        OutlinedTextField(searchInput,{searchInput=it.take(100)},modifier=Modifier.weight(1f),enabled=!busy,singleLine=true,placeholder={Text(scmTr("Найти сообщение"))})
         TextButton(enabled=!busy && searchInput.trim().length>=2,onClick={
             val term=searchInput.trim();busy=true
             scope.launch { try { gate.withLock {searchTerm=term;before=null;state=null;more=false};reload();list.scrollToItem(0) } catch(e:Exception){failed(e)} finally{busy=false} }
-        }){Text("Найти")}
+        }){Text(scmTr("Найти"))}
     }
-    if(searchTerm!=null) Text("Результаты: ${searchTerm.orEmpty()}",style=MaterialTheme.typography.labelMedium)
+    if(searchTerm!=null) Text(scmTr("Результаты: ")+"${searchTerm.orEmpty()}",style=MaterialTheme.typography.labelMedium)
     if(before!=null) TextButton(enabled=!busy,onClick={scope.launch{before=null;try{reload()}catch(e:Exception){failed(e)}}}) { Text(if(searchTerm==null) "К новым сообщениям" else "К последним результатам") }
     state?.optJSONObject("pinned")?.takeIf { searchTerm==null }?.let { pin ->
-        ScmCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(8.dp)) { Text("Закреплено · ${pin.optString("nickname")}",color=MaterialTheme.colorScheme.secondary); Text(pin.optString("body").take(160)) } }
+        ScmCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(8.dp)) { Text(scmTr("Закреплено · ")+"${pin.optString("nickname")}",color=MaterialTheme.colorScheme.secondary); Text(pin.optString("body").take(160)) } }
     }
     if(state?.optString("role")=="superadmin") FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
         TextButton(enabled=!busy,onClick={scope.launch{perform(JSONObject().put("kind","slow").put("seconds",if(state?.optInt("slow_seconds")==0) 15 else 0))}}) { Text(if(state?.optInt("slow_seconds")==0) "Медленный режим" else "Выключить медленный режим") }
-        if(state?.optJSONObject("pinned")!=null) TextButton(enabled=!busy,onClick={scope.launch{perform(JSONObject().put("kind","unpin"))}}){Text("Открепить")}
+        if(state?.optJSONObject("pinned")!=null) TextButton(enabled=!busy,onClick={scope.launch{perform(JSONObject().put("kind","unpin"))}}){Text(scmTr("Открепить"))}
     }
     LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=list,verticalArrangement=Arrangement.spacedBy(6.dp)) {
         if(more && rows.isNotEmpty()) item { TextButton(enabled=!busy,onClick={scope.launch {
             busy=true
             try { before=rows.first().optInt("id"); reload(); list.scrollToItem(0) } catch(e:Exception){failed(e)} finally {busy=false}
-        }}) { Text("Более ранние сообщения") } }
+        }}) { Text(scmTr("Более ранние сообщения")) } }
         if(rows.isEmpty()) item { Text(if(state==null) "Подключение к чату…" else if(searchTerm!=null) "Ничего не найдено" else "Пока нет сообщений") }
         items(rows,key={it.optInt("id")}) { message ->
             Row(Modifier.fillMaxWidth(),horizontalArrangement=if(message.optBoolean("own")) Arrangement.End else Arrangement.Start) {
@@ -142,7 +142,7 @@ internal fun ColumnScope.ScmChat(token: String, foreground: Boolean) {
                         }
                         Row(verticalAlignment=Alignment.CenterVertically) {
                             Text(message.optString("at").replace('T',' ').removeSuffix("Z")+" UTC"+if(message.optBoolean("edited")) " · изм." else "",style=MaterialTheme.typography.labelSmall,modifier=Modifier.weight(1f))
-                            TextButton(enabled=!busy && pending==null,onClick={selected=message}) { Text("Действия") }
+                            TextButton(enabled=!busy && pending==null,onClick={selected=message}) { Text(scmTr("Действия")) }
                         }
                     }
                 }
@@ -152,32 +152,32 @@ internal fun ColumnScope.ScmChat(token: String, foreground: Boolean) {
     selected?.let { message ->
         ScmDialog(onDismissRequest={selected=null},title={Text(message.optString("nickname"))},text={Column {
             Text(message.optString("body").take(160))
-            Text("Реакция",style=MaterialTheme.typography.labelMedium)
+            Text(scmTr("Реакция"),style=MaterialTheme.typography.labelMedium)
             val ownReaction=message.optJSONArray("reactions").objects().firstOrNull{it.optBoolean("own")}?.optString("emoji")
             FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                 listOf("👍","❤️","😂","🔥","👏","😮").forEach { emoji ->
                     FilterChip(selected=ownReaction==emoji,enabled=!busy && !blocked,onClick={scope.launch{perform(JSONObject().put("kind","react").put("id",message.optInt("id")).put("emoji",if(ownReaction==emoji) JSONObject.NULL else emoji))}},label={Text(emoji)})
                 }
             }
-            TextButton(onClick={reply=message;edit=null;selected=null}){Text("Ответить")}
-            if(message.optBoolean("own")) TextButton(onClick={edit=message;reply=null;input=message.optString("body");selected=null}){Text("Редактировать")}
-            if(message.optBoolean("can_delete")) TextButton(enabled=!busy,onClick={scope.launch{perform(JSONObject().put("kind","delete").put("id",message.optInt("id")))}}){Text("Удалить сообщение")}
+            TextButton(onClick={reply=message;edit=null;selected=null}){Text(scmTr("Ответить"))}
+            if(message.optBoolean("own")) TextButton(onClick={edit=message;reply=null;input=message.optString("body");selected=null}){Text(scmTr("Редактировать"))}
+            if(message.optBoolean("can_delete")) TextButton(enabled=!busy,onClick={scope.launch{perform(JSONObject().put("kind","delete").put("id",message.optInt("id")))}}){Text(scmTr("Удалить сообщение"))}
             if(message.optBoolean("can_mute")) {
-                TextButton(enabled=!busy,onClick={scope.launch{perform(JSONObject().put("kind","mute").put("id",message.optInt("id")).put("minutes",30))}}){Text("Мут на 30 минут")}
-                TextButton(enabled=!busy,onClick={scope.launch{perform(JSONObject().put("kind","unmute").put("id",message.optInt("id")))}}){Text("Снять мут")}
+                TextButton(enabled=!busy,onClick={scope.launch{perform(JSONObject().put("kind","mute").put("id",message.optInt("id")).put("minutes",30))}}){Text(scmTr("Мут на 30 минут"))}
+                TextButton(enabled=!busy,onClick={scope.launch{perform(JSONObject().put("kind","unmute").put("id",message.optInt("id")))}}){Text(scmTr("Снять мут"))}
             }
-            if(state?.optString("role")=="superadmin") TextButton(enabled=!busy,onClick={scope.launch{perform(JSONObject().put("kind","pin").put("id",message.optInt("id")))}}){Text("Закрепить")}
-        }},confirmButton={TextButton(onClick={selected=null}){Text("Закрыть")}})
+            if(state?.optString("role")=="superadmin") TextButton(enabled=!busy,onClick={scope.launch{perform(JSONObject().put("kind","pin").put("id",message.optInt("id")))}}){Text(scmTr("Закрепить"))}
+        }},confirmButton={TextButton(onClick={selected=null}){Text(scmTr("Закрыть"))}})
     }
     (reply ?: edit)?.let { message -> Row(verticalAlignment=Alignment.CenterVertically) {
         Text(if(edit!=null) "Редактирование" else "Ответ: ${message.optString("nickname")}",modifier=Modifier.weight(1f))
-        TextButton(enabled=pending==null,onClick={if(edit!=null) input="";reply=null;edit=null}){Text("Отмена")}
+        TextButton(enabled=pending==null,onClick={if(edit!=null) input="";reply=null;edit=null}){Text(scmTr("Отмена"))}
     } }
     val muted=state?.let{!it.isNull("muted_until")}==true
-    if(muted) Text("Чат временно ограничен до ${state?.optString("muted_until")}",color=MaterialTheme.colorScheme.error)
-    if(pending!=null) Text("Результат отправки не подтверждён. Повтор использует тот же ключ.",style=MaterialTheme.typography.labelSmall)
+    if(muted) Text(scmTr("Чат временно ограничен до ")+"${state?.optString("muted_until")}",color=MaterialTheme.colorScheme.error)
+    if(pending!=null) Text(scmTr("Результат отправки не подтверждён. Повтор использует тот же ключ."),style=MaterialTheme.typography.labelSmall)
     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-        OutlinedTextField(input,{input=it.take(2000)},modifier=Modifier.weight(1f),enabled=!busy && !muted && !blocked && pending==null && state!=null,placeholder={Text("Сообщение…")},maxLines=3)
+        OutlinedTextField(input,{input=it.take(2000)},modifier=Modifier.weight(1f),enabled=!busy && !muted && !blocked && pending==null && state!=null,placeholder={Text(scmTr("Сообщение…"))},maxLines=3)
         ScmButton(enabled=!busy && !blocked && state!=null && (pending!=null || (!muted && input.isNotBlank())),onClick={
             val payload=pending ?: JSONObject().put("kind",if(edit!=null) "edit" else "send").put("body",input.trim()).apply {
                 if(edit!=null) put("id",edit!!.optInt("id")) else {put("request_id",UUID.randomUUID().toString().replace("-",""));reply?.let{put("reply_id",it.optInt("id"))}}
@@ -186,5 +186,5 @@ internal fun ColumnScope.ScmChat(token: String, foreground: Boolean) {
             scope.launch {perform(payload)}
         }){Text(if(pending!=null) "Повтор" else "Отпр.")}
     }
-    if(pending!=null && !busy) TextButton(onClick={pending=null;input="";reply=null;edit=null}){Text("Сбросить неподтверждённую отправку")}
+    if(pending!=null && !busy) TextButton(onClick={pending=null;input="";reply=null;edit=null}){Text(scmTr("Сбросить неподтверждённую отправку"))}
 }

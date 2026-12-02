@@ -133,18 +133,18 @@ private data class ArtworkBytes(val bytes:ByteArray,val mime:String)
     ScmSection("Оформление сборов и мероприятий","Медиа только в Android · без пересылки в Telegram")
     val slots=listOf(1,2,0)
     ScmTabStrip(listOf("Сбор №1","Сбор №2","Мероприятие"),slots.indexOf(slot),!busy){slot=slots[it];status=""}
-    if(slot==0&&eventId<=0){Text("Сначала опубликуйте мероприятие.");if(error.isNotBlank())ScmBanner(error,true);return}
-    Text("Активное оформление",color=GoldLight)
+    if(slot==0&&eventId<=0){Text(scmTr("Сначала опубликуйте мероприятие."));if(error.isNotBlank())ScmBanner(error,true);return}
+    Text(scmTr("Активное оформление"),color=GoldLight)
     key(data?.optJSONObject("active")?.str("revision")){if(slot==0)Box(Modifier.fillMaxWidth().height(180.dp)){GoldArtworkLayer(token,0,Modifier.matchParentSize(),eventId=eventId)}else ScmRoundArtwork(slot,token=token)}
-    ScmOutline({pick(slot)},Modifier.fillMaxWidth(),!busy){Text("Загрузить фото или MP4")}
-    Text("Фото до 6 МБ, видео до 16 МБ. Видео без звука, в цикле; при отключённой анимации — статичный кадр.",style=MaterialTheme.typography.bodySmall)
+    ScmOutline({pick(slot)},Modifier.fillMaxWidth(),!busy){Text(scmTr("Загрузить фото или MP4"))}
+    Text(scmTr("Фото до 6 МБ, видео до 16 МБ. Видео без звука, в цикле; при отключённой анимации — статичный кадр."),style=MaterialTheme.typography.bodySmall)
     data?.optJSONObject("draft")?.let{draft->
-        Text("Предпросмотр · только суперадмин",color=GoldLight)
+        Text(scmTr("Предпросмотр · только суперадмин"),color=GoldLight)
         Box(Modifier.fillMaxWidth().height(155.dp)){if(slot!=0)ScmRoundArtwork(slot,Modifier.matchParentSize(),showLabel=false);GoldArtworkLayer(token,slot,Modifier.matchParentSize(),true,draft,eventId=if(slot==0)eventId else null)}
-        ScmButton({confirm="activate"},Modifier.fillMaxWidth(),!busy){Text("Активировать для всех")}
-        ScmOutline({confirm="discard"},Modifier.fillMaxWidth(),!busy){Text("Удалить черновик")}
+        ScmButton({confirm="activate"},Modifier.fillMaxWidth(),!busy){Text(scmTr("Активировать для всех"))}
+        ScmOutline({confirm="discard"},Modifier.fillMaxWidth(),!busy){Text(scmTr("Удалить черновик"))}
     }
-    if(data?.optJSONObject("active")!=null)ScmOutline({confirm="reset"},Modifier.fillMaxWidth(),!busy){Text("Вернуть стандартный фон")}
+    if(data?.optJSONObject("active")!=null)ScmOutline({confirm="reset"},Modifier.fillMaxWidth(),!busy){Text(scmTr("Вернуть стандартный фон"))}
     if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
     if(error.isNotBlank())ScmBanner(error,true)
     if(status.isNotBlank())ScmBanner(status)
@@ -154,7 +154,7 @@ private data class ArtworkBytes(val bytes:ByteArray,val mime:String)
         data=goldAction(token,"artwork",action,request().put("revision",revision).put("confirm",true))
         status=if(action=="activate")"Фон активирован для всех" else "Медиа удалено"
         confirm=null
-    }}},enabled=!busy){Text("Подтвердить")}},dismissButton={TextButton(onClick={confirm=null}){Text("Отмена")}})}
+    }}},enabled=!busy){Text(scmTr("Подтвердить"))}},dismissButton={TextButton(onClick={confirm=null}){Text(scmTr("Отмена"))}})}
 }
 @Composable internal fun GoldArchivedProof(context:android.content.Context,proof:ReceiptBytes){
     var index by remember(proof){mutableIntStateOf(0)}
@@ -163,5 +163,5 @@ private data class ArtworkBytes(val bytes:ByteArray,val mime:String)
     LaunchedEffect(proof,index){page=null;error=false;try{page=renderReceipt(context,proof,index)}catch(e:CancellationException){throw e}catch(_:Exception){error=true}}
     if(error)ScmBanner("Не удалось открыть страницу. Можно сохранить исходный документ.",true)
     else if(page==null)LinearProgressIndicator(Modifier.fillMaxWidth())
-    page?.let{p->GoldReceiptZoom(p.image,"Архивный чек");if(p.pages>1)Row{TextButton(enabled=index>0,onClick={index--}){Text("Назад")};Text("${index+1}/${p.pages}");TextButton(enabled=index+1<p.pages,onClick={index++}){Text("Далее")}}}
+    page?.let{p->GoldReceiptZoom(p.image,"Архивный чек");if(p.pages>1)Row{TextButton(enabled=index>0,onClick={index--}){Text(scmTr("Назад"))};Text("${index+1}/${p.pages}");TextButton(enabled=index+1<p.pages,onClick={index++}){Text(scmTr("Далее"))}}}
 }

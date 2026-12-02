@@ -130,30 +130,30 @@ internal fun ReportDialog(context: Context, token: String, bankAllowed: Boolean,
             finally { busy = false }
         }
     }
-    ScmDialog(wide = true, onDismissRequest={if(!busy) onDismiss()}, title={Text("Чеки и отчётность")}, text={
+    ScmDialog(wide = true, onDismissRequest={if(!busy) onDismiss()}, title={Text(scmTr("Чеки и отчётность"))}, text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             ScmSection("Период выгрузки")
             Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                 for(y in 1..3) FilterChip(selected=years==y,enabled=!busy,onClick={years=y},label={Text(if(y==1) "1 год" else "$y года")})
             }
             ScmSection("Архив чеков", "Оригиналы подтверждений SCM Party")
-            Text("Локальные файлы, включая отклонённые. Чеки, доступные только в Telegram, не включены.")
-            ScmOutline(enabled=!busy,onClick={generate("party_archive")},modifier=Modifier.fillMaxWidth()){Text("Архив Android-чеков (ZIP)")}
+            Text(scmTr("Локальные файлы, включая отклонённые. Чеки, доступные только в Telegram, не включены."))
+            ScmOutline(enabled=!busy,onClick={generate("party_archive")},modifier=Modifier.fillMaxWidth()){Text(scmTr("Архив Android-чеков (ZIP)"))}
             if(bankAllowed) {
                 HorizontalDivider()
                 ScmSection("Отчёт для банка", "Денежные взносы")
-                Text("Денежные взносы в игровые пакеты, не Е-баллы и не алмазы. PDF по подтверждённым взносам; период по дате открытия сбора (МСК).")
-                ScmButton(enabled=!busy,onClick={generate("bank_period")},modifier=Modifier.fillMaxWidth()){Text("Отчёты за период (ZIP)")}
-                ScmOutline(enabled=!busy,onClick={generate("bank_archive")},modifier=Modifier.fillMaxWidth()){Text("Архив документов (ZIP)")}
-                OutlinedTextField(value=id,onValueChange={id=it.filter(Char::isDigit).take(10)},label={Text("ID денежного сбора")},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth())
-                ScmOutline(enabled=!busy && id.isNotBlank(),onClick={generate("bank_collection")},modifier=Modifier.fillMaxWidth()){Text("PDF одного сбора")}
+                Text(scmTr("Денежные взносы в игровые пакеты, не Е-баллы и не алмазы. PDF по подтверждённым взносам; период по дате открытия сбора (МСК)."))
+                ScmButton(enabled=!busy,onClick={generate("bank_period")},modifier=Modifier.fillMaxWidth()){Text(scmTr("Отчёты за период (ZIP)"))}
+                ScmOutline(enabled=!busy,onClick={generate("bank_archive")},modifier=Modifier.fillMaxWidth()){Text(scmTr("Архив документов (ZIP)"))}
+                OutlinedTextField(value=id,onValueChange={id=it.filter(Char::isDigit).take(10)},label={Text(scmTr("ID денежного сбора"))},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth())
+                ScmOutline(enabled=!busy && id.isNotBlank(),onClick={generate("bank_collection")},modifier=Modifier.fillMaxWidth()){Text(scmTr("PDF одного сбора"))}
             }
-            if(busy) { Text("Подготовка и проверка файла…"); LinearProgressIndicator(Modifier.fillMaxWidth(),color=MaterialTheme.colorScheme.secondary) }
+            if(busy) { Text(scmTr("Подготовка и проверка файла…")); LinearProgressIndicator(Modifier.fillMaxWidth(),color=MaterialTheme.colorScheme.secondary) }
             if(message.isNotBlank()) Text(message)
             ready?.let { report ->
                 ScmBanner("Документ готов: ${report.name}")
-                ScmButton(enabled=!busy,onClick={if(report.mime=="application/pdf") savePdf.launch(report.name) else saveZip.launch(report.name)},modifier=Modifier.fillMaxWidth()){Text("Сохранить файл")}
+                ScmButton(enabled=!busy,onClick={if(report.mime=="application/pdf") savePdf.launch(report.name) else saveZip.launch(report.name)},modifier=Modifier.fillMaxWidth()){Text(scmTr("Сохранить файл"))}
             }
         }
-    },confirmButton={TextButton(enabled=!busy,onClick=onDismiss){Text("Закрыть")}})
+    },confirmButton={TextButton(enabled=!busy,onClick=onDismiss){Text(scmTr("Закрыть"))}})
 }

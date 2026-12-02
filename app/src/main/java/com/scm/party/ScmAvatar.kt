@@ -117,11 +117,11 @@ internal fun AvatarSettings(token: String, currentRef: String?, onChanged: suspe
         }
     }
     ScmOutline(enabled=!busy,onClick={gallery.launch("image/*")}) { Text(if(currentRef == null) "Выбрать аватар из галереи" else "Заменить аватар") }
-    if (currentRef != null) TextButton(enabled=!busy,onClick={confirm=true}) { Text("Удалить аватар") }
+    if (currentRef != null) TextButton(enabled=!busy,onClick={confirm=true}) { Text(scmTr("Удалить аватар")) }
     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     if (error.isNotBlank()) Text(error,color=MaterialTheme.colorScheme.error)
-    Text("JPEG, PNG или WebP · до 10 МБ и 24 Мп. Фото обрезается до квадрата.",style=MaterialTheme.typography.bodySmall)
-    if (confirm) ScmDialog(onDismissRequest={confirm=false},title={Text("Удалить аватар?")},text={Text("Вместо фотографии будет показан стандартный значок SCM.")},confirmButton={TextButton(enabled=!busy,onClick={
+    Text(scmTr("JPEG, PNG или WebP · до 10 МБ и 24 Мп. Фото обрезается до квадрата."),style=MaterialTheme.typography.bodySmall)
+    if (confirm) ScmDialog(onDismissRequest={confirm=false},title={Text(scmTr("Удалить аватар?"))},text={Text(scmTr("Вместо фотографии будет показан стандартный значок SCM."))},confirmButton={TextButton(enabled=!busy,onClick={
         confirm=false; busy=true; error=""
         scope.launch {
             try { avatarRequest(token,"DELETE"); onChanged() }
@@ -129,5 +129,5 @@ internal fun AvatarSettings(token: String, currentRef: String?, onChanged: suspe
             catch(e:Exception){error="Не удалось удалить аватар. Обновите профиль и повторите."}
             finally{busy=false}
         }
-    }){Text("Удалить")}},dismissButton={TextButton(onClick={confirm=false}){Text("Отмена")}})
+    }){Text(scmTr("Удалить"))}},dismissButton={TextButton(onClick={confirm=false}){Text(scmTr("Отмена"))}})
 }

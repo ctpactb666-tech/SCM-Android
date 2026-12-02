@@ -27,25 +27,25 @@ import kotlinx.coroutines.launch
     LaunchedEffect(token,uid){task{load()}}
     ScmCard(Modifier.fillMaxWidth()){
         Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-            Text("Телефон для связи",color=GoldLight,style=MaterialTheme.typography.titleMedium)
-            Text("Только администрация · не виден пользователю",style=MaterialTheme.typography.bodySmall)
+            Text(scmTr("Телефон для связи"),color=GoldLight,style=MaterialTheme.typography.titleMedium)
+            Text(scmTr("Только администрация · не виден пользователю"),style=MaterialTheme.typography.bodySmall)
             if(error.isNotBlank())ScmBanner(error,true)
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
-            if(saved==null&&!busy)ScmOutline({scope.launch{task{load()}}},Modifier.fillMaxWidth()){Text("Повторить загрузку")}
+            if(saved==null&&!busy)ScmOutline({scope.launch{task{load()}}},Modifier.fillMaxWidth()){Text(scmTr("Повторить загрузку"))}
             saved?.let{number->
-                if(number.isBlank())Text("Номер не указан")else{
+                if(number.isBlank())Text(scmTr("Номер не указан"))else{
                     ScmCopyText(number,"Телефон")
                     ScmButton({
                         try{ctx.startActivity(Intent(Intent.ACTION_DIAL,Uri.fromParts("tel",number,null)))}
                         catch(_:Exception){error="Не удалось открыть приложение телефона"}
-                    },Modifier.fillMaxWidth()){Text("Позвонить")}
+                    },Modifier.fillMaxWidth()){Text(scmTr("Позвонить"))}
                 }
                 if(editing){
-                    OutlinedTextField(edit,{edit=it.take(40)},Modifier.fillMaxWidth(),label={Text("Номер телефона")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone))
+                    OutlinedTextField(edit,{edit=it.take(40)},Modifier.fillMaxWidth(),label={Text(scmTr("Номер телефона"))},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone))
                     ScmButton({scope.launch{task{
                         saved=goldAction(token,"collections","staff_contact_set",json("uid" to uid,"phone" to edit,"confirm" to true)).str("phone");editing=false
                     }}},Modifier.fillMaxWidth(),!busy){Text(if(edit.isBlank())"Удалить номер" else "Сохранить номер")}
-                    TextButton(enabled=!busy,onClick={editing=false}){Text("Отмена")}
+                    TextButton(enabled=!busy,onClick={editing=false}){Text(scmTr("Отмена"))}
                 }else ScmOutline({edit=number;editing=true},Modifier.fillMaxWidth(),!busy){Text(if(number.isBlank())"Добавить номер" else "Изменить номер")}
             }
         }
