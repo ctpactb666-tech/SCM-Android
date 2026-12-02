@@ -355,7 +355,7 @@ internal fun ScmRoundStatus(open: Boolean, full:Boolean=false) {
     val statusColor by animateColorAsState(if(full) Color(0xFF473A13) else if (open) c.primaryContainer else c.surfaceVariant, tween(if(LocalScmMotion.current)180 else 0), label = "roundStatus")
     val statusText by animateColorAsState(if(full) GoldLight else if (open) c.onPrimaryContainer else c.onSurfaceVariant, tween(if(LocalScmMotion.current)180 else 0), label = "roundStatusText")
     Surface(color = statusColor, shape = RoundedCornerShape(50), contentColor = statusText) {
-        Text(if(full) "Сбор набран" else if (open) "Идёт набор" else "Закрыт", Modifier.padding(horizontal = 9.dp, vertical = 5.dp), style = MaterialTheme.typography.labelSmall,fontWeight=FontWeight.SemiBold)
+        Text(scmTr(if(full) "Сбор набран" else if (open) "Идёт набор" else "Закрыт"), Modifier.padding(horizontal = 9.dp, vertical = 5.dp), style = MaterialTheme.typography.labelSmall,fontWeight=FontWeight.SemiBold)
     }
 }
 
@@ -415,7 +415,7 @@ internal fun ScmFreePlaces(item: JSONObject, compact: Boolean = false) {
         if (places.has("tickets")) Text(scmTr("Осталось билетов: ")+"${places.optInt("tickets")}", style = MaterialTheme.typography.bodySmall)
         if (places.optInt("dealer_seats") > places.optInt("dealer")) Text(scmTr("Дилерские места ограничены остатком билетов"), style = MaterialTheme.typography.bodySmall)
         val guestMode = places.optString("guest_mode")
-        if (guestMode in listOf("e", "legacy")) Text("Из них за Е / пропуск: ${places.optInt("paid_guest")}", style = MaterialTheme.typography.bodySmall)
+        if (guestMode in listOf("e", "legacy")) Text(scmTr("Из них за Е / пропуск: ")+"${places.optInt("paid_guest")}", style = MaterialTheme.typography.bodySmall)
         if (guestMode == "random") Text(scmTr("Гости: рандомайзер"), style = MaterialTheme.typography.bodySmall)
         if (guestMode == "none") Text(scmTr("Гостевой набор отключён"), style = MaterialTheme.typography.bodySmall)
     }
@@ -452,7 +452,7 @@ internal fun ScmName(name: String, staffRole: String?) {
     if(handle!=null)ScmCopyText("@"+handle,"Telegram")
     if(uid>0)ScmOutline({open("tg://user?id=$uid")},Modifier.fillMaxWidth()){Text(scmTr("Открыть личный чат по Telegram ID"))}
     if(handle!=null)ScmOutline({open("https://t.me/$handle")},Modifier.fillMaxWidth()){Text(scmTr("Открыть по @username"))}
-    if(uid>0||handle!=null)Text("Если Telegram не находит аккаунт, попробуйте другой способ. Имя пользователя может измениться; открытие по ID зависит от Telegram.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    if(uid>0||handle!=null)Text(scmTr("Если Telegram не находит аккаунт, попробуйте другой способ. Имя пользователя может измениться; открытие по ID зависит от Telegram."),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
@@ -464,7 +464,7 @@ internal fun ScmParticipant(name: String, tag: String, role: String, source: Str
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
                 Icon(painterResource(when(role){"donat"->R.drawable.ic_scm_crown;"ruby"->R.drawable.ic_scm_diamond;else->R.drawable.ic_scm_profile}),null,Modifier.size(16.dp),tint=if(role=="ruby")Color(0xFF84DFFF)else GoldMid)
-                Text(roleLabel(role), style=MaterialTheme.typography.labelMedium,color=if(role=="ruby")Color(0xFF84DFFF)else GoldLight)
+                Text(scmTr(roleLabel(role)), style=MaterialTheme.typography.labelMedium,color=if(role=="ruby")Color(0xFF84DFFF)else GoldLight)
             }
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
                 ScmCopyText(name,"Игровой ник",Modifier.weight(1f,false))
@@ -545,7 +545,7 @@ internal fun ScmReceiptStatus(status: String) {
     Surface(shape = MaterialTheme.shapes.small,
         color = if (status == "rejected") c.errorContainer else if (positive) c.primaryContainer else c.secondaryContainer,
         contentColor = if (status == "rejected") c.onErrorContainer else if (positive) c.onPrimaryContainer else c.onSecondaryContainer) {
-        Text(receiptLabel(status), Modifier.padding(horizontal = 12.dp, vertical = 7.dp), style = MaterialTheme.typography.labelMedium)
+        Text(scmTr(receiptLabel(status)), Modifier.padding(horizontal = 12.dp, vertical = 7.dp), style = MaterialTheme.typography.labelMedium)
     }
 }
 

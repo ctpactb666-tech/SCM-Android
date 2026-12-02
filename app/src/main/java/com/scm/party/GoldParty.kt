@@ -278,7 +278,7 @@ import org.json.JSONObject
         }else runCatching{ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+ctx.packageName)))}
         Unit
     }
-    if(!background&&Build.MANUFACTURER.equals("samsung",true))Text("Samsung: в настройках батареи добавьте SCM Party в список приложений, которые никогда не переходят в спящий режим.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    if(!background&&Build.MANUFACTURER.equals("samsung",true))Text(scmTr("Samsung: в настройках батареи добавьте SCM Party в список приложений, которые никогда не переходят в спящий режим."),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     if(Build.VERSION.SDK_INT>=28&&ctx.getSystemService(android.app.ActivityManager::class.java)?.isBackgroundRestricted==true){
         ScmOutline({runCatching{ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+ctx.packageName)))};Unit},Modifier.fillMaxWidth()){Text(scmTr("Снять ограничение фоновой работы"))}
     }
@@ -286,7 +286,7 @@ import org.json.JSONObject
     val deliveryStatus=remember(tick){GoldBackgroundDelivery.status(ctx)}
     ScmSettingSwitch("Фоновая доставка",deliveryStatus,delivery){value->GoldBackgroundDelivery.setEnabled(ctx,value);tick++}
     if(delivery&&!GoldBackgroundDelivery.running&&!GoldPush.pushAvailable(ctx)&&goldVault(ctx).read()!=null&&granted)ScmOutline({GoldBackgroundDelivery.startIfEnabled(ctx);tick++},Modifier.fillMaxWidth()){Text(scmTr("Запустить фоновую доставку"))}
-    if(delivery&&!GoldPush.pushAvailable(ctx))Text("В резервном режиме Android показывает тихое служебное уведомление. При доступном Push оно исчезнет.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    if(delivery&&!GoldPush.pushAvailable(ctx))Text(scmTr("В резервном режиме Android показывает тихое служебное уведомление. При доступном Push оно исчезнет."),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     val sound=remember(tick,granted){val channel=ctx.getSystemService(android.app.NotificationManager::class.java).getNotificationChannel(GoldPush.CHANNEL);granted&&channel!=null&&channel.importance!=android.app.NotificationManager.IMPORTANCE_NONE&&channel.sound!=null}
     GoldAccessRow(R.drawable.ic_scm_sound,"Звуковые оповещения","Звук канала уведомлений",sound){runCatching{ctx.startActivity(GoldPush.channelSettings(ctx))};Unit}
     SideEffect{onProgress?.invoke(2+(if(granted)1 else 0)+(if(background)1 else 0)+(if(sound)1 else 0))}
@@ -298,7 +298,7 @@ import org.json.JSONObject
     var readiness by remember{mutableIntStateOf(2)}
     GoldEntryFrame(footer={
         ScmButton(done,Modifier.fillMaxWidth(),allowed){Text(scmTr("Продолжить"),fontWeight=FontWeight.Bold);Spacer(Modifier.width(8.dp));Icon(painterResource(R.drawable.ic_scm_arrow),null,Modifier.size(18.dp))}
-        Text("Разрешения: $readiness из 5",Modifier.fillMaxWidth(),textAlign=TextAlign.Center,color=if(allowed)Color(0xFF81E7A8)else GoldLight,style=MaterialTheme.typography.labelMedium)
+        Text(scmTr("Разрешения: ")+"$readiness из 5",Modifier.fillMaxWidth(),textAlign=TextAlign.Center,color=if(allowed)Color(0xFF81E7A8)else GoldLight,style=MaterialTheme.typography.labelMedium)
         val progress by androidx.compose.animation.core.animateFloatAsState(readiness/5f, androidx.compose.animation.core.tween(if(LocalScmMotion.current)280 else 0), label="setupProgress")
         LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)),color=Color(0xFF58DB83),trackColor=Color(0xFF233D2B))
     }){
@@ -346,7 +346,7 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
     val roles=listOf(Triple("dealer","Дилеры",R.drawable.ic_scm_crown),Triple("sponsor","Спонсоры",R.drawable.ic_scm_diamond),Triple("guest","Гости",R.drawable.ic_scm_guests)).filter{!diamondsOnly||it.first=="sponsor"}
     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
         ScmGoldMedallion(R.drawable.ic_scm_calendar,diameter=40)
-        Column(Modifier.weight(1f)){Text(scmTr("Сбор №")+"${row.optInt("slot")}",fontWeight=FontWeight.Bold,color=GoldLight,style=MaterialTheme.typography.titleMedium);Text(if(row.optInt("slot")==1)"Дневной" else "Вечерний",style=MaterialTheme.typography.bodySmall)}
+        Column(Modifier.weight(1f)){Text(scmTr("Сбор №")+"${row.optInt("slot")}",fontWeight=FontWeight.Bold,color=GoldLight,style=MaterialTheme.typography.titleMedium);Text(scmTr(if(row.optInt("slot")==1)"Дневной" else "Вечерний"),style=MaterialTheme.typography.bodySmall)}
         ScmRoundStatus(active,roundRecruitmentFull(row))
     }
     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -358,7 +358,7 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGlyph(R.drawable.ic_scm_guests);Text(scmTr("Занято мест: ")+"${counters.sumOf{it.optInt("occupied")}} / ${counters.sumOf{it.optInt("limit")}}",style=MaterialTheme.typography.bodyMedium)}
         }
         val mode=when(row.str("guest_mode")){"e","legacy"->"За ебалы";"random"->"Рандомайзер";"none"->"Без гостей";else->"Не указан"}
-        if(diamondsOnly){GoldRoundLine(R.drawable.ic_scm_diamond,"Сбор за алмазы");Text(diamondMinimumLabel(row),color=GoldLight,fontWeight=FontWeight.Bold)}else Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGlyph(R.drawable.ic_scm_settings);Text("Режим гостей: $mode",style=MaterialTheme.typography.bodySmall)}
+        if(diamondsOnly){GoldRoundLine(R.drawable.ic_scm_diamond,"Сбор за алмазы");Text(diamondMinimumLabel(row),color=GoldLight,fontWeight=FontWeight.Bold)}else Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGlyph(R.drawable.ic_scm_settings);Text(scmTr("Режим гостей: ")+"$mode",style=MaterialTheme.typography.bodySmall)}
         HorizontalDivider(color=GoldMid.copy(alpha=.3f))
         Text(scmTr("Свободные места"),color=GoldLight,style=MaterialTheme.typography.labelLarge)
         roles.forEach{(key,label,icon)->
@@ -401,7 +401,7 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
     }
     ScmButton(onEnter,Modifier.fillMaxWidth(),!busy){
         if(busy){CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp,color=Color(0xFFD4CBA7));Spacer(Modifier.width(8.dp))}
-        Text(if(busy)"Подключение…" else "Войти через Telegram",fontWeight=FontWeight.Bold)
+        Text(if(busy)scmTr("Подключение…") else scmTr("Войти через Telegram"),fontWeight=FontWeight.Bold)
     }
     if(error.isNotBlank())ScmBanner(error,true)
     ScmCard(Modifier.fillMaxWidth()){Row(Modifier.padding(10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -422,7 +422,7 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
     Box(Modifier.fillMaxWidth().padding(top=24.dp,bottom=12.dp),contentAlignment=Alignment.Center){
         ScmCard(Modifier.widthIn(max=360.dp).fillMaxWidth()){
             Column(Modifier.padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)){
-                Text(if(identity.role=="superadmin")"Доступ администратора" else "Доступ модератора",style=MaterialTheme.typography.titleMedium,color=GoldLight,textAlign=TextAlign.Center,fontWeight=FontWeight.Bold)
+                Text(scmTr(if(identity.role=="superadmin")"Доступ администратора" else "Доступ модератора"),style=MaterialTheme.typography.titleMedium,color=GoldLight,textAlign=TextAlign.Center,fontWeight=FontWeight.Bold)
                 if(biometric){
                     Box(Modifier.size(76.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF102B1B)).border(1.dp,GoldLight,RoundedCornerShape(22.dp)).clickable(enabled=!pending){authenticate(identity,false)},contentAlignment=Alignment.Center){
                         ScmGlyph(R.drawable.ic_scm_fingerprint,Modifier.size(52.dp))
@@ -431,7 +431,7 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
                     if(!showPin)ScmOutline({showPin=true},Modifier.fillMaxWidth(),!pending){Text(scmTr("Ввести PIN"))}
                 }
                 if(showPin){
-                    Text(if(hasPin)"Введите PIN" else "Создайте PIN из 4 цифр",style=MaterialTheme.typography.titleSmall)
+                    Text(if(hasPin)scmTr("Введите PIN") else scmTr("Создайте PIN из 4 цифр"),style=MaterialTheme.typography.titleSmall)
                     OutlinedTextField(value=pin,onValueChange={v->if(v.length<=4&&v.all{it in '0'..'9'}){pin=v;if(hasPin&&v.length==4&&!pending){submitPin(identity,v,false);pin=""}}},label={Text("PIN")},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword),enabled=!pending,modifier=Modifier.fillMaxWidth())
                     if(!hasPin){
                         OutlinedTextField(value=confirm,onValueChange={v->if(v.length<=4&&v.all{it in '0'..'9'})confirm=v},label={Text(scmTr("Повторите PIN"))},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword),enabled=!pending,modifier=Modifier.fillMaxWidth())

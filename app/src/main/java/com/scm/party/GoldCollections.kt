@@ -155,7 +155,7 @@ internal fun participationAmountLabel(data:JSONObject):String {
         if(state==null)ScmBanner("Проверяем вашу заявку и доступные места…")
         if(state!=null&&!isNew){
             ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-                Text("Ваше участие · ${roleLabel(currentRole)}",color=GoldLight,style=MaterialTheme.typography.titleMedium)
+                Text(scmTr("Ваше участие · ")+"${roleLabel(currentRole)}",color=GoldLight,style=MaterialTheme.typography.titleMedium)
                 Text(when(phase){"confirmed"->"Участие подтверждено";"review"->"Чек отправлен. Ожидайте решения администратора";"rejected"->"Чек отклонён. Отправьте исправленный документ";"draft"->"Заявка создана. Ожидается чек";"expired"->"Срок отправки истёк. Если уже оплатили, обратитесь к администрации";else->"Статус участия обновляется"})
                 if(state.optInt("tickets")>0)Text(scmTr("Билеты: ")+"${state.optInt("tickets")}")
                 if(state.optInt("diamonds")>0)Text(scmTr("Алмазы: ")+"${state.optInt("diamonds")}")
@@ -176,14 +176,14 @@ internal fun participationAmountLabel(data:JSONObject):String {
             val available=isNew&&o.optInt("available")>0&&o.str("wait_message").isBlank()&&o.str("round").isNotBlank()
             if(isNew&&o.str("wait_message").isNotBlank())ScmBanner(o.str("wait_message"))
             if(isNew&&o.optInt("available")<=0)Text(scmTr("Свободных гостевых мест нет"),color=MaterialTheme.colorScheme.onSurfaceVariant)
-            ScmButton(enabled=canAct&&available&&o.optLong("cost")>0&&o.optLong("balance")>=o.optLong("cost"),onClick={confirm="guest_e" to json("slot" to slot,"round" to o.str("round"),"profile_id" to o.optLong("profile_id"),"cost" to o.optLong("cost"),"confirm" to true)},modifier=Modifier.fillMaxWidth()){Text("Участвовать за ${o.optLong("cost")} Е")}
-            o.rows("passes").forEach{pass->ScmOutline(enabled=canAct&&available,onClick={confirm="guest_pass" to json("slot" to slot,"round" to o.str("round"),"profile_id" to o.optLong("profile_id"),"pass_id" to pass.optLong("id"),"confirm" to true)},modifier=Modifier.fillMaxWidth()){Text("Использовать пропуск: ${pass.str("title")}")}}
+            ScmButton(enabled=canAct&&available&&o.optLong("cost")>0&&o.optLong("balance")>=o.optLong("cost"),onClick={confirm="guest_e" to json("slot" to slot,"round" to o.str("round"),"profile_id" to o.optLong("profile_id"),"cost" to o.optLong("cost"),"confirm" to true)},modifier=Modifier.fillMaxWidth()){Text(scmTr("Участвовать за ")+"${o.optLong("cost")} Е")}
+            o.rows("passes").forEach{pass->ScmOutline(enabled=canAct&&available,onClick={confirm="guest_pass" to json("slot" to slot,"round" to o.str("round"),"profile_id" to o.optLong("profile_id"),"pass_id" to pass.optLong("id"),"confirm" to true)},modifier=Modifier.fillMaxWidth()){Text(scmTr("Использовать пропуск: ")+"${pass.str("title")}")}}
         }
         }
         }
-        if(phase=="confirmed"&&state?.optBoolean("can_topup")==true&&currentRole in listOf("donat","ruby"))ScmOutline({paid=currentRole to true;quantity=""},Modifier.fillMaxWidth(),canAct){Text(if(currentRole=="donat")"Докупить билеты" else "Добавить алмазы")}
-        if(state?.optBoolean("can_resume")==true&&draft==null)ScmButton({scope.launch{operation{draft=goldAction(token,"payment","draft",base().put("consent",true))}}},Modifier.fillMaxWidth(),!busy){Text(if(currentRole=="ruby")"Отправить скриншот алмазов" else if(phase=="rejected")"Отправить исправленный чек" else "Продолжить отправку чека")}
-        topups.orEmpty().forEach{p->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){Text(scmTr("Докупка №")+"${p.optLong("topup_id")}");ScmReceiptStatus(p.str("status"));if(p.str("status") in listOf("awaiting_receipt","rejected"))ScmOutline({scope.launch{operation{draft=goldAction(token,"payment","topup_draft",base().put("topup_id",p.optLong("topup_id")).put("consent",true))}}},Modifier.fillMaxWidth(),canAct){Text(if(p.str("status")=="rejected")"Отправить исправленный чек" else "Отправить чек")}}}}
+        if(phase=="confirmed"&&state?.optBoolean("can_topup")==true&&currentRole in listOf("donat","ruby"))ScmOutline({paid=currentRole to true;quantity=""},Modifier.fillMaxWidth(),canAct){Text(if(currentRole=="donat")scmTr("Докупить билеты") else scmTr("Добавить алмазы"))}
+        if(state?.optBoolean("can_resume")==true&&draft==null)ScmButton({scope.launch{operation{draft=goldAction(token,"payment","draft",base().put("consent",true))}}},Modifier.fillMaxWidth(),!busy){Text(scmTr(if(currentRole=="ruby")"Отправить скриншот алмазов" else if(phase=="rejected")"Отправить исправленный чек" else "Продолжить отправку чека"))}
+        topups.orEmpty().forEach{p->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){Text(scmTr("Докупка №")+"${p.optLong("topup_id")}");ScmReceiptStatus(p.str("status"));if(p.str("status") in listOf("awaiting_receipt","rejected"))ScmOutline({scope.launch{operation{draft=goldAction(token,"payment","topup_draft",base().put("topup_id",p.optLong("topup_id")).put("consent",true))}}},Modifier.fillMaxWidth(),canAct){Text(if(p.str("status")=="rejected")scmTr("Отправить исправленный чек") else scmTr("Отправить чек"))}}}}
     } else ScmBanner("Сбор закрыт. Участие недоступно.")
     if(proofNotice.isNotBlank())ScmBanner(proofNotice)
     draft?.let{d->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -193,7 +193,7 @@ internal fun participationAmountLabel(data:JSONObject):String {
         Text(d.str("details").ifBlank{if(diamond)"Денежный перевод не требуется. Отправьте скриншот алмазов." else "Отправьте документ об оплате."})
         Text(participationAmountLabel(d))
         if(remaining!=Long.MAX_VALUE)Text(scmTr("Осталось: ")+"${remaining/60}:${(remaining%60).toString().padStart(2,'0')}")
-        if(preparing||sending){LinearProgressIndicator(Modifier.fillMaxWidth());Text(if(sending)"Отправка на сервер…" else "Открываем файл…")}
+        if(preparing||sending){LinearProgressIndicator(Modifier.fillMaxWidth());Text(if(sending)scmTr("Отправка на сервер…") else scmTr("Открываем файл…"))}
         preview?.let{GoldReceiptZoom(it.image,if(diamond)"Скриншот алмазов" else "Выбранный чек")}
         if(proofError.isNotBlank())ScmBanner(proofError,true)
         val ready=!busy&&!preparing&&!sending&&remaining>0
@@ -206,11 +206,11 @@ internal fun participationAmountLabel(data:JSONObject):String {
                 val uri=FileProvider.getUriForFile(ctx,"${ctx.packageName}.files",file)
                 cameraUri=uri.toString();camera.launch(uri)
             }catch(_:Exception){cameraPath?.let{File(it).delete()};cameraPath=null;cameraUri=null;proofError="Камера недоступна."}
-        },Modifier.fillMaxWidth(),ready){Text("Сфотографировать $label")}
+        },Modifier.fillMaxWidth(),ready){Text(scmTr("Сфотографировать ")+"$label")}
         if(proof!=null)ScmButton({scope.launch{sendProof()}},Modifier.fillMaxWidth(),ready){Text(scmTr("Отправить на проверку"))}
         if(selected!=null)ScmOutline({clearProof();proofError=""},Modifier.fillMaxWidth(),!sending&&!preparing){Text(scmTr("Удалить выбранный файл"))}
         if(remaining==0L)Text(scmTr("Срок заявки истёк. Проверьте статус участия."))
-        Text(if(diamond)"После отправки дождитесь решения модератора." else "При неопределённом результате не оплачивайте повторно. Проверьте статус заявки.")
+        Text(if(diamond)scmTr("После отправки дождитесь решения модератора.") else scmTr("При неопределённом результате не оплачивайте повторно. Проверьте статус заявки."))
     }}}
 
     }
@@ -237,8 +237,8 @@ internal fun participationAmountLabel(data:JSONObject):String {
     selectedParticipant?.let{r->GoldRosterProfile(r,isStaffRole(role),token){selectedParticipant=null}}
     ownProof?.let{proof->GoldOwnReceiptDialog(ctx,proof){ownProof=null}}
     confirm?.let{(a,p)->ScmDialog(onDismissRequest={confirm=null},title={Text(scmTr("Подтвердить участие"))},text={Text(if(a=="guest_e")"Будет списано ${p.optLong("cost")} Е. Участие не чаще одного раза в 14 суток." else "Будет использован выбранный пропуск.")},confirmButton={ScmButton({confirm=null;scope.launch{operation{goldAction(token,"collections",a,p);changed();load()}}},enabled=!busy){Text(scmTr("Подтвердить"))}},dismissButton={TextButton(onClick={confirm=null}){Text(scmTr("Отмена"))}})}
-    paid?.let{(r,top)->ScmDialog(onDismissRequest={paid=null;quote=null},title={Text(if(top)"Докупка" else "Участие: ${roleLabel(r)}")},text={Column{OutlinedTextField(quantity,{quantity=it.filter(Char::isDigit).take(6)},label={Text(if(r=="donat")"Количество билетов" else "Количество алмазов")},singleLine=true);if(!top)currentRound.optJSONObject("terms")?.let{terms->Text("Минимум: ${terms.optInt(if(r=="donat")"min_tickets" else "min_diamonds")}")};Text(if(r=="ruby")"Количество алмазов и доступность мест проверяются на сервере." else "Цена и доступность проверяются на сервере.")}},confirmButton={ScmButton(enabled=!busy&&quantity.toIntOrNull()?.let{it>0}==true,onClick={scope.launch{operation{val p=base();if(top&&slot==2){p.put("quantity",quantity.toInt());quote=goldAction(token,"payment","topup_quote",p).put("client_topup",true)}else{p.put("role",r).put("amount",quantity.toInt()).put("topup",top);quote=goldAction(token,"payment","quote",p)};paid=null}}}){Text(if(r=="ruby")"Продолжить" else "Рассчитать")}})}
-    quote?.let{q->ScmDialog(onDismissRequest={quote=null},title={Text(scmTr("Условия участия"))},text={Column{Text(q.str("terms"));Text(participationAmountLabel(q));Text(if(q.str("role")=="ruby")"На отправку скриншота — 5 минут." else "На отправку чека — 5 минут.")}},confirmButton={ScmButton(enabled=!busy,onClick={scope.launch{operation{val p=JSONObject(q.toString()).put("consent",true);val top=q.optBoolean("client_topup");if(top)p.put("request_key",UUID.randomUUID().toString().replace("-",""));draft=goldAction(token,"payment",if(top)"topup_begin" else "begin",p);quote=null;load()}}}){Text(scmTr("Согласен · продолжить"))}},dismissButton={TextButton(onClick={quote=null}){Text(scmTr("Отмена"))}})}
+    paid?.let{(r,top)->ScmDialog(onDismissRequest={paid=null;quote=null},title={Text(if(top)"Докупка" else "Участие: ${roleLabel(r)}")},text={Column{OutlinedTextField(quantity,{quantity=it.filter(Char::isDigit).take(6)},label={Text(if(r=="donat")scmTr("Количество билетов") else scmTr("Количество алмазов"))},singleLine=true);if(!top)currentRound.optJSONObject("terms")?.let{terms->Text(scmTr("Минимум: ")+"${terms.optInt(if(r=="donat")"min_tickets" else "min_diamonds")}")};Text(if(r=="ruby")scmTr("Количество алмазов и доступность мест проверяются на сервере.") else scmTr("Цена и доступность проверяются на сервере."))}},confirmButton={ScmButton(enabled=!busy&&quantity.toIntOrNull()?.let{it>0}==true,onClick={scope.launch{operation{val p=base();if(top&&slot==2){p.put("quantity",quantity.toInt());quote=goldAction(token,"payment","topup_quote",p).put("client_topup",true)}else{p.put("role",r).put("amount",quantity.toInt()).put("topup",top);quote=goldAction(token,"payment","quote",p)};paid=null}}}){Text(if(r=="ruby")"Продолжить" else "Рассчитать")}})}
+    quote?.let{q->ScmDialog(onDismissRequest={quote=null},title={Text(scmTr("Условия участия"))},text={Column{Text(q.str("terms"));Text(participationAmountLabel(q));Text(if(q.str("role")=="ruby")scmTr("На отправку скриншота — 5 минут.") else scmTr("На отправку чека — 5 минут."))}},confirmButton={ScmButton(enabled=!busy,onClick={scope.launch{operation{val p=JSONObject(q.toString()).put("consent",true);val top=q.optBoolean("client_topup");if(top)p.put("request_key",UUID.randomUUID().toString().replace("-",""));draft=goldAction(token,"payment",if(top)"topup_begin" else "begin",p);quote=null;load()}}}){Text(scmTr("Согласен · продолжить"))}},dismissButton={TextButton(onClick={quote=null}){Text(scmTr("Отмена"))}})}
 }
 
 @Composable private fun GoldDetailLine(icon:Int,label:String,value:String){

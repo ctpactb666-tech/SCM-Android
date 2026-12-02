@@ -241,7 +241,7 @@ internal data class ScmTileSpec(val title:String,val subtitle:String,val icon:In
         }
         if(token!=null)GoldArtworkLayer(token,slot,Modifier.matchParentSize())
         if(showLabel)Surface(Modifier.align(Alignment.BottomStart).padding(8.dp),shape=RoundedCornerShape(6.dp),color=Color(0xDD06140C),contentColor=GoldLight){
-            Text(if(slot==1)"ДНЕВНОЙ СБОР" else "ВЕЧЕРНИЙ СБОР",Modifier.padding(horizontal=8.dp,vertical=4.dp),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)
+            Text(if(slot==1)scmTr("ДНЕВНОЙ СБОР") else scmTr("ВЕЧЕРНИЙ СБОР"),Modifier.padding(horizontal=8.dp,vertical=4.dp),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)
         }
     }
 }

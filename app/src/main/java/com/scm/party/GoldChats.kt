@@ -260,7 +260,7 @@ import org.json.JSONArray
         val canDelete=chosen.size==selection.size&&chosen.all{isStaffRole(role)||(it.optLong("uid")==uid&&System.currentTimeMillis()/1000.0+serverOffset-it.optDouble("created",0.0)<=172800)}
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             IconButton(onClick={selection=emptySet()}){Icon(painterResource(R.drawable.ic_scm_back),"Отменить выделение")}
-            Text("Выбрано: ${selection.size}",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
+            Text(scmTr("Выбрано: ")+"${selection.size}",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
             IconButton(enabled=!busy&&canDelete,onClick={confirm="delete_many" to body("ids" to JSONArray(selection.toList()))}){Icon(painterResource(R.drawable.ic_scm_delete),"Удалить выбранные",tint=MaterialTheme.colorScheme.error)}
         }
         if(!canDelete)Text(scmTr("Удалять можно свои сообщения не старше 48 часов."),style=MaterialTheme.typography.bodySmall)
@@ -269,7 +269,7 @@ import org.json.JSONArray
         if(!compactHeight&&configuration.screenWidthDp>=340)ScmGoldMedallion(if(room.str("kind")=="support")R.drawable.ic_scm_support else R.drawable.ic_scm_chat,diameter=30)
         Column(Modifier.weight(1f)){
             Text(room.str("title"),style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.secondary,maxLines=1,overflow=TextOverflow.Ellipsis)
-            if(!compactHeight)Text(if(room.has("members_count"))"Участников: ${room.optInt("members_count")}" else if(id=="scm"&&liveConnected)"В реальном времени" else "Текстовый чат",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
+            if(!compactHeight)Text(if(room.has("members_count"))scmTr("Участников: ")+room.optInt("members_count") else scmTr(if(id=="scm"&&liveConnected)"В реальном времени" else "Текстовый чат"),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
         IconButton(onClick={searchOpen=!searchOpen}){Icon(painterResource(R.drawable.ic_scm_search),"Поиск по чату",Modifier.size(20.dp),tint=MaterialTheme.colorScheme.secondary)}
         Box{
@@ -287,7 +287,7 @@ import org.json.JSONArray
     if(error.isNotBlank())Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(error,Modifier.weight(1f),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall);TextButton(onClick={error=""}){Text(scmTr("Закрыть"))}}
     if(searchOpen||query.isNotBlank())Row(verticalAlignment=Alignment.CenterVertically){OutlinedTextField(search,{search=it.take(100)},modifier=Modifier.weight(1f),singleLine=true,placeholder={Text(scmTr("Поиск"))});TextButton(onClick={query=search.trim();before=0}){Text(scmTr("Найти"))}}
     if(query.isNotBlank()||before>0)TextButton(onClick={query="";search="";before=0}){Text(scmTr("К новым сообщениям"))}
-    if(pinned>0)Text("Закреплено: сообщение №$pinned",color=MaterialTheme.colorScheme.secondary)
+    if(pinned>0)Text(scmTr("Закреплено: сообщение №")+"$pinned",color=MaterialTheme.colorScheme.secondary)
     if(next>0)TextButton(onClick={before=next}){Text(scmTr("Предыдущие сообщения"))}
     if(!messagesLoaded&&displayMessages.isEmpty())LinearProgressIndicator(Modifier.fillMaxWidth())
     LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=list,verticalArrangement=Arrangement.spacedBy(4.dp),contentPadding=PaddingValues(vertical=4.dp)){
@@ -370,7 +370,7 @@ import org.json.JSONArray
                     if(rows==null)Text(scmTr("Загрузка журнала…"))else if(rows.isEmpty())Text(scmTr("Записей нет"))
                     rows.orEmpty().forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                         val name=when(r.str("action")){"auto_clear"->"Автоматическая очистка";"clear"->"Очистка чата";"mute"->"Мут";"unmute"->"Снятие мута";"delete"->"Удаление";"pin"->"Закрепление";else->r.str("action")}
-                        Text(name,color=MaterialTheme.colorScheme.secondary);Text("Администратор: ${r.optLong("actor")}",style=MaterialTheme.typography.bodySmall);if(!r.isNull("target"))Text("Объект: ${r.optLong("target")}",style=MaterialTheme.typography.bodySmall)
+                        Text(name,color=MaterialTheme.colorScheme.secondary);Text(scmTr("Администратор: ")+"${r.optLong("actor")}",style=MaterialTheme.typography.bodySmall);if(!r.isNull("target"))Text(scmTr("Объект: ")+"${r.optLong("target")}",style=MaterialTheme.typography.bodySmall)
                         val stamp=r.optDouble("created",0.0);if(stamp>0&&stamp.isFinite())Text(java.text.SimpleDateFormat("dd.MM.yyyy HH:mm",java.util.Locale.getDefault()).format(java.util.Date((stamp*1000).toLong())),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }}}
                 }
