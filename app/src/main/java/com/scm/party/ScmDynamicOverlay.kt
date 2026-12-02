@@ -24,6 +24,7 @@ import kotlin.math.abs
 /** User-started overlay. Three independent touchable windows; never covers the entire game. */
 @SuppressLint("SetTextI18n","ClickableViewAccessibility")
 internal class ScmDynamicOverlay:Service(){
+    companion object{@Volatile var running=false;private set}
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     private lateinit var wm:WindowManager
     private val prefs by lazy{getSharedPreferences("scm_dynamic_overlay",MODE_PRIVATE)}
@@ -50,6 +51,10 @@ internal class ScmDynamicOverlay:Service(){
     private var volume=75
     private var size=42
     private var alphaPercent=90
+    private var panelAlpha=96
+    private var panelWidth=100
+    private var panelHeight=100
+    private var expectedRound=""
     private var mutedTarget=""
     private var slot=1
     private var roster:JSONObject?=null
@@ -67,20 +72,26 @@ internal class ScmDynamicOverlay:Service(){
     private val dim=0xFF93A99B.toInt()
     private val staff get()=verified&&isStaffRole(role)
     private fun dp(value:Int)=(value*resources.displayMetrics.density+.5f).toInt()
-    private fun orientationKey()=if(resources.configuration.orientation==Configuration.ORIENTATION_LANDSCAPE)"landscape" else "portrait"
+    private fun orientationKey()=(if(resources.configuration.orientation==Configuration.ORIENTATION_LANDSCAPE)"landscape" else "portrait")+(if(resources.configuration.screenWidthDp>=600)"_wide" else "_compact")
     private fun positionKey(key:String)="${actor}_${orientationKey()}_${key}"
     private fun loadPosition(){edge=prefs.getString(positionKey("edge"),"top")?.takeIf{it in listOf("top","bottom","left","right")}?: "top";along=prefs.getFloat(positionKey("along"),.5f).coerceIn(0f,1f);px=prefs.getFloat(positionKey("px"),.88f).coerceIn(0f,1f);py=prefs.getFloat(positionKey("py"),.72f).coerceIn(0f,1f)}
     private fun savePosition(){prefs.edit().putString(positionKey("edge"),edge).putFloat(positionKey("along"),along).putFloat(positionKey("px"),px).putFloat(positionKey("py"),py).apply()}
-    private fun store(){prefs.edit().putInt("volume_$actor",volume).putInt("size_$actor",size).putInt("alpha_$actor",alphaPercent).apply()}
+    private fun store(){prefs.edit().putInt("volume_$actor",volume).putInt("size_$actor",size).putInt("alpha_$actor",alphaPercent).putInt("panel_alpha_$actor",panelAlpha).putInt("panel_width_$actor",panelWidth).putInt("panel_height_$actor",panelHeight).apply()}
     override fun onBind(intent:Intent?):IBinder?=null
-    override fun onCreate(){super.onCreate();wm=getSystemService(WindowManager::class.java);val filter=IntentFilter().apply{addAction(Intent.ACTION_SCREEN_OFF);addAction(Intent.ACTION_USER_PRESENT)}
+    override fun onCreate(){super.onCreate();running=true;wm=getSystemService(WindowManager::class.java);val filter=IntentFilter().apply{addAction(Intent.ACTION_SCREEN_OFF);addAction(Intent.ACTION_USER_PRESENT)}
         if(Build.VERSION.SDK_INT>=33)registerReceiver(screen,filter,Context.RECEIVER_NOT_EXPORTED)else @Suppress("DEPRECATION") registerReceiver(screen,filter)
     }
     private val screen=object:BroadcastReceiver(){override fun onReceive(context:Context?,intent:Intent?){when(intent?.action){Intent.ACTION_SCREEN_OFF->{engine?.up();hiding=true;removeWindows()};Intent.ACTION_USER_PRESENT->{hiding=false;if(valid())showWindows()else stopSelf()}}}}
     private fun valid()=token.isNotBlank()&&goldVault(this).read()==token&&Settings.canDrawOverlays(this)
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int{
         if(intent?.action=="stop"){stopSelf();return START_NOT_STICKY}
-        if(engine!=null)return START_NOT_STICKY
+        if(engine!=null||authJob?.isActive==true){
+            if(intent?.action=="show_roster"&&staff&&intent.getLongExtra("actor",0)==actor){
+                val requested=intent.getIntExtra("slot",0)
+                if(requested in 1..2){slot=requested;expectedRound=intent.getStringExtra("round").orEmpty();tab="roster";roster=null;if(!hiding){if(expanded){positionPanel();render()}else openPanel();scope.launch{loadData()}}}
+            }
+            return START_NOT_STICKY
+        }
         token=goldVault(this).read().orEmpty()
         if(!valid()||ContextCompat.checkSelfPermission(this,Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){stopSelf();return START_NOT_STICKY}
         val nm=getSystemService(NotificationManager::class.java)
@@ -100,12 +111,12 @@ internal class ScmDynamicOverlay:Service(){
                     actor=uid;role=nextRole;verified=true
                     if(!staff){roster=null;messages=emptyList();if(tab in listOf("chat","roster"))tab="radio"}
                     if(initial){
-                        volume=prefs.getInt("volume_$actor",75).coerceIn(0,100);size=prefs.getInt("size_$actor",42).coerceIn(32,64);alphaPercent=prefs.getInt("alpha_$actor",90).coerceIn(25,100);loadPosition()
+                        volume=prefs.getInt("volume_$actor",75).coerceIn(0,100);size=prefs.getInt("size_$actor",42).coerceIn(32,64);alphaPercent=prefs.getInt("alpha_$actor",90).coerceIn(25,100);panelAlpha=prefs.getInt("panel_alpha_$actor",96).coerceIn(65,100);panelWidth=prefs.getInt("panel_width_$actor",100).coerceIn(70,100);panelHeight=prefs.getInt("panel_height_$actor",100).coerceIn(70,100);loadPosition()
                         engine=ScmPttEngine(this@ScmDynamicOverlay,token,scope,::radioChanged){stopSelf()}.also{it.volume(volume)}
                         showWindows();engine?.connect()
                     }else if(changedRole&&expanded)render()
                 }catch(e:CancellationException){throw e}catch(e:ApiError){if(e.status==401||e.status==403){stopSelf();return@launch};restrict()}catch(_:Exception){restrict()}
-                delay(15000)
+                delay(30000)
             }
             stopSelf()
         }
@@ -166,7 +177,7 @@ internal class ScmDynamicOverlay:Service(){
     private fun placePtt(){val p=pttParams?:return;val(w,h)=metrics();p.width=dp(size);p.height=dp(size);p.x=(w*px-p.width/2).toInt().coerceIn(0,(w-p.width).coerceAtLeast(0));p.y=(h*py-p.height/2).toInt().coerceIn(0,(h-p.height).coerceAtLeast(0));ptt?.alpha=alphaPercent/100f;place(ptt,p)}
     private fun radioChanged(){
         val e=engine
-        val color=when{e?.connected!=true||!e.mic->dim;e.speakerId==e.ownId&&e.ownId.isNotBlank()->gold;e.speakerId.isNotBlank()->0xFFEB7772.toInt();else->emerald}
+        val color=when{e==null||!e.connected||!e.mic->dim;e.speakerId==e.ownId&&e.ownId.isNotBlank()->gold;e.speakerId.isNotBlank()->0xFFEB7772.toInt();else->emerald}
         ptt?.apply{background=shape(ink,50,color);setTextColor(color);text=if(editPosition)"↕" else if(e?.mic==false)"OFF" else "PTT";contentDescription=if(editPosition)"Переместить PTT" else if(e?.speaker?.isNotBlank()==true)"Говорит: "+e.speaker else "Удерживайте для передачи голоса"}
         speakerStatus?.text=if(e?.speaker?.isNotBlank()==true)"Говорит: "+e.speaker else e?.status.orEmpty()
         if(expanded&&tab=="radio")render()
@@ -176,16 +187,17 @@ internal class ScmDynamicOverlay:Service(){
         val root=column().apply{background=shape(ink,16);setPadding(dp(9),dp(9),dp(9),dp(9))}
         panel=root;expanded=true;panelParams=layoutParams(dp(300),dp(350),staff&&tab=="chat");positionPanel();render();add(root,panelParams!!)
         root.translationX=when(edge){"left"->-dp(40).toFloat();"right"->dp(40).toFloat();else->0f};root.translationY=when(edge){"top"->-dp(40).toFloat();"bottom"->dp(40).toFloat();else->0f}
-        root.alpha=0f;root.animate().alpha(1f).translationX(0f).translationY(0f).setDuration(180).start()
+        root.alpha=0f;root.animate().alpha(panelAlpha/100f).translationX(0f).translationY(0f).setDuration(180).start()
         scope.launch{loadData()}
     }
     private fun positionPanel(){
         val p=panelParams?:return;val(w,h)=metrics();val vertical=edge in listOf("left","right")
         p.width=if(vertical)minOf(dp(310),(w-dp(42)).coerceAtLeast(dp(160))) else minOf(dp(520),(w-dp(12)).coerceAtLeast(dp(160)))
         p.height=minOf(dp(if(vertical)480 else 390),(h-dp(44)).coerceAtLeast(dp(120)))
+        p.width=(p.width*panelWidth/100).coerceAtLeast(dp(160));p.height=(p.height*panelHeight/100).coerceAtLeast(dp(120));panel?.alpha=panelAlpha/100f
         p.x=when(edge){"left"->dp(30);"right"->(w-dp(30)-p.width).coerceAtLeast(0);else->(w*along-p.width/2).toInt().coerceIn(0,(w-p.width).coerceAtLeast(0))}
         p.y=when(edge){"top"->dp(30);"bottom"->(h-dp(30)-p.height).coerceAtLeast(0);else->(h*along-p.height/2).toInt().coerceIn(0,(h-p.height).coerceAtLeast(0))}
-        p.flags=WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or if(staff&&tab=="chat")0 else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        p.flags=WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or (if(staff&&tab=="chat")0 else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
         place(panel,p)
     }
     private fun closePanel(animate:Boolean=false){
@@ -234,22 +246,25 @@ internal class ScmDynamicOverlay:Service(){
             if(staff&&mutedTarget==uid){if(muted)area.addView(button("Снять заглушение"){e.moderate(uid,false);mutedTarget=""})else{area.addView(label("Заглушить на:",11f,dim));val times=row();listOf(10,15,20,30,60).forEach{n->times.addView(button(n.toString()){e.moderate(uid,true,n);mutedTarget=""},LinearLayout.LayoutParams(0,dp(34),1f))};area.addView(times)}}
         }
     }
-    private fun slider(area:LinearLayout,name:String,value:Int,max:Int,changed:(Int)->Unit){
-        val title=label("$name: $value",12f,dim);area.addView(title)
+    private fun slider(area:LinearLayout,name:String,value:Int,max:Int,offset:Int=0,changed:(Int)->Unit){
+        val title=label("$name: "+(value+offset),12f,dim);area.addView(title)
         val seek=SeekBar(this).apply{this.max=max;progress=value;contentDescription=name}
-        seek.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{override fun onProgressChanged(bar:SeekBar?,p:Int,fromUser:Boolean){if(fromUser){title.text="$name: $p";changed(p)}};override fun onStartTrackingTouch(bar:SeekBar?){};override fun onStopTrackingTouch(bar:SeekBar?){} });area.addView(seek)
+        seek.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{override fun onProgressChanged(bar:SeekBar?,p:Int,fromUser:Boolean){if(fromUser){title.text="$name: "+(p+offset);changed(p)}};override fun onStartTrackingTouch(bar:SeekBar?){};override fun onStopTrackingTouch(bar:SeekBar?){} });area.addView(seek)
     }
     private fun renderSettings(area:LinearLayout){
         area.addView(label("Плавающая кнопка PTT",14f,gold))
         area.addView(button(if(editPosition)"✓ Завершить перемещение" else "Переместить PTT"){editPosition=!editPosition;engine?.up();radioChanged();render()})
-        slider(area,"Размер PTT (32–64 dp)",size-32,32){size=it+32;placePtt();store()}
-        slider(area,"Прозрачность PTT",alphaPercent-25,75){alphaPercent=it+25;placePtt();store()}
+        slider(area,"Размер PTT (32–64 dp)",size-32,32,32){size=it+32;placePtt();store()}
+        slider(area,"Прозрачность PTT (%)",alphaPercent-25,75,25){alphaPercent=it+25;placePtt();store()}
         area.addView(button(if(engine?.noise==true)"Шумоподавление ✓" else "Шумоподавление ×"){engine?.let{it.noise=!it.noise};render()})
+        slider(area,"Ширина панели (%)",panelWidth-70,30,70){panelWidth=it+70;positionPanel();store()}
+        slider(area,"Высота панели (%)",panelHeight-70,30,70){panelHeight=it+70;positionPanel();store()}
+        slider(area,"Прозрачность панели (%)",panelAlpha-65,35,65){panelAlpha=it+65;positionPanel();store()}
         area.addView(label("Перетащите выступ SCM к любому краю экрана.",12f,dim))
         area.addView(button("Сбросить положение"){edge="top";along=.5f;px=.88f;py=.72f;savePosition();dockHandle();placePtt();positionPanel()})
     }
     private fun renderRoster(area:LinearLayout){
-        val slots=row();for(n in 1..2)slots.addView(button("Сбор №$n"){slot=n;roster=null;render();scope.launch{loadData()}},LinearLayout.LayoutParams(0,dp(36),1f));area.addView(slots)
+        val slots=row();for(n in 1..2)slots.addView(button("Сбор №$n"){slot=n;expectedRound="";roster=null;render();scope.launch{loadData()}},LinearLayout.LayoutParams(0,dp(36),1f));area.addView(slots)
         val data=roster
         if(data==null||data.str("status")!="active"){area.addView(label("Нет активного списка сбора №$slot",12f,dim));return}
         for(m in data.rows("participants")){
@@ -273,12 +288,12 @@ internal class ScmDynamicOverlay:Service(){
         val selected=tab;val selectedSlot=slot
         try{
             when(selected){
-                "roster"->{val value=goldAction(token,"collections","shortlist",json("slot" to selectedSlot));if(expanded&&staff&&tab==selected&&slot==selectedSlot&&roster?.toString()!=value.toString()){roster=value;render()}}
+                "roster"->{val value=goldAction(token,"collections","shortlist",json("slot" to selectedSlot));if(expanded&&staff&&tab==selected&&slot==selectedSlot&&roster?.toString()!=value.toString()){roster=value;render();if(expectedRound.isNotBlank()&&value.str("status")=="active"&&value.str("round")==expectedRound){GoldOverlayAuto.markOpened(this,actor,selectedSlot,expectedRound);expectedRound=""}}}
                 "chat"->{if(messageInput?.hasFocus()==true)return;val value=goldAction(token,"chat","messages",json("room" to "scm","limit" to 30)).rows("messages");if(expanded&&staff&&tab==selected&&messages.toString()!=value.toString()){messages=value;render()}}
             }
         }catch(e:CancellationException){throw e}catch(e:ApiError){if(e.status==401||e.status==403)restrict()else{error=goldError(e);if(expanded)render()}}catch(e:Exception){error=goldError(e);if(expanded)render()}finally{loading.unlock()}
     }
     private fun removeWindows(){closePanel();handle?.let{runCatching{wm.removeViewImmediate(it)}};ptt?.let{runCatching{wm.removeViewImmediate(it)}};handle=null;handleParams=null;ptt=null;pttParams=null}
     override fun onConfigurationChanged(newConfig:Configuration){super.onConfigurationChanged(newConfig);engine?.up();loadPosition();dockHandle();placePtt();positionPanel();if(expanded)render()}
-    override fun onDestroy(){engine?.disconnect();engine=null;scope.cancel();removeWindows();runCatching{unregisterReceiver(screen)};stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy()}
+    override fun onDestroy(){running=false;engine?.disconnect();engine=null;scope.cancel();removeWindows();runCatching{unregisterReceiver(screen)};stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy()}
 }
