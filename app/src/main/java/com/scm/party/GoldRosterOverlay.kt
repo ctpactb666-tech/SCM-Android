@@ -50,13 +50,14 @@ internal class GoldRosterOverlay:Service(){
     private lateinit var wm:WindowManager
     private val appearance by lazy{getSharedPreferences("scm_appearance",Context.MODE_PRIVATE)}
     private var style=ScmStyle.EMERALD
+    private fun tr(value:String)=ScmTranslation.translate(value,ScmTranslation.saved(this))
     private val gold get()=style.accent.toArgb()
     private val ink get()=style.panel.toArgb()
     private val ground get()=style.background.toArgb()
     private val foregroundText get()=style.text.toArgb()
     private val muted get()=style.muted.toArgb()
     private val themeListener=SharedPreferences.OnSharedPreferenceChangeListener{_,key->
-        if(key=="style"){style=ScmStyle.from(appearance.getString("style",null));fill()}
+        if(key=="style"||key=="language"){style=ScmStyle.from(appearance.getString("style",null));fill()}
     }
     private val screenReceiver=object:BroadcastReceiver(){override fun onReceive(context:Context?,intent:Intent?){if(intent?.action==Intent.ACTION_SCREEN_OFF)stopSelf()}}
     override fun onBind(intent:Intent?)=null
@@ -135,7 +136,7 @@ internal class GoldRosterOverlay:Service(){
     private fun allowed()=GoldOverlayPreference.enabled(this,actor)&&Settings.canDrawOverlays(this)&&session!=null&&goldVault(this).read()==session&&!getSystemService(KeyguardManager::class.java).isKeyguardLocked
     private fun dp(n:Int)=(n*resources.displayMetrics.density+.5f).toInt()
     private fun border(bg:Int,r:Int=12)=GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,if(style==ScmStyle.EMERALD)intArrayOf(if(bg==ink)0xFF1C3C26.toInt() else bg,bg,ground) else intArrayOf(bg,bg)).apply{cornerRadius=dp(r).toFloat();setStroke(dp(1),gold)}
-    private fun label(text:String,size:Float=14f,color:Int=foregroundText)=TextView(this).apply{this.text=text;textSize=size;setTextColor(color);setPadding(dp(4),dp(4),dp(4),dp(4))}
+    private fun label(text:String,size:Float=14f,color:Int=foregroundText)=TextView(this).apply{this.text=tr(text);textSize=size;setTextColor(color);setPadding(dp(4),dp(4),dp(4),dp(4))}
     private fun scaledDp(n:Int)=dp((n*textPercent/100f).toInt().coerceAtLeast(1))
     private fun scaledLabel(text:String,size:Float,color:Int=foregroundText)=label(text,size*textPercent/100f,color).also{scaledTexts.add(it to size);it.includeFontPadding=false;it.setPadding(scaledDp(2),scaledDp(1),scaledDp(2),scaledDp(1))}
     private fun applyCardScale(){
@@ -259,7 +260,7 @@ internal class GoldRosterOverlay:Service(){
         for(kind in listOf("donat","ruby","guest")){
             val group=visible.filter{it.str("role")==kind};if(group.isEmpty())continue
             val all=rows.filter{it.str("role")==kind}
-            val heading=when(kind){"donat"->"ДИЛЕРЫ";"ruby"->"СПОНСОРЫ";else->"ГОСТИ"}
+            val heading=tr(when(kind){"donat"->"ДИЛЕРЫ";"ruby"->"СПОНСОРЫ";else->"ГОСТИ"})
             val headingRow=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL;background=border(ink,8);setPadding(dp(6),dp(3),dp(6),dp(3))}
             val emblem=ImageView(this).apply{setImageResource(when(kind){"donat"->R.drawable.ic_scm_ticket;"ruby"->R.drawable.ic_scm_crown;else->R.drawable.ic_scm_guests});setColorFilter(gold);contentDescription=null}
             headingRow.addView(emblem,LinearLayout.LayoutParams(dp(19),dp(19)))

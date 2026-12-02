@@ -263,7 +263,7 @@ import org.json.JSONArray
             Text("Выбрано: ${selection.size}",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
             IconButton(enabled=!busy&&canDelete,onClick={confirm="delete_many" to body("ids" to JSONArray(selection.toList()))}){Icon(painterResource(R.drawable.ic_scm_delete),"Удалить выбранные",tint=MaterialTheme.colorScheme.error)}
         }
-        if(!canDelete)Text("Удалять можно свои сообщения не старше 48 часов.",style=MaterialTheme.typography.bodySmall)
+        if(!canDelete)Text(scmTr("Удалять можно свои сообщения не старше 48 часов."),style=MaterialTheme.typography.bodySmall)
     }else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
         if(id!="scm")IconButton(onClick=back){Icon(painterResource(R.drawable.ic_scm_back),"Назад",Modifier.size(20.dp),tint=MaterialTheme.colorScheme.secondary)}
         if(!compactHeight&&configuration.screenWidthDp>=340)ScmGoldMedallion(if(room.str("kind")=="support")R.drawable.ic_scm_support else R.drawable.ic_scm_chat,diameter=30)
@@ -275,20 +275,20 @@ import org.json.JSONArray
         Box{
             IconButton(onClick={roomMenu=true}){Icon(painterResource(R.drawable.ic_scm_more),"Меню чата",Modifier.size(21.dp),tint=MaterialTheme.colorScheme.secondary)}
             DropdownMenu(expanded=roomMenu,onDismissRequest={roomMenu=false}){
-                DropdownMenuItem(text={Text("Сменить фон")},onClick={roomMenu=false;backgroundMenu=true})
-                DropdownMenuItem(text={Text("Размер текста")},leadingIcon={Text("Aa",color=MaterialTheme.colorScheme.secondary)},onClick={roomMenu=false;appearance=true})
-                if(isStaffRole(role))DropdownMenuItem(text={Text("Модерация чата")},leadingIcon={Icon(painterResource(R.drawable.ic_scm_staff),null,tint=MaterialTheme.colorScheme.secondary)},enabled=!busy,onClick={roomMenu=false;moderation=true;moderationTab=0})
-                if(isStaffRole(role)&&room.str("kind") in listOf("public","closed","private")&&id!="scm")DropdownMenuItem(text={Text("Настройки комнаты")},onClick={roomMenu=false;manage=true})
+                DropdownMenuItem(text={Text(scmTr("Сменить фон"))},onClick={roomMenu=false;backgroundMenu=true})
+                DropdownMenuItem(text={Text(scmTr("Размер текста"))},leadingIcon={Text("Aa",color=MaterialTheme.colorScheme.secondary)},onClick={roomMenu=false;appearance=true})
+                if(isStaffRole(role))DropdownMenuItem(text={Text(scmTr("Модерация чата"))},leadingIcon={Icon(painterResource(R.drawable.ic_scm_staff),null,tint=MaterialTheme.colorScheme.secondary)},enabled=!busy,onClick={roomMenu=false;moderation=true;moderationTab=0})
+                if(isStaffRole(role)&&room.str("kind") in listOf("public","closed","private")&&id!="scm")DropdownMenuItem(text={Text(scmTr("Настройки комнаты"))},onClick={roomMenu=false;manage=true})
             }
         }
     }
-    if(backgroundMenu)ScmDialog(onDismissRequest={backgroundMenu=false},title={Text("Оформление чата")},text={Column{ScmStyleChoices(chatStyle){changeChatStyle(it);backgroundMenu=false};TextButton(onClick={changeChatStyle(null);backgroundMenu=false}){Text("Как в приложении")}}},confirmButton={TextButton(onClick={backgroundMenu=false}){Text("Закрыть")}})
-    if(appearance)ScmDialog(onDismissRequest={appearance=false},title={Text("Размер текста чата")},text={Column{Text("${textSize.toInt()} sp");Slider(value=textSize,onValueChange={textSize=it},valueRange=12f..24f,steps=11,onValueChangeFinished={chatPrefs.edit().putFloat("size",textSize).apply()});Text("Пример сообщения SCM",fontSize=textSize.sp)}},confirmButton={TextButton(onClick={chatPrefs.edit().putFloat("size",textSize).apply();appearance=false}){Text("Готово")}})
-    if(error.isNotBlank())Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(error,Modifier.weight(1f),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall);TextButton(onClick={error=""}){Text("Закрыть")}}
-    if(searchOpen||query.isNotBlank())Row(verticalAlignment=Alignment.CenterVertically){OutlinedTextField(search,{search=it.take(100)},modifier=Modifier.weight(1f),singleLine=true,placeholder={Text("Поиск")});TextButton(onClick={query=search.trim();before=0}){Text("Найти")}}
-    if(query.isNotBlank()||before>0)TextButton(onClick={query="";search="";before=0}){Text("К новым сообщениям")}
+    if(backgroundMenu)ScmDialog(onDismissRequest={backgroundMenu=false},title={Text(scmTr("Оформление чата"))},text={Column{ScmStyleChoices(chatStyle){changeChatStyle(it);backgroundMenu=false};TextButton(onClick={changeChatStyle(null);backgroundMenu=false}){Text(scmTr("Как в приложении"))}}},confirmButton={TextButton(onClick={backgroundMenu=false}){Text(scmTr("Закрыть"))}})
+    if(appearance)ScmDialog(onDismissRequest={appearance=false},title={Text(scmTr("Размер текста чата"))},text={Column{Text("${textSize.toInt()} sp");Slider(value=textSize,onValueChange={textSize=it},valueRange=12f..24f,steps=11,onValueChangeFinished={chatPrefs.edit().putFloat("size",textSize).apply()});Text(scmTr("Пример сообщения SCM"),fontSize=textSize.sp)}},confirmButton={TextButton(onClick={chatPrefs.edit().putFloat("size",textSize).apply();appearance=false}){Text(scmTr("Готово"))}})
+    if(error.isNotBlank())Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(error,Modifier.weight(1f),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall);TextButton(onClick={error=""}){Text(scmTr("Закрыть"))}}
+    if(searchOpen||query.isNotBlank())Row(verticalAlignment=Alignment.CenterVertically){OutlinedTextField(search,{search=it.take(100)},modifier=Modifier.weight(1f),singleLine=true,placeholder={Text(scmTr("Поиск"))});TextButton(onClick={query=search.trim();before=0}){Text(scmTr("Найти"))}}
+    if(query.isNotBlank()||before>0)TextButton(onClick={query="";search="";before=0}){Text(scmTr("К новым сообщениям"))}
     if(pinned>0)Text("Закреплено: сообщение №$pinned",color=MaterialTheme.colorScheme.secondary)
-    if(next>0)TextButton(onClick={before=next}){Text("Предыдущие сообщения")}
+    if(next>0)TextButton(onClick={before=next}){Text(scmTr("Предыдущие сообщения"))}
     if(!messagesLoaded&&displayMessages.isEmpty())LinearProgressIndicator(Modifier.fillMaxWidth())
     LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=list,verticalArrangement=Arrangement.spacedBy(4.dp),contentPadding=PaddingValues(vertical=4.dp)){
         if(messagesLoaded&&displayMessages.isEmpty())item(key="empty-chat"){Column(Modifier.fillMaxWidth().padding(vertical=24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){Icon(painterResource(R.drawable.ic_scm_chat),null,Modifier.size(36.dp),tint=GoldMid);Text(if(query.isNotBlank())"Ничего не найдено" else "Пока нет сообщений",style=MaterialTheme.typography.titleSmall);Text(if(query.isNotBlank())"Попробуйте другой запрос" else "Напишите первое сообщение",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}
@@ -314,8 +314,8 @@ import org.json.JSONArray
                         if(time>0&&time.isFinite())Text(java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).format(java.util.Date((time*1000).toLong()))+(if(!m.isNull("edited"))" · изм." else "")+(if(m.optBoolean("failed"))" · Не отправлено" else if(m.optBoolean("pending"))(if(m.str("client_key")==sendingKey)" · Отправка" else " · В очереди") else if(own)" · ✓" else ""),Modifier.align(Alignment.End),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=(textSize*.75f).coerceIn(10f,16f).sp)
                         if(m.optBoolean("failed")){
                             Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                                if(!m.optBoolean("expired"))TextButton(onClick={saveOutbox(outbox.map{if(it.str("client_key")==m.str("client_key"))JSONObject(it.toString()).apply{remove("failed")} else it})}){Text("Повторить")}
-                                TextButton(onClick={saveOutbox(outbox.filter{it.str("client_key")!=m.str("client_key")})}){Text("Убрать")}
+                                if(!m.optBoolean("expired"))TextButton(onClick={saveOutbox(outbox.map{if(it.str("client_key")==m.str("client_key"))JSONObject(it.toString()).apply{remove("failed")} else it})}){Text(scmTr("Повторить"))}
+                                TextButton(onClick={saveOutbox(outbox.filter{it.str("client_key")!=m.str("client_key")})}){Text(scmTr("Убрать"))}
                             }
                         }
                     }
@@ -354,8 +354,8 @@ import org.json.JSONArray
                 }
             })
     }
-    confirm?.let{(a,p)->ScmDialog(onDismissRequest={confirm=null},title={Text(when(a){"delete_many"->"Удалить выбранные сообщения?";"clear"->"Очистить весь выбранный чат?";"delete_room"->"Удалить комнату навсегда?";"archive"->"Скрыть комнату для всех?";else->"Подтвердите действие"})},text={Text(if(a=="delete_room")"Сообщения, реакции и участники комнаты будут удалены. Восстановление из приложения невозможно." else "Действие будет применено на сервере к этой комнате.")},confirmButton={ScmButton({confirm=null;scope.launch{action(a,p)}}){Text("Подтвердить")}},dismissButton={TextButton(onClick={confirm=null}){Text("Отмена")}})}
-    if(moderation&&isStaffRole(role))ScmDialog(onDismissRequest={moderation=false},title={Text("Модерация чата")},text={
+    confirm?.let{(a,p)->ScmDialog(onDismissRequest={confirm=null},title={Text(when(a){"delete_many"->"Удалить выбранные сообщения?";"clear"->"Очистить весь выбранный чат?";"delete_room"->"Удалить комнату навсегда?";"archive"->"Скрыть комнату для всех?";else->"Подтвердите действие"})},text={Text(if(a=="delete_room")"Сообщения, реакции и участники комнаты будут удалены. Восстановление из приложения невозможно." else "Действие будет применено на сервере к этой комнате.")},confirmButton={ScmButton({confirm=null;scope.launch{action(a,p)}}){Text(scmTr("Подтвердить"))}},dismissButton={TextButton(onClick={confirm=null}){Text(scmTr("Отмена"))}})}
+    if(moderation&&isStaffRole(role))ScmDialog(onDismissRequest={moderation=false},title={Text(scmTr("Модерация чата"))},text={
         Column(Modifier.fillMaxWidth().heightIn(max=420.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()),verticalArrangement=Arrangement.spacedBy(7.dp)){
             ScmTabStrip(listOf("Сообщения","Участники","Журнал"),moderationTab){tab->moderationTab=tab;if(tab==2){audit=null;scope.launch{try{audit=goldAction(token,"chat","audit",body()).rows("audit")}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}}}}
             when(moderationTab){
@@ -376,6 +376,6 @@ import org.json.JSONArray
                 }
             }
         }
-    },confirmButton={TextButton(onClick={moderation=false}){Text("Закрыть")}})
-    if(manage){var name by remember{mutableStateOf(room.str("title"))};var desc by remember{mutableStateOf(room.str("description"))};var member by remember{mutableStateOf("")};ScmDialog(onDismissRequest={manage=false},title={Text("Настройки комнаты")},text={Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())){if(role=="superadmin"){OutlinedTextField(name,{name=it.take(100)},label={Text("Название")});TextButton(onClick={scope.launch{action("rename",body("title" to name))}}){Text("Сохранить название")};OutlinedTextField(desc,{desc=it.take(500)},label={Text("Описание")});TextButton(onClick={scope.launch{action("room_details",body("description" to desc))}}){Text("Сохранить описание")};OutlinedTextField(member,{member=it},label={Text("Telegram ID участника")});Row{TextButton(enabled=member.toLongOrNull()!=null,onClick={scope.launch{action("members",body("uid" to member.toLong(),"add" to true))}}){Text("Добавить")};TextButton(enabled=member.toLongOrNull()!=null,onClick={scope.launch{action("members",body("uid" to member.toLong(),"add" to false))}}){Text("Исключить")}};TextButton(onClick={manage=false;confirm="archive" to body()}){Text("Скрыть комнату")}};TextButton(onClick={manage=false;confirm="delete_room" to body("confirm" to true)}){Text("Удалить комнату",color=MaterialTheme.colorScheme.error)}}},confirmButton={TextButton(onClick={manage=false}){Text("Закрыть")}})}
+    },confirmButton={TextButton(onClick={moderation=false}){Text(scmTr("Закрыть"))}})
+    if(manage){var name by remember{mutableStateOf(room.str("title"))};var desc by remember{mutableStateOf(room.str("description"))};var member by remember{mutableStateOf("")};ScmDialog(onDismissRequest={manage=false},title={Text(scmTr("Настройки комнаты"))},text={Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())){if(role=="superadmin"){OutlinedTextField(name,{name=it.take(100)},label={Text("Название")});TextButton(onClick={scope.launch{action("rename",body("title" to name))}}){Text("Сохранить название")};OutlinedTextField(desc,{desc=it.take(500)},label={Text("Описание")});TextButton(onClick={scope.launch{action("room_details",body("description" to desc))}}){Text("Сохранить описание")};OutlinedTextField(member,{member=it},label={Text("Telegram ID участника")});Row{TextButton(enabled=member.toLongOrNull()!=null,onClick={scope.launch{action("members",body("uid" to member.toLong(),"add" to true))}}){Text("Добавить")};TextButton(enabled=member.toLongOrNull()!=null,onClick={scope.launch{action("members",body("uid" to member.toLong(),"add" to false))}}){Text("Исключить")}};TextButton(onClick={manage=false;confirm="archive" to body()}){Text("Скрыть комнату")}};TextButton(onClick={manage=false;confirm="delete_room" to body("confirm" to true)}){Text("Удалить комнату",color=MaterialTheme.colorScheme.error)}}},confirmButton={TextButton(onClick={manage=false}){Text(scmTr("Закрыть"))}})}
 }

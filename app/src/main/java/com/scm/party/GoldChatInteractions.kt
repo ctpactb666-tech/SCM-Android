@@ -132,7 +132,7 @@ import org.json.JSONObject
 @Composable internal fun GoldMessageHeader(own:Boolean,name:String,role:String,online:Boolean,textSize:Float){
     Row(Modifier.fillMaxWidth().testTag("scm_message_header"),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
         Column(Modifier.weight(1f,fill=false)){
-            if(own)Text("Вы",color=MaterialTheme.colorScheme.secondary,fontSize=(textSize*.82f).coerceIn(11f,19f).sp,fontWeight=FontWeight.SemiBold)
+            if(own)Text(scmTr("Вы"),color=MaterialTheme.colorScheme.secondary,fontSize=(textSize*.82f).coerceIn(11f,19f).sp,fontWeight=FontWeight.SemiBold)
             else ScmName(name,role)
             if(online&&!own)Text("онлайн",color=Color(0xFF71E9A1),style=MaterialTheme.typography.labelSmall,fontSize=(textSize*.75f).coerceIn(10f,16f).sp)
         }
@@ -149,7 +149,7 @@ import org.json.JSONObject
                 textStyle=MaterialTheme.typography.bodyMedium.copy(color=color,fontSize=textSize.sp,lineHeight=(textSize*1.28f).sp),
                 cursorBrush=SolidColor(MaterialTheme.colorScheme.secondary),maxLines=if(compactHeight)2 else 4,
                 decorationBox={inner->Box(Modifier.fillMaxWidth().padding(horizontal=3.dp,vertical=6.dp),contentAlignment=Alignment.CenterStart){
-                    if(input.isEmpty())Text("Сообщение…",fontSize=textSize.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    if(input.isEmpty())Text(scmTr("Сообщение…"),fontSize=textSize.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     inner()
                 }})
             IconButton(modifier=Modifier.size(48.dp),enabled=canSend&&input.isNotBlank(),onClick=onSend,

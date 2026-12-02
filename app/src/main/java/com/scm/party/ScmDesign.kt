@@ -139,8 +139,8 @@ internal fun ScmActionTile(title: String, subtitle: String, icon: Int, enabled: 
         Row(Modifier.then(if(light)Modifier else Modifier.background(emeraldFill()).scmPanelLight()).heightIn(min=52.dp).padding(horizontal=11.dp,vertical=8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             ScmGoldMedallion(icon,diameter=40)
             Column(Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall, color=if(enabled)c.onSurface else c.onSurfaceVariant)
-                if(subtitle.isNotBlank())Text(subtitle, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                Text(scmTr(title), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall, color=if(enabled)c.onSurface else c.onSurfaceVariant)
+                if(subtitle.isNotBlank())Text(scmTr(subtitle), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
             }
             Icon(painterResource(R.drawable.ic_scm_arrow), null, Modifier.size(20.dp), tint = if (enabled) c.secondary else c.onSurfaceVariant.copy(alpha = .38f))
         }
@@ -210,10 +210,10 @@ private fun ScmBurgerMenu(page:ScmPage,role:String?,busy:Boolean,canRefresh:Bool
             }
         }
         DropdownMenu(expanded=menuOpen,onDismissRequest={menuOpen=false},containerColor=colors.surface){
-            DropdownMenuItem(text={Text("Панель администратора")},leadingIcon={ScmGlyph(R.drawable.ic_scm_staff)},onClick={menuOpen=false;onStaffMode(false)})
-            if(role=="superadmin")DropdownMenuItem(text={Text("Панель суперадмина")},leadingIcon={ScmGlyph(R.drawable.ic_scm_crown)},onClick={menuOpen=false;onStaffMode(true)})
+            DropdownMenuItem(text={Text(scmTr("Панель администратора"))},leadingIcon={ScmGlyph(R.drawable.ic_scm_staff)},onClick={menuOpen=false;onStaffMode(false)})
+            if(role=="superadmin")DropdownMenuItem(text={Text(scmTr("Панель суперадмина"))},leadingIcon={ScmGlyph(R.drawable.ic_scm_crown)},onClick={menuOpen=false;onStaffMode(true)})
             HorizontalDivider(color=colors.secondary.copy(alpha=.3f))
-            DropdownMenuItem(text={Text("Обновить данные",color=colors.onSurface)},leadingIcon={ScmGlyph(R.drawable.ic_scm_refresh)},enabled=canRefresh&&!busy,onClick={menuOpen=false;onRefresh()})
+            DropdownMenuItem(text={Text(scmTr("Обновить данные"),color=colors.onSurface)},leadingIcon={ScmGlyph(R.drawable.ic_scm_refresh)},enabled=canRefresh&&!busy,onClick={menuOpen=false;onRefresh()})
         }
     }
 }
@@ -238,7 +238,7 @@ internal fun ScmFloatingNavigation(page:ScmPage,busy:Boolean,unreadChats:Int,onP
                     .testTag("scm_nav_"+item.name).heightIn(min=49.dp).padding(horizontal=2.dp,vertical=4.dp),
                     horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
                     CompositionLocalProvider(LocalContentColor provides tint){ScmNavIcon(item,unreadChats,selected)}
-                    Text(item.label,color=if(selected)colors.secondary else colors.onSurfaceVariant,style=MaterialTheme.typography.labelSmall,
+                    Text(scmTr(item.label),color=if(selected)colors.secondary else colors.onSurfaceVariant,style=MaterialTheme.typography.labelSmall,
                         textAlign=TextAlign.Center,maxLines=2,overflow=TextOverflow.Ellipsis)
                 }
             }
@@ -266,7 +266,7 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
                 if(onBack!=null)IconButton(onClick=onBack){Icon(painterResource(R.drawable.ic_scm_back),"Назад",tint=colors.secondary)}
                 else if(connected&&isStaffRole(role))ScmBurgerMenu(page,role,busy,canRefresh,unreadChats,onPage,onRefresh,onStaffMode) else ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(36.dp))
                 Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                    if(screenTitle!=null){Text(screenTitle,Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=colors.onSurface,maxLines=2,textAlign=TextAlign.Center)}else{Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(22.dp));Text("SCM Party", style = if(configuration.screenWidthDp<360)MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, fontFamily=FontFamily.Serif,fontWeight = FontWeight.Bold, color = colors.secondary,maxLines=1,overflow=TextOverflow.Ellipsis)};ScmServerStatus(serverOnline)}
+                    if(screenTitle!=null){Text(scmTr(screenTitle),Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=colors.onSurface,maxLines=2,textAlign=TextAlign.Center)}else{Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(22.dp));Text("SCM Party", style = if(configuration.screenWidthDp<360)MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, fontFamily=FontFamily.Serif,fontWeight = FontWeight.Bold, color = colors.secondary,maxLines=1,overflow=TextOverflow.Ellipsis)};ScmServerStatus(serverOnline)}
                 }
                 if (connected && isStaffRole(role) && screenTitle!=null && onBack!=null)ScmBurgerMenu(page,role,busy,canRefresh,unreadChats,onPage,onRefresh,onStaffMode)
                 if (connected && screenTitle==null) ScmHeaderActions({openScmMainTopic(ctx)},onNotifications)
@@ -295,8 +295,8 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
 @Composable
 internal fun ScmSection(title: String, subtitle: String = "") {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-        if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(scmTr(title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+        if (subtitle.isNotBlank()) Text(scmTr(subtitle), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -345,7 +345,7 @@ internal fun ScmProfile(data: JSONObject, token: String?) {
 internal fun ScmPill(label: String, positive: Boolean = false) {
     val c = MaterialTheme.colorScheme
     Surface(color = if (positive) c.primaryContainer else c.secondaryContainer, contentColor = if(positive) c.onPrimaryContainer else c.onSecondaryContainer, shape = RoundedCornerShape(50)) {
-        Text(label, Modifier.padding(horizontal = 10.dp, vertical = 5.dp), style = MaterialTheme.typography.labelMedium)
+        Text(scmTr(label), Modifier.padding(horizontal = 10.dp, vertical = 5.dp), style = MaterialTheme.typography.labelMedium)
     }
 }
 
@@ -529,7 +529,7 @@ internal fun ScmRoleCard(title: String, subtitle: String, availability: String, 
                 }
                 Column(Modifier.weight(1f)) {
                     Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    if(subtitle.isNotBlank())Text(subtitle, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                    if(subtitle.isNotBlank())Text(scmTr(subtitle), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
                 }
             }
             Text(availability, color = if (available) c.primary else c.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
@@ -567,8 +567,8 @@ internal fun ScmSettingSwitch(title: String, subtitle: String, checked: Boolean,
     ScmCard(Modifier.fillMaxWidth()) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.SemiBold)
-                if(subtitle.isNotBlank())Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(scmTr(title), fontWeight = FontWeight.SemiBold)
+                if(subtitle.isNotBlank())Text(scmTr(subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Switch(checked = checked, onCheckedChange = onChange, colors = SwitchDefaults.colors(checkedThumbColor=GoldLight, checkedTrackColor=Color(0xFF236B43), checkedBorderColor=GoldMid, uncheckedThumbColor=Color(0xFF9CADA1), uncheckedTrackColor=Color(0xFF26392E), uncheckedBorderColor=GoldDeep))
         }

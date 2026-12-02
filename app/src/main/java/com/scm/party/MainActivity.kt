@@ -303,6 +303,7 @@ class MainActivity : FragmentActivity() {
             val appearance=remember { getSharedPreferences("scm_appearance",Context.MODE_PRIVATE) }
             var style by remember{mutableStateOf(ScmStyle.from(appearance.getString("style",null)))}
             var chatOverride by remember{mutableStateOf(appearance.getString("chat_style",null))}
+            var language by remember{mutableStateOf(ScmTranslation.saved(this))}
             val light=style==ScmStyle.WHITE
             var motion by remember { mutableStateOf(appearance.getBoolean("motion",true)) }
             SideEffect {
@@ -312,7 +313,7 @@ class MainActivity : FragmentActivity() {
                 }
             }
             ScmTheme(style) {
-                CompositionLocalProvider(LocalScmMotion provides (motion&&foreground),LocalScmStyleChange provides {s:ScmStyle->style=s;appearance.edit().putString("style",s.name).apply()},LocalScmChatStyle provides chatOverride?.let{ScmStyle.from(it)},LocalScmChatStyleChange provides {s:ScmStyle?->chatOverride=s?.name;appearance.edit().putString("chat_style",chatOverride).apply()}){
+                CompositionLocalProvider(LocalScmLanguage provides language,LocalScmLanguageChange provides {l:ScmLanguage->language=l;appearance.edit().putString("language",l.name).apply()},LocalScmMotion provides (motion&&foreground),LocalScmStyleChange provides {s:ScmStyle->style=s;appearance.edit().putString("style",s.name).apply()},LocalScmChatStyle provides chatOverride?.let{ScmStyle.from(it)},LocalScmChatStyleChange provides {s:ScmStyle?->chatOverride=s?.name;appearance.edit().putString("chat_style",chatOverride).apply()}){
                     GoldParty(vault, foreground, goldNotice, {seq->if(goldNotice?.sequence==seq)goldNotice=null}, staffAccess, staffAuthMessage, ::authenticateStaff, ::lockStaff, { uid -> staffPinRevision;staffPins.has(uid) }, ::submitStaffPin, BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)==BiometricManager.BIOMETRIC_SUCCESS, getSystemService(android.app.KeyguardManager::class.java)?.isDeviceSecure==true, motion, { enabled -> motion=enabled;appearance.edit().putBoolean("motion",enabled).apply() })
                 }
             }

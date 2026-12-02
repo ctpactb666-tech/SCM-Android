@@ -265,7 +265,7 @@ internal data class ScmTileSpec(val title:String,val subtitle:String,val icon:In
     Box(modifier.heightIn(min=48.dp).clip(shape).background(Brush.verticalGradient(listOf(Color(0xFF213B22).copy(alpha=selection),Color(0xFF122517).copy(alpha=selection))))
         .border(1.dp,if(active)GoldMid else Color.Transparent,shape).selectable(selected=active,enabled=enabled,role=Role.Tab,interactionSource=interaction,indication=null,onClick=onClick)
         .then(scmPress(interaction)).padding(horizontal=3.dp,vertical=7.dp),contentAlignment=Alignment.Center){
-        Text(title,color=if(!enabled)Color(0xFF9DA99F)else if(active)GoldLight else Color(0xFFF0F2E9),textAlign=TextAlign.Center,
+        Text(scmTr(title),color=if(!enabled)Color(0xFF9DA99F)else if(active)GoldLight else Color(0xFFF0F2E9),textAlign=TextAlign.Center,
             fontWeight=if(active)FontWeight.Bold else FontWeight.Medium,style=MaterialTheme.typography.labelMedium)
     }
 }
@@ -277,7 +277,7 @@ internal data class ScmTileSpec(val title:String,val subtitle:String,val icon:In
         Row(Modifier.background(emeraldFill()).padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
             ScmGoldMedallion(icon,diameter=43)
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
-                Text(title,color=GoldLight,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleMedium)
+                Text(scmTr(title),color=GoldLight,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleMedium)
                 Text(subtitle,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if(unread>0) Badge(containerColor=GoldMid,contentColor=Color(0xFF211600)){Text(if(unread>99)"99+" else unread.toString())}

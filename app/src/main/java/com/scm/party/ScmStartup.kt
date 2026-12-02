@@ -30,14 +30,14 @@ internal fun ScmStartup(foreground: Boolean, connecting:Boolean=false) {
                 Image(painterResource(R.drawable.scm_logo),"SCM Party",Modifier.size(if(compact)96.dp else 218.dp).clip(CircleShape))
                 Text("SCM Party",color=GoldLight,fontFamily=FontFamily.Serif,fontWeight=FontWeight.Bold,
                     style=if(compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge)
-                Text("Официальное приложение сообщества\nSunday City Mafia",color=Color(0xFFF1F5EF),
+                Text(scmTr("Официальное приложение сообщества")+"\nSunday City Mafia",color=Color(0xFFF1F5EF),
                     textAlign=TextAlign.Center,style=MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(if(compact)2.dp else 18.dp))
-                Text(if(connecting)"Подключение к серверу…" else "Загрузка…",color=GoldLight,style=MaterialTheme.typography.labelLarge)
+                Text(scmTr(if(connecting)"Подключение к серверу…" else "Загрузка…"),color=GoldLight,style=MaterialTheme.typography.labelLarge)
                 val track=Modifier.fillMaxWidth(.7f).height(9.dp).border(1.dp,metalEdge(),RoundedCornerShape(20.dp)).padding(2.dp)
                 if(foreground&&LocalScmMotion.current)LinearProgressIndicator(modifier=track,color=GoldMid,trackColor=Color(0xFF173224))
                 else Box(track.background(Color(0xFF173224),RoundedCornerShape(20.dp)))
-                if(connecting)Text("Проверяем сессию и загружаем профиль",color=Color(0xFFB7CFBE),style=MaterialTheme.typography.bodySmall,textAlign=TextAlign.Center)
+                if(connecting)Text(scmTr("Проверяем сессию и загружаем профиль"),color=Color(0xFFB7CFBE),style=MaterialTheme.typography.bodySmall,textAlign=TextAlign.Center)
             }
         }
     }
