@@ -12,6 +12,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -243,10 +244,9 @@ class GoldEmeraldUiTest {
                 ScmServerStatus(true)
                 ScmServerStatus(false)
                 ScmBrandHeader("Главная")
-                ScmTileGrid(listOf(
-                    ScmTileSpec("Мероприятия","Розыгрыши и Mega Party",R.drawable.ic_scm_gold_calendar){target="events"},
-                    ScmTileSpec("Рейтинг","Лидеры",R.drawable.ic_scm_ranking){target="people"},
-                    ScmTileSpec("Профиль","Мои данные",R.drawable.ic_scm_gold_profile){target="profile"}))
+                ScmActionTile("Мероприятия","Анонсы SCM Party",R.drawable.ic_scm_gold_calendar){target="events"}
+                ScmActionTile("Рейтинг","Лидеры и статистика игроков",R.drawable.ic_scm_ranking){target="people"}
+                ScmActionTile("Мой профиль","Мои данные и игровые аккаунты",R.drawable.ic_scm_gold_profile){target="profile"}
                 ScmActionTile("Оформление","Gold Emerald",R.drawable.ic_scm_settings){target="appearance"}
             }
         }}}
@@ -263,6 +263,8 @@ class GoldEmeraldUiTest {
         rule.runOnIdle{assertEquals("events",target)}
         rule.onNodeWithText("Рейтинг").performScrollTo().performClick()
         rule.runOnIdle{assertEquals("people",target)}
+        rule.onNodeWithText("Мой профиль").performScrollTo().performClick()
+        rule.runOnIdle{assertEquals("profile",target)}
         shot("04-main-tiles")
         rule.onNodeWithText("Оформление").performScrollTo().performClick()
         rule.runOnIdle{assertEquals("appearance",target)}
@@ -362,7 +364,7 @@ class GoldEmeraldUiTest {
             GoldEntryFrame("applications"){GoldApplicationCard(JSONObject(r.toString()).put("warning_level",if(warned)1 else 0),role,true,{clicked="review"},{clicked="preview"},{clicked="warn";warned=true})}
         }}}
         rule.onNodeWithText("Подтверждена").assertExists()
-        rule.onNodeWithText("Проверена модератором: Модератор SCM").assertExists()
+        rule.onNodeWithText("Принята модератором: Модератор SCM").assertExists()
         rule.onNodeWithText("Выговор").assertDoesNotExist()
         rule.onNodeWithText("Открыть чек").performScrollTo().performClick()
         rule.runOnIdle{assertEquals("preview",clicked);role="superadmin"}
