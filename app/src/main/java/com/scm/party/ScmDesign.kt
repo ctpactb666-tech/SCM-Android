@@ -189,10 +189,10 @@ private fun openScmMainTopic(ctx:android.content.Context){
 
 @Composable internal fun ScmHeaderActions(onTelegram:()->Unit,onNotifications:()->Unit,onOverlay:(()->Unit)?=null){
     val tint=MaterialTheme.colorScheme.secondary
+    if(onOverlay!=null)IconButton(onClick=onOverlay,modifier=Modifier.size(44.dp)){Icon(painterResource(R.drawable.ic_scm_overlay_launch),scmTr("Игровой оверлей"),Modifier.size(23.dp),tint=tint)}
     IconButton(onClick=onTelegram){
         Icon(painterResource(R.drawable.ic_scm_telegram),"Основной чат SCM в Telegram",Modifier.size(24.dp),tint=tint)
     }
-    if(onOverlay!=null)IconButton(onClick=onOverlay,modifier=Modifier.size(44.dp)){Icon(painterResource(R.drawable.ic_scm_overlay_launch),scmTr("Игровой оверлей"),Modifier.size(23.dp),tint=tint)}
     IconButton(onClick=onNotifications){
         Icon(painterResource(R.drawable.ic_scm_notification),"Уведомления и разрешения",Modifier.size(24.dp),tint=tint)
     }
