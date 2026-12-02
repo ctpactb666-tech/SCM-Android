@@ -26,6 +26,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.io.File
+import java.security.MessageDigest
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.URL
@@ -78,14 +82,69 @@ private suspend fun setAvatar(context: Context, token: String, uri: Uri): JSONOb
     return JSONObject(avatarRequest(token, "POST", bytes = raw).toString(Charsets.UTF_8))
 }
 
+/** Versioned, private avatar cache, shared by every avatar in the authenticated session.
+ * The server issues a new avatar_ref on replacement; unchanged images are never re-fetched.
+ * Do not persist bearer credentials, expose images outside app storage, or back them up. */
+internal object ScmAvatarCache {
+    private const val DISK_LIMIT=64L*1024*1024
+    private val locks=Array(32){Mutex()}
+    private val diskLock=Any()
+    private val memory=object:android.util.LruCache<String,Bitmap>(12*1024*1024){
+        override fun sizeOf(key:String,value:Bitmap)=value.allocationByteCount
+    }
+    private fun sessionKey(token:String)=MessageDigest.getInstance("SHA-256").digest(token.toByteArray(Charsets.UTF_8)).joinToString(""){"%02x".format(it.toInt() and 255)}
+    private fun root(ctx:Context)=File(ctx.noBackupFilesDir,"scm_avatars_v1")
+    private fun trim(root:File){
+        val entries=root.walkTopDown().filter{it.isFile&&it.name.endsWith(".img")}.sortedBy{it.lastModified()}.toList()
+        var bytes=entries.sumOf{it.length()}
+        for(file in entries){if(bytes<=DISK_LIMIT)break;val length=file.length();if(file.delete())bytes-=length}
+    }
+    suspend fun load(ctx:Context,token:String,ref:String):Bitmap?=withContext(Dispatchers.IO){
+        require(avatarRefPattern.matches(ref))
+        val namespace=sessionKey(token)
+        val cacheKey="$namespace:$ref"
+        val lock=locks[(cacheKey.hashCode() and Int.MAX_VALUE)%locks.size]
+        lock.withLock{
+            memory.get(cacheKey)?.let{return@withLock it}
+            val dir=File(root(ctx),namespace)
+            val file=File(dir,"$ref.img")
+            val local=synchronized(diskLock){
+                if(file.isFile&&file.length() in 1L..(128L*1024)){
+                    BitmapFactory.decodeFile(file.path)?.also{file.setLastModified(System.currentTimeMillis())}
+                }else null
+            }
+            if(local!=null){memory.put(cacheKey,local);return@withLock local}
+            val raw=avatarRequest(token,"GET",ref)
+            val photo=BitmapFactory.decodeByteArray(raw,0,raw.size)?:return@withLock null
+            synchronized(diskLock){
+                // If the user logged out while the network request was running, do not restore the cache.
+                if(goldVault(ctx).read()==token){
+                    runCatching{
+                        dir.mkdirs()
+                        val temp=File.createTempFile("avatar-",".tmp",dir)
+                        try{temp.writeBytes(raw);if(!temp.renameTo(file))file.writeBytes(raw)}finally{temp.delete()}
+                        file.setLastModified(System.currentTimeMillis())
+                        trim(root(ctx))
+                    }
+                    memory.put(cacheKey,photo)
+                }
+            }
+            photo
+        }
+    }
+    fun clear(ctx:Context){
+        synchronized(diskLock){memory.evictAll();root(ctx).deleteRecursively()}
+    }
+}
+
 @Composable
 internal fun ScmAvatar(token: String?, ref: String?, size: Dp = 40.dp, fallback: Int = R.drawable.ic_scm_profile) {
+    val context=LocalContext.current
     key(token, ref) {
         val bitmap by produceState<Bitmap?>(null) {
             if (token != null && ref != null && avatarRefPattern.matches(ref)) {
                 try {
-                    val raw = avatarRequest(token, "GET", ref)
-                    value = withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(raw, 0, raw.size) }
+                    value = ScmAvatarCache.load(context.applicationContext,token,ref)
                 } catch (e: CancellationException) { throw e } catch (_: Exception) { value = null }
             }
         }

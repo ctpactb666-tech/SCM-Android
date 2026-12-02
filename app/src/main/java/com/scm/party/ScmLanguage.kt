@@ -750,6 +750,7 @@ internal object ScmTranslation{
         "Статус чека уточняется" to ("Receipt status is being checked" to "Статус чека уточнюється"),
         "Если уже оплатили, просто приложите чек. Не оплачивайте повторно." to ("If you have already paid, attach the receipt. Do not pay again." to "Якщо вже сплатили, просто додайте чек. Не сплачуйте повторно."),
         "Другой игровой профиль. Переключите профиль для действий." to ("Different game profile. Switch profiles to take action." to "Інший ігровий профіль. Перемкніть профіль для виконання дій."),
+        "Ебалы" to ("E-points" to "Єбали"),
         "Код ошибки" to ("Error code" to "Код помилки")
     )
     fun translate(value:String,lang:ScmLanguage):String{

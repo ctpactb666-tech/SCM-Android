@@ -329,7 +329,7 @@ internal fun ScmBalance(data: JSONObject) {
         Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Surface(shape = RoundedCornerShape(50), color = c.secondaryContainer) { Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) { ScmGlyph(R.drawable.ic_scm_coins) } }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(scmTr("Е-баланс"), style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant)
+                Text(scmTr("Ебалы"), style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant)
                 Text(if (data.isNull("balance")) "Недоступен" else "${data.optString("balance")} Е", style = MaterialTheme.typography.headlineMedium, color = c.secondary, fontWeight = FontWeight.Bold)
                 Text(scmTr("Общий баланс Android и Telegram"), style = MaterialTheme.typography.bodySmall)
             }

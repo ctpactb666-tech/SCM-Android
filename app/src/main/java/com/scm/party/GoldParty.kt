@@ -84,7 +84,7 @@ import org.json.JSONObject
     }
     val profile=home?.optJSONObject("profile")
     val role=profile?.str("role")
-    fun clear(){runCatching{GoldArtworkCache(ctx).clearAll()};if(actorId>0){val old=actorId;GoldChatOutbox.clear(ctx,old);runCatching{GoldChatCache(ctx).use{it.clear(old)}}};notice?.let{consumeNotice(it.sequence)};chatFocus=null;ctx.stopService(Intent(ctx,GoldRosterOverlay::class.java));artworkRequest=null;artworkSelection=null;lockStaff();actorId=0;unreadChats=0;vault.clear();GoldPush.clear(ctx);token=null;home=null;verified=false;challenge=null;page=ScmPage.HOME;sub="";slot=0;error=""}
+    fun clear(){runCatching{GoldArtworkCache(ctx).clearAll()};if(actorId>0){val old=actorId;GoldChatOutbox.clear(ctx,old);runCatching{GoldChatCache(ctx).use{it.clear(old)}}};notice?.let{consumeNotice(it.sequence)};chatFocus=null;ctx.stopService(Intent(ctx,GoldRosterOverlay::class.java));artworkRequest=null;artworkSelection=null;lockStaff();actorId=0;unreadChats=0;vault.clear();ScmAvatarCache.clear(ctx);GoldPush.clear(ctx);token=null;home=null;verified=false;challenge=null;page=ScmPage.HOME;sub="";slot=0;error=""}
     suspend fun logout(){val current=token;busy=true;logoutNotice="";clear();try{if(current!=null)gold("/auth/logout",current,JSONObject())}catch(e:CancellationException){throw e}catch(e:Exception){logoutNotice="Вы вышли на этом устройстве. Сервер не подтвердил завершение сеанса."}finally{busy=false}}
     suspend fun refresh(collectionOnly:Boolean=false){
         val current=token?:return
@@ -337,8 +337,8 @@ import org.json.JSONObject
     val passes=data?.optJSONArray("passes")?.length()?.toString()?:if(failure.isBlank())"Загрузка…" else "Недоступно"
     BoxWithConstraints(Modifier.fillMaxWidth()){
         val compact=stacked||maxWidth<280.dp||LocalDensity.current.fontScale>1.3f
-        if(compact)Column(verticalArrangement=Arrangement.spacedBy(8.dp)){GoldMetric("Баланс",balance,R.drawable.ic_scm_coins,Modifier.fillMaxWidth());GoldMetric("Пропуска",passes,R.drawable.ic_scm_ticket,Modifier.fillMaxWidth())}
-        else Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){GoldMetric("Баланс",balance,R.drawable.ic_scm_coins,Modifier.weight(1f));GoldMetric("Пропуска",passes,R.drawable.ic_scm_ticket,Modifier.weight(1f))}
+        if(compact)Column(verticalArrangement=Arrangement.spacedBy(8.dp)){GoldMetric("Ебалы",balance,R.drawable.ic_scm_coins,Modifier.fillMaxWidth());GoldMetric("Пропуска",passes,R.drawable.ic_scm_ticket,Modifier.fillMaxWidth())}
+        else Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){GoldMetric("Ебалы",balance,R.drawable.ic_scm_coins,Modifier.weight(1f));GoldMetric("Пропуска",passes,R.drawable.ic_scm_ticket,Modifier.weight(1f))}
     }
     if(failure.isNotBlank())ScmBanner(if(data!=null)"Последние полученные данные. Обновление временно недоступно." else failure,true)
 }
@@ -477,7 +477,7 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
     Text(scmTr("Профиль загружен:"),Modifier.fillMaxWidth(),textAlign=TextAlign.Center,color=MaterialTheme.colorScheme.onSurfaceVariant)
     val balance=wallet?.takeIf{it.has("balance")&&!it.isNull("balance")}?.let{java.text.NumberFormat.getIntegerInstance(java.util.Locale("ru","RU")).format(it.optLong("balance"))+" Е"}?:if(walletError.isBlank())"Загрузка…" else "Недоступно"
     val passes=wallet?.optJSONArray("passes")?.length()?.let{"$it шт."}?:if(walletError.isBlank())"Загрузка…" else "Недоступно"
-    listOf(Triple(R.drawable.ic_scm_profile,"Игрок",name.ifBlank{"—"}),Triple(R.drawable.ic_scm_crown,"Роль",role),Triple(R.drawable.ic_scm_coins,"Баланс",balance),Triple(R.drawable.ic_scm_ticket,"Пропуски",passes)).forEach{(icon,label,value)->
+    listOf(Triple(R.drawable.ic_scm_profile,"Игрок",name.ifBlank{"—"}),Triple(R.drawable.ic_scm_crown,"Роль",role),Triple(R.drawable.ic_scm_coins,"Ебалы",balance),Triple(R.drawable.ic_scm_ticket,"Пропуски",passes)).forEach{(icon,label,value)->
         ScmCard(Modifier.fillMaxWidth()){
             Row(Modifier.padding(horizontal=12.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
                 ScmGlyph(icon,Modifier.size(24.dp))
