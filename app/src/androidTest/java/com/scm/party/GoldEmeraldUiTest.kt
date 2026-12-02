@@ -41,6 +41,35 @@ class GoldEmeraldUiTest {
         }
     }
 
+    @Test fun languageChangesLiveWithLongLabelsOnNarrowScreens(){
+        assertEquals("Home",ScmTranslation.translate("Главная",ScmLanguage.EN))
+        assertEquals("Головна",ScmTranslation.translate("Главная",ScmLanguage.UK))
+        assertEquals("Collection #1 starts in 15 min.",ScmTranslation.format("До сбора №%1\$d осталось %2\$d мин.",ScmLanguage.EN,1,15))
+        assertEquals("До збору №2 залишилося 5 хв.",ScmTranslation.format("До сбора №%1\$d осталось %2\$d мин.",ScmLanguage.UK,2,5))
+        assertEquals("@SCM_TEST_123",ScmTranslation.translate("@SCM_TEST_123",ScmLanguage.EN))
+        var language by mutableStateOf(ScmLanguage.EN)
+        var selected by mutableIntStateOf(0)
+        rule.setContent{
+            ScmTheme(false){
+                CompositionLocalProvider(LocalScmLanguage provides language){
+                    Column(Modifier.width(220.dp)){
+                        ScmSection("Управление сборами","Заявки на сборы")
+                        ScmTabStrip(listOf("Ожидающие, принятые и отклонённые","Архив чеков"),selected){selected=it}
+                    }
+                }
+            }
+        }
+        rule.onNodeWithText("Manage collections").assertIsDisplayed()
+        rule.onNodeWithText("Receipt archive").assertIsDisplayed().performClick()
+        rule.runOnIdle{assertEquals(1,selected);language=ScmLanguage.UK}
+        rule.onNodeWithText("Керування зборами").assertIsDisplayed()
+        rule.onNodeWithText("Архів чеків").assertIsDisplayed()
+        rule.onNodeWithText("Очікують, прийняті та відхилені").assertIsDisplayed()
+        rule.onNodeWithText("Manage collections").assertDoesNotExist()
+        rule.runOnIdle{language=ScmLanguage.RU}
+        rule.onNodeWithText("Управление сборами").assertIsDisplayed()
+    }
+
     @Test fun overlayDemoLocalOnlyAndControls(){
         assertEquals(1f,receiptZoomScale(.5f),0.001f)
         assertEquals(6f,receiptZoomScale(9f),0.001f)
