@@ -96,14 +96,47 @@ internal class ScmPttEngine(
             }
         }
         val q=Channel<ByteArray>(5,BufferOverflow.DROP_OLDEST);frames=q
+        startPlayback(q)
+    }
+    private var playbackCleanup:Job?=null
+    private fun startPlayback(q:Channel<ByteArray>){
+        if(!active||testMode||playback?.isActive==true)return
         playback=scope.launch(Dispatchers.IO){
             var track:AudioTrack?=null
             try{
-                val buffer=max(AudioTrack.getMinBufferSize(16000,AudioFormat.CHANNEL_OUT_MONO,AudioFormat.ENCODING_PCM_16BIT),8192)
-                track=AudioTrack.Builder().setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).setAudioFormat(AudioFormat.Builder().setSampleRate(16000).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()).setBufferSizeInBytes(buffer).setTransferMode(AudioTrack.MODE_STREAM).build()
-                track.play()
-                for(data in q){track.setVolume(output);track.write(data,0,data.size)}
-            }catch(e:CancellationException){throw e}catch(_:Exception){}finally{runCatching{track?.stop()};track?.release()}
+                // Do not occupy an audio output when the radio is silent.
+                while(isActive){
+                    val first=q.receiveCatching().getOrNull()?:break
+                    try{
+                        val buffer=max(AudioTrack.getMinBufferSize(16000,AudioFormat.CHANNEL_OUT_MONO,AudioFormat.ENCODING_PCM_16BIT),8192)
+                        track=AudioTrack.Builder().setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).setAudioFormat(AudioFormat.Builder().setSampleRate(16000).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()).setBufferSizeInBytes(buffer).setTransferMode(AudioTrack.MODE_STREAM).build()
+                        check(track.state==AudioTrack.STATE_INITIALIZED)
+                        track.play()
+                        var data:ByteArray?=first
+                        while(isActive&&data!=null){
+                            val frame=data
+                            track.setVolume(output)
+                            val written=track.write(frame,0,frame.size)
+                            if(written<0)break
+                            data=withTimeoutOrNull(450){q.receiveCatching().getOrNull()}
+                        }
+                    }finally{runCatching{track?.stop()};track?.release();track=null}
+                }
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){android.util.Log.w("SCMRadio","Radio playback failed",e)}
+            finally{runCatching{track?.stop()};track?.release()}
+        }
+    }
+    private fun stopPlayback(){
+        playback?.let{it.cancel();playbackCleanup=it};playback=null
+        frames?.let{q->while(q.tryReceive().isSuccess){}}
+    }
+    private fun resumePlayback(){
+        val old=playbackCleanup
+        val test=testJob
+        scope.launch{
+            old?.join();test?.join()
+            if(active&&!testMode)frames?.let{startPlayback(it)}
         }
     }
     private fun handle(o:JSONObject){
@@ -125,10 +158,12 @@ internal class ScmPttEngine(
     fun up(){if(testMode){testHeld=false;return};val wasHeld=held;held=false;stopCapture();if(wasHeld||speakerId==ownId&&ownId.isNotBlank())send("ptt_stop")}
     @SuppressLint("MissingPermission")
     private fun captureStart(){
-        if(recording.getAndSet(true))return
+        if(testMode||testJob?.isActive==true||recording.getAndSet(true))return
         val ws=socket?:run{recording.set(false);return}
         val epoch=captureEpoch.incrementAndGet()
+        val previous=captureCleanup
         capture=scope.launch(Dispatchers.IO){
+            previous?.join()
             var rec:AudioRecord?=null;var suppress:NoiseSuppressor?=null
             try{
                 val buffer=max(AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT),4096)
@@ -138,13 +173,14 @@ internal class ScmPttEngine(
                 if(noise&&NoiseSuppressor.isAvailable())suppress=runCatching{NoiseSuppressor.create(recorder.audioSessionId)?.apply{enabled=true}}.getOrNull()
                 if(captureEpoch.get()!=epoch)return@launch
                 recorder.startRecording()
+                check(recorder.recordingState==AudioRecord.RECORDSTATE_RECORDING){"Микрофон не запущен"}
                 val b=ByteArray(640)
                 while(isActive&&captureEpoch.get()==epoch&&recording.get()){
                     val n=recorder.read(b,0,b.size)
                     if(n<0)break
                     if(n>0&&captureEpoch.get()==epoch&&recording.get()&&ws.queueSize()<32000&&!ws.send(b.toByteString(0,n)))break
                 }
-            }catch(_:Exception){}finally{
+            }catch(e:CancellationException){throw e}catch(e:Exception){android.util.Log.w("SCMRadio","PTT capture failed",e);scope.launch{if(captureEpoch.get()==epoch){status="Микрофон: "+(e.message?.take(80)?:"ошибка записи");changed()}}}finally{
                 runCatching{rec?.stop()};suppress?.release();rec?.release()
                 scope.launch{if(captureEpoch.get()==epoch){recording.set(false);up();changed()}}
             }
@@ -153,54 +189,46 @@ internal class ScmPttEngine(
     private fun stopCapture(){captureEpoch.incrementAndGet();recording.set(false);capture?.let{it.cancel();captureCleanup=it};capture=null}
     fun toggleTest(){
         if(testMode){cancelTest();return}
-        up();testMode=true;testStatus="Удерживайте микрофон и произнесите «раз, два»"
-        frames?.let{q->while(q.tryReceive().isSuccess){}}
+        up()
+        testMode=true
+        stopPlayback()
+        testStatus="Удерживайте микрофон и произнесите «раз, два»"
         changed()
     }
     fun cancelTest(){
-        testHeld=false;testMode=false;testJob?.cancel();testStatus="";changed()
+        val wasTest=testMode
+        testHeld=false;testMode=false;testJob?.cancel();testStatus=""
+        if(wasTest){resumePlayback();changed()}
     }
     @SuppressLint("MissingPermission")
     private fun testDown(){
         if(!testMode||testJob?.isActive==true)return
         if(ContextCompat.checkSelfPermission(context,Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){testStatus="Нет разрешения микрофона";changed();return}
-        testHeld=true;testStatus="Запись… отпустите для прослушивания";changed()
+        testHeld=true;testStatus="Подготовка микрофона…";changed()
         val previous=captureCleanup
+        val oldPlayback=playbackCleanup
         testJob=scope.launch{
+            var stage="Запись"
             try{
-                previous?.join()
-                val pcm=withContext(Dispatchers.IO){
-                    val result=java.io.ByteArrayOutputStream()
-                    val buffer=max(AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT),4096)
-                    val rec=AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION,16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,buffer)
-                    try{
-                        check(rec.state==AudioRecord.STATE_INITIALIZED)
-                        if(!testHeld)return@withContext ByteArray(0)
-                        rec.startRecording()
-                        val frame=ByteArray(640)
-                        while(isActive&&testHeld&&result.size()<256000){
-                            val n=rec.read(frame,0,frame.size)
-                            if(n<0)error("AudioRecord read failed")
-                            if(n>0)result.write(frame,0,n)
-                        }
-                        result.toByteArray()
-                    }finally{runCatching{rec.stop()};rec.release()}
+                previous?.join();oldPlayback?.join()
+                if(!testHeld){testStatus="Удерживайте микрофон дольше";changed();return@launch}
+                val clip=withContext(Dispatchers.IO){
+                    ScmMicLoopback.record({testHeld}) {
+                        scope.launch{if(testMode&&testHeld){testStatus="Запись… отпустите для прослушивания";changed()}}
+                    }
                 }
                 testHeld=false
-                if(pcm.size<3200){testStatus="Слишком короткая запись. Повторите.";changed();return@launch}
+                if(clip.samples.size<clip.rate/5){testStatus="Слишком короткая запись. Повторите.";changed();return@launch}
+                if(clip.peak<8){testStatus="Микрофон не передал звук. Проверьте системный доступ и другие приложения.";changed();return@launch}
+                stage="Воспроизведение"
                 testStatus="Воспроизведение вашей записи…";changed()
-                withContext(Dispatchers.IO){
-                    val track=AudioTrack.Builder().setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).setAudioFormat(AudioFormat.Builder().setSampleRate(16000).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()).setBufferSizeInBytes(max(pcm.size,AudioTrack.getMinBufferSize(16000,AudioFormat.CHANNEL_OUT_MONO,AudioFormat.ENCODING_PCM_16BIT))).setTransferMode(AudioTrack.MODE_STATIC).build()
-                    try{
-                        check(track.state==AudioTrack.STATE_INITIALIZED)
-                        check(track.write(pcm,0,pcm.size)==pcm.size)
-                        track.setVolume(output);track.play()
-                        delay(pcm.size*1000L/32000+150L)
-                    }finally{runCatching{track.stop()};track.release()}
-                }
+                withContext(Dispatchers.IO){ScmMicLoopback.play(clip,output.coerceAtLeast(.5f))}
                 testStatus="Проверка завершена. Слышно ваш голос?";changed()
             }catch(e:CancellationException){throw e}
-            catch(_:Exception){testStatus="Не удалось записать или воспроизвести звук";changed()}
+            catch(e:Exception){
+                android.util.Log.w("SCMRadio","Local microphone test: "+stage,e)
+                if(testMode){testStatus=stage+": "+(e.message?.take(100)?:e.javaClass.simpleName);changed()}
+            }
             finally{testHeld=false}
         }
     }
@@ -208,5 +236,5 @@ internal class ScmPttEngine(
         if(connected&&isStaffRole(role))send(if(mute)"mute" else "unmute","user_id" to uid,"minutes" to minutes)
     }
     private fun resetConnection(){held=false;stopCapture();connected=false;speaker="";speakerId="";ownId="";members=emptyList();role="user";changed()}
-    fun disconnect(){cancelTest();active=false;up();generation++;runner?.cancel();runner=null;socket?.cancel();socket=null;frames?.close();frames=null;playback?.cancel();playback=null;status="Отключено";resetConnection()}
+    fun disconnect(){active=false;cancelTest();up();generation++;runner?.cancel();runner=null;socket?.cancel();socket=null;frames?.close();stopPlayback();frames=null;status="Отключено";resetConnection()}
 }
