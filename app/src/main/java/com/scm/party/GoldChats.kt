@@ -30,7 +30,13 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 import org.json.JSONArray
 
-@Composable internal fun ColumnScope.GoldChats(token:String,role:String?,foreground:Boolean,supportOnly:Boolean=false){
+@Composable internal fun ColumnScope.GoldChats(token:String,role:String?,foreground:Boolean,supportOnly:Boolean=false,actorId:Long=0,onBack:()->Unit={}){
+    if(!supportOnly){
+        if(actorId<=0){LinearProgressIndicator(Modifier.fillMaxWidth());return}
+        val common=remember(token){json("id" to "scm","kind" to "public","title" to "SCM CHAT")}
+        key(token,actorId){GoldRoom(token,common,actorId,role,foreground,onBack,{})}
+        return
+    }
     var rooms by remember(token,supportOnly){mutableStateOf<List<JSONObject>>(emptyList())};var loaded by remember(token){mutableStateOf(false)};var active by remember(token,supportOnly){mutableStateOf<JSONObject?>(null)};var uid by remember(token){mutableLongStateOf(0)};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var create by remember{mutableStateOf(false)};var archived by remember{mutableStateOf<List<JSONObject>?>(null)};var deleteArchived by remember{mutableStateOf<JSONObject?>(null)};val scope=rememberCoroutineScope()
     suspend fun load(){val r=goldAction(token,"chat","rooms").rows("rooms");rooms=r;loaded=true;active?.let{a->active=r.firstOrNull{it.str("id")==a.str("id")}}}
     LaunchedEffect(token,foreground){if(!foreground)return@LaunchedEffect;while(true){try{uid=goldAction(token,"chat","profile").optLong("uid");goldAction(token,"chat","heartbeat");load();error=""}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)};delay(15000)}}
@@ -44,12 +50,9 @@ import org.json.JSONArray
         if(!loaded)item{LinearProgressIndicator(Modifier.fillMaxWidth())}
         if(!supportOnly&&common!=null)item(key="scm"){common?.let{r->ScmRoomTile("SCM CHAT","Общий чат участников",R.drawable.ic_scm_chat,r.optInt("unread"),!busy){active=r}}}
         if(supportOnly)item(key="support"){ScmRoomTile("Поддержка","Личное обращение к администрации",R.drawable.ic_scm_support,ownSupport?.optInt("unread")?:0,!busy){scope.launch{busy=true;try{val id=goldAction(token,"chat","support").str("room");load();active=rooms.firstOrNull{it.str("id")==id}}catch(e:Exception){error=goldError(e)}finally{busy=false}}}}
-        if(!supportOnly&&role=="superadmin")item(key="staff-actions"){Column(verticalArrangement=Arrangement.spacedBy(6.dp)){if(role=="superadmin"){ScmButton({create=true},Modifier.fillMaxWidth()){Text("+ Создать комнату")};ScmOutline({scope.launch{try{archived=goldAction(token,"chat","archived_rooms").rows("rooms")}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}}},Modifier.fillMaxWidth()){Text("Скрытые комнаты")}}}}
         items(rooms.filter{if(supportOnly)it.str("kind")=="support"&&it.str("id")!=ownSupport?.str("id") else it.str("id")!="scm"&&it.str("kind")!="support"},key={it.str("id")}){r->ScmRoomTile(if(r.str("kind")=="support")"Поддержка · ${r.optLong("owner")}" else r.str("title"),r.str("description").ifBlank{when(r.str("kind")){"closed"->"Закрытая комната";"private"->"Личная комната";"support"->"Обращение";else->"Общий чат"}},when(r.str("kind")){"support"->R.drawable.ic_scm_support;"private","closed"->R.drawable.ic_scm_lock;else->R.drawable.ic_scm_chat},r.optInt("unread"),!busy){active=r}}
     }
-    archived?.let{rows->ScmDialog(onDismissRequest={archived=null},title={Text("Скрытые комнаты")},text={Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())){if(rows.isEmpty())Text("Нет скрытых комнат");rows.forEach{r->ScmOutline({deleteArchived=r;archived=null},Modifier.fillMaxWidth()){Text("Удалить: ${r.str("title")}")}}}},confirmButton={TextButton(onClick={archived=null}){Text("Закрыть")}})}
-    deleteArchived?.let{r->ScmDialog(onDismissRequest={deleteArchived=null},title={Text("Удалить скрытую комнату?")},text={Text("Комната «${r.str("title")}» и её сообщения будут удалены для всех.")},confirmButton={ScmButton({deleteArchived=null;scope.launch{try{goldAction(token,"chat","delete_room",json("room" to r.str("id"),"confirm" to true));load()}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}}}){Text("Удалить")}},dismissButton={TextButton(onClick={deleteArchived=null}){Text("Отмена")}})}
-    if(create){var name by remember{mutableStateOf("")};var kind by remember{mutableStateOf("public")};var members by remember{mutableStateOf("")};ScmDialog(onDismissRequest={if(!busy)create=false},title={Text("Создать комнату")},text={Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){OutlinedTextField(name,{name=it.take(100)},label={Text("Название")});listOf("public" to "Публичная","closed" to "Закрытая","private" to "Личная").forEach{(k,label)->Row(verticalAlignment=Alignment.CenterVertically){RadioButton(kind==k,{kind=k});Text(label)}};OutlinedTextField(members,{members=it},label={Text("Telegram ID участников через запятую")})}},confirmButton={ScmButton(enabled=!busy&&name.isNotBlank(),onClick={scope.launch{busy=true;try{val ids=if(members.isBlank())emptyList()else members.split(',').map{it.trim().toLong().also{v->require(v>0)}};val id=goldAction(token,"chat","create",json("title" to name.trim(),"kind" to kind,"members" to JSONArray(ids))).str("room");load();active=rooms.firstOrNull{it.str("id")==id};create=false}catch(e:Exception){error=goldError(e)}finally{busy=false}}}){Text("Создать")}})}
+
 }
 @Composable private fun ColumnScope.GoldRoom(token:String,room:JSONObject,uid:Long,role:String?,foreground:Boolean,back:()->Unit,changed:()->Unit){
     val id=room.str("id");val scope=rememberCoroutineScope();var messages by remember{mutableStateOf<List<JSONObject>>(emptyList())};var pinned by remember{mutableLongStateOf(0)};var input by rememberSaveable(id){mutableStateOf("")};var reply by remember{mutableStateOf<JSONObject?>(null)};var edit by remember{mutableStateOf<JSONObject?>(null)};var selected by remember{mutableStateOf<JSONObject?>(null)};var search by remember{mutableStateOf("")};var searchOpen by rememberSaveable(id){mutableStateOf(false)};var query by remember{mutableStateOf("")};var before by remember{mutableLongStateOf(0)};var next by remember{mutableLongStateOf(0)};var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var confirm by remember{mutableStateOf<Pair<String,JSONObject>?>(null)};var manage by remember{mutableStateOf(false)};var audit by remember{mutableStateOf<List<JSONObject>?>(null)};var moderation by remember{mutableStateOf(false)};var moderationTab by remember{mutableIntStateOf(0)};val list=rememberLazyListState()
@@ -139,12 +142,13 @@ import org.json.JSONArray
         } else previousLast=0
     }
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
-        IconButton(onClick=back){Icon(painterResource(R.drawable.ic_scm_back),"Назад",Modifier.size(20.dp),tint=GoldLight)}
+        if(id!="scm")IconButton(onClick=back){Icon(painterResource(R.drawable.ic_scm_back),"Назад",Modifier.size(20.dp),tint=GoldLight)}
         if(!compactHeight&&configuration.screenWidthDp>=340)ScmGoldMedallion(if(room.str("kind")=="support")R.drawable.ic_scm_support else R.drawable.ic_scm_chat,diameter=30)
         Column(Modifier.weight(1f)){
             Text(room.str("title"),style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.secondary,maxLines=1,overflow=TextOverflow.Ellipsis)
             if(!compactHeight)Text(if(room.has("members_count"))"Участников: ${room.optInt("members_count")}" else "Текстовый чат",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
+        if(isStaffRole(role)&&id=="scm")IconButton(onClick={moderation=true;moderationTab=0}){Icon(painterResource(R.drawable.ic_scm_moderation),"Модерация SCM CHAT",Modifier.size(22.dp),tint=GoldLight)}
         IconButton(onClick={searchOpen=!searchOpen}){Icon(painterResource(R.drawable.ic_scm_search),"Поиск по чату",Modifier.size(20.dp),tint=GoldLight)}
         Box{
             IconButton(onClick={roomMenu=true}){Icon(painterResource(R.drawable.ic_scm_more),"Меню чата",Modifier.size(21.dp),tint=GoldLight)}

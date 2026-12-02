@@ -196,7 +196,7 @@ internal fun ScmServerStatus(online:Boolean){
 }
 
 @Composable
-private fun ScmBurgerMenu(page:ScmPage,role:String?,busy:Boolean,canRefresh:Boolean,unreadChats:Int,onPage:(ScmPage)->Unit,onRefresh:()->Unit){
+private fun ScmBurgerMenu(page:ScmPage,role:String?,busy:Boolean,canRefresh:Boolean,unreadChats:Int,onPage:(ScmPage)->Unit,onRefresh:()->Unit,onStaffMode:(Boolean)->Unit){
     var menuOpen by remember { mutableStateOf(false) }
     val colors=MaterialTheme.colorScheme
     Box {
@@ -206,10 +206,8 @@ private fun ScmBurgerMenu(page:ScmPage,role:String?,busy:Boolean,canRefresh:Bool
             }
         }
         DropdownMenu(expanded=menuOpen,onDismissRequest={menuOpen=false},containerColor=colors.surface){
-            val items=if(isStaffRole(role))mainNavigation()+ScmPage.STAFF else mainNavigation()
-            items.forEach { item ->
-                DropdownMenuItem(text={Text(item.label,color=if(item==page)colors.secondary else colors.onSurface)},leadingIcon={ScmGlyph(pageIcon(item))},onClick={menuOpen=false;onPage(item)})
-            }
+            DropdownMenuItem(text={Text("Панель администратора")},leadingIcon={ScmGlyph(R.drawable.ic_scm_staff)},onClick={menuOpen=false;onStaffMode(false)})
+            if(role=="superadmin")DropdownMenuItem(text={Text("Панель суперадмина")},leadingIcon={ScmGlyph(R.drawable.ic_scm_crown)},onClick={menuOpen=false;onStaffMode(true)})
             HorizontalDivider(color=colors.secondary.copy(alpha=.3f))
             DropdownMenuItem(text={Text("Обновить данные",color=colors.onSurface)},leadingIcon={ScmGlyph(R.drawable.ic_scm_refresh)},enabled=canRefresh&&!busy,onClick={menuOpen=false;onRefresh()})
         }
@@ -247,7 +245,7 @@ internal fun ScmFloatingNavigation(page:ScmPage,busy:Boolean,unreadChats:Int,onP
 @Composable
 internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Boolean, canRefresh: Boolean, serverOnline: Boolean,
                       onPage: (ScmPage) -> Unit, onRefresh: () -> Unit, onNotifications: () -> Unit,
-                      unreadChats: Int = 0, routeKey: Any? = page, onBack: (() -> Unit)? = null, screenTitle: String? = null, content: @Composable ColumnScope.() -> Unit) {
+                      unreadChats: Int = 0, onStaffMode:(Boolean)->Unit={onPage(ScmPage.STAFF)}, routeKey: Any? = page, onBack: (() -> Unit)? = null, screenTitle: String? = null, content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
     val ctx=LocalContext.current
     val configuration = LocalConfiguration.current
@@ -262,11 +260,11 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
         if(!compactChat) Surface(color = colors.surface,contentColor=colors.onSurface) {
             Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF102C1D),EmeraldBlack))).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if(onBack!=null)IconButton(onClick=onBack){Icon(painterResource(R.drawable.ic_scm_back),"Назад",tint=colors.secondary)}
-                else if(connected)ScmBurgerMenu(page,role,busy,canRefresh,unreadChats,onPage,onRefresh) else ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(36.dp))
+                else if(connected&&isStaffRole(role))ScmBurgerMenu(page,role,busy,canRefresh,unreadChats,onPage,onRefresh,onStaffMode) else ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(36.dp))
                 Column(Modifier.weight(1f).padding(start = 4.dp)) {
                     if(screenTitle!=null){Text(screenTitle,Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=colors.onSurface,maxLines=2,textAlign=TextAlign.Center)}else{Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(22.dp));Text("SCM Party", style = if(configuration.screenWidthDp<360)MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, fontFamily=FontFamily.Serif,fontWeight = FontWeight.Bold, color = colors.secondary,maxLines=1,overflow=TextOverflow.Ellipsis)};ScmServerStatus(serverOnline)}
                 }
-                if (connected && screenTitle!=null && onBack!=null)ScmBurgerMenu(page,role,busy,canRefresh,unreadChats,onPage,onRefresh)
+                if (connected && isStaffRole(role) && screenTitle!=null && onBack!=null)ScmBurgerMenu(page,role,busy,canRefresh,unreadChats,onPage,onRefresh,onStaffMode)
                 if (connected && screenTitle==null) ScmHeaderActions({openScmMainTopic(ctx)},onNotifications)
                 if(!connected)IconButton(enabled = !busy && canRefresh, onClick = onRefresh) {
                     Icon(painterResource(R.drawable.ic_scm_refresh), "Обновить данные", tint = if (!busy && canRefresh) colors.secondary else colors.onSurface.copy(alpha = .38f))

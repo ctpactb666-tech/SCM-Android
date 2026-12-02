@@ -188,7 +188,7 @@ class GoldEmeraldUiTest {
         rule.runOnIdle{assertEquals(ScmPage.CHAT,selected)}
         rule.onNodeWithTag("scm_nav_CHAT").assertIsSelected()
         rule.onNodeWithContentDescription("Меню").performClick()
-        rule.onNodeWithText("Управление").performClick()
+        rule.onNodeWithText("Панель администратора").performClick()
         rule.runOnIdle{assertEquals(ScmPage.STAFF,selected)}
         rule.onNodeWithContentDescription("Меню").performClick()
         rule.onNodeWithText("Обновить данные").performClick()
