@@ -121,6 +121,33 @@ class GoldEmeraldUiTest {
         rule.runOnIdle{assertEquals(1,taps)}
     }
 
+    @Test fun chatMessageGesturesAndMenu(){
+        var menu by mutableStateOf(false)
+        var staff by mutableStateOf(false)
+        var chosen=""
+        val m=JSONObject("""{"id":42,"nickname":"Игрок","body":"Тестовое сообщение"}""")
+        rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
+            GoldEntryFrame("chat-gestures"){
+                GoldMessageGesture(true,{menu=true},{chosen="reply"},Modifier.fillMaxWidth()){Text("Тестовое сообщение",Modifier.fillMaxWidth().height(64.dp))}
+                if(menu)GoldMessageMenu(m,false,staff,false,false,{menu=false},{chosen=it;menu=false},{chosen=it;menu=false})
+            }
+        }}}
+        rule.onNodeWithTag("scm_message_gesture").performTouchInput{swipeRight()}
+        rule.runOnIdle{assertEquals("reply",chosen)}
+        rule.onNodeWithTag("scm_message_gesture").performTouchInput{longClick()}
+        rule.onNodeWithText("Ответить").assertExists()
+        rule.onNodeWithText("Редактировать").assertDoesNotExist()
+        rule.onNodeWithText("Удалить сообщение").assertDoesNotExist()
+        rule.onNodeWithText("👍").performClick()
+        rule.runOnIdle{assertEquals("👍",chosen);staff=true}
+        rule.onNodeWithTag("scm_message_gesture").performTouchInput{longClick()}
+        rule.onNodeWithText("Закрепить").assertExists()
+        rule.onNodeWithText("Удалить сообщение").assertExists()
+        shot("17-chat-message-menu")
+        rule.onNodeWithText("Ответить").performClick()
+        rule.runOnIdle{assertEquals("reply",chosen)}
+    }
+
     @Test fun collectionDashboardRoles(){
         var role by mutableStateOf("user")
         var target=""

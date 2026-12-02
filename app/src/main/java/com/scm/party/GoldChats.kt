@@ -5,6 +5,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.sp
@@ -57,6 +61,9 @@ import org.json.JSONArray
 @Composable private fun ColumnScope.GoldRoom(token:String,room:JSONObject,uid:Long,role:String?,foreground:Boolean,back:()->Unit,changed:()->Unit){
     val id=room.str("id");val scope=rememberCoroutineScope();var messages by remember{mutableStateOf<List<JSONObject>>(emptyList())};var pinned by remember{mutableLongStateOf(0)};var input by rememberSaveable(id){mutableStateOf("")};var reply by remember{mutableStateOf<JSONObject?>(null)};var edit by remember{mutableStateOf<JSONObject?>(null)};var selected by remember{mutableStateOf<JSONObject?>(null)};var search by remember{mutableStateOf("")};var searchOpen by rememberSaveable(id){mutableStateOf(false)};var query by remember{mutableStateOf("")};var before by remember{mutableLongStateOf(0)};var next by remember{mutableLongStateOf(0)};var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var confirm by remember{mutableStateOf<Pair<String,JSONObject>?>(null)};var manage by remember{mutableStateOf(false)};var audit by remember{mutableStateOf<List<JSONObject>?>(null)};var moderation by remember{mutableStateOf(false)};var moderationTab by remember{mutableIntStateOf(0)};val list=rememberLazyListState()
     val ctx=LocalContext.current
+    val composerFocus=remember{FocusRequester()}
+    val keyboard=LocalSoftwareKeyboardController.current
+    fun startReply(m:JSONObject){if(busy||m.optLong("id")<=0)return;reply=m;edit=null;selected=null;composerFocus.requestFocus();keyboard?.show()}
     val chatPrefs=remember{ctx.getSharedPreferences("scm_chat_appearance",android.content.Context.MODE_PRIVATE)}
     var textSize by remember{mutableFloatStateOf(chatPrefs.getFloat("size",15f).coerceIn(12f,24f))}
     var appearance by remember{mutableStateOf(false)}
@@ -175,26 +182,37 @@ import org.json.JSONArray
             val bubbleMax=(maxWidth * if(own) .80f else .76f).coerceAtMost(420.dp)
             Row(Modifier.fillMaxWidth().then(scmReveal(m.optLong("id"),4f)),horizontalArrangement=if(own)Arrangement.End else Arrangement.Start,verticalAlignment=Alignment.Top){
                 if(!own){GoldAvatar(token,m.str("avatar_version"),m.optLong("uid"),id,28.dp);Spacer(Modifier.width(5.dp))}
-                Surface(Modifier.widthIn(max=bubbleMax).width(IntrinsicSize.Max).border(1.dp,if(own)Color(0xFFAA8A38)else Color(0xFF65562E),shape),shape=shape,color=if(own)Color(0xFF15492C)else Color(0xFF0E291B),contentColor=Color(0xFFF8F5EB)){
+                GoldMessageGesture(enabled=!busy&&!m.optBoolean("pending")&&m.optLong("id")>0,onMenu={selected=m},onReply={startReply(m)},modifier=Modifier.widthIn(max=bubbleMax)){
+                Surface(Modifier.width(IntrinsicSize.Max).border(1.dp,if(own)Color(0xFFAA8A38)else Color(0xFF65562E),shape),shape=shape,color=if(own)Color(0xFF15492C)else Color(0xFF0E291B),contentColor=Color(0xFFF8F5EB)){
                     Column(Modifier.background(if(own)androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF215436),Color(0xFF10321F))) else emeraldFill()).padding(horizontal=8.dp,vertical=4.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){Column(Modifier.weight(1f,fill=false)){if(own)Text("Вы",color=GoldLight,fontSize=(textSize*.82f).coerceIn(11f,19f).sp,fontWeight=FontWeight.SemiBold)else ScmName(m.str("nickname"),m.str("current_role"));if(m.optBoolean("online")&&!own)Text("онлайн",color=Color(0xFF71E9A1),style=MaterialTheme.typography.labelSmall,fontSize=(textSize*.75f).coerceIn(10f,16f).sp)};IconButton(enabled=!busy&&!m.optBoolean("pending"),onClick={selected=m},modifier=Modifier.size(32.dp)){Icon(painterResource(R.drawable.ic_scm_more),"Действия с сообщением",Modifier.size(16.dp),tint=GoldLight)}}
-                        if(!m.isNull("reply_to"))Text("↳ Ответ на сообщение №${m.optLong("reply_to")}",style=MaterialTheme.typography.labelSmall,color=GoldLight)
+                        if(!m.isNull("reply_to")){
+                            val target=messages.firstOrNull{it.optLong("id")==m.optLong("reply_to")}
+                            GoldChatQuote(target?.str("nickname")?.ifBlank{"Участник"}?:"Ответ",target?.str("body")?:"Сообщение №${m.optLong("reply_to")}",Modifier.fillMaxWidth())
+                        }
                         Text(m.str("body"),style=MaterialTheme.typography.bodyMedium,fontSize=textSize.sp,lineHeight=(textSize*1.32f).sp)
                         m.optJSONObject("reactions")?.takeIf{it.length()>0}?.let{r->r.keys().asSequence().toList().chunked(3).forEach{group->Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){group.forEach{emoji->Surface(shape=RoundedCornerShape(8.dp),color=EmeraldBlack,contentColor=GoldLight){Text("$emoji ${r.optInt(emoji)}",Modifier.padding(horizontal=6.dp,vertical=3.dp),style=MaterialTheme.typography.labelSmall)}}}}}
                         val time=m.optDouble("created",0.0)
                         if(time>0&&time.isFinite())Text(java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).format(java.util.Date((time*1000).toLong()))+(if(!m.isNull("edited"))" · изм." else "")+(if(m.optBoolean("pending"))" · …" else if(own)" · ✓" else ""),Modifier.align(Alignment.End),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=(textSize*.75f).coerceIn(10f,16f).sp)
                     }
                 }
+                }
             }
         }
     }
     }
-    (reply?:edit)?.let{Row(verticalAlignment=Alignment.CenterVertically){Text(if(edit!=null)"Редактирование" else "Ответ: ${it.str("nickname")}",Modifier.weight(1f));TextButton(onClick={reply=null;edit=null;input=""}){Text("Отмена")}}}
+    (reply?:edit)?.let{m->
+        Row(Modifier.fillMaxWidth().background(EmeraldBlack,RoundedCornerShape(10.dp)).padding(5.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
+            ScmGlyph(if(edit!=null)R.drawable.ic_scm_edit else R.drawable.ic_scm_reply,Modifier.size(21.dp))
+            GoldChatQuote(if(edit!=null)"Редактирование" else "Ответ: "+m.str("nickname").ifBlank{"Участник"},m.str("body"),Modifier.weight(1f))
+            IconButton(onClick={if(edit!=null)input="";reply=null;edit=null},modifier=Modifier.size(44.dp)){Icon(painterResource(R.drawable.ic_scm_close_small),"Отменить ответ",Modifier.size(19.dp),tint=GoldLight)}
+        }
+    }
     val composerShape=RoundedCornerShape(16.dp)
     Surface(Modifier.fillMaxWidth().border(1.dp,GoldMid.copy(alpha=.65f),composerShape),shape=composerShape,color=EmeraldBlack){
         Row(Modifier.padding(horizontal=7.dp,vertical=2.dp),verticalAlignment=Alignment.Bottom,horizontalArrangement=Arrangement.spacedBy(4.dp)){
             val inputColor=MaterialTheme.colorScheme.onSurface
-            BasicTextField(value=input,onValueChange={input=it.take(2000)},modifier=Modifier.weight(1f).heightIn(min=44.dp),
+            BasicTextField(value=input,onValueChange={input=it.take(2000)},modifier=Modifier.weight(1f).heightIn(min=44.dp).focusRequester(composerFocus),
                 textStyle=MaterialTheme.typography.bodyMedium.copy(color=inputColor,fontSize=textSize.sp,lineHeight=(textSize*1.32f).sp),cursorBrush=SolidColor(GoldLight),maxLines=if(compactHeight)2 else 4,
                 decorationBox={inner->Box(Modifier.fillMaxWidth().padding(horizontal=5.dp,vertical=9.dp),contentAlignment=Alignment.CenterStart){if(input.isEmpty())Text("Сообщение…",style=MaterialTheme.typography.bodyMedium,fontSize=textSize.sp,color=MaterialTheme.colorScheme.onSurfaceVariant);inner()}})
             IconButton(modifier=Modifier.size(48.dp),enabled=!busy&&input.isNotBlank()&&uid>0,onClick={
@@ -202,7 +220,23 @@ import org.json.JSONArray
             },colors=IconButtonDefaults.iconButtonColors(contentColor=GoldLight,disabledContentColor=GoldLight.copy(alpha=.35f))){Icon(painterResource(R.drawable.ic_scm_send),"Отправить",Modifier.size(23.dp))}
         }
     }
-    selected?.let{m->val mid=m.optLong("id");val own=m.optLong("uid")==uid;ScmDialog(onDismissRequest={selected=null},title={Text(m.str("nickname"))},text={Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())){Text(m.str("body"));Column{listOf("👍","❤️","😂","🔥","👑","👎").chunked(3).forEach{group->Row(Modifier.fillMaxWidth()){group.forEach{emoji->TextButton(modifier=Modifier.weight(1f),onClick={scope.launch{action("reaction",body("id" to mid,"emoji" to emoji,"add" to true))}}){Text(emoji)}}}}};TextButton(onClick={reply=m;edit=null;selected=null}){Text("Ответить")};if(own)TextButton(onClick={edit=m;reply=null;input=m.str("body");selected=null}){Text("Редактировать")};if(own||isStaffRole(role))TextButton(onClick={selected=null;confirm="delete" to body("id" to mid)}){Text("Удалить сообщение",color=MaterialTheme.colorScheme.error)};if(isStaffRole(role)){TextButton(onClick={scope.launch{action("pin",body("id" to mid))}}){Text("Закрепить / открепить")};if(!own){TextButton(onClick={selected=null;confirm="mute" to body("uid" to m.optLong("uid"),"seconds" to 1800)}){Text("Мут на 30 минут")};TextButton(onClick={scope.launch{action("mute",body("uid" to m.optLong("uid"),"seconds" to 0))}}){Text("Снять мут")}}}}},confirmButton={TextButton(onClick={selected=null}){Text("Закрыть")}})}
+    selected?.let{m->
+        val mid=m.optLong("id");val own=m.optLong("uid")==uid
+        GoldMessageMenu(m,own,isStaffRole(role),pinned==mid,busy,
+            dismiss={selected=null},
+            react={emoji->selected=null;scope.launch{action("reaction",body("id" to mid,"emoji" to emoji,"add" to true))}},
+            choose={choice->
+                selected=null
+                when(choice){
+                    "reply"->startReply(m)
+                    "edit"->{edit=m;reply=null;input=m.str("body");composerFocus.requestFocus();keyboard?.show()}
+                    "delete"->confirm="delete" to body("id" to mid)
+                    "pin"->scope.launch{action("pin",body("id" to mid))}
+                    "mute"->confirm="mute" to body("uid" to m.optLong("uid"),"seconds" to 1800)
+                    "unmute"->scope.launch{action("mute",body("uid" to m.optLong("uid"),"seconds" to 0))}
+                }
+            })
+    }
     confirm?.let{(a,p)->ScmDialog(onDismissRequest={confirm=null},title={Text(when(a){"clear"->"Очистить весь выбранный чат?";"delete_room"->"Удалить комнату навсегда?";"archive"->"Скрыть комнату для всех?";else->"Подтвердите действие"})},text={Text(if(a=="delete_room")"Сообщения, реакции и участники комнаты будут удалены. Восстановление из приложения невозможно." else "Действие будет применено на сервере к этой комнате.")},confirmButton={ScmButton({confirm=null;scope.launch{action(a,p)}}){Text("Подтвердить")}},dismissButton={TextButton(onClick={confirm=null}){Text("Отмена")}})}
     if(moderation&&isStaffRole(role))ScmDialog(onDismissRequest={moderation=false},title={Text("Модерация чата")},text={
         Column(Modifier.fillMaxWidth().heightIn(max=420.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()),verticalArrangement=Arrangement.spacedBy(7.dp)){

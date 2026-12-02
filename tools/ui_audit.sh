@@ -5,6 +5,7 @@ case "$2" in
   permissionRowsAndFixedFooter) screenshot=02-permissions.png ;;
   collectionCardAndSelectedTabs) screenshot=03-collection.png ;;
   collectionDashboardRoles) screenshot=16-collection-dashboard.png ;;
+  chatMessageGesturesAndMenu) screenshot=17-chat-message-menu.png ;;
   mainTilesAndSettings) screenshot=04-main-tiles.png ;;
   staffUnlockSeparateChoices) screenshot=05-staff-unlock.png ;;
   verifiedProfileFourRows) screenshot=06-verified-profile.png ;;
