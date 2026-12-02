@@ -167,8 +167,28 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             if(data!=null&&rows.isEmpty())Text("Нет документов в этой категории")
             rows.forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
                 GoldReceiptSummary(r,slot)
-                ScmOutline({scope.launch{task{val res=goldHttp("/receipts/current_media",token,json("slot" to slot,"round" to data!!.str("round"),"uid" to r.optLong("uid"),"view_token" to r.str("view_token")),max=20*1024*1024);report="Чек текущего сбора" to res}}},Modifier.fillMaxWidth(),!busy){Text("Открыть чек")}
+                if(r.str("status")=="pending")ScmButton({
+                    scope.launch{task{
+                        val snapshot=goldAction(token,"receipts","pending",json("slot" to slot))
+                        val pending=snapshot.rows("receipts").firstOrNull{it.optLong("uid")==r.optLong("uid")}
+                        check(snapshot.str("round")==data?.str("round")&&pending!=null){"Заявка уже обработана или сбор изменился. Обновите список."}
+                        val latest=goldAction(token,"receipts","current",json("slot" to slot))
+                        check(latest.str("round")==snapshot.str("round")&&latest.rows("receipts").any{
+                            it.optLong("uid")==r.optLong("uid")&&it.str("status")=="pending"&&it.str("view_token")==r.str("view_token")
+                        }){"Чек заменён или уже обработан. Обновите список."}
+                        val request=json("slot" to slot,"round" to snapshot.str("round"),"uid" to r.optLong("uid"),"receipt_token" to requireNotNull(pending).str("receipt_token"))
+                        val media=goldHttp("/receipts/media",token,request,max=20*1024*1024)
+                        proofRow=request;proof=ReceiptBytes(media.bytes,media.mime)
+                    }}
+                },Modifier.fillMaxWidth(),!busy){Text("Открыть и проверить чек")}
+                else ScmOutline({scope.launch{task{val res=goldHttp("/receipts/current_media",token,json("slot" to slot,"round" to data!!.str("round"),"uid" to r.optLong("uid"),"view_token" to r.str("view_token")),max=20*1024*1024);report="Чек текущего сбора" to res}}},Modifier.fillMaxWidth(),!busy){Text("Открыть чек")}
             }}}
+            proof?.let{b->ReceiptDialog(ctx,b,"Чек сбор №$slot","Проверьте документ перед решением",busy,{proof=null;proofRow=null}){approve->
+                scope.launch{task{
+                    goldAction(token,"receipts","review",requireNotNull(proofRow).put("approve",approve).put("confirm",true))
+                    proof=null;proofRow=null;load();GoldPush.enqueue(ctx);changed();onReviewed()
+                }}
+            }}
         }
         "archive"->{if(role=="superadmin")ScmOutline({open("reports")},Modifier.fillMaxWidth()){Text("Отчёты")};data?.rows("receipts")?.forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp)){GoldReceiptSummary(r,r.optInt("slot"),true);if(!r.optBoolean("has_receipt"))Text("Файл чека не сохранён",style=MaterialTheme.typography.bodySmall);if(r.optBoolean("has_receipt"))ScmOutline({scope.launch{task{val res=goldHttp("/receipts/archive_media",token,json("id" to r.optLong("id")),max=20*1024*1024);report="Архивный чек" to res}}},enabled=!busy){Text("Открыть чек")}}}}}
         "discipline"->{data?.rows("approvals")?.forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp)){Text("Одобрение №${r.optLong("id")} · администратор ${r.optLong("admin")}");Text("Уровень: ${r.optInt("level")}");ScmOutline({command=StaffCommand("receipts","warn",json("approval_id" to r.optLong("id"),"confirm" to true),"Вынести выговор? Третье взыскание снимает должность и аннулирует Е.")},enabled=!busy){Text("Выговор")}}}}}

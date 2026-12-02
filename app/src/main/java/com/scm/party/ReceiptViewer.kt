@@ -111,13 +111,18 @@ internal fun ReceiptDialog(context: Context, proof: ReceiptBytes, name: String, 
             }
             Text("Сверьте сумму, дату и исполнение операции. Подтверждение фиксирует ответственного администратора.")
             if (decision != null) Text(if (decision == true) "Подтвердить выбранный чек?" else "Отклонить выбранный чек?")
-            if (decision == null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(modifier = Modifier.weight(1f), enabled = !busy && page != null, onClick = { decision = false }, colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Отклонить") }
-                ScmButton(modifier = Modifier.weight(1f), enabled = !busy && page != null, onClick = { decision = true }) { Text("Принять") }
-            }
         } },
-        confirmButton = { if (decision != null) ScmButton(enabled = !busy, onClick = { onDecision(decision!!) }) { Text("Подтвердить решение") } },
-        dismissButton = { TextButton(enabled = !busy, onClick = { if (decision != null) decision = null else onDismiss() }) { Text(if (decision != null) "Назад" else "Закрыть") } })
+        confirmButton = {
+            if (decision == null) ScmButton(enabled = !busy && page != null, onClick = { decision = true }) { Text("Принять в сбор") }
+            else ScmButton(enabled = !busy, onClick = { onDecision(decision!!) }) { Text(if(decision==true)"Подтвердить" else "Отклонить заявку") }
+        },
+        dismissButton = {
+            if(decision==null) {
+                TextButton(enabled=!busy,onClick=onDismiss){Text("Закрыть")}
+                TextButton(enabled=!busy&&page!=null,onClick={decision=false},colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("Отклонить")}
+            } else TextButton(enabled=!busy,onClick={decision=null}){Text("Назад")}
+        })
+
 }
 
 @Composable internal fun GoldOwnReceiptDialog(context:Context,proof:ReceiptBytes,onClose:()->Unit){
