@@ -176,6 +176,26 @@ class GoldEmeraldUiTest {
         rule.onNodeWithText("Оформление").performScrollTo().performClick()
         rule.runOnIdle{assertEquals("appearance",target)}
     }
+    @Test fun floatingNavigationAndBurger(){
+        var selected by mutableStateOf(ScmPage.COLLECTIONS)
+        var refreshed=false
+        rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
+            ScmShell(selected,"superadmin",true,false,true,true,{selected=it},{refreshed=true},{},unreadChats=3,onBack={},screenTitle=selected.label){Text("SCM test content")}
+        }}}
+        rule.onNodeWithTag("scm_floating_navigation").assertExists()
+        rule.onNodeWithTag("scm_nav_COLLECTIONS").assertIsSelected()
+        rule.onNodeWithTag("scm_nav_CHAT").performClick()
+        rule.runOnIdle{assertEquals(ScmPage.CHAT,selected)}
+        rule.onNodeWithTag("scm_nav_CHAT").assertIsSelected()
+        rule.onNodeWithContentDescription("Меню").performClick()
+        rule.onNodeWithText("Управление").performClick()
+        rule.runOnIdle{assertEquals(ScmPage.STAFF,selected)}
+        rule.onNodeWithContentDescription("Меню").performClick()
+        rule.onNodeWithText("Обновить данные").performClick()
+        rule.runOnIdle{check(refreshed)}
+        shot("15-floating-navigation")
+    }
+
     @Test fun staffUnlockSeparateChoices(){
         var chosen=""
         rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
