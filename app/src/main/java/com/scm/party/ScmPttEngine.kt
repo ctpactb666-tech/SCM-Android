@@ -109,14 +109,15 @@ internal class ScmPttEngine(
                     val first=q.receiveCatching().getOrNull()?:break
                     try{
                         val buffer=max(AudioTrack.getMinBufferSize(16000,AudioFormat.CHANNEL_OUT_MONO,AudioFormat.ENCODING_PCM_16BIT),8192)
-                        track=AudioTrack.Builder().setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).setAudioFormat(AudioFormat.Builder().setSampleRate(16000).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()).setBufferSizeInBytes(buffer).setTransferMode(AudioTrack.MODE_STREAM).build()
-                        check(track.state==AudioTrack.STATE_INITIALIZED)
-                        track.play()
+                        val outputTrack=AudioTrack.Builder().setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).setAudioFormat(AudioFormat.Builder().setSampleRate(16000).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()).setBufferSizeInBytes(buffer).setTransferMode(AudioTrack.MODE_STREAM).build()
+                        track=outputTrack
+                        check(outputTrack.state==AudioTrack.STATE_INITIALIZED)
+                        outputTrack.play()
                         var data:ByteArray?=first
                         while(isActive&&data!=null){
                             val frame=data
-                            track.setVolume(output)
-                            val written=track.write(frame,0,frame.size)
+                            outputTrack.setVolume(output)
+                            val written=outputTrack.write(frame,0,frame.size)
                             if(written<0)break
                             data=withTimeoutOrNull(450){q.receiveCatching().getOrNull()}
                         }
