@@ -405,6 +405,21 @@ class GoldEmeraldUiTest {
         rule.onNodeWithText("Выговор").assertDoesNotExist()
     }
     @Test fun notificationCardOpensExactReceipt(){
+        val now=1000L
+        val readReceipt=JSONObject("""{"kind":"receipt","id":"receipt:1","read":true,"expires":2000}""")
+        val freshReceipt=JSONObject("""{"kind":"receipt","id":"receipt:2","read":false,"expires":2000}""")
+        val installedUpdate=JSONObject("""{"kind":"update","id":"update:131","version_code":131,"read":false,"expires":2000}""")
+        val newerUpdate=JSONObject("""{"kind":"update","id":"update:133","version_code":133,"read":false,"expires":2000}""")
+        val staffTask=JSONObject("""{"kind":"staff_receipt","id":"staff_receipt:1","read":true,"expires":2000}""")
+        assertEquals(false,goldNoticeVisible(readReceipt,132L,false,now))
+        assertEquals(true,goldNoticeVisible(freshReceipt,132L,false,now))
+        assertEquals(false,goldNoticeVisible(freshReceipt,132L,false,2000L))
+        assertEquals(false,goldNoticeVisible(installedUpdate,132L,false,now))
+        assertEquals(true,goldNoticeVisible(newerUpdate,132L,false,now))
+        assertEquals(true,goldNoticeVisible(staffTask,132L,true,now))
+        assertEquals(false,goldNoticeVisible(staffTask,132L,false,now))
+        assertEquals("receipt:2",goldNoticeRoute("receipt",2,"","receipt:2",0,0,9)?.eventId)
+
         val route=goldNoticeRoute("chat",0,"scm","chat:42",0,0,1)!!
         check(route.kind=="chat"&&route.messageId==42L&&route.room=="scm")
         check(goldNoticeRoute("chat",0,"other","chat:42",0,0,1)?.kind=="notifications")
