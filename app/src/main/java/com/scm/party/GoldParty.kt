@@ -64,7 +64,7 @@ import org.json.JSONObject
     val collectionChanges=remember(token){kotlinx.coroutines.flow.MutableStateFlow(0L)}
     var verified by remember { mutableStateOf(false) }
     var actorId by remember { mutableLongStateOf(0) }
-    var unreadChats by remember { mutableIntStateOf(0) }
+    var unreadChats by remember(token) { mutableIntStateOf(0) }
     var staffSection by remember(token){mutableStateOf("")}
     var staffInitialSlot by remember(token){mutableIntStateOf(1)}
     var pendingStaffNotice by remember(token){mutableStateOf<StaffNoticeTarget?>(null)}
@@ -156,10 +156,20 @@ import org.json.JSONObject
         if(token==null||!foreground||!configured)return@LaunchedEffect
         while(true){val seen=collectionChanges.value;scmAwaitCollectionChange(collectionChanges,seen);if(collectionChanges.value!=seen)refresh(collectionOnly=true)}
     }
-    LaunchedEffect(token,foreground,page){
+    val viewingScmChat=page==ScmPage.CHAT&&sub!="support"
+    LaunchedEffect(token,foreground,configured,viewingScmChat){
         val t=token?:return@LaunchedEffect
-        if(!foreground)return@LaunchedEffect
-        while(true){try{unreadChats=if(page==ScmPage.CHAT&&sub!="support")0 else goldAction(t,"chat","rooms").rows("rooms").firstOrNull{it.str("id")=="scm"}?.optInt("unread")?.coerceIn(0,999)?:0}catch(e:CancellationException){throw e}catch(_:Exception){unreadChats=0};delay(20000)}
+        if(!foreground||!configured)return@LaunchedEffect
+        if(viewingScmChat){unreadChats=0;return@LaunchedEffect}
+        var retryDelay=20000L
+        while(true){
+            try{
+                val count=goldAction(t,"chat","rooms").rows("rooms").firstOrNull{it.str("id")=="scm"}?.optInt("unread")?.coerceIn(0,999)?:0
+                if(token==t)unreadChats=count
+                retryDelay=20000L
+            }catch(e:CancellationException){throw e}catch(_:Exception){retryDelay=(retryDelay*2).coerceAtMost(60000L)}
+            delay(retryDelay)
+        }
     }
     LaunchedEffect(challenge,foreground){val c=challenge?:return@LaunchedEffect;if(!foreground)return@LaunchedEffect;while(challenge==c){try{val r=gold("/auth/exchange",data=json("challenge" to c.str("challenge"),"device_secret" to c.str("device_secret")));if(challenge!=c)break;if(r.str("status")=="approved"){val t=r.getString("access_token");vault.save(t);token=t;challenge=null;verified=true;error="";break}else if(r.str("status")=="pending")error=""}catch(e:CancellationException){throw e}catch(e:ApiError){if(e.status in listOf(401,403)){challenge=null;error=if(e.status==401)"Код входа истёк. Нажмите «Войти через Telegram» ещё раз." else goldError(e);break}else error=goldError(e)}catch(e:Exception){error=goldError(e)};delay(3000)}}
     fun openNotice(target:GoldNoticeRoute){
@@ -187,7 +197,8 @@ import org.json.JSONObject
     }
     LaunchedEffect(token,foreground,role){
         val current=token
-        if(current==null||!foreground||!isStaffRole(role)){staffPending=null;staffTasks=emptyList();return@LaunchedEffect}
+        if(current==null||!isStaffRole(role)){staffPending=null;staffTasks=emptyList();return@LaunchedEffect}
+        if(!foreground)return@LaunchedEffect
         while(true){
             val seen=collectionChanges.value
             refreshApplications(current)
