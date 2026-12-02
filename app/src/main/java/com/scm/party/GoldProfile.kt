@@ -92,19 +92,19 @@ private val goldAvatarCache=android.util.LruCache<String,Bitmap>(16)
                 ScmName(profile.str("nickname"),profile.str("role"))
                 ScmCopyText(profile.str("tag"),"Игровой тег")
                 user?.optLong("uid")?.takeIf{it>0}?.let{Text("ID: $it",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
-                if(user!=null)Text("● Онлайн",color=Color(0xFF71E9A1),style=MaterialTheme.typography.labelSmall)
+                if(user!=null)Text(scmTr("● Онлайн"),color=Color(0xFF71E9A1),style=MaterialTheme.typography.labelSmall)
                 GoldRoleBadge(profile.str("role"))
             }
         }
         if(editable){
             ScmOutline({picker.launch("image/*")},Modifier.fillMaxWidth(),!busy){Text(if(user?.str("avatar_version").isNullOrBlank())"Выбрать аватарку" else "Заменить аватарку")}
-            if(!user?.str("avatar_version").isNullOrBlank())ScmOutline({confirmRemove=true},Modifier.fillMaxWidth(),!busy){Text("Удалить аватарку")}
+            if(!user?.str("avatar_version").isNullOrBlank())ScmOutline({confirmRemove=true},Modifier.fillMaxWidth(),!busy){Text(scmTr("Удалить аватарку"))}
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(status.isNotBlank())ScmBanner(status)
         }
         if(error.isNotBlank())ScmBanner(error,true)
     }}
-    if(confirmRemove)ScmDialog(onDismissRequest={confirmRemove=false},title={Text("Удалить аватарку?")},text={Text("Вместо фотографии будет показан стандартный значок SCM.")},confirmButton={TextButton(onClick={confirmRemove=false;scope.launch{save(null)}}){Text("Удалить")}},dismissButton={TextButton(onClick={confirmRemove=false}){Text("Отмена")}})
+    if(confirmRemove)ScmDialog(onDismissRequest={confirmRemove=false},title={Text(scmTr("Удалить аватарку?"))},text={Text(scmTr("Вместо фотографии будет показан стандартный значок SCM."))},confirmButton={TextButton(onClick={confirmRemove=false;scope.launch{save(null)}}){Text(scmTr("Удалить"))}},dismissButton={TextButton(onClick={confirmRemove=false}){Text(scmTr("Отмена"))}})
 }
 @Composable internal fun GoldRating(token:String){
     var result by remember(token){mutableStateOf<JSONObject?>(null)}
@@ -116,24 +116,24 @@ private val goldAvatarCache=android.util.LruCache<String,Bitmap>(16)
     LaunchedEffect(token,category,reload){result=null;error="";try{result=goldAction(token,"reports","rating",json("category" to category,"limit" to 50))}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}}
     ScmSection("Рейтинг игроков","Успешно завершённые сборы · текущий период")
     ScmTabStrip(categories.map{it.second},categories.indexOfFirst{it.first==category}.coerceAtLeast(0)){category=categories[it].first}
-    OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),label={Text("Поиск среди лидеров")},singleLine=true)
-    ScmOutline({reload++},Modifier.fillMaxWidth()){Text("Обновить рейтинг")}
+    OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),label={Text(scmTr("Поиск среди лидеров"))},singleLine=true)
+    ScmOutline({reload++},Modifier.fillMaxWidth()){Text(scmTr("Обновить рейтинг"))}
     if(error.isNotBlank())ScmBanner(error,true)
     if(result==null&&error.isBlank())LinearProgressIndicator(Modifier.fillMaxWidth())
-    result?.optJSONObject("mine")?.let{mine->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){Text("Ваше место: "+mine.optInt("rank").takeIf{it>0}.let{it?.toString()?:"—"},color=GoldLight,style=MaterialTheme.typography.titleLarge);Text("Дилер: ${mine.optInt("donat")} · Спонсор: ${mine.optInt("ruby")} · Гость: ${mine.optInt("guest")}")}}}
+    result?.optJSONObject("mine")?.let{mine->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){Text(scmTr("Ваше место: ")+mine.optInt("rank").takeIf{it>0}.let{it?.toString()?:"—"},color=GoldLight,style=MaterialTheme.typography.titleLarge);Text("Дилер: ${mine.optInt("donat")} · Спонсор: ${mine.optInt("ruby")} · Гость: ${mine.optInt("guest")}")}}}
     val rows=result?.rows("rows").orEmpty().filter{it.str("name").contains(query.trim(),ignoreCase=true)}
     rows.forEach{item->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
             ScmGoldMedallion(if(item.optInt("rank")<=3)R.drawable.ic_scm_crown else R.drawable.ic_scm_ranking,diameter=36)
-            Text("#${item.optInt("rank")}",color=GoldLight,style=MaterialTheme.typography.titleLarge);Column(Modifier.weight(1f)){ScmCopyText(item.str("name"),"Имя");Text("Участий: ${item.optInt("total",item.optInt("donat")+item.optInt("ruby")+item.optInt("guest"))}")}
+            Text("#${item.optInt("rank")}",color=GoldLight,style=MaterialTheme.typography.titleLarge);Column(Modifier.weight(1f)){ScmCopyText(item.str("name"),"Имя");Text(scmTr("Участий: ")+"${item.optInt("total",item.optInt("donat")+item.optInt("ruby")+item.optInt("guest"))}")}
         }
         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf("donat" to "Дилер","ruby" to "Спонсор","guest" to "Гость").forEach{(key,label)->Column(Modifier.weight(1f)){Text(label,style=MaterialTheme.typography.labelSmall);Text(item.optInt(key).toString(),color=GoldLight,style=MaterialTheme.typography.titleMedium)}}}
-        Text("Билеты: ${item.optInt("tickets")} · Алмазы: ${item.optInt("diamonds")}",style=MaterialTheme.typography.bodySmall)
+        Text(scmTr("Билеты: ")+"${item.optInt("tickets")} · Алмазы: ${item.optInt("diamonds")}",style=MaterialTheme.typography.bodySmall)
     }}}
-    if(result!=null&&rows.isEmpty())Text("Нет участников в выбранном рейтинге")
+    if(result!=null&&rows.isEmpty())Text(scmTr("Нет участников в выбранном рейтинге"))
 }
 
-@Composable internal fun GoldMyReceipts(token:String,slot:Int?=null){var rows by remember{mutableStateOf<List<JSONObject>?>(null)};var error by remember{mutableStateOf("")};LaunchedEffect(token){try{rows=goldAction(token,"receipts","mine").rows("receipts").filter{slot==null||it.optInt("slot")==slot}}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}};ScmSection("Мои чеки");if(error.isNotBlank())ScmBanner(error,true);if(rows?.isEmpty()==true)Text("Нет чеков в текущих сборах");rows.orEmpty().forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){Text("Сбор №${r.optInt("slot")} · ${roleLabel(r.str("role"))}");ScmReceiptStatus(r.str("status"));Text("Билеты: ${r.optInt("tickets")} · Алмазы: ${r.optInt("diamonds")}")}}}}
+@Composable internal fun GoldMyReceipts(token:String,slot:Int?=null){var rows by remember{mutableStateOf<List<JSONObject>?>(null)};var error by remember{mutableStateOf("")};LaunchedEffect(token){try{rows=goldAction(token,"receipts","mine").rows("receipts").filter{slot==null||it.optInt("slot")==slot}}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}};ScmSection("Мои чеки");if(error.isNotBlank())ScmBanner(error,true);if(rows?.isEmpty()==true)Text(scmTr("Нет чеков в текущих сборах"));rows.orEmpty().forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){Text(scmTr("Сбор №")+"${r.optInt("slot")} · ${roleLabel(r.str("role"))}");ScmReceiptStatus(r.str("status"));Text(scmTr("Билеты: ")+"${r.optInt("tickets")} · Алмазы: ${r.optInt("diamonds")}")}}}}
 @Composable internal fun GoldNoticeSettings(token:String,staff:Boolean=false,openNotice:(GoldNoticeRoute)->Unit={},openTask:(StaffNoticeTarget)->Unit={}){
     var data by remember(token){mutableStateOf<JSONObject?>(null)}
     var error by remember(token){mutableStateOf("")}
@@ -155,7 +155,7 @@ private val goldAvatarCache=android.util.LruCache<String,Bitmap>(16)
     if(tab==0){
         ScmCard(Modifier.fillMaxWidth()){Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
             ScmGoldMedallion(R.drawable.ic_scm_notification,diameter=38)
-            Column(Modifier.weight(1f)){Text("Центр уведомлений",color=GoldLight,style=MaterialTheme.typography.titleMedium);Text("Непрочитанных: $unread",style=MaterialTheme.typography.bodySmall)}
+            Column(Modifier.weight(1f)){Text(scmTr("Центр уведомлений"),color=GoldLight,style=MaterialTheme.typography.titleMedium);Text(scmTr("Непрочитанных: ")+"$unread",style=MaterialTheme.typography.bodySmall)}
             IconButton(enabled=!busy,onClick={scope.launch{task{load()}}}){Icon(painterResource(R.drawable.ic_scm_refresh),"Обновить уведомления",tint=GoldLight)}
         }}
         val pending=rows.filter{staff&&it.str("kind")=="staff_receipt"}
@@ -168,7 +168,7 @@ private val goldAvatarCache=android.util.LruCache<String,Bitmap>(16)
             ScmSection("Сообщения")
             rest.forEach{n->val route=goldNoticeRoute(n.str("kind"),n.optInt("slot"),n.str("room"),n.str("id"),0,0,(n.str("id").hashCode()));GoldNoticeCard(n,false,openTask,openDestination=route?.let{target->{openNotice(target)}}){scope.launch{task{goldAction(token,"chat","notification_ack",json("id" to n.str("id")));load()}}}}
         }
-        if(data!=null&&rows.isEmpty())ScmCard(Modifier.fillMaxWidth()){Column(Modifier.fillMaxWidth().padding(18.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)){ScmGoldMedallion(R.drawable.ic_scm_check,diameter=48);Text("Новых уведомлений нет",color=GoldLight);Text("Здесь появятся сообщения о сборах и статусах заявок.",style=MaterialTheme.typography.bodySmall)}}
+        if(data!=null&&rows.isEmpty())ScmCard(Modifier.fillMaxWidth()){Column(Modifier.fillMaxWidth().padding(18.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)){ScmGoldMedallion(R.drawable.ic_scm_check,diameter=48);Text(scmTr("Новых уведомлений нет"),color=GoldLight);Text(scmTr("Здесь появятся сообщения о сборах и статусах заявок."),style=MaterialTheme.typography.bodySmall)}}
     }else{
         ScmSection("Доставка уведомлений")
         ScmBanner(GoldPush.deliveryStatus(ctx,serverPush))
@@ -179,12 +179,12 @@ private val goldAvatarCache=android.util.LruCache<String,Bitmap>(16)
         GoldPush.soundCategories().filterKeys{staff||it!="staff_receipt"}.forEach{(kind,label)->
             ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){ScmGlyph(R.drawable.ic_scm_sound);Text(label,Modifier.weight(1f),color=GoldLight)}
-                ScmOutline({GoldPush.channels(ctx);ctx.startActivity(GoldPush.channelSettings(ctx,kind))},Modifier.fillMaxWidth()){Text("Мелодия, вибрация и показ")}
-                TextButton(onClick={GoldPush.test(ctx,kind,settings?.optBoolean("sound",true)?:true,settings?.optBoolean("lockscreen_preview",false)?:false)}){Text("Прослушать")}
+                ScmOutline({GoldPush.channels(ctx);ctx.startActivity(GoldPush.channelSettings(ctx,kind))},Modifier.fillMaxWidth()){Text(scmTr("Мелодия, вибрация и показ"))}
+                TextButton(onClick={GoldPush.test(ctx,kind,settings?.optBoolean("sound",true)?:true,settings?.optBoolean("lockscreen_preview",false)?:false)}){Text(scmTr("Прослушать"))}
             }}
         }
         ScmSection("Разрешения Android");GoldPermissionRows()
-        ScmOutline({GoldPush.test(ctx,sound=settings?.optBoolean("sound",true)?:true,preview=settings?.optBoolean("lockscreen_preview",false)?:false)},Modifier.fillMaxWidth()){Text("Проверить уведомление")}
+        ScmOutline({GoldPush.test(ctx,sound=settings?.optBoolean("sound",true)?:true,preview=settings?.optBoolean("lockscreen_preview",false)?:false)},Modifier.fillMaxWidth()){Text(scmTr("Проверить уведомление"))}
     }
 }
 
@@ -208,10 +208,10 @@ private val goldAvatarCache=android.util.LruCache<String,Bitmap>(16)
             }
             if(unread)Box(Modifier.size(9.dp).clip(CircleShape).background(Color(0xFF70E6A2)))
         }
-        if(staffTask)ScmButton({openTask(staffApplicationTarget(n))},Modifier.fillMaxWidth()){Text("Перейти к проверке")}
+        if(staffTask)ScmButton({openTask(staffApplicationTarget(n))},Modifier.fillMaxWidth()){Text(scmTr("Перейти к проверке"))}
         else {
-            if(openDestination!=null)ScmOutline(openDestination,Modifier.fillMaxWidth()){Text("Открыть")}
-            if(unread)TextButton(onClick=ack,modifier=Modifier.align(Alignment.End)){Text("Прочитано")}
+            if(openDestination!=null)ScmOutline(openDestination,Modifier.fillMaxWidth()){Text(scmTr("Открыть"))}
+            if(unread)TextButton(onClick=ack,modifier=Modifier.align(Alignment.End)){Text(scmTr("Прочитано"))}
         }
     }}
 }
@@ -227,7 +227,7 @@ private val goldAvatarCache=android.util.LruCache<String,Bitmap>(16)
         for((key,label,icon) in listOf(Triple("donat","Дилер",R.drawable.ic_scm_crown),Triple("ruby","Спонсор",R.drawable.ic_scm_diamond),Triple("guest","Гость",R.drawable.ic_scm_guests))){
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGlyph(icon);Text(label,Modifier.weight(1f));Text(mine.optInt(key).toString(),color=GoldLight)}
         }
-    }}else if(error.isBlank())Text("Статистика пока недоступна",color=MaterialTheme.colorScheme.onSurfaceVariant)
+    }}else if(error.isBlank())Text(scmTr("Статистика пока недоступна"),color=MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable private fun GoldRoleBadge(role:String){

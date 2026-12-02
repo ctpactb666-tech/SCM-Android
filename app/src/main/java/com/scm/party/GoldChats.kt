@@ -291,7 +291,7 @@ import org.json.JSONArray
     if(next>0)TextButton(onClick={before=next}){Text(scmTr("Предыдущие сообщения"))}
     if(!messagesLoaded&&displayMessages.isEmpty())LinearProgressIndicator(Modifier.fillMaxWidth())
     LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=list,verticalArrangement=Arrangement.spacedBy(4.dp),contentPadding=PaddingValues(vertical=4.dp)){
-        if(messagesLoaded&&displayMessages.isEmpty())item(key="empty-chat"){Column(Modifier.fillMaxWidth().padding(vertical=24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){Icon(painterResource(R.drawable.ic_scm_chat),null,Modifier.size(36.dp),tint=GoldMid);Text(if(query.isNotBlank())"Ничего не найдено" else "Пока нет сообщений",style=MaterialTheme.typography.titleSmall);Text(if(query.isNotBlank())"Попробуйте другой запрос" else "Напишите первое сообщение",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}
+        if(messagesLoaded&&displayMessages.isEmpty())item(key="empty-chat"){Column(Modifier.fillMaxWidth().padding(vertical=24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){Icon(painterResource(R.drawable.ic_scm_chat),null,Modifier.size(36.dp),tint=GoldMid);Text(if(query.isNotBlank())scmTr("Ничего не найдено") else scmTr("Пока нет сообщений"),style=MaterialTheme.typography.titleSmall);Text(if(query.isNotBlank())scmTr("Попробуйте другой запрос") else scmTr("Напишите первое сообщение"),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}
         items(displayMessages,key={it.optLong("id")}){m->
             val own=uid>0&&m.optLong("uid")==uid
             val shape=RoundedCornerShape(topStart=12.dp,topEnd=12.dp,bottomStart=if(own)12.dp else 4.dp,bottomEnd=if(own)4.dp else 12.dp)
@@ -332,7 +332,7 @@ import org.json.JSONArray
             IconButton(onClick={if(edit!=null)input="";reply=null;edit=null},modifier=Modifier.size(44.dp)){Icon(painterResource(R.drawable.ic_scm_close_small),"Отменить ответ",Modifier.size(19.dp),tint=MaterialTheme.colorScheme.secondary)}
         }
     }
-    if(outbox.size>=GoldChatOutbox.LIMIT)Text("Очередь заполнена. Дождитесь отправки или удалите неотправленные сообщения.",style=MaterialTheme.typography.bodySmall)
+    if(outbox.size>=GoldChatOutbox.LIMIT)Text(scmTr("Очередь заполнена. Дождитесь отправки или удалите неотправленные сообщения."),style=MaterialTheme.typography.bodySmall)
     GoldChatComposer(input,{input=it.take(2000)},textSize,compactHeight,uid>0&&if(edit!=null)!busy else outbox.size<GoldChatOutbox.LIMIT,composerFocus){
         val p=body("body" to input.trim());val a=if(edit!=null){p.put("id",edit!!.optLong("id"));"edit"}else{reply?.let{p.put("reply_to",it.optLong("id"))};"send"};if(a=="send")enqueueSend(p)else scope.launch{action(a,p)}
     }
@@ -360,14 +360,14 @@ import org.json.JSONArray
             ScmTabStrip(listOf("Сообщения","Участники","Журнал"),moderationTab){tab->moderationTab=tab;if(tab==2){audit=null;scope.launch{try{audit=goldAction(token,"chat","audit",body()).rows("audit")}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}}}}
             when(moderationTab){
                 0->{ScmActionTile("Очистить чат","Удалить все сообщения комнаты",R.drawable.ic_scm_broom,!busy){moderation=false;confirm="clear" to body("confirm" to true)}
-                    Text("Выберите сообщение для удаления или закрепления",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(scmTr("Выберите сообщение для удаления или закрепления"),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     messages.takeLast(30).asReversed().forEach{m->ScmActionTile(m.str("nickname"),m.str("body").take(80),R.drawable.ic_scm_chat,!busy){moderation=false;selected=m}}
                 }
-                1->{Text("Авторы загруженных сообщений",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.secondary)
+                1->{Text(scmTr("Авторы загруженных сообщений"),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.secondary)
                     messages.filter{it.optLong("uid")>0}.distinctBy{it.optLong("uid")}.forEach{m->ScmActionTile(m.str("nickname"),"Мут и действия с сообщением",R.drawable.ic_scm_mute,!busy){moderation=false;selected=m}}
                 }
                 2->{val rows=audit
-                    if(rows==null)Text("Загрузка журнала…")else if(rows.isEmpty())Text("Записей нет")
+                    if(rows==null)Text(scmTr("Загрузка журнала…"))else if(rows.isEmpty())Text(scmTr("Записей нет"))
                     rows.orEmpty().forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                         val name=when(r.str("action")){"auto_clear"->"Автоматическая очистка";"clear"->"Очистка чата";"mute"->"Мут";"unmute"->"Снятие мута";"delete"->"Удаление";"pin"->"Закрепление";else->r.str("action")}
                         Text(name,color=MaterialTheme.colorScheme.secondary);Text("Администратор: ${r.optLong("actor")}",style=MaterialTheme.typography.bodySmall);if(!r.isNull("target"))Text("Объект: ${r.optLong("target")}",style=MaterialTheme.typography.bodySmall)
@@ -377,5 +377,5 @@ import org.json.JSONArray
             }
         }
     },confirmButton={TextButton(onClick={moderation=false}){Text(scmTr("Закрыть"))}})
-    if(manage){var name by remember{mutableStateOf(room.str("title"))};var desc by remember{mutableStateOf(room.str("description"))};var member by remember{mutableStateOf("")};ScmDialog(onDismissRequest={manage=false},title={Text(scmTr("Настройки комнаты"))},text={Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())){if(role=="superadmin"){OutlinedTextField(name,{name=it.take(100)},label={Text("Название")});TextButton(onClick={scope.launch{action("rename",body("title" to name))}}){Text("Сохранить название")};OutlinedTextField(desc,{desc=it.take(500)},label={Text("Описание")});TextButton(onClick={scope.launch{action("room_details",body("description" to desc))}}){Text("Сохранить описание")};OutlinedTextField(member,{member=it},label={Text("Telegram ID участника")});Row{TextButton(enabled=member.toLongOrNull()!=null,onClick={scope.launch{action("members",body("uid" to member.toLong(),"add" to true))}}){Text("Добавить")};TextButton(enabled=member.toLongOrNull()!=null,onClick={scope.launch{action("members",body("uid" to member.toLong(),"add" to false))}}){Text("Исключить")}};TextButton(onClick={manage=false;confirm="archive" to body()}){Text("Скрыть комнату")}};TextButton(onClick={manage=false;confirm="delete_room" to body("confirm" to true)}){Text("Удалить комнату",color=MaterialTheme.colorScheme.error)}}},confirmButton={TextButton(onClick={manage=false}){Text(scmTr("Закрыть"))}})}
+    if(manage){var name by remember{mutableStateOf(room.str("title"))};var desc by remember{mutableStateOf(room.str("description"))};var member by remember{mutableStateOf("")};ScmDialog(onDismissRequest={manage=false},title={Text(scmTr("Настройки комнаты"))},text={Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())){if(role=="superadmin"){OutlinedTextField(name,{name=it.take(100)},label={Text(scmTr("Название"))});TextButton(onClick={scope.launch{action("rename",body("title" to name))}}){Text(scmTr("Сохранить название"))};OutlinedTextField(desc,{desc=it.take(500)},label={Text(scmTr("Описание"))});TextButton(onClick={scope.launch{action("room_details",body("description" to desc))}}){Text(scmTr("Сохранить описание"))};OutlinedTextField(member,{member=it},label={Text(scmTr("Telegram ID участника"))});Row{TextButton(enabled=member.toLongOrNull()!=null,onClick={scope.launch{action("members",body("uid" to member.toLong(),"add" to true))}}){Text(scmTr("Добавить"))};TextButton(enabled=member.toLongOrNull()!=null,onClick={scope.launch{action("members",body("uid" to member.toLong(),"add" to false))}}){Text(scmTr("Исключить"))}};TextButton(onClick={manage=false;confirm="archive" to body()}){Text(scmTr("Скрыть комнату"))}};TextButton(onClick={manage=false;confirm="delete_room" to body("confirm" to true)}){Text(scmTr("Удалить комнату"),color=MaterialTheme.colorScheme.error)}}},confirmButton={TextButton(onClick={manage=false}){Text(scmTr("Закрыть"))}})}
 }

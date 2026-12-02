@@ -26,11 +26,11 @@ import org.json.JSONObject
                 val shape=RoundedCornerShape(50)
                 Row(Modifier.border(1.dp,metalEdge(),shape).background(EmeraldBlack,shape).padding(horizontal=14.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
                     ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(21.dp))
-                    Text("Роль: Суперадмин",color=MaterialTheme.colorScheme.secondary,style=MaterialTheme.typography.labelLarge)
+                    Text(scmTr("Роль: Суперадмин"),color=MaterialTheme.colorScheme.secondary,style=MaterialTheme.typography.labelLarge)
                 }
             }
         }
-        Text("Дневной и вечерний",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(scmTr("Дневной и вечерний"),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
         val rounds=rows.filter{it.optInt("slot") in 1..2}.sortedBy{it.optInt("slot")}
         if(rounds.isEmpty())ScmBanner("Данные сборов пока недоступны")
         BoxWithConstraints(Modifier.fillMaxWidth()){
@@ -82,7 +82,7 @@ internal fun diamondMinimumLabel(row:JSONObject):String{
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
                     if(thumbnail)ScmRoundArtwork(slot,Modifier.width(if(compact)66.dp else 80.dp).height(if(compact)73.dp else 88.dp),showLabel=false,token=token)
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                        Text("Сбор №$slot · ${if(slot==1)"Дневной" else "Вечерний"}",color=MaterialTheme.colorScheme.secondary,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleSmall)
+                        Text(scmTr("Сбор №")+"$slot · ${if(slot==1)"Дневной" else "Вечерний"}",color=MaterialTheme.colorScheme.secondary,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleSmall)
                         ScmRoundStatus(active,full)
                         if(active)Text("$count · свободные места ниже",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         if(combineMeta){
@@ -133,14 +133,14 @@ internal fun diamondMinimumLabel(row:JSONObject):String{
 }
 
 @Composable private fun RoundDashboardButton(active:Boolean,full:Boolean,modifier:Modifier,open:()->Unit){
-    if(active&&!full)ScmButton(open,modifier){Text("Участвовать",fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelLarge)}
+    if(active&&!full)ScmButton(open,modifier){Text(scmTr("Участвовать"),fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelLarge)}
     else ScmOutline(open,modifier){Text(if(full)"Информация и участники" else "Информация",fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelLarge)}
 }
 
 @Composable internal fun GoldRoundQuickActions(count:Int?,create:()->Unit,inbox:()->Unit,manage:()->Unit){
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
         ScmGlyph(R.drawable.ic_scm_bolt,Modifier.size(21.dp))
-        Text("Быстрые действия",style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold)
+        Text(scmTr("Быстрые действия"),style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold)
         HorizontalDivider(Modifier.weight(1f),color=GoldMid.copy(alpha=.48f))
     }
     BoxWithConstraints(Modifier.fillMaxWidth()){

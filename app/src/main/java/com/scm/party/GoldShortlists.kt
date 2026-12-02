@@ -100,8 +100,8 @@ internal object GoldOverlayPreference {
         Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
             ScmSection("Тест игрового оверлея","12 учебных участников · без записи в базу")
             Text("Проверьте копирование тега, галочки, фильтры, прокрутку, масштаб текста, размер и сворачивание в значок у края экрана.",style=MaterialTheme.typography.bodySmall)
-            if(!enabled||!allowed)Text("Включите оверлей и выдайте разрешение Android.",style=MaterialTheme.typography.bodySmall)
-            ScmButton(onTest,Modifier.fillMaxWidth(),enabled&&allowed){Text("Запустить тест оверлея")}
+            if(!enabled||!allowed)Text(scmTr("Включите оверлей и выдайте разрешение Android."),style=MaterialTheme.typography.bodySmall)
+            ScmButton(onTest,Modifier.fillMaxWidth(),enabled&&allowed){Text(scmTr("Запустить тест оверлея"))}
         }
     }
 }
@@ -132,28 +132,28 @@ internal object GoldOverlayPreference {
     ScmTabStrip(listOf("Сбор №1","Сбор №2"),slot-1,!busy){slot=it+1}
     if(error.isNotBlank())ScmBanner(error,true)
     if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
-    ScmOutline({scope.launch{task{load()}}},Modifier.fillMaxWidth(),!busy){Text("Обновить список")}
+    ScmOutline({scope.launch{task{load()}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Обновить список"))}
     ScmOutline({showHistory=!showHistory},Modifier.fillMaxWidth()){Text(if(showHistory)"Скрыть историю" else "Завершённые сборы")}
     if(showHistory){
         ScmActionTile("Текущий или последний сбор","Вернуться к актуальному списку",R.drawable.ic_scm_calendar,!busy){selected=null}
         history.forEach{r->ScmActionTile(shortlistDate(r.optLong("created")),"Завершённый сбор №$slot",R.drawable.ic_scm_log,!busy){selected=r.str("round_key")}}
-        if(history.isEmpty())Text("Сохранённых завершённых сборов пока нет.")
+        if(history.isEmpty())Text(scmTr("Сохранённых завершённых сборов пока нет."))
     }
     GoldOverlayPermission(uid)
     data?.let{d->
         val rows=d.rows("participants");val count=rows.count{it.optBoolean("done")}
         ScmSection(if(d.str("status")=="finished")"Завершённый сбор" else if(d.str("status")=="active")"Текущий сбор" else "Список отсутствует","Добавлено: $count / ${rows.size}")
         if(d.str("status")=="finished")Text(shortlistDate(d.optLong("created")))
-        if(rows.isEmpty())Text("Нет подтверждённых участников.")
+        if(rows.isEmpty())Text(scmTr("Нет подтверждённых участников."))
         if(rows.isNotEmpty()){
             ScmButton({
                 if(!GoldOverlayPreference.enabled(ctx,uid)){error="Включите игровой оверлей в настройках ниже."}
                 else if(!Settings.canDrawOverlays(ctx)){overlaySettings(ctx)}
                 else try{ContextCompat.startForegroundService(ctx,Intent(ctx,GoldRosterOverlay::class.java).putExtra("slot",slot).putExtra("round",d.str("round")).putExtra("actor",uid))}
                 catch(_:Exception){error="Не удалось открыть игровой список. Проверьте разрешения."}
-            },Modifier.fillMaxWidth(),!busy&&d.str("round").isNotBlank()){Text("Отобразить список поверх игры")}
-            ScmOutline({shortlistCopy(ctx,shortlistText(d,true))},Modifier.fillMaxWidth(),!busy&&rows.any{!it.optBoolean("done")&&it.str("tag").isNotBlank()}){Text("Копировать оставшиеся теги")}
-            ScmOutline({export=shortlistText(d);save.launch("SCM-slot-$slot-list.txt")},Modifier.fillMaxWidth(),!busy){Text("Скачать список TXT")}
+            },Modifier.fillMaxWidth(),!busy&&d.str("round").isNotBlank()){Text(scmTr("Отобразить список поверх игры"))}
+            ScmOutline({shortlistCopy(ctx,shortlistText(d,true))},Modifier.fillMaxWidth(),!busy&&rows.any{!it.optBoolean("done")&&it.str("tag").isNotBlank()}){Text(scmTr("Копировать оставшиеся теги"))}
+            ScmOutline({export=shortlistText(d);save.launch("SCM-slot-$slot-list.txt")},Modifier.fillMaxWidth(),!busy){Text(scmTr("Скачать список TXT"))}
             rows.forEach{r->
                 val done=r.optBoolean("done")
                 ScmCard(Modifier.fillMaxWidth().alpha(if(done).45f else 1f)){Column(Modifier.padding(8.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){

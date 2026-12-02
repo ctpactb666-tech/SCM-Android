@@ -59,11 +59,11 @@ private fun eventTelegram(ctx:android.content.Context,username:String,arg:String
             val username=giveaway.str("bot_username")
             if(username.matches(Regex("[A-Za-z0-9_]{5,32}"))&&giveaway.optLong("id")>0)ScmButton({
                 eventTelegram(ctx,username,"giveaway"+giveaway.optLong("id"))
-            },Modifier.fillMaxWidth()){Text("Участвовать через SCM Bot")}
-        }else if(events==null)Text("Требуется совместимое обновление сервера SCM Bot.",style=MaterialTheme.typography.bodySmall)
-        else Text("Анонс появится здесь после публикации в боте.",style=MaterialTheme.typography.bodySmall)
+            },Modifier.fillMaxWidth()){Text(scmTr("Участвовать через SCM Bot"))}
+        }else if(events==null)Text(scmTr("Требуется совместимое обновление сервера SCM Bot."),style=MaterialTheme.typography.bodySmall)
+        else Text(scmTr("Анонс появится здесь после публикации в боте."),style=MaterialTheme.typography.bodySmall)
     }}
-    ScmOutline(refresh,Modifier.fillMaxWidth()){Text("Обновить мероприятия")}
+    ScmOutline(refresh,Modifier.fillMaxWidth()){Text(scmTr("Обновить мероприятия"))}
 }
 
 @Composable internal fun GoldEventAdmin(token:String,openArtwork:()->Unit={}){
@@ -83,12 +83,12 @@ private fun eventTelegram(ctx:android.content.Context,username:String,arg:String
         if(it.optLong("id")>0)Box(Modifier.fillMaxWidth().height(180.dp)){
             GoldArtworkLayer(token,0,Modifier.matchParentSize(),eventId=it.optLong("id"))
         }
-        Text("Активное мероприятие")
+        Text(scmTr("Активное мероприятие"))
     }}}
     val username=events?.str("bot_username").orEmpty()
-    ScmButton({eventTelegram(ctx,username,"scm_event_admin")},Modifier.fillMaxWidth(),username.matches(Regex("[A-Za-z0-9_]{5,32}"))){Text("Создать мероприятие в SCM Bot")}
-    if(current!=null)ScmOutline(openArtwork,Modifier.fillMaxWidth()){Text("Оформление мероприятия · фото или видео")}
+    ScmButton({eventTelegram(ctx,username,"scm_event_admin")},Modifier.fillMaxWidth(),username.matches(Regex("[A-Za-z0-9_]{5,32}"))){Text(scmTr("Создать мероприятие в SCM Bot"))}
+    if(current!=null)ScmOutline(openArtwork,Modifier.fillMaxWidth()){Text(scmTr("Оформление мероприятия · фото или видео"))}
     Text("Первая строка анонса — название мероприятия. Фото и видео настраиваются отдельно в Android и не отправляются в Telegram.",style=MaterialTheme.typography.bodySmall)
-    ScmOutline({reload++},Modifier.fillMaxWidth()){Text("Обновить")}
+    ScmOutline({reload++},Modifier.fillMaxWidth()){Text(scmTr("Обновить"))}
     if(error.isNotBlank())ScmBanner(error,true)
 }
