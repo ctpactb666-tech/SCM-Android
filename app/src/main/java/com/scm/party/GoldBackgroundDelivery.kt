@@ -26,17 +26,19 @@ internal object GoldBackgroundDelivery {
     fun enabled(ctx:Context)=ctx.getSharedPreferences(PREFS,Context.MODE_PRIVATE).getBoolean(ENABLED,false)
     fun setEnabled(ctx:Context,value:Boolean){
         ctx.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putBoolean(ENABLED,value).apply()
-        if(value)startIfEnabled(ctx) else ctx.stopService(Intent(ctx,GoldBackgroundService::class.java))
+        if(value){GoldPush.schedule(ctx);startIfEnabled(ctx);android.widget.Toast.makeText(ctx,"Фоновая доставка включена",android.widget.Toast.LENGTH_SHORT).show()} else ctx.stopService(Intent(ctx,GoldBackgroundService::class.java))
     }
     fun startIfEnabled(ctx:Context):Boolean {
         if(!enabled(ctx)||goldVault(ctx).read()==null||!ScmNotifications.allowed(ctx))return false
+        if(GoldPush.pushAvailable(ctx)){ctx.stopService(Intent(ctx,GoldBackgroundService::class.java));return true}
         if(running)return true
         // Invoke only from a visible activity or explicit user action, not a boot worker.
         return runCatching{ContextCompat.startForegroundService(ctx,Intent(ctx,GoldBackgroundService::class.java));true}.getOrDefault(false)
     }
     fun status(ctx:Context):String=when{
         !enabled(ctx)->"Резервная доставка при закрытом приложении"
-        running->"Служба активна · проверка сообщений в фоне"
+        GoldPush.pushAvailable(ctx)->"Push активен · без постоянного уведомления"
+        running->"Резервная служба активна"
         goldVault(ctx).read()==null->"Запустится после входа в аккаунт"
         !ScmNotifications.allowed(ctx)->"Сначала разрешите уведомления Android"
         else->"Разрешено · запустите службу"
@@ -56,7 +58,7 @@ class GoldBackgroundService:Service(){
     private fun promote(){
         val manager=getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL,"SCM · фоновая доставка",NotificationManager.IMPORTANCE_LOW).apply{
-            setSound(null,null);enableVibration(false);lockscreenVisibility=android.app.Notification.VISIBILITY_PRIVATE
+            setSound(null,null);enableVibration(false);setShowBadge(false);lockscreenVisibility=android.app.Notification.VISIBILITY_PRIVATE
         })
         val open=PendingIntent.getActivity(this,ID,Intent(this,MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -64,7 +66,7 @@ class GoldBackgroundService:Service(){
         val stop=PendingIntent.getService(this,ID+1,Intent(this,GoldBackgroundService::class.java).setAction(STOP),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n=NotificationCompat.Builder(this,CHANNEL)
             .setSmallIcon(R.drawable.ic_scm_notification).setContentTitle("SCM Party")
-            .setContentText("Фоновая доставка включена").setContentIntent(open)
+            .setContentText("Резервная доставка · Android требует служебное уведомление").setContentIntent(open)
             .addAction(R.drawable.ic_scm_close_small,"Выключить",stop)
             .setOngoing(true).setOnlyAlertOnce(true).setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_LOW).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).build()

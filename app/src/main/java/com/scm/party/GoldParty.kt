@@ -279,8 +279,8 @@ import org.json.JSONObject
     val delivery=remember(tick){GoldBackgroundDelivery.enabled(ctx)}
     val deliveryStatus=remember(tick){GoldBackgroundDelivery.status(ctx)}
     ScmSettingSwitch("Фоновая доставка",deliveryStatus,delivery){value->GoldBackgroundDelivery.setEnabled(ctx,value);tick++}
-    if(delivery&&!GoldBackgroundDelivery.running&&goldVault(ctx).read()!=null&&granted)ScmOutline({GoldBackgroundDelivery.startIfEnabled(ctx);tick++},Modifier.fillMaxWidth()){Text("Запустить фоновую доставку")}
-    if(delivery)Text("В резервном режиме Android показывает тихое служебное уведомление. Можно выключить доставку здесь или в этом уведомлении.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    if(delivery&&!GoldBackgroundDelivery.running&&!GoldPush.pushAvailable(ctx)&&goldVault(ctx).read()!=null&&granted)ScmOutline({GoldBackgroundDelivery.startIfEnabled(ctx);tick++},Modifier.fillMaxWidth()){Text("Запустить фоновую доставку")}
+    if(delivery&&!GoldPush.pushAvailable(ctx))Text("В резервном режиме Android показывает тихое служебное уведомление. При доступном Push оно исчезнет.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     val sound=remember(tick,granted){val channel=ctx.getSystemService(android.app.NotificationManager::class.java).getNotificationChannel(GoldPush.CHANNEL);granted&&channel!=null&&channel.importance!=android.app.NotificationManager.IMPORTANCE_NONE&&channel.sound!=null}
     GoldAccessRow(R.drawable.ic_scm_sound,"Звуковые оповещения","Звук канала уведомлений",sound){runCatching{ctx.startActivity(GoldPush.channelSettings(ctx))};Unit}
     SideEffect{onProgress?.invoke(2+(if(granted)1 else 0)+(if(background)1 else 0)+(if(sound)1 else 0))}

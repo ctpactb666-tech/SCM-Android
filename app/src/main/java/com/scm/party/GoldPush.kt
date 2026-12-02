@@ -49,6 +49,7 @@ internal object GoldPush {
         if(serverPush==null)return "Устройство зарегистрировано. Состояние Push на сервере пока не проверено."
         return "Устройство зарегистрировано, сервер настроен для Push. Показ, звук и режим «Не беспокоить» управляются Android."
     }
+    fun pushAvailable(ctx:Context):Boolean=FirebaseApp.getApps(ctx).isNotEmpty()&&prefs(ctx).getInt("registered_version",0)==BuildConfig.VERSION_CODE&&prefs(ctx).getString("registered",null)!=null&&prefs(ctx).getBoolean("server_push",false)
     fun schedule(ctx:Context){
         if(goldVault(ctx).read()==null)return
         val scheduler=prefs(ctx)
@@ -92,6 +93,8 @@ internal object GoldPush {
             goldAction(token,"chat","device_register",json("installation" to installation,"push_token" to push,"version_code" to BuildConfig.VERSION_CODE))
             if(goldVault(ctx).read()==token)p.edit().putString("registered",marker).apply()
         }
+        val configured=gold("/health").optBoolean("push_configured")
+        if(goldVault(ctx).read()==token){p.edit().putBoolean("server_push",configured).putInt("registered_version",BuildConfig.VERSION_CODE).apply();if(pushAvailable(ctx))ctx.stopService(Intent(ctx,GoldBackgroundService::class.java))}
     }
     suspend fun sync(ctx:Context,event:String):Boolean = feedLock.withLock {
         val token=goldVault(ctx).read()?:return@withLock true
