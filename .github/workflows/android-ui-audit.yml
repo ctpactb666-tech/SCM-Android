@@ -13,6 +13,7 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
+      max-parallel: 4
       matrix:
         screen: [phone, wide]
         case: [authorizationUsesRealComponentsAndControls, permissionRowsAndFixedFooter, collectionCardAndSelectedTabs, collectionDashboardRoles, chatMessageGesturesAndMenu, mainTilesAndSettings, floatingNavigationAndBurger, staffUnlockSeparateChoices, verifiedProfileFourRows, rosterActionsUseAvailableWidth, notificationCardOpensExactReceipt, applicationHistoryCard, fullRoundReadOnly, staffModesSeparate, overlayDemoLocalOnlyAndControls]
@@ -34,7 +35,12 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Compile instrumentation tests
-        run: gradle --no-daemon --max-workers=2 :app:assembleDebug :app:assembleDebugAndroidTest
+        run: |
+          for attempt in 1 2 3; do
+            if gradle --no-daemon --max-workers=2 :app:assembleDebug :app:assembleDebugAndroidTest; then exit 0; fi
+            if [ "$attempt" -lt 3 ]; then sleep "$((attempt * 20))"; fi
+          done
+          exit 1
       - name: Run on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:

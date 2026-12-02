@@ -39,7 +39,7 @@ private fun eventTelegram(ctx:android.content.Context,username:String,arg:String
             if(giveaway!=null)ScmPill("Активен",true)
         }
         if(giveaway!=null){
-            if(giveaway.optJSONObject("media")!=null&&giveaway.optLong("id")>0)Box(Modifier.fillMaxWidth().height(180.dp)){
+            if(giveaway.optLong("id")>0)Box(Modifier.fillMaxWidth().height(180.dp)){
                 GoldArtworkLayer(token,0,Modifier.matchParentSize(),eventId=giveaway.optLong("id"))
             }
             val description=giveaway.str("description").trim()
@@ -65,7 +65,7 @@ private fun eventTelegram(ctx:android.content.Context,username:String,arg:String
     ScmOutline(refresh,Modifier.fillMaxWidth()){Text("Обновить мероприятия")}
 }
 
-@Composable internal fun GoldEventAdmin(token:String){
+@Composable internal fun GoldEventAdmin(token:String,openArtwork:()->Unit={}){
     val ctx=LocalContext.current
     var events by remember(token){mutableStateOf<JSONObject?>(null)}
     var error by remember(token){mutableStateOf("")}
@@ -79,14 +79,15 @@ private fun eventTelegram(ctx:android.content.Context,username:String,arg:String
     val current=events?.optJSONObject("giveaway")
     current?.let{ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){
         Text(announcementTitle(it),color=GoldLight,style=MaterialTheme.typography.titleLarge)
-        if(it.optJSONObject("media")!=null&&it.optLong("id")>0)Box(Modifier.fillMaxWidth().height(180.dp)){
+        if(it.optLong("id")>0)Box(Modifier.fillMaxWidth().height(180.dp)){
             GoldArtworkLayer(token,0,Modifier.matchParentSize(),eventId=it.optLong("id"))
         }
         Text("Активное мероприятие")
     }}}
     val username=events?.str("bot_username").orEmpty()
     ScmButton({eventTelegram(ctx,username,"scm_event_admin")},Modifier.fillMaxWidth(),username.matches(Regex("[A-Za-z0-9_]{5,32}"))){Text("Создать мероприятие в SCM Bot")}
-    Text("Выберите фото или видео в мастере бота. Первая строка анонса станет названием мероприятия в Android.",style=MaterialTheme.typography.bodySmall)
+    if(current!=null)ScmOutline(openArtwork,Modifier.fillMaxWidth()){Text("Оформление мероприятия · фото или видео")}
+    Text("Первая строка анонса — название мероприятия. Фото и видео настраиваются отдельно в Android и не отправляются в Telegram.",style=MaterialTheme.typography.bodySmall)
     ScmOutline({reload++},Modifier.fillMaxWidth()){Text("Обновить")}
     if(error.isNotBlank())ScmBanner(error,true)
 }

@@ -32,14 +32,11 @@ private data class ArtworkBytes(val bytes:ByteArray,val mime:String)
         if(draft)media=null
         while(true){
             try{
-                val request=json("slot" to slot,"event_id" to eventId).apply{if(eventId==null)remove("event_id")}
-                val shared=if(draft)null else try{
-                    goldAction(token,"announcement_media","status",request).optJSONObject("media")
-                }catch(e:ApiError){if(e.isMissingApi()||e.status==404)null else throw e}
-                val info=if(shared!=null)shared else if(draft)preview else if(eventId==null)goldAction(token,"artwork","status",json("slot" to slot)).optJSONObject("active") else null
+                val request=json("slot" to slot).apply{if(eventId!=null)put("event_id",eventId)}
+                val info=if(draft)preview else goldAction(token,"artwork","status",request).optJSONObject("active")
                 val next=info?.str("revision").orEmpty()
-                val key=if(next.isBlank())"" else (if(shared!=null)"telegram:" else "artwork:")+next
-                if(key!=revision){
+                val key=if(next.isBlank())"" else "native:"+next
+                if(key!=revision||(key.isBlank()&&!draft)){
                     if(next.isBlank()){media=null;revision="";if(!draft)withContext(Dispatchers.IO){cache.clear(slot)}}
                     else{
                         val expectedMime=info?.str("mime").orEmpty()
@@ -47,12 +44,12 @@ private data class ArtworkBytes(val bytes:ByteArray,val mime:String)
                         if(cached!=null){
                             media=ArtworkBytes(cached,expectedMime);revision=key
                         }else{
-                            val res=if(shared!=null)goldHttp("/announcement_media/download",token,request.put("revision",next),max=20*1024*1024)
-                                else goldHttp("/artwork/"+(if(draft)"draft_media" else "active_media"),token,json("slot" to slot,"revision" to next),max=ART_MAX)
-                            if(shared==null){
+                            val res=goldHttp("/artwork/"+(if(draft)"draft_media" else "active_media"),token,request.put("revision",next),max=ART_MAX)
+                            run{
                                 val hash=withContext(Dispatchers.Default){MessageDigest.getInstance("SHA-256").digest(res.bytes).joinToString(""){"%02x".format(it.toInt() and 255)}}
                                 require(hash==next)
-                            }else require(res.mime==shared.str("mime"))
+                            }
+                            require(res.mime==expectedMime)
                             if(!draft)withContext(Dispatchers.IO){cache.write(slot,key,res.mime,res.bytes)}
                             media=ArtworkBytes(res.bytes,res.mime);revision=key
                         }
@@ -113,32 +110,37 @@ private data class ArtworkBytes(val bytes:ByteArray,val mime:String)
     val ctx=LocalContext.current;val scope=rememberCoroutineScope()
     var slot by remember{mutableIntStateOf(selection?.first?:1)}
     var data by remember(slot){mutableStateOf<JSONObject?>(null)}
+    var eventId by remember(token){mutableLongStateOf(0)}
+    fun request()=json("slot" to slot).apply{if(slot==0)put("event_id",eventId)}
     var busy by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf("")}
     var status by remember{mutableStateOf("")}
     var confirm by remember{mutableStateOf<String?>(null)}
-    suspend fun load(){data=goldAction(token,"artwork","status",json("slot" to slot))}
+    suspend fun load(){if(slot==0){eventId=gold("/home",token).optJSONObject("events")?.optJSONObject("giveaway")?.optLong("id")?:0;if(eventId<=0){data=null;return}};data=goldAction(token,"artwork","status",request())}
     suspend fun task(f:suspend ()->Unit){if(busy)return;busy=true;error="";try{f()}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
     LaunchedEffect(token,slot,selection){
         if(selection!=null){
             if(slot!=selection.first){slot=selection.first;return@LaunchedEffect}
             task{
                 val raw=goldFile(ctx,selection.second,ART_MAX)
-                data=goldHttp("/artwork/upload?slot=$slot",token,raw=raw).json()
+                if(slot==0){load();require(eventId>0){"Нет активного мероприятия"}}
+                data=goldHttp("/artwork/upload?slot=$slot"+(if(slot==0)"&event_id=$eventId" else ""),token,raw=raw).json()
                 status="Черновик загружен. Пока его видите только вы."
             }
             onConsumed()
         }else task{load()}
     }
-    ScmSection("Оформление сборов","Отдельное фото или видео для каждого сбора")
-    ScmTabStrip(listOf("Сбор №1","Сбор №2"),slot-1,!busy){slot=it+1;status=""}
+    ScmSection("Оформление сборов и мероприятий","Медиа только в Android · без пересылки в Telegram")
+    val slots=listOf(1,2,0)
+    ScmTabStrip(listOf("Сбор №1","Сбор №2","Мероприятие"),slots.indexOf(slot),!busy){slot=slots[it];status=""}
+    if(slot==0&&eventId<=0){Text("Сначала опубликуйте мероприятие.");if(error.isNotBlank())ScmBanner(error,true);return}
     Text("Активное оформление",color=GoldLight)
-    key(data?.optJSONObject("active")?.str("revision")){ScmRoundArtwork(slot,token=token)}
+    key(data?.optJSONObject("active")?.str("revision")){if(slot==0)Box(Modifier.fillMaxWidth().height(180.dp)){GoldArtworkLayer(token,0,Modifier.matchParentSize(),eventId=eventId)}else ScmRoundArtwork(slot,token=token)}
     ScmOutline({pick(slot)},Modifier.fillMaxWidth(),!busy){Text("Загрузить фото или MP4")}
     Text("Фото до 6 МБ, видео до 16 МБ. Видео без звука, в цикле; при отключённой анимации — статичный кадр.",style=MaterialTheme.typography.bodySmall)
     data?.optJSONObject("draft")?.let{draft->
         Text("Предпросмотр · только суперадмин",color=GoldLight)
-        Box(Modifier.fillMaxWidth().height(155.dp)){ScmRoundArtwork(slot,Modifier.matchParentSize(),showLabel=false);GoldArtworkLayer(token,slot,Modifier.matchParentSize(),true,draft)}
+        Box(Modifier.fillMaxWidth().height(155.dp)){if(slot!=0)ScmRoundArtwork(slot,Modifier.matchParentSize(),showLabel=false);GoldArtworkLayer(token,slot,Modifier.matchParentSize(),true,draft,eventId=if(slot==0)eventId else null)}
         ScmButton({confirm="activate"},Modifier.fillMaxWidth(),!busy){Text("Активировать для всех")}
         ScmOutline({confirm="discard"},Modifier.fillMaxWidth(),!busy){Text("Удалить черновик")}
     }
@@ -149,7 +151,7 @@ private data class ArtworkBytes(val bytes:ByteArray,val mime:String)
     confirm?.let{action->ScmDialog(onDismissRequest={confirm=null},title={Text(if(action=="activate")"Применить для всех?" else "Удалить медиа?")},text={Text(if(action=="activate")"Старое активное медиа будет удалено. Новый фон появится у участников." else "Выбранный файл будет удалён с сервера.")},confirmButton={ScmButton({scope.launch{task{
         val kind=if(action=="reset")"active" else "draft"
         val revision=data?.optJSONObject(kind)?.str("revision").orEmpty()
-        data=goldAction(token,"artwork",action,json("slot" to slot,"revision" to revision,"confirm" to true))
+        data=goldAction(token,"artwork",action,request().put("revision",revision).put("confirm",true))
         status=if(action=="activate")"Фон активирован для всех" else "Медиа удалено"
         confirm=null
     }}},enabled=!busy){Text("Подтвердить")}},dismissButton={TextButton(onClick={confirm=null}){Text("Отмена")}})}

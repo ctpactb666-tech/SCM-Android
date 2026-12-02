@@ -99,7 +99,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     }else if(section=="super"&&role=="superadmin"){
         GoldStaffMenu(role,true,{open(it)},{open("")})
     }else if(section=="events_admin"&&role=="superadmin"){
-        GoldEventAdmin(token)
+        GoldEventAdmin(token){section="artwork";onSectionChanged("artwork")}
         ScmOutline({open("super")},Modifier.fillMaxWidth()){Text("Назад")}
     }else if(section=="create"){
         ScmSection("Создание сбора");ScmButton({createRound=true},Modifier.fillMaxWidth()){Text("Открыть мастер создания")};ScmOutline(back,Modifier.fillMaxWidth()){Text("Назад к сборам")}

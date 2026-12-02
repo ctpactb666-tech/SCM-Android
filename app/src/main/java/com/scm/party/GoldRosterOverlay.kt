@@ -3,6 +3,7 @@ package com.scm.party
 import android.app.*
 import android.content.*
 import android.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.*
@@ -47,13 +48,22 @@ internal class GoldRosterOverlay:Service(){
     private var scroll:ScrollView?=null
     private var savedScroll=0
     private lateinit var wm:WindowManager
-    private val gold=0xFFF0CC66.toInt()
-    private val ink=0xFF10271A.toInt()
+    private val appearance by lazy{getSharedPreferences("scm_appearance",Context.MODE_PRIVATE)}
+    private var style=ScmStyle.EMERALD
+    private val gold get()=style.accent.toArgb()
+    private val ink get()=style.panel.toArgb()
+    private val ground get()=style.background.toArgb()
+    private val foregroundText get()=style.text.toArgb()
+    private val muted get()=style.muted.toArgb()
+    private val themeListener=SharedPreferences.OnSharedPreferenceChangeListener{_,key->
+        if(key=="style"){style=ScmStyle.from(appearance.getString("style",null));fill()}
+    }
     private val screenReceiver=object:BroadcastReceiver(){override fun onReceive(context:Context?,intent:Intent?){if(intent?.action==Intent.ACTION_SCREEN_OFF)stopSelf()}}
     override fun onBind(intent:Intent?)=null
     override fun onCreate(){
         super.onCreate()
         wm=getSystemService(WindowManager::class.java)
+        style=ScmStyle.from(appearance.getString("style",null));appearance.registerOnSharedPreferenceChangeListener(themeListener)
         if(Build.VERSION.SDK_INT>=33)registerReceiver(screenReceiver,IntentFilter(Intent.ACTION_SCREEN_OFF),Context.RECEIVER_NOT_EXPORTED)
         else @Suppress("DEPRECATION") registerReceiver(screenReceiver,IntentFilter(Intent.ACTION_SCREEN_OFF))
     }
@@ -124,10 +134,10 @@ internal class GoldRosterOverlay:Service(){
     private fun offlineExpired()=lastVerified>0&&SystemClock.elapsedRealtime()-lastVerified>=2*60*60*1000L
     private fun allowed()=GoldOverlayPreference.enabled(this,actor)&&Settings.canDrawOverlays(this)&&session!=null&&goldVault(this).read()==session&&!getSystemService(KeyguardManager::class.java).isKeyguardLocked
     private fun dp(n:Int)=(n*resources.displayMetrics.density+.5f).toInt()
-    private fun border(bg:Int,r:Int=12)=GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,intArrayOf(if(bg==ink)0xFF1C3C26.toInt() else bg,bg,0xFF06140D.toInt())).apply{cornerRadius=dp(r).toFloat();setStroke(dp(1),gold)}
-    private fun label(text:String,size:Float=14f,color:Int=Color.WHITE)=TextView(this).apply{this.text=text;textSize=size;setTextColor(color);setPadding(dp(4),dp(4),dp(4),dp(4))}
+    private fun border(bg:Int,r:Int=12)=GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,if(style==ScmStyle.EMERALD)intArrayOf(if(bg==ink)0xFF1C3C26.toInt() else bg,bg,ground) else intArrayOf(bg,bg)).apply{cornerRadius=dp(r).toFloat();setStroke(dp(1),gold)}
+    private fun label(text:String,size:Float=14f,color:Int=foregroundText)=TextView(this).apply{this.text=text;textSize=size;setTextColor(color);setPadding(dp(4),dp(4),dp(4),dp(4))}
     private fun scaledDp(n:Int)=dp((n*textPercent/100f).toInt().coerceAtLeast(1))
-    private fun scaledLabel(text:String,size:Float,color:Int=Color.WHITE)=label(text,size*textPercent/100f,color).also{scaledTexts.add(it to size);it.includeFontPadding=false;it.setPadding(scaledDp(2),scaledDp(1),scaledDp(2),scaledDp(1))}
+    private fun scaledLabel(text:String,size:Float,color:Int=foregroundText)=label(text,size*textPercent/100f,color).also{scaledTexts.add(it to size);it.includeFontPadding=false;it.setPadding(scaledDp(2),scaledDp(1),scaledDp(2),scaledDp(1))}
     private fun applyCardScale(){
         scaledTexts.forEach{(view,size)->view.textSize=size*textPercent/100f;view.setPadding(scaledDp(2),scaledDp(1),scaledDp(2),scaledDp(1))}
         scaledCards.forEach{view->view.setPadding(scaledDp(5),scaledDp(3),scaledDp(5),scaledDp(3));(view.layoutParams as? LinearLayout.LayoutParams)?.let{it.bottomMargin=scaledDp(4);view.layoutParams=it}}
@@ -180,7 +190,7 @@ internal class GoldRosterOverlay:Service(){
     }
     private fun showWindow(){
         if(!allowed()){stopSelf();return}
-        val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=border(0xFF07160E.toInt());setPadding(dp(5),dp(5),dp(5),dp(5))}
+        val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=border(ground);setPadding(dp(5),dp(5),dp(5),dp(5))}
         content=root
         val p=WindowManager.LayoutParams(dp(widthDp),dp(heightDp),WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT).apply{gravity=Gravity.TOP or Gravity.START;x=dp(10);y=dp(90);title="SCM roster"}
@@ -196,7 +206,7 @@ internal class GoldRosterOverlay:Service(){
             val badge=ImageView(this).apply{
                 setImageResource(R.drawable.scm_logo)
                 scaleType=ImageView.ScaleType.CENTER_CROP
-                background=GradientDrawable().apply{shape=GradientDrawable.OVAL;setColor(0xFF0A2114.toInt());setStroke(dp(1),gold)}
+                background=GradientDrawable().apply{shape=GradientDrawable.OVAL;setColor(ink);setStroke(dp(1),gold)}
                 outlineProvider=ViewOutlineProvider.BACKGROUND;clipToOutline=true
                 alpha=if(connected||demoMode).88f else .62f
                 contentDescription=if(demoMode)"Развернуть тестовый игровой список" else if(!connected)"Развернуть игровой список, нет связи" else "Развернуть игровой список"
@@ -204,7 +214,7 @@ internal class GoldRosterOverlay:Service(){
             root.addView(badge,LinearLayout.LayoutParams(-1,-1));drag(badge){expand()}
             return
         }
-        root.background=border(0xFF07160E.toInt());root.setPadding(dp(5),dp(5),dp(5),dp(5))
+        root.background=border(ground);root.setPadding(dp(5),dp(5),dp(5),dp(5))
         val d=list?:return
         val rows=d.rows("participants")
         val bar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
@@ -214,8 +224,8 @@ internal class GoldRosterOverlay:Service(){
         bar.addView(button("−"){minimize()}.apply{contentDescription="Свернуть к краю экрана"},LinearLayout.LayoutParams(dp(38),dp(38)))
         bar.addView(button("×"){stopSelf()}.apply{contentDescription="Закрыть оверлей";setTextColor(0xFFFFB4AC.toInt());background=border(0xFF451F22.toInt(),10)},LinearLayout.LayoutParams(dp(38),dp(38)))
         root.addView(bar)
-        if(demoMode)root.addView(label("Учебный список · без изменений на сервере",10f,0xFFA6D6B7.toInt()))
-        else root.addView(label(if(!connected)"Нет связи · сохранённый список · к отправке: ${offline?.pendingCount?:0}" else if((offline?.pendingCount?:0)>0)"Синхронизация · к отправке: ${offline?.pendingCount}" else "Синхронизировано",10f,if(!connected)gold else 0xFFA6D6B7.toInt()))
+        if(demoMode)root.addView(label("Учебный список · без изменений на сервере",10f,muted))
+        else root.addView(label(if(!connected)"Нет связи · сохранённый список · к отправке: ${offline?.pendingCount?:0}" else if((offline?.pendingCount?:0)>0)"Синхронизация · к отправке: ${offline?.pendingCount}" else "Синхронизировано",10f,if(!connected)gold else muted))
         if(controlsExpanded){
         val sizeRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
         sizeRow.addView(button("− Размер"){widthDp=(widthDp-35).coerceAtLeast(210);heightDp=(heightDp-55).coerceAtLeast(230);sizeWindow();saveDisplay()},LinearLayout.LayoutParams(0,dp(36),1f))
@@ -240,7 +250,7 @@ internal class GoldRosterOverlay:Service(){
         listOf("Все","Осталось","Готово").forEachIndexed{i,name->
             filters.addView(button(name){filter=i;savedScroll=0;scroll?.scrollTo(0,0);fill()}.apply{
                 alpha=if(filter==i)1f else .8f;isSelected=filter==i;contentDescription=name
-                if(filter==i){setTextColor(0xFF211600.toInt());background=GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,intArrayOf(0xFFFFE9A2.toInt(),0xFFD4AF37.toInt())).apply{cornerRadius=dp(8).toFloat()}}
+                if(filter==i){setTextColor(ground);background=GradientDrawable().apply{setColor(gold);cornerRadius=dp(8).toFloat()}}
                 textSize=11f
             },LinearLayout.LayoutParams(0,dp(34),1f))
         }
@@ -249,14 +259,19 @@ internal class GoldRosterOverlay:Service(){
         val body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         val visible=rows.filter{filter==0||(filter==1&&!it.optBoolean("done"))||(filter==2&&it.optBoolean("done"))}
         if(visible.isEmpty())body.addView(label("Нет участников в этой категории",12f,gold))
-        for(r in visible){
+        for(kind in listOf("donat","ruby","guest")){
+            val group=visible.filter{it.str("role")==kind};if(group.isEmpty())continue
+            val all=rows.filter{it.str("role")==kind}
+            val heading=when(kind){"donat"->"♛ ДИЛЕРЫ";"ruby"->"◆ СПОНСОРЫ";else->"● ГОСТИ"}
+            body.addView(scaledLabel("$heading  ${all.count{it.optBoolean("done")}} / ${all.size}",12f,gold).apply{setTypeface(typeface,android.graphics.Typeface.BOLD);background=border(ink,8)},LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(4);topMargin=dp(5)})
+            for(r in group){
             val done=r.optBoolean("done")
             val row=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=border(ink,10);alpha=if(done).42f else 1f;setPadding(dp(5),dp(2),dp(5),dp(2))}
             val top=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL}
             val names=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL
                 addView(scaledLabel(r.str("nick"),14f,gold).apply{setTypeface(typeface,android.graphics.Typeface.BOLD)})
                 addView(scaledLabel(r.str("tag").ifBlank{"Тег не указан"},13f))
-                addView(scaledLabel(shortlistRoleDetails(r),12f,when(r.str("role")){"donat"->gold;"ruby"->0xFF9EDAFF.toInt();else->0xFFA6D6B7.toInt()}))
+                addView(scaledLabel(shortlistRoleDetails(r),12f,if(style==ScmStyle.EMERALD&&r.str("role")=="ruby")0xFF9EDAFF.toInt() else muted))
             }
             top.addView(names,LinearLayout.LayoutParams(0,-2,1f))
             val cb=CheckBox(this).apply{isChecked=done;contentDescription="Добавлен: "+r.str("nick");buttonTintList=android.content.res.ColorStateList.valueOf(gold);setOnCheckedChangeListener{_,value->mark(r,value)}}
@@ -267,8 +282,9 @@ internal class GoldRosterOverlay:Service(){
             }.apply{isEnabled=!done&&r.str("tag").isNotBlank()&&r.str("tag")!="—";scaledButtons.add(this)},LinearLayout.LayoutParams(-2,-2).apply{gravity=Gravity.END})
             body.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(4)});scaledCards.add(row)
         }
+        }
         applyCardScale();sv.addView(body);root.addView(sv,LinearLayout.LayoutParams(-1,0,1f));sv.post{sv.scrollTo(0,savedScroll)}
-        val resize=label("↔  Изменить размер  ↕",11f,gold).apply{gravity=Gravity.END;contentDescription="Потяните, чтобы изменить ширину и высоту окна"}
+        val resize=label("⠿  Изменить размер",11f,gold).apply{gravity=Gravity.CENTER;contentDescription="Потяните, чтобы изменить ширину и высоту окна"}
         var sx=0f;var sy=0f;var startWidth=0;var startHeight=0
         resize.setOnTouchListener{view,event->when(event.actionMasked){
             MotionEvent.ACTION_DOWN->{sx=event.rawX;sy=event.rawY;startWidth=widthDp;startHeight=heightDp;true}
@@ -287,5 +303,5 @@ internal class GoldRosterOverlay:Service(){
     }
     override fun onConfigurationChanged(newConfig:android.content.res.Configuration){super.onConfigurationChanged(newConfig);if(minimized)dock() else sizeWindow()}
     private fun removeWindow(){window?.let{runCatching{wm.removeViewImmediate(it)}};window=null;content=null;params=null;scroll=null;scaledTexts.clear();scaledCards.clear();scaledButtons.clear();scaledChecks.clear()}
-    override fun onDestroy(){scope.cancel();removeWindow();runCatching{unregisterReceiver(screenReceiver)};stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy()}
+    override fun onDestroy(){appearance.unregisterOnSharedPreferenceChangeListener(themeListener);scope.cancel();removeWindow();runCatching{unregisterReceiver(screenReceiver)};stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy()}
 }
