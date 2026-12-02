@@ -153,8 +153,8 @@ internal class GoldRosterOverlay:Service(){
     private fun sizeWindow(){
         val p=params?:return
         val (w,h)=bounds()
-        p.width=if(minimized)dp(56) else dp(widthDp).coerceAtMost((w-dp(8)).coerceAtLeast(dp(100)))
-        p.height=if(minimized)dp(56) else dp(heightDp).coerceAtMost((h-dp(80)).coerceAtLeast(dp(100)))
+        p.width=if(minimized)dp(40) else dp(widthDp).coerceAtMost((w-dp(8)).coerceAtLeast(dp(100)))
+        p.height=if(minimized)dp(40) else dp(heightDp).coerceAtMost((h-dp(80)).coerceAtLeast(dp(100)))
         p.x=p.x.coerceIn(0,(w-p.width).coerceAtLeast(0));p.y=p.y.coerceIn(0,(h-p.height-dp(24)).coerceAtLeast(0))
         window?.let{try{wm.updateViewLayout(it,p)}catch(_:Exception){stopSelf()}}
     }
@@ -173,7 +173,7 @@ internal class GoldRosterOverlay:Service(){
     }
     private fun dock(){
         val p=params?:return
-        p.x=if(dockRight)(bounds().first-dp(56)).coerceAtLeast(0) else 0
+        p.x=if(dockRight)(bounds().first-dp(40)).coerceAtLeast(0) else 0
         sizeWindow()
     }
     private fun minimize(){
@@ -259,8 +259,12 @@ internal class GoldRosterOverlay:Service(){
         for(kind in listOf("donat","ruby","guest")){
             val group=visible.filter{it.str("role")==kind};if(group.isEmpty())continue
             val all=rows.filter{it.str("role")==kind}
-            val heading=when(kind){"donat"->"♛ ДИЛЕРЫ";"ruby"->"◆ СПОНСОРЫ";else->"● ГОСТИ"}
-            body.addView(scaledLabel("$heading  ${all.count{it.optBoolean("done")}} / ${all.size}",12f,gold).apply{setTypeface(typeface,android.graphics.Typeface.BOLD);background=border(ink,8)},LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(4);topMargin=dp(5)})
+            val heading=when(kind){"donat"->"ДИЛЕРЫ";"ruby"->"СПОНСОРЫ";else->"ГОСТИ"}
+            val headingRow=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL;background=border(ink,8);setPadding(dp(6),dp(3),dp(6),dp(3))}
+            val emblem=ImageView(this).apply{setImageResource(when(kind){"donat"->R.drawable.ic_scm_ticket;"ruby"->R.drawable.ic_scm_crown;else->R.drawable.ic_scm_guests});setColorFilter(gold);contentDescription=null}
+            headingRow.addView(emblem,LinearLayout.LayoutParams(dp(19),dp(19)))
+            headingRow.addView(scaledLabel("$heading  ${all.count{it.optBoolean("done")}} / ${all.size}",12f,gold).apply{setTypeface(typeface,android.graphics.Typeface.BOLD)},LinearLayout.LayoutParams(0,-2,1f))
+            body.addView(headingRow,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(4);topMargin=dp(5)})
             for(r in group){
             val done=r.optBoolean("done")
             val row=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=border(ink,10);alpha=if(done).42f else 1f;setPadding(dp(5),dp(2),dp(5),dp(2))}

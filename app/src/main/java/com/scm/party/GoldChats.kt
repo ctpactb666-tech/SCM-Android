@@ -73,6 +73,9 @@ import org.json.JSONArray
     var serverOffset by remember(id){mutableDoubleStateOf(0.0)}
     var outbox by remember(id,uid){mutableStateOf(GoldChatOutbox.load(ctx,uid,id))}
     var sendingKey by remember(id,uid){mutableStateOf("")}
+    var selection by remember(id,uid){mutableStateOf<Set<Long>>(emptySet())}
+    fun toggleSelection(mid:Long){if(mid>0)selection=if(mid in selection)selection-mid else if(selection.size<100)selection+mid else selection}
+    BackHandler(selection.isNotEmpty()){selection=emptySet()}
     fun saveOutbox(rows:List<JSONObject>){outbox=rows;GoldChatOutbox.save(ctx,uid,id,rows)}
     DisposableEffect(id,foreground){if(foreground)GoldChatPresence.enter(id);onDispose{GoldChatPresence.leave(id)}}
     var latestHeard by remember(id){mutableLongStateOf(0)}
@@ -190,6 +193,7 @@ import org.json.JSONArray
         busy=true;generation++;error=""
         try{
             goldAction(token,"chat",a,p);selected=null
+            if(a=="delete_many")selection=emptySet()
             if(a in listOf("archive","delete_room")){back();changed();return}
             if(a=="edit"){input="";reply=null;edit=null}
             if(!cacheReady)revision=-1
@@ -251,7 +255,16 @@ import org.json.JSONArray
             previousLast=last
         } else previousLast=0
     }
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
+    if(selection.isNotEmpty()){
+        val chosen=messages.filter{it.optLong("id") in selection}
+        val canDelete=chosen.size==selection.size&&chosen.all{isStaffRole(role)||(it.optLong("uid")==uid&&System.currentTimeMillis()/1000.0+serverOffset-it.optDouble("created",0.0)<=172800)}
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            IconButton(onClick={selection=emptySet()}){Icon(painterResource(R.drawable.ic_scm_back),"Отменить выделение")}
+            Text("Выбрано: ${selection.size}",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
+            IconButton(enabled=!busy&&canDelete,onClick={confirm="delete_many" to body("ids" to JSONArray(selection.toList()))}){Icon(painterResource(R.drawable.ic_scm_delete),"Удалить выбранные",tint=MaterialTheme.colorScheme.error)}
+        }
+        if(!canDelete)Text("Удалять можно свои сообщения не старше 48 часов.",style=MaterialTheme.typography.bodySmall)
+    }else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
         if(id!="scm")IconButton(onClick=back){Icon(painterResource(R.drawable.ic_scm_back),"Назад",Modifier.size(20.dp),tint=MaterialTheme.colorScheme.secondary)}
         if(!compactHeight&&configuration.screenWidthDp>=340)ScmGoldMedallion(if(room.str("kind")=="support")R.drawable.ic_scm_support else R.drawable.ic_scm_chat,diameter=30)
         Column(Modifier.weight(1f)){
@@ -284,9 +297,10 @@ import org.json.JSONArray
             val shape=RoundedCornerShape(topStart=12.dp,topEnd=12.dp,bottomStart=if(own)12.dp else 4.dp,bottomEnd=if(own)4.dp else 12.dp)
             BoxWithConstraints(Modifier.fillMaxWidth()){
             val bubbleMax=(maxWidth * if(own) .80f else .76f).coerceAtMost(420.dp)
-            Row(Modifier.fillMaxWidth().then(scmReveal(m.optLong("id"),4f)),horizontalArrangement=if(own)Arrangement.End else Arrangement.Start,verticalAlignment=Alignment.Top){
+            Row(Modifier.fillMaxWidth().then(scmReveal(m.optLong("id"),4f)).background(if(m.optLong("id") in selection)MaterialTheme.colorScheme.primary.copy(alpha=.14f) else Color.Transparent),horizontalArrangement=if(own)Arrangement.End else Arrangement.Start,verticalAlignment=Alignment.Top){
+                if(selection.isNotEmpty()&&m.optLong("id")>0)Checkbox(checked=m.optLong("id") in selection,onCheckedChange={toggleSelection(m.optLong("id"))},modifier=Modifier.size(36.dp))
                 if(!own){GoldAvatar(token,m.str("avatar_version"),m.optLong("uid"),id,28.dp);Spacer(Modifier.width(5.dp))}
-                GoldMessageGesture(enabled=!busy&&!m.optBoolean("pending")&&m.optLong("id")>0,onMenu={selected=m},onReply={startReply(m)},modifier=Modifier.widthIn(max=bubbleMax)){
+                GoldMessageGesture(enabled=selection.isEmpty()&&!busy&&!m.optBoolean("pending")&&m.optLong("id")>0,onMenu={selected=m},onReply={startReply(m)},modifier=Modifier.widthIn(max=bubbleMax)){
                 Surface(Modifier.width(IntrinsicSize.Max).border(1.dp,if(own)Color(0xA6AA8A38)else Color(0x8065562E),shape),shape=shape,color=Color.Transparent,contentColor=MaterialTheme.colorScheme.onSurface){
                     Column(Modifier.background(chatBubbleFill(own)).padding(horizontal=8.dp,vertical=4.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
                         GoldMessageHeader(own,m.str("nickname"),m.str("current_role"),m.optBoolean("online"),textSize)
@@ -330,6 +344,7 @@ import org.json.JSONArray
             choose={choice->
                 selected=null
                 when(choice){
+                    "select"->{toggleSelection(mid);keyboard?.hide()}
                     "reply"->startReply(m)
                     "edit"->{edit=m;reply=null;input=m.str("body");composerFocus.requestFocus();keyboard?.show()}
                     "delete"->confirm="delete" to body("id" to mid)
@@ -339,7 +354,7 @@ import org.json.JSONArray
                 }
             })
     }
-    confirm?.let{(a,p)->ScmDialog(onDismissRequest={confirm=null},title={Text(when(a){"clear"->"Очистить весь выбранный чат?";"delete_room"->"Удалить комнату навсегда?";"archive"->"Скрыть комнату для всех?";else->"Подтвердите действие"})},text={Text(if(a=="delete_room")"Сообщения, реакции и участники комнаты будут удалены. Восстановление из приложения невозможно." else "Действие будет применено на сервере к этой комнате.")},confirmButton={ScmButton({confirm=null;scope.launch{action(a,p)}}){Text("Подтвердить")}},dismissButton={TextButton(onClick={confirm=null}){Text("Отмена")}})}
+    confirm?.let{(a,p)->ScmDialog(onDismissRequest={confirm=null},title={Text(when(a){"delete_many"->"Удалить выбранные сообщения?";"clear"->"Очистить весь выбранный чат?";"delete_room"->"Удалить комнату навсегда?";"archive"->"Скрыть комнату для всех?";else->"Подтвердите действие"})},text={Text(if(a=="delete_room")"Сообщения, реакции и участники комнаты будут удалены. Восстановление из приложения невозможно." else "Действие будет применено на сервере к этой комнате.")},confirmButton={ScmButton({confirm=null;scope.launch{action(a,p)}}){Text("Подтвердить")}},dismissButton={TextButton(onClick={confirm=null}){Text("Отмена")}})}
     if(moderation&&isStaffRole(role))ScmDialog(onDismissRequest={moderation=false},title={Text("Модерация чата")},text={
         Column(Modifier.fillMaxWidth().heightIn(max=420.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()),verticalArrangement=Arrangement.spacedBy(7.dp)){
             ScmTabStrip(listOf("Сообщения","Участники","Журнал"),moderationTab){tab->moderationTab=tab;if(tab==2){audit=null;scope.launch{try{audit=goldAction(token,"chat","audit",body()).rows("audit")}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}}}}

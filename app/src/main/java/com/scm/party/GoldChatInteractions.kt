@@ -91,6 +91,7 @@ import org.json.JSONObject
     val shape=RoundedCornerShape(19.dp)
     val actions=buildList{
         add(Triple("reply","Ответить",R.drawable.ic_scm_reply))
+        add(Triple("select","Выделить",R.drawable.ic_scm_check))
         val age=(serverNow-message.optDouble("created",serverNow)).coerceAtLeast(0.0)
         if(own&&age<=300)add(Triple("edit","Редактировать",R.drawable.ic_scm_edit))
         if(staff)add(Triple("pin",if(pinned)"Открепить" else "Закрепить",R.drawable.ic_scm_pin))
