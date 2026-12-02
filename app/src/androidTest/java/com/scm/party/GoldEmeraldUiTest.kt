@@ -163,6 +163,14 @@ class GoldEmeraldUiTest {
         assertEquals("Розыгрыш",announcementTitle(json("description" to "Розыгрыш\nУсловия")))
     }
 
+    @Test fun receiptFileSignatureDetection(){
+        assertEquals("image/jpeg",proofMime(byteArrayOf(0xff.toByte(),0xd8.toByte(),0xff.toByte())))
+        assertEquals("application/pdf",proofMime("%PDF-1.7".toByteArray()))
+        assertEquals("image/webp",proofMime("RIFF0000WEBP".toByteArray()))
+        assertTrue(runCatching{proofMime(byteArrayOf())}.isFailure)
+        assertTrue(runCatching{proofMime("invalid".toByteArray())}.isFailure)
+    }
+
     @Test fun participationAmountsRespectCurrency(){
         assertEquals("Алмазы: 200",participationAmountLabel(json("role" to "ruby","amount" to 200,"price" to 0)))
         assertEquals("Алмазы: 350",participationAmountLabel(json("role" to "ruby","diamonds" to 350,"price" to 0)))

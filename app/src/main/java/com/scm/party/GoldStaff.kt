@@ -121,7 +121,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             if(data!=null&&visible.isEmpty())ScmBanner("Нет заявок в этой категории")
             visible.forEach{r->
                 GoldApplicationCard(r,role,!busy,
-                    review={onReceiptTask(if(r.optBoolean("legacy"))StaffNoticeTarget(r.optInt("slot"),r.optLong("uid"),r.optLong("topup_id"),"") else staffApplicationTarget(r))},
+                    review={onReceiptTask(if(r.optBoolean("legacy"))StaffNoticeTarget(r.optInt("slot"),r.optLong("uid"),r.optLong("topup_id"),eventId="") else staffApplicationTarget(r))},
                     preview={scope.launch{task{
                         val res=goldHttp(if(r.optBoolean("legacy"))"/receipts/current_media" else "/receipts/application_media",token,json("slot" to r.optInt("slot"),"round" to r.str("round"),"uid" to r.optLong("uid"),"decision_id" to r.optLong("decision_id"),"topup_id" to r.optLong("topup_id"),"view_token" to r.str("view_token")),max=20*1024*1024)
                         report="Чек текущего сбора" to res
