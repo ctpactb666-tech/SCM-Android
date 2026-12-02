@@ -86,14 +86,15 @@ import org.json.JSONObject
     }
 }
 
-@Composable internal fun GoldMessageMenu(message:JSONObject,own:Boolean,staff:Boolean,pinned:Boolean,busy:Boolean,dismiss:()->Unit,react:(String)->Unit,choose:(String)->Unit){
+@Composable internal fun GoldMessageMenu(message:JSONObject,own:Boolean,staff:Boolean,pinned:Boolean,busy:Boolean,dismiss:()->Unit,react:(String)->Unit,choose:(String)->Unit,serverNow:Double=System.currentTimeMillis()/1000.0){
     val c=MaterialTheme.colorScheme
     val shape=RoundedCornerShape(19.dp)
     val actions=buildList{
         add(Triple("reply","Ответить",R.drawable.ic_scm_reply))
-        if(own)add(Triple("edit","Редактировать",R.drawable.ic_scm_edit))
+        val age=(serverNow-message.optDouble("created",serverNow)).coerceAtLeast(0.0)
+        if(own&&age<=300)add(Triple("edit","Редактировать",R.drawable.ic_scm_edit))
         if(staff)add(Triple("pin",if(pinned)"Открепить" else "Закрепить",R.drawable.ic_scm_pin))
-        if(own||staff)add(Triple("delete","Удалить сообщение",R.drawable.ic_scm_delete))
+        if(staff||(own&&age<=172800))add(Triple("delete","Удалить сообщение",R.drawable.ic_scm_delete))
         if(staff&&!own){add(Triple("mute","Мут на 30 минут",R.drawable.ic_scm_mute));add(Triple("unmute","Снять мут",R.drawable.ic_scm_staff))}
     }
     Dialog(onDismissRequest=dismiss,properties=DialogProperties(usePlatformDefaultWidth=false)){

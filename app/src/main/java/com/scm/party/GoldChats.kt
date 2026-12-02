@@ -63,6 +63,13 @@ import org.json.JSONArray
 @Composable private fun ColumnScope.GoldRoom(token:String,room:JSONObject,uid:Long,role:String?,foreground:Boolean,back:()->Unit,changed:()->Unit,focusMessage:Long=0){
     val id=room.str("id");val scope=rememberCoroutineScope();var messages by remember{mutableStateOf<List<JSONObject>>(emptyList())};var pinned by remember{mutableLongStateOf(0)};var input by rememberSaveable(id){mutableStateOf("")};var reply by remember{mutableStateOf<JSONObject?>(null)};var edit by remember{mutableStateOf<JSONObject?>(null)};var selected by remember{mutableStateOf<JSONObject?>(null)};var search by remember{mutableStateOf("")};var searchOpen by rememberSaveable(id){mutableStateOf(false)};var query by remember{mutableStateOf("")};var before by remember{mutableLongStateOf(0)};var next by remember{mutableLongStateOf(0)};var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var confirm by remember{mutableStateOf<Pair<String,JSONObject>?>(null)};var manage by remember{mutableStateOf(false)};var audit by remember{mutableStateOf<List<JSONObject>?>(null)};var moderation by remember{mutableStateOf(false)};var moderationTab by remember{mutableIntStateOf(0)};val list=rememberLazyListState()
     val ctx=LocalContext.current
+    val cache=remember(ctx,id,uid){if(id=="scm"&&uid>0)GoldChatCache(ctx) else null}
+    DisposableEffect(cache){onDispose{cache?.close()}}
+    var cacheEpoch by remember(id,uid){mutableLongStateOf(0)}
+    var cacheReady by remember(id,uid){mutableStateOf(false)}
+    var liveConnected by remember(id){mutableStateOf(false)}
+    var serverOffset by remember(id){mutableDoubleStateOf(0.0)}
+    var retryBody by remember(id){mutableStateOf<JSONObject?>(null)}
     DisposableEffect(id,foreground){if(foreground)GoldChatPresence.enter(id);onDispose{GoldChatPresence.leave(id)}}
     var latestHeard by remember(id){mutableLongStateOf(0)}
     var heardInitialized by remember(id,foreground){mutableStateOf(false)}
@@ -83,12 +90,40 @@ import org.json.JSONArray
     var lastRead by remember{mutableLongStateOf(0)}
     val displayMessages=if(pending!=null&&before==0L&&query.isBlank())messages+listOf(pending!!) else messages
     fun body(vararg pairs:Pair<String,Any?>)=json("room" to id,*pairs)
-    suspend fun reload(){
+    suspend fun reload(forceSnapshot:Boolean=false){
         val epoch=generation;val q=query;val b=before
         val p=body("limit" to 50);if(q.isNotBlank())p.put("search",q);if(b>0)p.put("before",b)
-        val r=goldAction(token,"chat","messages",p)
-        if(epoch!=generation||q!=query||b!=before)return
-        messages=r.rows("messages");messagesLoaded=true;pinned=r.optLong("pinned");next=r.optLong("next_before");revision=r.optLong("revision",-1)
+        val canDelta=cache!=null&&q.isBlank()&&b==0L&&cacheReady&&revision>=0&&!forceSnapshot
+        if(canDelta){
+            do{
+                val delta=try{goldAction(token,"chat","chat_delta",body("revision" to revision,"epoch" to cacheEpoch))}catch(e:ApiError){if(e.status==404&&e.detail=="unknown_action"){cacheReady=false;reload(true);return};throw e}
+                if(epoch!=generation||q!=query||b!=before)return
+                if(delta.optBoolean("reset")){reload(true);return}
+                val changes=delta.rows("messages")
+                val gone=delta.optJSONArray("deleted")
+                val deleted=(0 until (gone?.length()?:0)).map{gone!!.optLong(it)}
+                val rev=delta.optLong("revision");val ep=delta.optLong("epoch");val pin=delta.optLong("pinned")
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){cache!!.apply(uid,changes,deleted,rev,ep,pin)}
+                if(epoch!=generation||q!=query||b!=before)return
+                messages=(messages.filter{it.optLong("id") !in deleted&&changes.none{c->c.optLong("id")==it.optLong("id")}}+changes).sortedBy{it.optLong("id")}.takeLast(500)
+                revision=rev;cacheEpoch=ep;pinned=pin
+                serverOffset=delta.optDouble("server_time",System.currentTimeMillis()/1000.0)-System.currentTimeMillis()/1000.0
+                messagesLoaded=true
+            }while(delta.optBoolean("more"))
+        }else{
+            val r=goldAction(token,"chat","messages",p)
+            if(epoch!=generation||q!=query||b!=before)return
+            val rows=r.rows("messages")
+            val rev=r.optLong("revision",-1)
+            if(cache!=null&&q.isBlank()&&b==0L&&r.has("epoch")){
+                val ep=r.optLong("epoch");val pin=r.optLong("pinned")
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){cache.apply(uid,rows,emptyList(),rev,ep,pin,reset=true)}
+                cacheEpoch=ep;cacheReady=true
+            }
+            if(epoch!=generation||q!=query||b!=before)return
+            messages=rows;messagesLoaded=true;pinned=r.optLong("pinned");next=r.optLong("next_before");revision=rev
+            serverOffset=r.optDouble("server_time",System.currentTimeMillis()/1000.0)-System.currentTimeMillis()/1000.0
+        }
         val mid=messages.lastOrNull()?.optLong("id")?:0
         if(foreground&&q.isBlank()&&b==0L){
             val incoming=messages.any{it.optLong("id")>latestHeard&&it.optLong("uid")!=uid}
@@ -108,6 +143,7 @@ import org.json.JSONArray
         if(busy)return
         busy=true;generation++;error=""
         val draft=input;val outgoing=a=="send";val previousReply=reply
+        if(outgoing){val old=retryBody;if(old!=null&&old.str("body")==p.str("body")&&old.optLong("reply_to")==p.optLong("reply_to"))p.put("client_key",old.str("client_key"))else p.put("client_key",java.util.UUID.randomUUID().toString().replace("-",""));retryBody=JSONObject(p.toString())}
         if(outgoing){
             pending=json("id" to -1L,"uid" to uid,"nickname" to "Вы","current_role" to role,"body" to p.str("body"),"created" to System.currentTimeMillis()/1000.0,"pending" to true).apply{if(p.has("reply_to"))put("reply_to",p.optLong("reply_to"))}
             input="";reply=null;selected=null
@@ -118,40 +154,54 @@ import org.json.JSONArray
             if(outgoing){
                 val mid=result.optLong("id")
                 val local=pending
-                if(mid>0&&local!=null&&query.isBlank()&&before==0L){local.put("id",mid);local.remove("pending");messages=(messages.filter{it.optLong("id")!=mid}+local).takeLast(50)}
-                pending=null;reply=null
+                if(mid>0&&local!=null&&!result.optBoolean("cleared")&&query.isBlank()&&before==0L){local.put("id",mid);local.remove("pending");messages=(messages.filter{it.optLong("id")!=mid}+local).takeLast(500)}
+                pending=null;reply=null;retryBody=null
             }else if(a=="edit"){input="";reply=null;edit=null}
-            revision=-1
+            if(!cacheReady)revision=-1
             if(!outgoing){reload();changed()}
         }catch(e:CancellationException){throw e}catch(e:Exception){
             pending=null
             if(outgoing&&input.isEmpty()){input=draft;reply=previousReply}
             error=if(outgoing&&e !is ApiError)"Отправка не подтверждена. Проверьте чат перед повтором." else goldError(e)
-            revision=-1
+            if(!cacheReady)revision=-1
             if(e is ApiError&&e.status==401){messages=emptyList();selected=null}
         }finally{busy=false}
     }
-    LaunchedEffect(id,foreground,query,before){
+    LaunchedEffect(id,uid,foreground,query,before){
         if(!foreground)return@LaunchedEffect
-        revision=-1;var cycles=0
-        while(true){
-            if(!busy)try{
-                if(revision<0||cycles%12==0||query.isNotBlank()||before>0L){
-                    reload()
-                }else{
-                    val epoch=generation
-                    val sync=goldAction(token,"chat","sync",body("revision" to revision))
-                    if(epoch==generation&&!busy&&sync.optBoolean("changed"))reload()
+        val mainChat=cache!=null&&query.isBlank()&&before==0L
+        if(mainChat){
+            val saved=runCatching{kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){cache!!.load(uid)}}.getOrNull()
+            if(saved!=null&&saved.revision>=0){messages=saved.rows;revision=saved.revision;cacheEpoch=saved.epoch;pinned=saved.pinned;cacheReady=true;messagesLoaded=true}
+        }else{revision=-1}
+        var socket:GoldChatLive?=null
+        var reconnectAt=0L
+        try{
+            while(true){
+                if(mainChat&&socket==null&&android.os.SystemClock.elapsedRealtime()>=reconnectAt){
+                    socket=runCatching{GoldChatLive(token)}.getOrNull()
+                    reconnectAt=android.os.SystemClock.elapsedRealtime()+5000
                 }
-                cycles++
-            }catch(e:CancellationException){throw e}catch(e:Exception){
-                if(e is ApiError&&e.status==404&&e.detail=="not_found"){back();changed();return@LaunchedEffect}
-                if(error.isBlank())error=goldError(e)
-                if(e is ApiError&&e.status in listOf(401,403))messages=emptyList()
-                delay(3000)
+                if(!busy)try{
+                    if(mainChat||revision<0||query.isNotBlank()||before>0L)reload()
+                    else{
+                        val epoch=generation
+                        val sync=goldAction(token,"chat","sync",body("revision" to revision))
+                        if(epoch==generation&&!busy&&sync.optBoolean("changed"))reload()
+                    }
+                }catch(e:CancellationException){throw e}catch(e:Exception){
+                    if(e is ApiError&&e.status in listOf(401,403)){messages=emptyList();cacheReady=false;kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){cache?.clear(uid)}}
+                    if(e is ApiError&&e.status==404&&e.detail=="not_found"){back();changed();return@LaunchedEffect}
+                    if(error.isBlank())error=goldError(e)
+                    delay(2000)
+                }
+                liveConnected=socket?.connected==true
+                if(socket!=null){
+                    val signal=kotlinx.coroutines.withTimeoutOrNull(if(liveConnected)30000L else 1200L){socket!!.changes.receiveCatching()}
+                    if(signal?.isClosed==true){socket?.close();socket=null;liveConnected=false;reconnectAt=android.os.SystemClock.elapsedRealtime()+5000}
+                }else delay(if(query.isBlank()&&before==0L)1200 else 5000)
             }
-            delay(if(query.isBlank()&&before==0L)1200 else 5000)
-        }
+        }finally{socket?.close();liveConnected=false}
     }
     val motion=LocalScmMotion.current
     val configuration=LocalConfiguration.current
@@ -173,7 +223,7 @@ import org.json.JSONArray
         if(!compactHeight&&configuration.screenWidthDp>=340)ScmGoldMedallion(if(room.str("kind")=="support")R.drawable.ic_scm_support else R.drawable.ic_scm_chat,diameter=30)
         Column(Modifier.weight(1f)){
             Text(room.str("title"),style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.secondary,maxLines=1,overflow=TextOverflow.Ellipsis)
-            if(!compactHeight)Text(if(room.has("members_count"))"Участников: ${room.optInt("members_count")}" else "Текстовый чат",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
+            if(!compactHeight)Text(if(room.has("members_count"))"Участников: ${room.optInt("members_count")}" else if(id=="scm"&&liveConnected)"В реальном времени" else "Текстовый чат",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
         IconButton(onClick={searchOpen=!searchOpen}){Icon(painterResource(R.drawable.ic_scm_search),"Поиск по чату",Modifier.size(20.dp),tint=MaterialTheme.colorScheme.secondary)}
         Box{
@@ -234,7 +284,7 @@ import org.json.JSONArray
     }
     selected?.let{m->
         val mid=m.optLong("id");val own=m.optLong("uid")==uid
-        GoldMessageMenu(m,own,isStaffRole(role),pinned==mid,busy,
+        GoldMessageMenu(m,own,isStaffRole(role),pinned==mid,busy,serverNow=System.currentTimeMillis()/1000.0+serverOffset,
             dismiss={selected=null},
             react={emoji->selected=null;scope.launch{action("reaction",body("id" to mid,"emoji" to emoji,"add" to true))}},
             choose={choice->
@@ -264,7 +314,7 @@ import org.json.JSONArray
                 2->{val rows=audit
                     if(rows==null)Text("Загрузка журнала…")else if(rows.isEmpty())Text("Записей нет")
                     rows.orEmpty().forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                        val name=when(r.str("action")){"clear"->"Очистка чата";"mute"->"Мут";"unmute"->"Снятие мута";"delete"->"Удаление";"pin"->"Закрепление";else->r.str("action")}
+                        val name=when(r.str("action")){"auto_clear"->"Автоматическая очистка";"clear"->"Очистка чата";"mute"->"Мут";"unmute"->"Снятие мута";"delete"->"Удаление";"pin"->"Закрепление";else->r.str("action")}
                         Text(name,color=MaterialTheme.colorScheme.secondary);Text("Администратор: ${r.optLong("actor")}",style=MaterialTheme.typography.bodySmall);if(!r.isNull("target"))Text("Объект: ${r.optLong("target")}",style=MaterialTheme.typography.bodySmall)
                         val stamp=r.optDouble("created",0.0);if(stamp>0&&stamp.isFinite())Text(java.text.SimpleDateFormat("dd.MM.yyyy HH:mm",java.util.Locale.getDefault()).format(java.util.Date((stamp*1000).toLong())),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }}}
