@@ -30,7 +30,7 @@ import org.json.JSONObject
             HorizontalDivider(color=GoldMid.copy(alpha=.28f))
             Text(when(status){"approved"->"Подтверждена";"rejected"->"Отклонена";else->"На проверке"},color=tone,fontWeight=FontWeight.Bold)
             if(status!="pending"){
-                Text(if(actor.isBlank())"Кто проверил: сведения не сохранены" else "Проверена $actorLabel: $actor",style=MaterialTheme.typography.bodySmall)
+                Text(if(actor.isBlank())"Кто проверил: сведения не сохранены" else (if(status=="approved")"Принята " else "Отклонена ")+"$actorLabel: $actor",style=MaterialTheme.typography.bodySmall)
                 if(row.str("record_at").isNotBlank())Text(row.str("record_at_label")+": "+row.str("record_at").replace("T"," ").take(16),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if(status=="pending")ScmButton(review,Modifier.fillMaxWidth(),enabled){Text("Открыть и проверить чек")}
