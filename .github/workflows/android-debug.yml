@@ -29,10 +29,24 @@ jobs:
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$SDKMANAGER" ]; then SDKMANAGER="$(command -v sdkmanager)"; fi
           "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Install video build dependencies
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null || ! ffmpeg -hide_banner -encoders 2>/dev/null | grep -q 'libx264'; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          ffmpeg -version
+          ffprobe -version
       - name: Test build utility
         run: python3 -m unittest discover -s tools -p 'test_*.py'
       - name: Build and verify debug APK
         run: python3 tools/build_apk.py debug
+      - name: Verify four bundled video wallpapers
+        run: |
+          set -eu
+          apk="$(find dist -maxdepth 1 -name '*.apk' -print -quit)"
+          test -n "$apk"
+          python3 tools/verify_city_apk.py "$apk"
       - uses: actions/upload-artifact@v4
         with:
           name: SCM-Party-Android-debug
