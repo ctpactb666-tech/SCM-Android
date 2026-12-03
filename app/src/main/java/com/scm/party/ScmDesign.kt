@@ -267,7 +267,13 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
     val chatKeyboard = page==ScmPage.CHAT && WindowInsets.ime.getBottom(LocalDensity.current)>0
     val compactChat = connected && page==ScmPage.CHAT && (chatKeyboard || (wide && configuration.screenHeightDp<480))
     Box(Modifier.fillMaxSize()) {
-    ScmCityBackground(Modifier.matchParentSize(),city=true,animate=!chatKeyboard)
+    // Chat has its own existing colour theme, never a city image or video.
+    if(page==ScmPage.CHAT){
+        val chatStyle=LocalScmChatStyle.current?:LocalScmStyle.current
+        Box(Modifier.matchParentSize().background(chatStyle.background).testTag("scm_chat_plain_background"))
+    }else{
+        ScmCityBackground(Modifier.matchParentSize(),city=true,animate=true)
+    }
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
         if(!compactChat) Surface(color = Color.Transparent,contentColor=colors.onSurface) {
             Row(Modifier.fillMaxWidth().background(if(LocalScmLight.current)Brush.verticalGradient(listOf(colors.surface.copy(alpha=.97f),colors.surface.copy(alpha=.93f))) else Brush.verticalGradient(listOf(Color(0xF010291D),Color(0xE606150D)))).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
