@@ -22,6 +22,7 @@ internal class GoldChatLive(token:String,collections:Boolean=false):AutoCloseabl
     private val socket=client.newWebSocket(request,object:WebSocketListener(){
         override fun onOpen(webSocket:WebSocket,response:Response){connected=true}
         override fun onMessage(webSocket:WebSocket,text:String){changes.trySend(Unit)}
+        override fun onClosing(webSocket:WebSocket,code:Int,reason:String){connected=false;changes.close();webSocket.close(code,null)}
         override fun onClosed(webSocket:WebSocket,code:Int,reason:String){connected=false;changes.close()}
         override fun onFailure(webSocket:WebSocket,t:Throwable,response:Response?){connected=false;changes.close()}
     })
