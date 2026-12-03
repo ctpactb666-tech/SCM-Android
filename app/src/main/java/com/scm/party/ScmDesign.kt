@@ -72,14 +72,14 @@ internal fun ScmTheme(light: Boolean, content: @Composable () -> Unit) = ScmThem
     )
     CompositionLocalProvider(LocalScmLight provides light,LocalScmStyle provides style) {
         val defaults=Typography()
-        val type=if(style==ScmStyle.EMERALD)defaults.copy(
+        val type=defaults.copy(
             headlineSmall=defaults.headlineSmall.copy(fontSize=23.sp,lineHeight=29.sp),
             titleLarge=defaults.titleLarge.copy(fontSize=20.sp,lineHeight=25.sp),
             titleMedium=defaults.titleMedium.copy(fontSize=16.sp,lineHeight=21.sp),
             bodyLarge=defaults.bodyLarge.copy(fontSize=15.sp,lineHeight=20.sp),
             bodyMedium=defaults.bodyMedium.copy(fontSize=14.sp,lineHeight=19.sp),
             labelLarge=defaults.labelLarge.copy(fontSize=13.sp,lineHeight=18.sp)
-        )else defaults
+        )
         MaterialTheme(colorScheme = scheme, typography=type, shapes = Shapes(
             small = RoundedCornerShape(9.dp), medium = RoundedCornerShape(11.dp),
             large = RoundedCornerShape(20.dp), extraLarge = RoundedCornerShape(24.dp)
@@ -190,10 +190,10 @@ private fun openScmMainTopic(ctx:android.content.Context){
 @Composable internal fun ScmHeaderActions(onTelegram:()->Unit,onNotifications:()->Unit,onOverlay:(()->Unit)?=null){
     val tint=MaterialTheme.colorScheme.secondary
     if(onOverlay!=null)IconButton(onClick=onOverlay,modifier=Modifier.size(44.dp)){Icon(painterResource(R.drawable.ic_scm_overlay_launch),scmTr("Игровой оверлей и рация"),Modifier.size(24.dp),tint=tint)}
-    IconButton(onClick=onTelegram){
+    IconButton(onClick=onTelegram,modifier=Modifier.size(44.dp)){
         Icon(painterResource(R.drawable.ic_scm_telegram),"Основной чат SCM в Telegram",Modifier.size(24.dp),tint=tint)
     }
-    IconButton(onClick=onNotifications){
+    IconButton(onClick=onNotifications,modifier=Modifier.size(44.dp)){
         Icon(painterResource(R.drawable.ic_scm_notification),"Уведомления и разрешения",Modifier.size(24.dp),tint=tint)
     }
 }
@@ -202,7 +202,7 @@ private fun openScmMainTopic(ctx:android.content.Context){
 internal fun ScmServerStatus(online:Boolean){
     val color=if(online)Color(0xFF35D477) else Color(0xFFFF595E)
     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
-        Text(scmTr("Сервер"),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,softWrap=true)
+        Text(scmTr("Сервер"),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
         Box(Modifier.size(8.dp).background(color,CircleShape).semantics {
             contentDescription=if(online)"Сервер подключён" else "Сервер отключён"
         })
@@ -264,6 +264,7 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
     val ctx=LocalContext.current
     val configuration = LocalConfiguration.current
     val wide = useSideNavigation(configuration.screenWidthDp, configuration.screenHeightDp)
+    val narrowHeader=configuration.screenWidthDp<380
     val chatKeyboard = page==ScmPage.CHAT && WindowInsets.ime.getBottom(LocalDensity.current)>0
     val compactChat = connected && page==ScmPage.CHAT && (chatKeyboard || (wide && configuration.screenHeightDp<480))
     Box(Modifier.fillMaxSize()) {
@@ -277,10 +278,10 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
         if(!compactChat) Surface(color = Color.Transparent,contentColor=colors.onSurface) {
             Row(Modifier.fillMaxWidth().background(if(LocalScmLight.current)Brush.verticalGradient(listOf(colors.surface.copy(alpha=.97f),colors.surface.copy(alpha=.93f))) else Brush.verticalGradient(listOf(Color(0xF010291D),Color(0xE606150D)))).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                if(onBack!=null)IconButton(onClick=onBack){Icon(painterResource(R.drawable.ic_scm_back),"Назад",tint=colors.secondary)}
+                if(onBack!=null)IconButton(onClick=onBack,modifier=Modifier.size(44.dp)){Icon(painterResource(R.drawable.ic_scm_back),"Назад",tint=colors.secondary)}
                 else if(connected&&isStaffRole(role))ScmBurgerMenu(page,role,busy,canRefresh,unreadChats,onPage,onRefresh,onStaffMode) else ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(36.dp))
                 Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                    if(screenTitle!=null){Text(scmTr(screenTitle),Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=colors.onSurface,textAlign=TextAlign.Center,softWrap=true)}else{Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(22.dp));Text("SCM Party", style = if(configuration.screenWidthDp<360)MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, fontFamily=FontFamily.Serif,fontWeight = FontWeight.Bold, color = colors.secondary,maxLines=1,overflow=TextOverflow.Ellipsis)};ScmServerStatus(serverOnline)}
+                    if(screenTitle!=null){Text(scmTr(screenTitle),Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=colors.onSurface,textAlign=TextAlign.Center,softWrap=true)}else{Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){if(!narrowHeader)ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(22.dp));Text("SCM Party", style = if(narrowHeader)MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, fontFamily=FontFamily.Serif,fontWeight = FontWeight.Bold, color = colors.secondary,maxLines=1,overflow=TextOverflow.Ellipsis)};ScmServerStatus(serverOnline)}
                 }
                 if (connected && isStaffRole(role) && screenTitle!=null && onBack!=null)ScmBurgerMenu(page,role,busy,canRefresh,unreadChats,onPage,onRefresh,onStaffMode)
                 if (connected && screenTitle==null) ScmHeaderActions({openScmMainTopic(ctx)},onNotifications,onOverlay)
