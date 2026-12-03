@@ -41,6 +41,31 @@ class GoldEmeraldUiTest {
         }
     }
 
+    @Test fun cityWallpaperNeverEntersChat(){
+        var page by mutableStateOf(ScmPage.HOME)
+        var style by mutableStateOf(ScmStyle.EMERALD)
+        var chatStyle by mutableStateOf(ScmStyle.WHITE)
+        rule.setContent{
+            ScmTheme(style){
+                CompositionLocalProvider(LocalScmMotion provides false,LocalScmChatStyle provides chatStyle){
+                    ScmShell(page,"user",true,false,true,true,{page=it},{},{}){Text("SCM test content")}
+                }
+            }
+        }
+        rule.onNodeWithTag("scm_app_city_background").assertExists()
+        rule.onNodeWithTag("scm_chat_plain_background").assertDoesNotExist()
+        rule.runOnIdle{page=ScmPage.CHAT}
+        rule.onNodeWithTag("scm_chat_plain_background").assertExists()
+        rule.onNodeWithTag("scm_app_city_background").assertDoesNotExist()
+        rule.runOnIdle{chatStyle=ScmStyle.VIOLET;style=ScmStyle.GRAPHITE}
+        rule.onNodeWithTag("scm_chat_plain_background").assertExists()
+        rule.onNodeWithTag("scm_app_city_background").assertDoesNotExist()
+        shot("19-chat-independent-background")
+        rule.runOnIdle{page=ScmPage.HOME}
+        rule.onNodeWithTag("scm_app_city_background").assertExists()
+        rule.onNodeWithTag("scm_chat_plain_background").assertDoesNotExist()
+    }
+
     @Test fun languageChangesLiveWithLongLabelsOnNarrowScreens(){
         assertEquals("Home",ScmTranslation.translate("Главная",ScmLanguage.EN))
         assertEquals("Головна",ScmTranslation.translate("Главная",ScmLanguage.UK))
