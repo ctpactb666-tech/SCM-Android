@@ -457,7 +457,7 @@ class GoldEmeraldUiTest {
             GoldEntryFrame("applications"){GoldApplicationCard(JSONObject(r.toString()).put("warning_level",if(warned)1 else 0),role,true,{clicked="review"},{clicked="preview"},{clicked="warn";warned=true})}
         }}}
         rule.onNodeWithText("Подтверждена").assertExists()
-        rule.onNodeWithText("Принята модератором: Модератор SCM").assertExists()
+        rule.onNodeWithText("Подтверждена модератором: Модератор SCM").assertExists()
         rule.onNodeWithText("Выговор").assertDoesNotExist()
         rule.onNodeWithText("Открыть чек").performScrollTo().performClick()
         rule.runOnIdle{assertEquals("preview",clicked);role="superadmin"}
