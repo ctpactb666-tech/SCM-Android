@@ -23,11 +23,12 @@ import androidx.compose.ui.unit.dp
 internal fun ScmStartup(foreground: Boolean, connecting:Boolean=false) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val compact = maxHeight < 440.dp
-        ScmAtmosphere(Modifier.matchParentSize(),city=true,animate=foreground)
+        // Lightweight, static startup: no city decoder or decorative animation before home is ready.
+        Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF102B1D),Color(0xFF07130D)))))
         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
             Column(Modifier.align(Alignment.Center).widthIn(max=420.dp).fillMaxWidth().padding(horizontal=24.dp,vertical=if(compact)8.dp else 24.dp),
                 horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(if(compact)4.dp else 12.dp)) {
-                Image(painterResource(R.drawable.scm_logo),"SCM Party",Modifier.size(if(compact)96.dp else 218.dp).clip(CircleShape))
+                Image(painterResource(R.drawable.scm_logo),"SCM Party",Modifier.size(if(compact)80.dp else 148.dp).clip(CircleShape))
                 Text("SCM Party",color=GoldLight,fontFamily=FontFamily.Serif,fontWeight=FontWeight.Bold,
                     style=if(compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge)
                 Text(scmTr("Официальное приложение сообщества")+"\nSunday City Mafia",color=Color(0xFFF1F5EF),
