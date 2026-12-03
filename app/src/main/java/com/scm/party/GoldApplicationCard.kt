@@ -201,3 +201,30 @@ internal fun scmMoscowStamp(raw:String):String=runCatching{
     val stamp=runCatching{java.time.OffsetDateTime.parse(raw).toInstant()}.getOrElse{java.time.LocalDateTime.parse(raw).toInstant(java.time.ZoneOffset.UTC)}
     java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm").withZone(java.time.ZoneId.of("Europe/Moscow")).format(stamp)
 }.getOrDefault(raw.replace("T"," ").take(16))
+
+/** Only the two approved receipt queues; counts come from the authenticated feed. */
+@Composable internal fun ReceiptReviewFilters(fresh:Int,approved:Int,selected:Int,enabled:Boolean,onSelect:(Int)->Unit){
+    val palette=MaterialTheme.colorScheme
+    val shape=RoundedCornerShape(50)
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){
+        listOf("Новые ($fresh)","Подтверждено ($approved)").forEachIndexed{index,label->
+            val active=selected==index
+            val ink=if(active)palette.onSecondary else palette.onSurface
+            val fill=if(active)Brush.verticalGradient(listOf(palette.secondary,palette.secondary.copy(alpha=.83f))) else Brush.verticalGradient(listOf(palette.surfaceVariant,palette.surface))
+            Row(Modifier.weight(1f).heightIn(min=48.dp).clip(shape).background(fill)
+                .border(1.dp,palette.secondary.copy(alpha=if(enabled)1f else .4f),shape)
+                .clickable(enabled=enabled,role=Role.Tab){onSelect(index)}
+                .padding(horizontal=8.dp,vertical=7.dp),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
+                if(index==1){
+                    Icon(painterResource(R.drawable.ic_scm_check),null,Modifier.size(16.dp),tint=if(active)ink else Color(0xFF75D88D))
+                    Spacer(Modifier.width(4.dp))
+                }
+                Text(label,Modifier.weight(1f,fill=false),style=MaterialTheme.typography.labelMedium,color=ink,textAlign=TextAlign.Center,fontWeight=if(active)FontWeight.Bold else FontWeight.Medium)
+                if(index==0&&fresh>0){
+                    Spacer(Modifier.width(5.dp))
+                    Box(Modifier.size(7.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFF00D06A)))
+                }
+            }
+        }
+    }
+}
