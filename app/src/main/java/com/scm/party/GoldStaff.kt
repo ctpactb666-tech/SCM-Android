@@ -190,11 +190,16 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     }
     if(section in listOf("inbox","current_receipts"))inlineApplication?.let{r->proof?.let{b->
         val s=r.optInt("slot");val prefix=if(r.optLong("topup_id")>0)"topup_" else ""
-        val details=listOf(r.str("nick"),r.str("tag"),if(r.str("role")=="donat")scmTr("Билеты: ")+r.optInt("tickets")+" · "+r.optInt("price")+" ₽" else scmTr("Алмазы: ")+r.optInt("diamonds")).filter{it.isNotBlank()}.joinToString(" · ")
+        val profile=r.optInt("game_profile",if(r.optLong("uid")<0)2 else if(r.optLong("uid")>0)1 else 0)
+        val details=listOf(r.str("telegram_name").takeIf{it.isNotBlank()}?.let{"Telegram: $it"}.orEmpty(),"Ник: "+r.str("nick"),"Тег: "+r.str("tag"),if(profile in 1..2)"Игровой профиль: "+if(profile==2)"второй" else "основной" else "",if(r.str("role")=="donat")"Билеты: "+r.optInt("tickets")+" · "+r.optInt("price")+" ₽" else "Алмазы: "+r.optInt("diamonds")+" · Денежный перевод не требуется").filter{it.isNotBlank()}.joinToString("\n")
         ReceiptDialog(ctx,b,scmTr("Сбор №")+s+" · "+scmTr(roleLabel(r.str("role"))),details,busy,{proof=null;proofRow=null;inlineApplication=null},failure=error){approve->scope.launch{task{
             try{goldAction(token,"receipts",prefix+"review",requireNotNull(proofRow).put("approve",approve).put("confirm",true))}
-            catch(e:ApiError){if(e.status!=409)throw e;error=goldError(e)}
-            proof=null;proofRow=null;inlineApplication=null;load();GoldPush.enqueue(ctx);changed()
+            catch(e:ApiError){
+                if(e.status!=409)throw e
+                proof=null;proofRow=null;inlineApplication=null;load();changed();onReviewed()
+                throw IllegalStateException("Заявка уже обработана или изменена. Список обновлён.")
+            }
+            proof=null;proofRow=null;inlineApplication=null;load();GoldPush.enqueue(ctx);changed();onReviewed()
         }}}
     }}
     rosterProfile?.let{r->GoldRosterProfile(r,true,token){rosterProfile=null}}
