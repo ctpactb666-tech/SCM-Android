@@ -319,7 +319,7 @@ internal class ScmDynamicOverlay:Service(){
         viewportSignature=safeBounds().toString()+":"+resources.displayMetrics.densityDpi
         if(handle==null){
             handle=DockTab().apply{background=dockShape();contentDescription="Развернуть или переместить оверлей SCM"}
-            handleParams=layoutParams(dp(88),dp(26));dockHandle();add(handle!!,handleParams!!)
+            handleParams=layoutParams(dp(76),dp(24));dockHandle();add(handle!!,handleParams!!)
             var sx=0f;var sy=0f;var moving=false
             handle!!.setOnTouchListener{v,e->when(e.actionMasked){
                 MotionEvent.ACTION_DOWN->{sx=e.rawX;sy=e.rawY;moving=false;true}
@@ -459,12 +459,13 @@ internal class ScmDynamicOverlay:Service(){
         val panelH=panelParams?.height?:dp(350)
         if(wide){
             val density=resources.displayMetrics.density
-            val navRows=ScmOverlayGeometry.navRows((panelW/density).toInt(),(panelH/density).toInt(),tabs.size)
+            val fontScale=resources.configuration.fontScale.coerceAtLeast(1f)
+            val navRows=ScmOverlayGeometry.navRows((panelW/density/fontScale).toInt(),(panelH/density/fontScale).toInt(),tabs.size)
             val splitRows=navRows==2
             if(splitRows){
                 tabs.chunked((tabs.size+1)/2).forEach{group->
                     val strip=row()
-                    group.forEach{(key,name)->strip.addView(navItem(key,name,true),LinearLayout.LayoutParams(0,dp(42),1f).apply{rightMargin=dp(3)})}
+                    group.forEach{(key,name)->strip.addView(navItem(key,name,true),LinearLayout.LayoutParams(0,dp((42*fontScale).toInt()),1f).apply{rightMargin=dp(3)})}
                     nav.addView(strip);space(nav,3)
                 }
             }else{
@@ -474,7 +475,7 @@ internal class ScmDynamicOverlay:Service(){
                 tabs.forEach{(key,name)->
                     val item=navItem(key,name,true)
                     if(key==tab)active=item
-                    strip.addView(item,if(navRows==1)LinearLayout.LayoutParams(0,dp(42),1f) else LinearLayout.LayoutParams(dp(96),dp(42)))
+                    strip.addView(item,if(navRows==1)LinearLayout.LayoutParams(0,dp(42),1f) else LinearLayout.LayoutParams(dp((96*fontScale).toInt()),dp((42*fontScale).toInt())))
                 }
                 horizontal.addView(strip);nav.addView(horizontal)
                 horizontal.post{active?.let{horizontal.scrollTo((it.left-horizontal.width/2+it.width/2).coerceAtLeast(0),0)}}
