@@ -142,7 +142,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             }
             if(data==null)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(legacyApplications)ScmBanner("Старый сервер: сведения о проверяющих и выговорах могут быть недоступны.")
-            ScmTabStrip(listOf("Новые ($fresh)","Подтверждено ($approved)"),status,!busy){status=it}
+            ReceiptReviewFilters(fresh,approved,status,!busy){status=it}
             val visible=tasks.filter{it.str("status")==(if(status==0)"pending" else "approved")}
             if(data!=null&&visible.isEmpty())ScmBanner("Нет заявок в этой категории")
             visible.forEach{r->
