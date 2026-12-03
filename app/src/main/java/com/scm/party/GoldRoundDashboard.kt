@@ -20,11 +20,13 @@ import org.json.JSONObject
 
 @Composable internal fun GoldRoundDashboard(rows:List<JSONObject>,token:String?,role:String?,pending:Int?,open:(Int)->Unit,create:()->Unit,inbox:()->Unit,manage:()->Unit){
     val staff=isStaffRole(role)
+    val palette=MaterialTheme.colorScheme
+    val emerald=LocalScmStyle.current==ScmStyle.EMERALD
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(10.dp)){
         if(role=="superadmin"){
             Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
                 val shape=RoundedCornerShape(50)
-                Row(Modifier.border(1.dp,metalEdge(),shape).background(EmeraldBlack,shape).padding(horizontal=14.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
+                Row(Modifier.then(if(emerald)Modifier.border(1.dp,metalEdge(),shape)else Modifier.border(1.dp,palette.secondary.copy(alpha=.6f),shape)).background(if(emerald)EmeraldBlack else palette.surface,shape).padding(horizontal=14.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
                     ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(21.dp))
                     Text(scmTr("Роль: Суперадмин"),color=MaterialTheme.colorScheme.secondary,style=MaterialTheme.typography.labelLarge)
                 }
@@ -92,7 +94,7 @@ internal fun diamondMinimumLabel(row:JSONObject):String{
                         if(combineMeta){
                             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
                                 RoundMeta(R.drawable.ic_scm_calendar,row.str("time").ifBlank{"—"})
-                                Text("·",color=GoldMid)
+                                Text("·",color=MaterialTheme.colorScheme.secondary)
                                 RoundMeta(R.drawable.ic_scm_settings,mode,Modifier.weight(1f))
                             }
                         }else{
@@ -143,10 +145,12 @@ internal fun diamondMinimumLabel(row:JSONObject):String{
 }
 
 @Composable internal fun GoldRoundQuickActions(count:Int?,create:()->Unit,inbox:()->Unit,manage:()->Unit){
+    val palette=MaterialTheme.colorScheme
+    val emerald=LocalScmStyle.current==ScmStyle.EMERALD
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
         ScmGlyph(R.drawable.ic_scm_bolt,Modifier.size(21.dp))
         Text(scmTr("Быстрые действия"),style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold)
-        HorizontalDivider(Modifier.weight(1f),color=GoldMid.copy(alpha=.48f))
+        HorizontalDivider(Modifier.weight(1f),color=palette.secondary.copy(alpha=.48f))
     }
     BoxWithConstraints(Modifier.fillMaxWidth()){
         val columns=if(maxWidth>=680.dp&&LocalDensity.current.fontScale<=1.2f)3 else 1
@@ -156,9 +160,9 @@ internal fun diamondMinimumLabel(row:JSONObject):String{
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     group.forEachIndexed{i,(title,icon,action)->
                         val index=r*columns+i
-                        Surface(onClick=action,modifier=Modifier.weight(1f).fillMaxHeight().heightIn(min=48.dp).testTag("round_quick_$index").border(1.dp,metalEdge(),MaterialTheme.shapes.medium),
-                            shape=MaterialTheme.shapes.medium,color=EmeraldBlack,contentColor=Color(0xFFF8F5EB)){
-                            Row(Modifier.fillMaxWidth().fillMaxHeight().background(emeraldFill()).scmPanelLight().padding(horizontal=10.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        Surface(onClick=action,modifier=Modifier.weight(1f).fillMaxHeight().heightIn(min=48.dp).testTag("round_quick_$index").then(if(emerald)Modifier.border(1.dp,metalEdge(),MaterialTheme.shapes.medium)else Modifier.border(1.dp,palette.secondary.copy(alpha=.55f),MaterialTheme.shapes.medium)),
+                            shape=MaterialTheme.shapes.medium,color=if(emerald)EmeraldBlack else palette.surface,contentColor=palette.onSurface){
+                            Row(Modifier.fillMaxWidth().fillMaxHeight().then(if(emerald)Modifier.background(emeraldFill()).scmPanelLight()else Modifier).padding(horizontal=10.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                                 ScmGlyph(icon,Modifier.size(24.dp))
                                 Text(scmTr(title),Modifier.weight(1f),style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.SemiBold)
                                 if(index==1&&count!=null&&count>0)Badge(Modifier.semantics{contentDescription="Новых заявок: $count"},containerColor=Color(0xFFD52B28),contentColor=Color.White){Text(if(count>99)"99+" else "+$count",fontWeight=FontWeight.Bold)}

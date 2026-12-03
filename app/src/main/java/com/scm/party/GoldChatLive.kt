@@ -20,7 +20,7 @@ internal class GoldChatLive(token:String,collections:Boolean=false):AutoCloseabl
         private set
     private val request=Request.Builder().url(GOLD_SERVER+if(collections)"/collections-live" else "/chat-live").header("Authorization","Bearer "+token).build()
     private val socket=client.newWebSocket(request,object:WebSocketListener(){
-        override fun onOpen(webSocket:WebSocket,response:Response){connected=true}
+        override fun onOpen(webSocket:WebSocket,response:Response){connected=true;changes.trySend(Unit)}
         override fun onMessage(webSocket:WebSocket,text:String){changes.trySend(Unit)}
         override fun onClosing(webSocket:WebSocket,code:Int,reason:String){connected=false;changes.close();webSocket.close(code,null)}
         override fun onClosed(webSocket:WebSocket,code:Int,reason:String){connected=false;changes.close()}
@@ -35,4 +35,14 @@ internal class GoldChatLive(token:String,collections:Boolean=false):AutoCloseabl
 internal val LocalScmCollectionChanges=staticCompositionLocalOf<StateFlow<Long>>{MutableStateFlow(0L)}
 internal suspend fun scmAwaitCollectionChange(events:StateFlow<Long>,seen:Long,timeout:Long=30000L){
     withTimeoutOrNull(timeout){events.first{it!=seen}}
+}
+
+/** Consume coalesced revisions without losing a change received during a slow refresh. */
+internal suspend fun scmConsumeCollectionChanges(events:StateFlow<Long>,onChange:suspend ()->Unit){
+    var seen=events.value
+    while(true){
+        scmAwaitCollectionChange(events,seen)
+        val next=events.value
+        if(next!=seen){seen=next;onChange()}
+    }
 }
