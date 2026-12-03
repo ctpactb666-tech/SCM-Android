@@ -129,7 +129,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             ScmSection(if(single)"Чеки текущего сбора" else "Чеки на проверку",if(data==null)"Загрузка очереди" else "Статусы обновляются автоматически")
             if(legacyApplications)ScmBanner("Старый сервер: сведения о проверяющих и выговорах могут быть недоступны.")
             ScmTabStrip(listOf("Новые ($fresh)","Подтверждённые ($approved)"),status,!busy){status=it}
-            val visible=tasks.filter{it.str("status")==if(status==0)"pending" else "approved"}
+            val visible=tasks.filter{it.str("status")==(if(status==0)"pending" else "approved")}
             if(data!=null&&visible.isEmpty())ScmBanner("Нет заявок в этой категории")
             visible.forEach{r->
                 GoldApplicationCard(r,role,!busy,
