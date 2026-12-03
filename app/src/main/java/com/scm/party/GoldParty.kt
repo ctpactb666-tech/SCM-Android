@@ -45,7 +45,6 @@ import org.json.JSONObject
     val changeStyle=LocalScmStyleChange.current
     val prefs=remember { ctx.getSharedPreferences("scm_gold_setup",Context.MODE_PRIVATE) }
     var configured by remember { mutableStateOf(prefs.getBoolean("done",false)) }
-    var splash by remember { mutableStateOf(notice==null||vault.read()==null) }
     var token by remember { mutableStateOf(vault.read()) }
     var challenge by remember { mutableStateOf<JSONObject?>(null) }
     var home by remember { mutableStateOf<JSONObject?>(null) }
@@ -91,6 +90,7 @@ import org.json.JSONObject
         val request=artworkRequest;artworkRequest=null
         if(uri!=null&&request!=null&&request.first==token){artworkSelection=request.second to uri;staffSection="artwork"}
     }
+    val homeReady=home!=null
     val profile=home?.optJSONObject("profile")
     val role=profile?.str("role")
     var overlayQuick by remember(token,actorId){mutableStateOf(false)}
@@ -141,12 +141,11 @@ import org.json.JSONObject
             if(token==current){staffTasks=result.rows("tasks");staffPending=result.optInt("count")}
         }catch(e:CancellationException){throw e}catch(_:Exception){if(token==current){/* retain last successful inbox on transient failure */}}
     }
-    LaunchedEffect(Unit){delay(if(motion)650 else 180);splash=false}
     LaunchedEffect(token,foreground,configured){if(token==null&&foreground&&configured){authHealth=null;try{val status=gold("/health");authHealth=status.optBoolean("enabled")&&status.optBoolean("auth_ready")}catch(e:CancellationException){throw e}catch(e:ApiError){authHealth=if(e.status in listOf(404,405,503))false else null}catch(_:Exception){authHealth=null}}}
     LaunchedEffect(token,foreground,configured){if(token!=null&&foreground&&configured){GoldBackgroundDelivery.startIfEnabled(ctx);refresh();GoldPush.schedule(ctx);while(true){delay(30000);refresh()}}}
-    LaunchedEffect(token,foreground,configured){
+    LaunchedEffect(token,foreground,configured,homeReady){
         val current=token?:return@LaunchedEffect
-        if(!foreground||!configured)return@LaunchedEffect
+        if(!foreground||!configured||!homeReady)return@LaunchedEffect
         var backoff=5000L
         while(true){
             val socket=runCatching{GoldChatLive(current,collections=true)}.getOrNull()
@@ -162,9 +161,9 @@ import org.json.JSONObject
         while(true){val seen=collectionChanges.value;scmAwaitCollectionChange(collectionChanges,seen);if(collectionChanges.value!=seen)refresh(collectionOnly=true)}
     }
     val viewingScmChat=page==ScmPage.CHAT&&sub!="support"
-    LaunchedEffect(token,foreground,configured,viewingScmChat){
+    LaunchedEffect(token,foreground,configured,homeReady,viewingScmChat){
         val t=token?:return@LaunchedEffect
-        if(!foreground||!configured)return@LaunchedEffect
+        if(!foreground||!configured||!homeReady)return@LaunchedEffect
         if(viewingScmChat){unreadChats=0;return@LaunchedEffect}
         var retryDelay=20000L
         while(true){
@@ -196,8 +195,8 @@ import org.json.JSONObject
         if(!configured||token==null||home==null||actorId<=0||verified)return@LaunchedEffect
         openNotice(target);consumeNotice(target.sequence)
     }
-    LaunchedEffect(token,foreground,configured,role){
-        if(token==null||!foreground||!configured)return@LaunchedEffect
+    LaunchedEffect(token,foreground,configured,homeReady,role){
+        if(token==null||!foreground||!configured||!homeReady)return@LaunchedEffect
         while(true){if(!GoldBackgroundDelivery.running)GoldPush.enqueue(ctx);delay(if(isStaffRole(role))5000 else 10000)}
     }
     LaunchedEffect(token,foreground,role){
@@ -210,9 +209,9 @@ import org.json.JSONObject
             scmAwaitCollectionChange(collectionChanges,seen,20000)
         }
     }
-    LaunchedEffect(token,foreground,configured,forceUpdateCheck){
+    LaunchedEffect(token,foreground,configured,homeReady,forceUpdateCheck){
         val t=token?:return@LaunchedEffect
-        if(!foreground||!configured||BuildConfig.DEBUG)return@LaunchedEffect
+        if(!foreground||!configured||!homeReady||BuildConfig.DEBUG)return@LaunchedEffect
         while(true){
             try{
                 val release=latestRelease(t)
@@ -238,7 +237,6 @@ import org.json.JSONObject
     }
     fun goBack(){if(page==ScmPage.STAFF&&staffFromCollections){if(staffSection in listOf("receipts","topup")&&pendingStaffNotice!=null){pendingStaffNotice=null;staffSection="inbox"}else openPage(ScmPage.COLLECTIONS);return};if(page==ScmPage.CHAT&&sub=="support"){openPage(ScmPage.SETTINGS);sub="about";return};if(page==ScmPage.STAFF&&staffSection.isNotBlank()){pendingStaffNotice=null;staffSection=staffParentSection(staffSection,role);return};if(sub.isNotEmpty())sub="" else if(slot!=0)slot=0 else openPage(ScmPage.HOME)}
     BackHandler(enabled=home!=null && (page!=ScmPage.HOME||sub.isNotEmpty()||slot!=0)){goBack()}
-    if(splash){ScmStartup(foreground);return}
     if(configured&&token!=null&&home==null&&error.isBlank()&&!connectionLost){ScmStartup(foreground,connecting=true);return}
     if(!configured){GoldSetup{prefs.edit().putBoolean("done",true).apply();configured=true};return}
     if(home==null || token==null || verified){GoldEntryFrame(if(verified && home!=null) "verified" else if(token!=null) "connecting" else "auth") {
@@ -343,7 +341,7 @@ import org.json.JSONObject
 }
 @Composable internal fun GoldEntryFrame(stage:Any? = "setup", footer:(@Composable ColumnScope.()->Unit)?=null,content:@Composable ColumnScope.()->Unit){
     Box(Modifier.fillMaxSize()){
-        ScmCityBackground(Modifier.matchParentSize(),city=true)
+        ScmCityBackground(Modifier.matchParentSize(),animate=stage!="connecting",city=true)
         Column(Modifier.safeDrawingPadding().align(Alignment.TopCenter).widthIn(max=440.dp).fillMaxWidth().fillMaxHeight().padding(horizontal=12.dp,vertical=6.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).then(scmReveal(stage)).padding(top=4.dp,bottom=if(footer==null)64.dp else 8.dp),verticalArrangement=Arrangement.spacedBy(6.dp),content=content)
             if(footer!=null) Column(Modifier.fillMaxWidth().padding(horizontal=4.dp,vertical=4.dp),verticalArrangement=Arrangement.spacedBy(6.dp),content=footer)
