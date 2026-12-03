@@ -96,9 +96,9 @@ internal class ScmDynamicOverlay:Service(){
     private var bodyScroll:ScrollView?=null
     private var adjustingVolume=false
     private var deferredRadioRender=false
-    private val gold=0xFFE0C483.toInt()
-    private val emerald=0xFF6DDEA6.toInt()
-    private val ink=0xFF0B1912.toInt()
+    private val gold=0xFFFFD24D.toInt()
+    private val emerald=0xFF00D06A.toInt()
+    private val ink=0xFF0A160D.toInt()
     private val textColor=0xFFF0E9D7.toInt()
     private val dim=0xFF93A99B.toInt()
     private val staff get()=verified&&isStaffRole(role)
@@ -249,13 +249,13 @@ internal class ScmDynamicOverlay:Service(){
             canvas.save()
             canvas.translate(width/2f,height/2f)
             if(edge=="left")canvas.rotate(-90f)else if(edge=="right")canvas.rotate(90f)
-            val crownSize=dp(15)
-            crown?.setBounds(-dp(32),-crownSize/2,-dp(32)+crownSize,crownSize/2)
+            val crownSize=dp(13)
+            crown?.setBounds(-dp(27),-crownSize/2,-dp(27)+crownSize,crownSize/2)
             crown?.draw(canvas)
-            paint.textSize=dp(12).toFloat();paint.style=Paint.Style.FILL
+            paint.textSize=dp(11).toFloat();paint.style=Paint.Style.FILL
             canvas.drawText("SCM",-dp(1).toFloat(),-(paint.ascent()+paint.descent())/2,paint)
             val down=if(edge=="bottom")expanded else !expanded
-            val cx=dp(24).toFloat();val d=dp(3).toFloat()
+            val cx=dp(22).toFloat();val d=dp(3).toFloat()
             paint.strokeWidth=dp(1).toFloat();paint.strokeCap=Paint.Cap.ROUND
             canvas.drawLine(cx-d,if(down)-d/2 else d/2,cx,if(down)d/2 else -d/2,paint)
             canvas.drawLine(cx,if(down)d/2 else -d/2,cx+d,if(down)-d/2 else d/2,paint)
@@ -291,21 +291,24 @@ internal class ScmDynamicOverlay:Service(){
     private fun shape(color:Int=ink,r:Int=12,stroke:Int=gold)=GradientDrawable().apply{setColor(color);cornerRadius=dp(r).toFloat();setStroke(dp(1),stroke)}
     private fun label(s:String,size:Float=13f,color:Int=textColor)=TextView(this).apply{text=s;textSize=size;setTextColor(color);includeFontPadding=false;setPadding(dp(5),dp(4),dp(5),dp(4))}
     private fun button(s:String,action:()->Unit)=Button(this).apply{text=s;textSize=12f;isAllCaps=false;minHeight=dp(34);minimumHeight=dp(34);minWidth=0;minimumWidth=0;setTextColor(gold);setPadding(dp(7),dp(3),dp(7),dp(3));background=android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x336DDEA6),shape(0xFF152A20.toInt(),9,0xFF345443.toInt()),null);setOnClickListener{action()}}
+    private fun iconAction(res:Int,description:String,action:()->Unit)=iconView(res,34,gold).apply{
+        contentDescription=description;isClickable=true;isFocusable=true;setPadding(dp(9),dp(9),dp(9),dp(9));background=android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x336DDEA6),shape(0xFF17251C.toInt(),10,0xFF506044.toInt()),null);setOnClickListener{action()}
+    }
     private fun row()=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
     private fun column()=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
     private fun iconView(res:Int,size:Int,color:Int)=ImageView(this).apply{setImageResource(res);imageTintList=ColorStateList.valueOf(color);scaleType=ImageView.ScaleType.FIT_CENTER;layoutParams=LinearLayout.LayoutParams(dp(size),dp(size))}
     private fun panelBackground():GradientDrawable{
         val alpha=(255*panelAlpha/100).coerceIn(0,255)
-        return GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf((alpha shl 24) or 0x142C20,(alpha shl 24) or 0x08150F)).apply{cornerRadius=dp(16).toFloat();setStroke(dp(1),gold)}
+        return GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf((alpha shl 24) or 0x102B18,(alpha shl 24) or 0x070E09)).apply{cornerRadius=dp(16).toFloat();setStroke(dp(1),gold)}
     }
     private fun space(parent:LinearLayout,height:Int=5){parent.addView(View(this),LinearLayout.LayoutParams(-1,dp(height)))}
     private fun divider(parent:LinearLayout){parent.addView(View(this).apply{setBackgroundColor(0xFF355141.toInt())},LinearLayout.LayoutParams(-1,dp(1)).apply{topMargin=dp(5);bottomMargin=dp(5)})}
     private fun navItem(key:String,name:String,stacked:Boolean=false):LinearLayout{
-        val selected=tab==key;val tint=if(selected)emerald else gold
-        val res=when(key){"radio"->R.drawable.ic_scm_radio_mic;"roster"->R.drawable.ic_scm_calendar;"applications"->R.drawable.ic_scm_receipt;"chat"->R.drawable.ic_scm_chat;"identity"->R.drawable.ic_scm_lock;else->R.drawable.ic_scm_settings}
+        val selected=tab==key;val tint=if(selected)0xFFE5FFE9.toInt() else textColor
+        val res=when(key){"radio"->R.drawable.ic_scm_radio_mic;"roster"->R.drawable.ic_scm_guests;"applications"->R.drawable.ic_scm_receipt;"chat"->R.drawable.ic_scm_chat;"identity"->R.drawable.ic_scm_moderation;else->R.drawable.ic_scm_settings}
         return row().apply{
-            gravity=Gravity.CENTER;orientation=if(stacked)LinearLayout.VERTICAL else LinearLayout.HORIZONTAL;setPadding(dp(3),dp(3),dp(3),dp(3));background=shape(if(selected)0xFF145637.toInt() else 0xFF111C17.toInt(),7,if(selected)0xFF367D54.toInt() else 0xFF29382D.toInt());contentDescription=name;isClickable=true;isFocusable=true
-            addView(iconView(res,if(stacked)17 else 15,tint));addView(label(name,10f,tint).apply{gravity=Gravity.CENTER;setPadding(if(stacked)0 else dp(3),if(stacked)dp(1) else 0,0,0);maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
+            gravity=Gravity.CENTER;orientation=if(stacked)LinearLayout.VERTICAL else LinearLayout.HORIZONTAL;setPadding(dp(3),dp(3),dp(3),dp(3));background=if(selected)GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,intArrayOf(0xFF148B3D.toInt(),0xFF064B22.toInt())).apply{cornerRadius=dp(9).toFloat();setStroke(dp(1),emerald)}else shape(0xFF101D15.toInt(),9,0xFF29382D.toInt());contentDescription=name;isSelected=selected;isClickable=true;isFocusable=true
+            addView(iconView(res,if(stacked)18 else 17,if(selected)0xFF94FFBA.toInt() else gold));addView(label(name,10f,tint).apply{gravity=Gravity.CENTER;setPadding(if(stacked)0 else dp(3),if(stacked)dp(1) else 0,0,0);maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
             setOnClickListener{select(key)}
         }
     }
@@ -340,7 +343,7 @@ internal class ScmDynamicOverlay:Service(){
     }
     private fun dockHandle(){
         val p=handleParams?:return;val(w,h)=metrics()
-        val r=ScmOverlayGeometry.handle(w,h,edge,along,dp(26),dp(88))
+        val r=ScmOverlayGeometry.handle(w,h,edge,along,dp(24),dp(76))
         p.x=r.left;p.y=r.top;p.width=r.width();p.height=r.height()
         handle?.apply{background=dockShape();invalidate()};place(handle,p)
     }
@@ -407,7 +410,7 @@ internal class ScmDynamicOverlay:Service(){
     }
     private fun positionPanel(){
         val p=panelParams?:return;val(w,h)=metrics();val vertical=edge in listOf("left","right")
-        val dock=ScmOverlayGeometry.handle(w,h,edge,along,dp(26),dp(88))
+        val dock=ScmOverlayGeometry.handle(w,h,edge,along,dp(24),dp(76))
         val compact=w/resources.displayMetrics.density<600f&&h>=w
         val wantW=if(vertical)minOf(dp(if(compact)340 else 440),(w*.60f).toInt().coerceAtLeast(dp(260))) else dp(if(compact)365 else 560)
         val wantH=if(compact)minOf(dp(420),(h*.67f).toInt())else minOf(dp(370),(h*.92f).toInt())
@@ -437,12 +440,21 @@ internal class ScmDynamicOverlay:Service(){
         if(renderedTab==tab&&renderedTest==testing)scrollPosition=bodyScroll?.scrollY?:scrollPosition else scrollPosition=0
         renderedTab=tab;renderedTest=testing
         root.removeAllViews();messageInput=null;chatMessagesView=null;chatSendButton=null
-        val top=row();top.addView(iconView(R.drawable.ic_scm_crown,25,gold));val title=column();title.addView(label("SCM Party",15f,gold).apply{typeface=Typeface.DEFAULT_BOLD});connectionLabel=label(if(engine?.connected==true)"● Рация онлайн" else "○ Рация офлайн",10f,if(engine?.connected==true)emerald else dim).also{title.addView(it)};top.addView(title,LinearLayout.LayoutParams(0,-2,1f));top.addView(button("−"){closePanel(true)}.apply{contentDescription="Свернуть оверлей"},LinearLayout.LayoutParams(dp(34),dp(34)));top.addView(button("×"){stopSelf()}.apply{contentDescription="Закрыть оверлей"},LinearLayout.LayoutParams(dp(34),dp(34)).apply{leftMargin=dp(5)});root.addView(top);divider(root)
-        val wide=edge in listOf("top","bottom") || (panelParams?.width?:0)<dp(310)
+        val top=row()
+        top.addView(iconView(R.drawable.ic_scm_crown,32,gold).apply{background=shape(0xFF14251A.toInt(),9,gold);setPadding(dp(5),dp(5),dp(5),dp(5))})
+        val title=column();title.addView(label("SCM Party",15f,gold).apply{typeface=Typeface.DEFAULT_BOLD})
+        connectionLabel=label(if(engine?.connected==true)"● Рация онлайн" else "○ Рация офлайн",10f,if(engine?.connected==true)emerald else dim).also{title.addView(it)}
+        top.addView(title,LinearLayout.LayoutParams(0,-2,1f))
+        top.addView(iconAction(R.drawable.ic_scm_settings,"Настройки оверлея"){select("settings")})
+        top.addView(iconAction(R.drawable.ic_scm_overlay_minimize,"Свернуть оверлей"){closePanel(true)})
+        top.addView(iconAction(R.drawable.ic_scm_overlay_close,"Закрыть оверлей"){stopSelf()})
+        root.addView(top);divider(root)
+        val wide=edge in listOf("top","bottom") || (panelParams?.width?:0)<dp(310) || (panelParams?.width?:0)>=dp(390)
         val nav=column()
-        val tabs=mutableListOf("radio" to "Рация","settings" to "Настройки")
-        if(staff){tabs.add(1,"roster" to "Сборы");tabs.add(2,"applications" to "Заявки");tabs.add(3,"chat" to "Чат")}
-        tabs.add(tabs.lastIndex,"identity" to "Доступ")
+        val tabs=mutableListOf("radio" to "Рация")
+        if(staff){tabs.add("roster" to "Сборы");tabs.add("applications" to "Заявки")}
+        tabs.add("identity" to "Авторизация")
+        if(staff)tabs.add("chat" to "Чат")
         val panelW=panelParams?.width?:dp(300)
         val panelH=panelParams?.height?:dp(350)
         if(wide){
@@ -462,7 +474,7 @@ internal class ScmDynamicOverlay:Service(){
                 tabs.forEach{(key,name)->
                     val item=navItem(key,name,true)
                     if(key==tab)active=item
-                    strip.addView(item,if(navRows==1)LinearLayout.LayoutParams(0,dp(42),1f) else LinearLayout.LayoutParams(dp(80),dp(42)))
+                    strip.addView(item,if(navRows==1)LinearLayout.LayoutParams(0,dp(42),1f) else LinearLayout.LayoutParams(dp(96),dp(42)))
                 }
                 horizontal.addView(strip);nav.addView(horizontal)
                 horizontal.post{active?.let{horizontal.scrollTo((it.left-horizontal.width/2+it.width/2).coerceAtLeast(0),0)}}
@@ -471,7 +483,7 @@ internal class ScmDynamicOverlay:Service(){
         val area=column()
         if(wide){root.addView(nav);space(root,5)}
         val sc=ScrollView(this).apply{isFillViewport=false;clipToPadding=true;isVerticalScrollBarEnabled=true};bodyScroll=sc;sc.addView(area)
-        if(wide)root.addView(sc,LinearLayout.LayoutParams(-1,0,1f))else{val split=row();val navParams=LinearLayout.LayoutParams(dp(92),-1).apply{if(edge=="right")leftMargin=dp(5)else rightMargin=dp(5)};val navScroll=ScrollView(this).apply{isFillViewport=false;isVerticalScrollBarEnabled=false;addView(nav)};if(edge=="right"){split.addView(sc,LinearLayout.LayoutParams(0,-1,1f));split.addView(navScroll,navParams)}else{split.addView(navScroll,navParams);split.addView(sc,LinearLayout.LayoutParams(0,-1,1f))};root.addView(split,LinearLayout.LayoutParams(-1,0,1f))}
+        if(wide)root.addView(sc,LinearLayout.LayoutParams(-1,0,1f))else{val split=row();val navParams=LinearLayout.LayoutParams(dp(112),-1).apply{if(edge=="right")leftMargin=dp(5)else rightMargin=dp(5)};val navScroll=ScrollView(this).apply{isFillViewport=false;isVerticalScrollBarEnabled=false;addView(nav)};if(edge=="right"){split.addView(sc,LinearLayout.LayoutParams(0,-1,1f));split.addView(navScroll,navParams)}else{split.addView(navScroll,navParams);split.addView(sc,LinearLayout.LayoutParams(0,-1,1f))};root.addView(split,LinearLayout.LayoutParams(-1,0,1f))}
         if(error.isNotBlank())area.addView(label(error,12f,0xFFFFB4AC.toInt()))
         when(tab){
             "radio"->renderRadio(area)
@@ -490,7 +502,7 @@ internal class ScmDynamicOverlay:Service(){
     }
     private fun renderRadio(area:LinearLayout){
         val e=engine?:return
-        val header=row();header.addView(iconView(R.drawable.ic_scm_radio_mic,18,emerald));header.addView(label("Общий эфир SCM",13f,gold).apply{typeface=Typeface.DEFAULT_BOLD},LinearLayout.LayoutParams(0,-2,1f));header.addView(button(if(e.active)"Выйти" else "Войти"){e.toggle()},LinearLayout.LayoutParams(-2,dp(32)));area.addView(header)
+        val header=row();header.addView(iconView(R.drawable.ic_scm_radio_mic,18,emerald));header.addView(label("Рация (общий канал)",13f,gold).apply{typeface=Typeface.DEFAULT_BOLD},LinearLayout.LayoutParams(0,-2,1f));header.addView(button(if(e.active)"Выйти" else "Войти"){e.toggle()},LinearLayout.LayoutParams(-2,dp(32)));area.addView(header)
         speakerStatus=label(if(e.speaker.isNotBlank())"Говорит: "+e.speaker else e.status,12f,if(e.connected)emerald else dim).also{area.addView(it)}
         if(e.testMode){
             val test=column().apply{background=shape(0xFF1D3626.toInt(),10,gold);setPadding(dp(6),dp(6),dp(6),dp(6))}
@@ -501,13 +513,14 @@ internal class ScmDynamicOverlay:Service(){
             if(ptt?.visibility!=View.VISIBLE)test.addView(button("Свернуть для проверки"){closePanel(true)})
             area.addView(test);space(area)
         }
-        area.addView(label("Участники эфира · "+e.members.size,12f,gold))
+        val membersHeader=row();membersHeader.addView(iconView(R.drawable.ic_scm_guests,17,gold));membersHeader.addView(label("Участники эфира ("+e.members.size+")",12f,gold));area.addView(membersHeader)
         for(m in e.members.sortedWith(compareBy<JSONObject>{it.str("name").lowercase(java.util.Locale.ROOT)}.thenBy{it.str("user_id")})){
             val uid=m.str("user_id");val muted=m.optLong("muted_until")>System.currentTimeMillis()/1000
             val talking=uid==e.speakerId&&uid.isNotBlank()
             val state=when{muted->"Заглушён";talking->"Говорит";!m.optBoolean("mic_enabled",true)->"Микрофон выключен";else->"Слушает"}
             val r=row().apply{background=shape(if(talking)0xFF173B27.toInt() else if(muted)0xFF2D1C19.toInt() else 0xFF101D16.toInt(),9,if(talking)0xFF3E8D58.toInt() else if(muted)0xFF95665B.toInt() else 0xFF25392D.toInt());setPadding(dp(5),dp(3),dp(5),dp(3));minimumHeight=dp(42)}
             r.addView(iconView(when(m.str("role")){"superadmin"->R.drawable.ic_scm_crown;"admin"->R.drawable.ic_scm_staff;else->R.drawable.ic_scm_profile},21,if(talking)emerald else gold))
+            r.addView(iconView(if(muted||!m.optBoolean("mic_enabled",true))R.drawable.ic_scm_mute else R.drawable.ic_scm_radio_mic,16,if(muted)0xFFFF8B80.toInt() else if(talking)emerald else dim))
             val who=column()
             who.addView(label(m.str("name"),12f,if(talking)emerald else textColor).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
             val staffLabel=when(m.str("role")){"superadmin"->"Администратор";"admin"->"Модератор";else->""}
@@ -550,9 +563,10 @@ internal class ScmDynamicOverlay:Service(){
         divider(area)
         val controls=row().apply{gravity=Gravity.CENTER_VERTICAL}
         val mic=Switch(this).apply{isChecked=e.mic;contentDescription="Микрофон";thumbTintList=ColorStateList.valueOf(emerald);setOnCheckedChangeListener{_,v->e.mic(v)}}
-        controls.addView(iconView(R.drawable.ic_scm_radio_mic,19,if(e.mic)emerald else dim));controls.addView(mic)
+        controls.addView(iconView(R.drawable.ic_scm_radio_mic,23,if(e.mic)emerald else dim));if((panelParams?.width?:0)>=dp(390))controls.addView(label("Микрофон",11f,textColor));controls.addView(mic)
         controls.addView(iconView(R.drawable.ic_scm_sound,32,if(e.sound)gold else dim).apply{setPadding(dp(6),dp(6),dp(6),dp(6));contentDescription=if(e.sound)"Выключить звук" else "Включить звук";isClickable=true;setOnClickListener{e.sound(!e.sound)}})
-        val percent=label("$volume%",10f,gold)
+        if((panelParams?.width?:0)>=dp(390))controls.addView(label("Громкость",11f,textColor))
+        val percent=label("$volume%",11f,gold)
         val seek=SeekBar(this).apply{max=100;progress=volume;contentDescription="Громкость";progressTintList=ColorStateList.valueOf(emerald);thumbTintList=ColorStateList.valueOf(emerald)}
         seek.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
             override fun onProgressChanged(bar:SeekBar?,p:Int,fromUser:Boolean){if(fromUser){volume=p;percent.text="$p%";e.volume(p)}}
