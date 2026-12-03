@@ -29,6 +29,9 @@ import org.json.JSONObject
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
                     Text(row.str("nick").ifBlank{row.str("nickname").ifBlank{"ID ${row.optLong("uid")}"}},fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleSmall)
                     if(row.str("tag").isNotBlank())Text("Тег: "+row.str("tag"),style=MaterialTheme.typography.bodySmall)
+                    if(row.str("telegram_name").isNotBlank())Text("Telegram: "+row.str("telegram_name"),style=MaterialTheme.typography.labelSmall,color=palette.onSurfaceVariant)
+                    val profile=row.optInt("game_profile",if(row.optLong("uid")<0)2 else if(row.optLong("uid")>0)1 else 0)
+                    if(profile in 1..2)Text("Игровой профиль: "+if(profile==2)"второй" else "основной",style=MaterialTheme.typography.labelSmall,color=palette.onSurfaceVariant)
                     Text(listOf(roleLabel(row.str("role")),when(row.str("role")){"donat"->"${row.optInt("tickets")} бил.";"ruby"->"${row.optInt("diamonds")} алмазов";else->""},if(!sponsor&&row.optInt("price")>0)"${row.optInt("price")} ₽" else "").filter{it.isNotBlank()}.joinToString(" · "),style=MaterialTheme.typography.bodySmall,color=palette.onSurface)
                     if(sponsor)Text("Денежный перевод не требуется",style=MaterialTheme.typography.labelSmall,color=palette.onSurfaceVariant)
                 }
