@@ -285,6 +285,8 @@ class GoldEmeraldUiTest {
         rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
             GoldEntryFrame("dashboard"){GoldRoundDashboard(listOf(r,closed),null,role,count,{target=it.toString()},{target="create"},{target="inbox"},{target="manage"})}
         }}}
+        rule.onNodeWithText("Занято мест: 12 / 20").assertExists()
+        rule.onNodeWithText("Свободные места").assertExists()
         rule.onNodeWithText("Участвовать").performScrollTo().performClick()
         rule.runOnIdle{assertEquals("1",target)}
         rule.onNodeWithText("Информация").performScrollTo().performClick()
@@ -447,6 +449,19 @@ class GoldEmeraldUiTest {
         shot("07-roster-actions")
         rule.onNodeWithText("Перенести").performClick()
         rule.runOnIdle{assertEquals("move",action)}
+    }
+    @Test fun compactNewReceiptCardShowsExactRoundAndAlternateProfile(){
+        var clicked=""
+        val r=JSONObject("""{"slot":2,"uid":-123,"nick":"Alt","tag":"TAG","telegram_name":"Игрок","game_profile":2,"role":"donat","tickets":4,"price":480,"status":"pending","has_receipt":true}""")
+        rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
+            GoldEntryFrame("applications"){GoldApplicationCard(r,"admin",true,{clicked="review"},{clicked="preview"},{clicked="warn"})}
+        }}}
+        rule.onNodeWithText("Сбор №2").assertExists()
+        rule.onNodeWithText("Новая").assertExists()
+        rule.onNodeWithText("Игровой профиль: второй").assertExists()
+        rule.onNodeWithText("Telegram: Игрок").assertExists()
+        rule.onNodeWithText("Открыть и проверить чек").performScrollTo().performClick()
+        rule.runOnIdle{assertEquals("review",clicked)}
     }
     @Test fun applicationHistoryCard(){
         var role by mutableStateOf("admin")
