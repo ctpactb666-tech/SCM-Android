@@ -74,6 +74,7 @@ internal class ScmDynamicOverlay:Service(){
     private var chatMessagesView:LinearLayout?=null
     private var chatDraft=""
     private var sendingChat=false
+    private var chatSendButton:View?=null
     private var error=""
     private var hiding=false
     private var restoreExpanded=false
@@ -408,7 +409,7 @@ internal class ScmDynamicOverlay:Service(){
     }
     private fun closePanel(animate:Boolean=false){
         adjustingVolume=false;deferredRadioRender=false
-        val old=panel?:return;if(staff)chatDraft=messageInput?.text?.toString()?:chatDraft;chatMessagesView=null;expanded=false;panel=null;panelParams=null;messageInput=null;bodyScroll=null;speakerStatus=null;connectionLabel=null;renderedTab="";renderedRadioKey="";scrollPosition=0;mutedTarget="";roster=null;applications=null;messages=emptyList()
+        val old=panel?:return;if(staff)chatDraft=messageInput?.text?.toString()?:chatDraft;chatMessagesView=null;chatSendButton=null;expanded=false;panel=null;panelParams=null;messageInput=null;bodyScroll=null;speakerStatus=null;connectionLabel=null;renderedTab="";renderedRadioKey="";scrollPosition=0;mutedTarget="";roster=null;applications=null;messages=emptyList()
         handle?.invalidate();placePtt();updateBadge()
         if(animate){closingPanel=old;old.animate().alpha(0f).translationX(if(edge=="left")-dp(35).toFloat() else if(edge=="right")dp(35).toFloat() else 0f).translationY(if(edge=="top")-dp(35).toFloat() else if(edge=="bottom")dp(35).toFloat() else 0f).setDuration(150).withEndAction{runCatching{wm.removeViewImmediate(old)};if(closingPanel===old)closingPanel=null}.start()}else runCatching{wm.removeViewImmediate(old)}
     }
@@ -424,7 +425,7 @@ internal class ScmDynamicOverlay:Service(){
         val testing=engine?.testMode==true
         if(renderedTab==tab&&renderedTest==testing)scrollPosition=bodyScroll?.scrollY?:scrollPosition else scrollPosition=0
         renderedTab=tab;renderedTest=testing
-        root.removeAllViews();messageInput=null;chatMessagesView=null
+        root.removeAllViews();messageInput=null;chatMessagesView=null;chatSendButton=null
         val top=row();top.addView(iconView(R.drawable.ic_scm_crown,25,gold));val title=column();title.addView(label("SCM Party",15f,gold).apply{typeface=Typeface.DEFAULT_BOLD});connectionLabel=label(if(engine?.connected==true)"● Рация онлайн" else "○ Рация офлайн",10f,if(engine?.connected==true)emerald else dim).also{title.addView(it)};top.addView(title,LinearLayout.LayoutParams(0,-2,1f));top.addView(button("−"){closePanel(true)}.apply{contentDescription="Свернуть оверлей"},LinearLayout.LayoutParams(dp(34),dp(34)));top.addView(button("×"){stopSelf()}.apply{contentDescription="Закрыть оверлей"},LinearLayout.LayoutParams(dp(34),dp(34)).apply{leftMargin=dp(5)});root.addView(top);divider(root)
         val wide=edge in listOf("top","bottom") || (panelParams?.width?:0)<dp(310)
         val nav=column()
@@ -435,7 +436,7 @@ internal class ScmDynamicOverlay:Service(){
         val panelH=panelParams?.height?:dp(350)
         if(wide){
             val cells=((panelW-dp(18))/dp(70)).coerceAtLeast(1)
-            val splitRows=panelH>=dp(260)&&tabs.size>cells
+            val splitRows=panelH>=dp(260)&&tabs.size>cells&&cells>=(tabs.size+1)/2
             if(splitRows){
                 tabs.chunked((tabs.size+1)/2).forEach{group->
                     val strip=row()
@@ -471,7 +472,7 @@ internal class ScmDynamicOverlay:Service(){
         if(tab=="radio" && (panelParams?.height?:0)>=dp(210)){
             val footer=column();renderRadioControls(footer);root.addView(footer,LinearLayout.LayoutParams(-1,-2))
         }
-        sc.post{sc.scrollTo(0,scrollPosition)}
+        if(tab!="chat")sc.post{sc.scrollTo(0,scrollPosition)}
         if(hadFocus&&tab=="chat")messageInput?.apply{requestFocus();setSelection(cursor.coerceIn(0,text.length))}
     }
     private fun renderRadio(area:LinearLayout){
@@ -630,14 +631,14 @@ internal class ScmDynamicOverlay:Service(){
             bubble.addView(label(m.str("body"),12f,textColor).apply{setTextIsSelectable(true)})
             area.addView(bubble,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(4);if(own)leftMargin=dp(18)else rightMargin=dp(18)})
         }
-        sc?.post{if(atBottom)sc.fullScroll(View.FOCUS_DOWN)else sc.scrollTo(0,oldY)}
+        sc?.post{if(atBottom)sc.scrollTo(0,((sc.getChildAt(0)?.height?:0)-sc.height).coerceAtLeast(0))else sc.scrollTo(0,oldY)}
     }
     private fun renderChatComposer(area:LinearLayout,draft:String){
         val compose=row().apply{background=shape(0xFF15291D.toInt(),9,0xFF41644A.toInt());setPadding(dp(4),dp(3),dp(4),dp(3))}
         val input=EditText(this).apply{hint="Сообщение…";setTextColor(textColor);setHintTextColor(dim);textSize=13f;maxLines=3;setText(draft);background=null}
         messageInput=input;compose.addView(input,LinearLayout.LayoutParams(0,-2,1f))
         val send=iconView(R.drawable.ic_scm_send,40,emerald).apply{contentDescription="Отправить сообщение";isClickable=true;isEnabled=!sendingChat;setPadding(dp(8),dp(8),dp(8),dp(8));background=shape(0xFF164C30.toInt(),8,emerald)}
-        compose.addView(send);area.addView(compose)
+        chatSendButton=send;compose.addView(send);area.addView(compose)
         send.setOnClickListener{
             val body=input.text.toString().trim();if(!staff||body.isBlank()||sendingChat)return@setOnClickListener
             val submitted=input.text.toString()
@@ -651,7 +652,7 @@ internal class ScmDynamicOverlay:Service(){
                 }
                 catch(e:CancellationException){throw e}
                 catch(e:Exception){error=goldError(e);if(expanded&&tab=="chat")render()}
-                finally{sendingChat=false;send.isEnabled=true}
+                finally{sendingChat=false;chatSendButton?.isEnabled=true}
             }
         }
     }
