@@ -194,14 +194,7 @@ import org.json.JSONObject
     }
     LaunchedEffect(token,foreground,ready){
         if(token==null||!foreground||!ready)return@LaunchedEffect
-        // Keep the last processed revision across network requests. An event
-        // arriving during refresh must trigger another fetch, not be discarded.
-        var seen=collectionChanges.value
-        while(true){
-            scmAwaitCollectionChange(collectionChanges,seen)
-            val next=collectionChanges.value
-            if(next!=seen){seen=next;refresh(collectionOnly=true)}
-        }
+        scmConsumeCollectionChanges(collectionChanges){refresh(collectionOnly=true)}
     }
     val viewingScmChat=page==ScmPage.CHAT&&sub!="support"
     LaunchedEffect(token,foreground,ready,viewingScmChat){
