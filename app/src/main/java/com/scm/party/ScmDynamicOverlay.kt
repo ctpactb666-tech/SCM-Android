@@ -133,13 +133,27 @@ internal class ScmDynamicOverlay:Service(){
         val b=safeBounds()
         val signature=b.toString()+":"+resources.displayMetrics.densityDpi
         if(signature==viewportSignature)return
+        val oldWidth=panelParams?.width?:handleParams?.width?:0
         viewportSignature=signature
         // End a held touch when the input surface changes, not the radio connection.
         engine?.up()
         adjustingVolume=false;deferredRadioRender=false
         loadPosition()
         dockHandle();positionPanel();placePtt()
-        if(expanded)render()
+        if(expanded){
+            render()
+            if(getSharedPreferences("scm_appearance",MODE_PRIVATE).getBoolean("motion",true)){
+                panel?.apply{
+                    animate().cancel()
+                    translationX=0f;translationY=0f
+                    scaleX=.92f;scaleY=.92f
+                    rotation=if((panelParams?.width?:0)>=oldWidth)-3f else 3f
+                    alpha=.82f
+                    animate().scaleX(1f).scaleY(1f).rotation(0f).alpha(1f)
+                        .setDuration(320L).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+                }
+            }
+        }
     }
     private fun restoreWindows(){
         if(!hiding)return
