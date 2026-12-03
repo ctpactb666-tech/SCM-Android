@@ -36,3 +36,13 @@ internal val LocalScmCollectionChanges=staticCompositionLocalOf<StateFlow<Long>>
 internal suspend fun scmAwaitCollectionChange(events:StateFlow<Long>,seen:Long,timeout:Long=30000L){
     withTimeoutOrNull(timeout){events.first{it!=seen}}
 }
+
+/** Consume coalesced revisions without losing a change received during a slow refresh. */
+internal suspend fun scmConsumeCollectionChanges(events:StateFlow<Long>,onChange:suspend ()->Unit){
+    var seen=events.value
+    while(true){
+        scmAwaitCollectionChange(events,seen)
+        val next=events.value
+        if(next!=seen){seen=next;onChange()}
+    }
+}
