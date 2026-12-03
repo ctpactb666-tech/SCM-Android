@@ -272,7 +272,7 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
         val chatStyle=LocalScmChatStyle.current?:LocalScmStyle.current
         Box(Modifier.matchParentSize().background(chatStyle.background).testTag("scm_chat_plain_background"))
     }else{
-        ScmCityBackground(Modifier.matchParentSize(),city=true,animate=true)
+        ScmCityBackground(Modifier.matchParentSize().testTag("scm_app_city_background"),city=true,animate=true)
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
         if(!compactChat) Surface(color = Color.Transparent,contentColor=colors.onSurface) {
