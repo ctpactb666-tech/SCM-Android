@@ -173,9 +173,9 @@ private suspend fun importPersonalVideo(ctx:Context,uri:Uri)=withContext(Dispatc
 }
 private suspend fun removePersonalVideo(ctx:Context)=withContext(Dispatchers.IO){
     personalVideoLock.withLock{
-        check(cityPrefs(ctx).edit().remove("custom_video").remove("pack").commit())
+        check(cityPrefs(ctx).edit().remove("custom_video").commit())
         File(cityRoot(ctx),"personal").deleteRecursively()
-        cityPosters.evictAll()
+        withContext(Dispatchers.Main){cityPosters.evictAll()}
     }
 }
 private val cityImportLock=Mutex()
@@ -338,7 +338,7 @@ private val cityPosters=android.util.LruCache<String,Bitmap>(4)
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         if(message.isNotBlank())ScmBanner(message,failed)
     }
-    Text("Текущий фон: "+(ScmCityPhase.entries.firstOrNull{it.name==cfg.phase}?:currentCityPhase()).label,style=MaterialTheme.typography.titleSmall,color=MaterialTheme.colorScheme.secondary)
+    Text("Текущий фон: "+(if(cfg.enabled&&personalVideo(ctx,cfg.custom)!=null)"Личное видео" else (ScmCityPhase.entries.firstOrNull{it.name==cfg.phase}?:currentCityPhase()).label),style=MaterialTheme.typography.titleSmall,color=MaterialTheme.colorScheme.secondary)
         val modes=listOf("auto" to "Автоматически")+ScmCityPhase.entries.map{it.name to it.label}
         modes.forEach{(value,label)->
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
