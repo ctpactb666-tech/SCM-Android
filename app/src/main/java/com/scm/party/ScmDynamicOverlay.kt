@@ -435,8 +435,9 @@ internal class ScmDynamicOverlay:Service(){
         val panelW=panelParams?.width?:dp(300)
         val panelH=panelParams?.height?:dp(350)
         if(wide){
-            val cells=((panelW-dp(18))/dp(70)).coerceAtLeast(1)
-            val splitRows=panelH>=dp(260)&&tabs.size>cells&&cells>=(tabs.size+1)/2
+            val density=resources.displayMetrics.density
+            val navRows=ScmOverlayGeometry.navRows((panelW/density).toInt(),(panelH/density).toInt(),tabs.size)
+            val splitRows=navRows==2
             if(splitRows){
                 tabs.chunked((tabs.size+1)/2).forEach{group->
                     val strip=row()
@@ -450,7 +451,7 @@ internal class ScmDynamicOverlay:Service(){
                 tabs.forEach{(key,name)->
                     val item=navItem(key,name)
                     if(key==tab)active=item
-                    strip.addView(item,if(tabs.size<=cells)LinearLayout.LayoutParams(0,dp(38),1f) else LinearLayout.LayoutParams(dp(80),dp(38)))
+                    strip.addView(item,if(navRows==1)LinearLayout.LayoutParams(0,dp(38),1f) else LinearLayout.LayoutParams(dp(80),dp(38)))
                 }
                 horizontal.addView(strip);nav.addView(horizontal)
                 horizontal.post{active?.let{horizontal.scrollTo((it.left-horizontal.width/2+it.width/2).coerceAtLeast(0),0)}}
