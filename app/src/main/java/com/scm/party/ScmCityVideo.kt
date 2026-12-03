@@ -220,7 +220,8 @@ private val cityPosters=android.util.LruCache<String,Bitmap>(4)
             runCatching{
                 if(clip!=null&&!clip.asset)clip.poster(ctx)
                 else ctx.assets.open(posterPath).use{BitmapFactory.decodeStream(it)}
-            }.getOrNull()?:runCatching{cityClip(ctx,phase)?.poster(ctx)}.getOrNull()
+            }.getOrNull()?:runCatching{ctx.assets.open(posterPath).use{BitmapFactory.decodeStream(it)}}.getOrNull()
+                ?:runCatching{cityClip(ctx,phase)?.poster(ctx)}.getOrNull()
         }
         if(poster!=null)cityPosters.put(posterKey,poster)
         still=poster
