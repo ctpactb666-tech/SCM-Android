@@ -69,6 +69,7 @@ internal fun diamondMinimumLabel(row:JSONObject):String{
     val roles=listOf(Triple("dealer","Дилеры",R.drawable.ic_scm_crown),Triple("sponsor","Спонсоры",R.drawable.ic_scm_diamond),Triple("guest","Гости",R.drawable.ic_scm_guests)).filter{!diamondsOnly||it.first=="sponsor"}
     val counters=roles.mapNotNull{cap?.optJSONObject(it.first)}
     val count=if(counters.size==roles.size&&counters.all{it.has("occupied")&&it.has("limit")}) "${counters.sumOf{it.optInt("occupied")}} / ${counters.sumOf{it.optInt("limit")}}" else "—"
+    val breakdown=counters.size==roles.size&&counters.all{it.has("confirmed")&&!it.isNull("confirmed")&&it.has("pending")&&!it.isNull("pending")}
     val mode=when(row.str("guest_mode")){"e","legacy"->"За ебалы";"random"->"Рандомайзер";"none"->"Без гостей";else->"Не указан"}
     ScmCard(Modifier.fillMaxWidth().testTag("round_card_$slot")){
         BoxWithConstraints(Modifier.fillMaxWidth().padding(if(compact)9.dp else 11.dp)){
@@ -84,7 +85,10 @@ internal fun diamondMinimumLabel(row:JSONObject):String{
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
                         Text(scmTr("Сбор №")+"$slot · ${if(slot==1)"Дневной" else "Вечерний"}",color=MaterialTheme.colorScheme.secondary,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleSmall)
                         ScmRoundStatus(active,full)
-                        if(active)Text(if(count=="—")"Занятые места: —" else "Занято мест: $count",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        if(active){
+                            Text(if(count=="—")"Занятые места: —" else "Занято мест: $count",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            if(breakdown)Text("Подтверждено: ${counters.sumOf{it.optInt("confirmed")}} · На проверке: ${counters.sumOf{it.optInt("pending")}}",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         if(combineMeta){
                             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
                                 RoundMeta(R.drawable.ic_scm_calendar,row.str("time").ifBlank{"—"})
