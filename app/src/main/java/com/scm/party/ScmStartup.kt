@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.dp
 internal fun ScmStartup(foreground: Boolean, connecting:Boolean=false) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val compact = maxHeight < 440.dp
-        ScmAtmosphere(Modifier.matchParentSize(),city=true,animate=foreground)
+        Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF020805),Color(0xFF103022),Color(0xFF020805)))))
         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
             Column(Modifier.align(Alignment.Center).widthIn(max=420.dp).fillMaxWidth().padding(horizontal=24.dp,vertical=if(compact)8.dp else 24.dp),
                 horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(if(compact)4.dp else 12.dp)) {

@@ -213,22 +213,31 @@ private val cityPosters=android.util.LruCache<String,Bitmap>(4)
         if(cfg.enabled)personalVideo(ctx,cfg.custom)?:cityClip(ctx,phase) else null
     }
     val posterPath="scm_city_photos/"+phase.file.replace(".mp4",".jpg")
-    val posterKey=clip?.path?:posterPath
+    // Bundled footage has a matching lightweight photograph; only personal
+    // clips need a decoded video frame. All disk/metadata fallback work stays on IO.
+    val personalClip=clip?.takeUnless{it.asset}
+    val posterKey=personalClip?.path?:posterPath
     var still by remember(posterKey){mutableStateOf<Bitmap?>(cityPosters.get(posterKey))}
     LaunchedEffect(posterKey){
         val poster=cityPosters.get(posterKey)?:withContext(Dispatchers.IO){
             runCatching{
-                if(clip!=null)clip.poster(ctx)
+                if(personalClip!=null)personalClip.poster(ctx)
                 else ctx.assets.open(posterPath).use{BitmapFactory.decodeStream(it)}
-            }.getOrNull()?:runCatching{cityClip(ctx,phase)?.poster(ctx)}.getOrNull()
+            }.getOrNull()?:runCatching{ctx.assets.open(posterPath).use{BitmapFactory.decodeStream(it)}}.getOrNull()
+                ?:runCatching{cityClip(ctx,phase)?.poster(ctx)}.getOrNull()
         }
         if(poster!=null)cityPosters.put(posterKey,poster)
         still=poster
     }
     val playback=cfg.enabled&&LocalScmMotion.current&&animate
+    // Give Compose a chance to draw the interactive screen before allocating a decoder.
+    var decoderReady by remember(clip,playback){mutableStateOf(false)}
+    LaunchedEffect(clip,playback){
+        if(playback&&clip!=null){delay(250L);decoderReady=true}
+    }
     Box(modifier.background(style.background)){
         still?.let{Image(it.asImageBitmap(),null,Modifier.matchParentSize(),alignment=Alignment.Center,contentScale=ContentScale.Crop)}
-        if(playback&&clip!=null)key(clip){AndroidView(factory={CityTexture(it,clip)},modifier=Modifier.matchParentSize(),onReset=null,onRelease={it.releasePlayer()})}
+        if(playback&&decoderReady&&clip!=null)key(clip){AndroidView(factory={CityTexture(it,clip)},modifier=Modifier.matchParentSize(),onReset=null,onRelease={it.releasePlayer()})}
         val strength=cfg.strength/100f
         val tint=style.background
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to tint.copy(alpha=if(style==ScmStyle.WHITE).84f else strength),.60f to tint.copy(alpha=if(style==ScmStyle.WHITE).80f else strength),1f to tint.copy(alpha=if(style==ScmStyle.WHITE).67f else strength*.45f))))
