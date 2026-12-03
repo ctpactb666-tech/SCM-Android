@@ -84,7 +84,7 @@ internal fun diamondMinimumLabel(row:JSONObject):String{
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
                         Text(scmTr("Сбор №")+"$slot · ${if(slot==1)"Дневной" else "Вечерний"}",color=MaterialTheme.colorScheme.secondary,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleSmall)
                         ScmRoundStatus(active,full)
-                        if(active)Text("$count · свободные места ниже",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        if(active)Text(if(count=="—")"Занятые места: —" else "Занято мест: $count",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         if(combineMeta){
                             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
                                 RoundMeta(R.drawable.ic_scm_calendar,row.str("time").ifBlank{"—"})
@@ -103,14 +103,15 @@ internal fun diamondMinimumLabel(row:JSONObject):String{
                     Text(diamondMinimumLabel(row),color=MaterialTheme.colorScheme.secondary,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.bodyMedium)
                 }
                 if(active&&cap!=null){
-                    HorizontalDivider(color=GoldMid.copy(alpha=.32f))
+                    HorizontalDivider(color=MaterialTheme.colorScheme.outline.copy(alpha=.4f))
+                    Text("Свободные места",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
                         Row(Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(4.dp)){
                             roles.forEach{(key,label,icon)->
                                 Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
                                     ScmGlyph(icon,Modifier.size(if(compact)19.dp else 24.dp))
                                     Text(scmTr(label),style=MaterialTheme.typography.labelSmall,textAlign=TextAlign.Center)
-                                    Text(cap.optJSONObject(key)?.takeIf{it.has("free")}?.optInt("free")?.toString()?:"—",color=MaterialTheme.colorScheme.secondary,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
+                                    Text(cap.optJSONObject(key)?.takeIf{it.has("free")&&!it.isNull("free")}?.optInt("free")?.toString()?:"—",color=MaterialTheme.colorScheme.secondary,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
                                 }
                             }
                         }
