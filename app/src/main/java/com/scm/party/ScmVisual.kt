@@ -61,6 +61,54 @@ internal fun goldFill() = Brush.verticalGradient(0f to Color(0xFFFFF9DE),.07f to
     }
 }
 
+/** Only major window changes trigger the fold effect, not IME or minor inset updates. */
+internal fun scmViewportTransition(oldWidth:Int,oldHeight:Int,width:Int,height:Int):Int{
+    if(minOf(oldWidth,oldHeight,width,height)<=0)return 0
+    val widthChanged=kotlin.math.abs(width-oldWidth)>=96
+    val rotated=(oldWidth>oldHeight)!=(width>height)&&kotlin.math.abs(width-oldWidth)>=48
+    val classChanged=(oldWidth>=600)!=(width>=600)
+    if(!widthChanged&&!rotated&&!classChanged)return 0
+    return if(width>=oldWidth)1 else -1
+}
+
+/**
+ * Reflow the existing composition, not a second copy of the navigation tree.
+ * Android notifies us about the new viewport; this is a finite arrival animation.
+ */
+@Composable internal fun ScmViewportFrame(content:@Composable ()->Unit){
+    val config=androidx.compose.ui.platform.LocalConfiguration.current
+    val width=config.screenWidthDp
+    val height=config.screenHeightDp
+    val motion=LocalScmMotion.current
+    var lastWidth by remember{mutableIntStateOf(width)}
+    var lastHeight by remember{mutableIntStateOf(height)}
+    var direction by remember{mutableIntStateOf(1)}
+    val progress=remember{Animatable(1f)}
+    LaunchedEffect(width,height,motion){
+        val change=scmViewportTransition(lastWidth,lastHeight,width,height)
+        lastWidth=width;lastHeight=height
+        if(!motion){progress.snapTo(1f);return@LaunchedEffect}
+        if(change!=0){
+            direction=change
+            progress.snapTo(0f)
+            progress.animateTo(1f,tween(440,easing=FastOutSlowInEasing))
+        }else if(progress.value<1f){
+            progress.animateTo(1f,tween(200,easing=FastOutSlowInEasing))
+        }
+    }
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)){
+        Box(Modifier.fillMaxSize().graphicsLayer{
+            val p=if(motion)progress.value else 1f
+            val remaining=1f-p
+            scaleX=1f-.085f*remaining
+            scaleY=1f-.085f*remaining
+            rotationZ=direction*(-4f)*remaining
+            alpha=.80f+.20f*p
+            clip=true
+        }){content()}
+    }
+}
+
 // Use the vector's alpha mask so outlines remain crisp and acquire a metallic finish.
 internal fun Modifier.scmMetalIcon(): Modifier = graphicsLayer {
     compositingStrategy = CompositingStrategy.Offscreen
