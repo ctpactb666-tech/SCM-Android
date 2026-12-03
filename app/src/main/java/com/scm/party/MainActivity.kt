@@ -314,7 +314,9 @@ class MainActivity : FragmentActivity() {
             }
             ScmTheme(style) {
                 CompositionLocalProvider(LocalScmLanguage provides language,LocalScmLanguageChange provides {l:ScmLanguage->language=l;appearance.edit().putString("language",l.name).apply();GoldPush.channels(this@MainActivity);ScmNotifications.channels(this@MainActivity)},LocalScmMotion provides (motion&&foreground),LocalScmStyleChange provides {s:ScmStyle->style=s;appearance.edit().putString("style",s.name).apply()},LocalScmChatStyle provides chatOverride?.let{ScmStyle.from(it)},LocalScmChatStyleChange provides {s:ScmStyle?->chatOverride=s?.name;appearance.edit().putString("chat_style",chatOverride).apply()}){
-                    GoldParty(vault, foreground, goldNotice, {seq->if(goldNotice?.sequence==seq)goldNotice=null}, staffAccess, staffAuthMessage, ::authenticateStaff, ::lockStaff, { uid -> staffPinRevision;staffPins.has(uid) }, ::submitStaffPin, BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)==BiometricManager.BIOMETRIC_SUCCESS, getSystemService(android.app.KeyguardManager::class.java)?.isDeviceSecure==true, motion, { enabled -> motion=enabled;appearance.edit().putBoolean("motion",enabled).apply() })
+                    ScmViewportFrame {
+                        GoldParty(vault, foreground, goldNotice, {seq->if(goldNotice?.sequence==seq)goldNotice=null}, staffAccess, staffAuthMessage, ::authenticateStaff, ::lockStaff, { uid -> staffPinRevision;staffPins.has(uid) }, ::submitStaffPin, BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)==BiometricManager.BIOMETRIC_SUCCESS, getSystemService(android.app.KeyguardManager::class.java)?.isDeviceSecure==true, motion, { enabled -> motion=enabled;appearance.edit().putBoolean("motion",enabled).apply() })
+                    }
                 }
             }
         }
@@ -822,6 +824,7 @@ class MainActivity : FragmentActivity() {
                         ScmProfile(data, token)
                         token?.let { current -> key(current) { AvatarSettings(current, data.avatarRef()) { refresh() } } }
                         ScmBalance(data)
+                        ScmPersonalVideoSettings()
                         ScmSettingSwitch("Светлая тема", "Чёрно-изумрудный стиль используется по умолчанию", light, onTheme)
                         ScmActionTile("Уведомления и разрешения", "Звук, напоминания и фон", R.drawable.ic_scm_notification) { lockStaff(); page=ScmPage.NOTIFICATIONS }
                         ScmActionTile("Обновления приложения", "Проверить доступную версию APK", R.drawable.ic_scm_download) { updateSettings=true }

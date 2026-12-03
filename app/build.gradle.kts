@@ -14,8 +14,8 @@ android {
         minSdk = 26
         targetSdk = 35
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 142
-        versionName = "0.142.0-alpha"
+        versionCode = 143
+        versionName = "0.143.0-alpha"
         val apiBase = providers.gradleProperty("scmPartyApiBase").orElse("https://bot-1787818964-2094-ivan-amen.bothost.tech/api/party/android").get()
         require(apiBase.matches(Regex("https://[A-Za-z0-9.-]+/api/party/android/?")))
         buildConfigField("String", "PARTY_API_BASE", "\"$apiBase\"")
@@ -73,4 +73,20 @@ android.sourceSets.getByName("main").assets.srcDir(scmCityAssets)
 tasks.named("preBuild").configure { dependsOn(generateScmCityVideos) }
 tasks.configureEach {
     if (name.startsWith("merge") && name.endsWith("Assets")) dependsOn(generateScmCityVideos)
+}
+
+val scmPhotoAssets = layout.buildDirectory.dir("generated/scmPhotoAssets")
+val generateScmCityPhotos = tasks.register<Exec>("generateScmCityPhotos") {
+    val generator = rootProject.file("tools/generate_city_photos.py")
+    val output = scmPhotoAssets.get().dir("scm_city_photos").asFile
+    inputs.file(generator)
+    inputs.files(rootProject.files("SCM_Original_City_Photos.zip"))
+    outputs.dir(output)
+    val python = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) "python" else "python3"
+    commandLine(python, generator.absolutePath, output.absolutePath)
+}
+android.sourceSets.getByName("main").assets.srcDir(scmPhotoAssets)
+tasks.named("preBuild").configure { dependsOn(generateScmCityPhotos) }
+tasks.configureEach {
+    if (name.startsWith("merge") && name.endsWith("Assets")) dependsOn(generateScmCityPhotos)
 }

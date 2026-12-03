@@ -41,6 +41,55 @@ class GoldEmeraldUiTest {
         }
     }
 
+    @Test fun viewportTransitionRetainsContent(){
+        assertEquals(1,scmViewportTransition(360,840,744,820))
+        assertEquals(-1,scmViewportTransition(744,820,360,840))
+        assertEquals(1,scmViewportTransition(360,840,840,360))
+        assertEquals(0,scmViewportTransition(360,840,360,460))
+        assertEquals(0,scmViewportTransition(360,840,380,820))
+        var selected by mutableIntStateOf(1)
+        rule.setContent{
+            ScmTheme(false){
+                CompositionLocalProvider(LocalScmMotion provides false){
+                    ScmViewportFrame{
+                        Column{
+                            Text("Выбран сбор №"+selected)
+                            ScmButton({selected=2}){Text("Выбрать второй")}
+                        }
+                    }
+                }
+            }
+        }
+        rule.onNodeWithText("Выбрать второй").performClick()
+        rule.onNodeWithText("Выбран сбор №2").assertIsDisplayed()
+        shot("20-viewport-transition")
+    }
+
+    @Test fun cityWallpaperNeverEntersChat(){
+        var page by mutableStateOf(ScmPage.HOME)
+        var style by mutableStateOf(ScmStyle.EMERALD)
+        var chatStyle by mutableStateOf(ScmStyle.WHITE)
+        rule.setContent{
+            ScmTheme(style){
+                CompositionLocalProvider(LocalScmMotion provides false,LocalScmChatStyle provides chatStyle){
+                    ScmShell(page,"user",true,false,true,true,{page=it},{},{}){Text("SCM test content")}
+                }
+            }
+        }
+        rule.onNodeWithTag("scm_app_city_background").assertExists()
+        rule.onNodeWithTag("scm_chat_plain_background").assertDoesNotExist()
+        rule.runOnIdle{page=ScmPage.CHAT}
+        rule.onNodeWithTag("scm_chat_plain_background").assertExists()
+        rule.onNodeWithTag("scm_app_city_background").assertDoesNotExist()
+        rule.runOnIdle{chatStyle=ScmStyle.VIOLET;style=ScmStyle.GRAPHITE}
+        rule.onNodeWithTag("scm_chat_plain_background").assertExists()
+        rule.onNodeWithTag("scm_app_city_background").assertDoesNotExist()
+        shot("19-chat-independent-background")
+        rule.runOnIdle{page=ScmPage.HOME}
+        rule.onNodeWithTag("scm_app_city_background").assertExists()
+        rule.onNodeWithTag("scm_chat_plain_background").assertDoesNotExist()
+    }
+
     @Test fun languageChangesLiveWithLongLabelsOnNarrowScreens(){
         assertEquals("Home",ScmTranslation.translate("Главная",ScmLanguage.EN))
         assertEquals("Головна",ScmTranslation.translate("Главная",ScmLanguage.UK))

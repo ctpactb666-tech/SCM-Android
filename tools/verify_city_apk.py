@@ -3,6 +3,7 @@
 import json
 import hashlib
 from generate_city_videos import EXPECTED_SHA256
+from generate_city_photos import EXPECTED_SHA256 as PHOTO_SHA256
 from pathlib import Path
 import subprocess
 import sys
@@ -25,4 +26,9 @@ def main():
             assert 3<=float(probe["format"]["duration"])<=30, f"{name}: invalid duration"
             subprocess.run(["ffmpeg","-v","error","-xerror","-i",str(file),"-f","null","-"],check=True)
             print(name,info.file_size,"bytes",probe["format"]["duration"],"s: verified")
+        for name,digest in PHOTO_SHA256.items():
+            path="assets/scm_city_photos/"+name
+            raw=z.read(path)
+            assert hashlib.sha256(raw).hexdigest()==digest, f"{path}: not approved photo"
+            print(path,len(raw),"bytes: verified")
 if __name__=="__main__":main()

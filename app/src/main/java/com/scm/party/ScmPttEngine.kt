@@ -38,6 +38,14 @@ internal class ScmPttEngine(
     var mic=true;private set
     var sound=true;private set
     @Volatile private var output=0.75f
+    @Volatile private var level=0f
+    @Volatile private var levelAt=0L
+    fun voiceLevel():Float=if(android.os.SystemClock.elapsedRealtime()-levelAt<300L)level else 0f
+    private fun measureLevel(bytes:ByteArray,count:Int=bytes.size){
+        var total=0.0;var samples=0;var i=0
+        while(i+1<count){val s=((bytes[i].toInt() and 255) or (bytes[i+1].toInt() shl 8)).toShort().toInt();total+=s.toDouble()*s;samples++;i+=2}
+        if(samples>0){level=(kotlin.math.sqrt(total/samples).toFloat()/8192f).coerceIn(0f,1f);levelAt=android.os.SystemClock.elapsedRealtime()}
+    }
     @Volatile var noise=true
     var active=false;private set
     private var held=false
@@ -74,7 +82,7 @@ internal class ScmPttEngine(
                     val ws=http.newWebSocket(Request.Builder().url(URL).header("Authorization","Bearer $ticket").build(),object:WebSocketListener(){
                         override fun onOpen(webSocket:WebSocket,response:Response){scope.launch{if(id==generation){status="Проверка подключения…";changed()}else webSocket.cancel()}}
                         override fun onMessage(webSocket:WebSocket,text:String){scope.launch{if(id==generation)runCatching{handle(JSONObject(text))}}}
-                        override fun onMessage(webSocket:WebSocket,bytes:ByteString){scope.launch{if(id==generation&&sound&&connected&&!testMode)frames?.trySend(bytes.toByteArray())}}
+                        override fun onMessage(webSocket:WebSocket,bytes:ByteString){scope.launch{if(id==generation&&connected&&!testMode){val pcm=bytes.toByteArray();measureLevel(pcm);if(sound)frames?.trySend(pcm)}}}
                         override fun onFailure(webSocket:WebSocket,t:Throwable,response:Response?){end.complete(Unit)}
                         override fun onClosing(webSocket:WebSocket,code:Int,reason:String){webSocket.close(code,reason);end.complete(Unit)}
                         override fun onClosed(webSocket:WebSocket,code:Int,reason:String){end.complete(Unit)}
@@ -179,7 +187,7 @@ internal class ScmPttEngine(
                 while(isActive&&captureEpoch.get()==epoch&&recording.get()){
                     val n=recorder.read(b,0,b.size)
                     if(n<0)break
-                    if(n>0&&captureEpoch.get()==epoch&&recording.get()&&ws.queueSize()<32000&&!ws.send(b.toByteString(0,n)))break
+                    if(n>0&&captureEpoch.get()==epoch&&recording.get()){measureLevel(b,n);if(ws.queueSize()<32000&&!ws.send(b.toByteString(0,n)))break}
                 }
             }catch(e:CancellationException){throw e}catch(e:Exception){android.util.Log.w("SCMRadio","PTT capture failed",e);scope.launch{if(captureEpoch.get()==epoch){status="Микрофон: "+(e.message?.take(80)?:"ошибка записи");changed()}}}finally{
                 runCatching{rec?.stop()};suppress?.release();rec?.release()
