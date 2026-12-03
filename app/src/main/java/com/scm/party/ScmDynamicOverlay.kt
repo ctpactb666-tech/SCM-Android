@@ -73,6 +73,11 @@ internal class ScmDynamicOverlay:Service(){
     private var messageInput:EditText?=null
     private var error=""
     private var hiding=false
+    private var restoreExpanded=false
+    private var viewportJob:Job?=null
+    private var viewportSignature=""
+    private var loadedPositionKey=""
+    private val displayManager by lazy{getSystemService(android.hardware.display.DisplayManager::class.java)}
     private var speakerStatus:TextView?=null
     private var scrollPosition=0
     private var renderedTab=""
@@ -89,16 +94,72 @@ internal class ScmDynamicOverlay:Service(){
     private val dim=0xFF93A99B.toInt()
     private val staff get()=verified&&isStaffRole(role)
     private fun dp(value:Int)=(value*resources.displayMetrics.density+.5f).toInt()
-    private fun orientationKey()=(if(resources.configuration.orientation==Configuration.ORIENTATION_LANDSCAPE)"landscape" else "portrait")+(if(resources.configuration.screenWidthDp>=600)"_wide" else "_compact")
+    private fun orientationKey():String{val(w,h)=metrics();return (if(w>h)"landscape" else "portrait")+(if(w/resources.displayMetrics.density>=600f)"_wide" else "_compact")}
     private fun positionKey(key:String)="${actor}_${orientationKey()}_${key}"
-    private fun loadPosition(){edge=prefs.getString(positionKey("edge"),"top")?.takeIf{it in listOf("top","bottom","left","right")}?: "top";along=prefs.getFloat(positionKey("along"),.5f).coerceIn(0f,1f);px=prefs.getFloat(positionKey("px"),.88f).coerceIn(0f,1f);py=prefs.getFloat(positionKey("py"),.72f).coerceIn(0f,1f)}
+    private fun loadPosition(){
+        val next=orientationKey()
+        if(loadedPositionKey==next)return
+        // The first visit to a new Fold posture inherits the last visible dock.
+        edge=prefs.getString(positionKey("edge"),edge)?.takeIf{it in listOf("top","bottom","left","right")}?:edge
+        along=prefs.getFloat(positionKey("along"),along).coerceIn(0f,1f)
+        px=prefs.getFloat(positionKey("px"),px).coerceIn(0f,1f)
+        py=prefs.getFloat(positionKey("py"),py).coerceIn(0f,1f)
+        loadedPositionKey=next
+    }
     private fun savePosition(){prefs.edit().putString(positionKey("edge"),edge).putFloat(positionKey("along"),along).putFloat(positionKey("px"),px).putFloat(positionKey("py"),py).apply()}
     private fun store(){prefs.edit().putInt("volume_$actor",volume).putInt("size_$actor",size).putInt("alpha_$actor",alphaPercent).putInt("panel_alpha_$actor",panelAlpha).putInt("panel_width_$actor",panelWidth).putInt("panel_height_$actor",panelHeight).apply()}
     override fun onBind(intent:Intent?):IBinder?=null
-    override fun onCreate(){super.onCreate();running=true;wm=getSystemService(WindowManager::class.java);val filter=IntentFilter().apply{addAction(Intent.ACTION_SCREEN_OFF);addAction(Intent.ACTION_USER_PRESENT)}
+    override fun onCreate(){super.onCreate();running=true;wm=getSystemService(WindowManager::class.java);val filter=IntentFilter().apply{addAction(Intent.ACTION_SCREEN_OFF);addAction(Intent.ACTION_SCREEN_ON);addAction(Intent.ACTION_USER_PRESENT)}
+        displayManager.registerDisplayListener(displayListener,android.os.Handler(android.os.Looper.getMainLooper()))
         if(Build.VERSION.SDK_INT>=33)registerReceiver(screen,filter,Context.RECEIVER_NOT_EXPORTED)else @Suppress("DEPRECATION") registerReceiver(screen,filter)
     }
-    private val screen=object:BroadcastReceiver(){override fun onReceive(context:Context?,intent:Intent?){when(intent?.action){Intent.ACTION_SCREEN_OFF->{engine?.cancelTest();engine?.up();hiding=true;removeWindows()};Intent.ACTION_USER_PRESENT->{hiding=false;if(valid())showWindows()else stopSelf()}}}}
+    private val displayListener=object:android.hardware.display.DisplayManager.DisplayListener{
+        override fun onDisplayAdded(id:Int){scheduleViewport()}
+        override fun onDisplayRemoved(id:Int){scheduleViewport()}
+        override fun onDisplayChanged(id:Int){if(id==android.view.Display.DEFAULT_DISPLAY||id==handle?.display?.displayId)scheduleViewport()}
+    }
+    private fun scheduleViewport(){
+        viewportJob?.cancel()
+        viewportJob=scope.launch{
+            // The cover and inner display can report successive intermediate sizes.
+            delay(100)
+            relayoutViewport()
+            delay(250)
+            relayoutViewport()
+        }
+    }
+    private fun relayoutViewport(){
+        if(hiding||actor<=0||!valid())return
+        val b=safeBounds()
+        val signature=b.toString()+":"+resources.displayMetrics.densityDpi
+        if(signature==viewportSignature)return
+        viewportSignature=signature
+        // End a held touch when the input surface changes, not the radio connection.
+        engine?.up()
+        adjustingVolume=false;deferredRadioRender=false
+        loadPosition()
+        dockHandle();positionPanel();placePtt()
+        if(expanded)render()
+    }
+    private fun restoreWindows(){
+        if(!hiding)return
+        if(!valid()){stopSelf();return}
+        if(getSystemService(KeyguardManager::class.java).isKeyguardLocked)return
+        hiding=false;viewportSignature="";loadPosition();showWindows()
+        if(restoreExpanded){restoreExpanded=false;openPanel()}
+        scheduleViewport()
+    }
+    private val screen=object:BroadcastReceiver(){
+        override fun onReceive(context:Context?,intent:Intent?){
+            when(intent?.action){
+                Intent.ACTION_SCREEN_OFF->{
+                    if(!hiding)restoreExpanded=expanded
+                    engine?.cancelTest();engine?.up();hiding=true;removeWindows()
+                }
+                Intent.ACTION_SCREEN_ON,Intent.ACTION_USER_PRESENT->restoreWindows()
+            }
+        }
+    }
     private fun valid()=token.isNotBlank()&&goldVault(this).read()==token&&Settings.canDrawOverlays(this)
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int{
         if(intent?.action=="stop"){stopSelf();return START_NOT_STICKY}
@@ -225,6 +286,7 @@ internal class ScmDynamicOverlay:Service(){
     private fun add(view:View,p:WindowManager.LayoutParams){try{wm.addView(view,p)}catch(_:Exception){stopSelf()}}
     private fun showWindows(){
         if(hiding||!valid()||actor<=0)return
+        viewportSignature=safeBounds().toString()+":"+resources.displayMetrics.densityDpi
         if(handle==null){
             handle=DockTab().apply{background=dockShape();contentDescription="Развернуть или переместить оверлей SCM"}
             handleParams=layoutParams(dp(88),dp(26));dockHandle();add(handle!!,handleParams!!)
@@ -318,7 +380,7 @@ internal class ScmDynamicOverlay:Service(){
     private fun positionPanel(){
         val p=panelParams?:return;val(w,h)=metrics();val vertical=edge in listOf("left","right")
         val dock=ScmOverlayGeometry.handle(w,h,edge,along,dp(26),dp(88))
-        val compact=resources.configuration.screenWidthDp<600&&resources.configuration.orientation==Configuration.ORIENTATION_PORTRAIT
+        val compact=w/resources.displayMetrics.density<600f&&h>=w
         val wantW=if(vertical)minOf(dp(if(compact)340 else 440),(w*.60f).toInt().coerceAtLeast(dp(260))) else dp(if(compact)365 else 560)
         val wantH=if(compact)minOf(dp(420),(h*.67f).toInt())else minOf(dp(370),(h*.92f).toInt())
         val r=ScmOverlayGeometry.panel(w,h,edge,along,dock,wantW*panelWidth/100,wantH*panelHeight/100,dp(7))
@@ -541,6 +603,6 @@ internal class ScmDynamicOverlay:Service(){
         }catch(e:CancellationException){throw e}catch(e:ApiError){if(e.status==401||e.status==403)restrict()else{error=goldError(e);if(expanded)render()}}catch(e:Exception){error=goldError(e);if(expanded)render()}finally{loading.unlock()}
     }
     private fun removeWindows(){closePanel();removeBadge();closingPanel?.let{it.animate().cancel();runCatching{wm.removeViewImmediate(it)}};closingPanel=null;handle?.let{runCatching{wm.removeViewImmediate(it)}};ptt?.let{runCatching{wm.removeViewImmediate(it)}};handle=null;handleParams=null;ptt=null;pttParams=null}
-    override fun onConfigurationChanged(newConfig:Configuration){super.onConfigurationChanged(newConfig);engine?.up();loadPosition();dockHandle();placePtt();positionPanel();if(expanded)render()}
-    override fun onDestroy(){running=false;engine?.disconnect();engine=null;scope.cancel();removeWindows();runCatching{unregisterReceiver(screen)};stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy()}
+    override fun onConfigurationChanged(newConfig:Configuration){super.onConfigurationChanged(newConfig);scheduleViewport()}
+    override fun onDestroy(){running=false;runCatching{displayManager.unregisterDisplayListener(displayListener)};engine?.disconnect();engine=null;scope.cancel();removeWindows();runCatching{unregisterReceiver(screen)};stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy()}
 }
