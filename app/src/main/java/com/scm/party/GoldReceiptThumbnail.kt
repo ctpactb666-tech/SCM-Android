@@ -31,7 +31,7 @@ internal fun applicationMediaArgs(row:JSONObject)=json(
 
 private val thumbnailPermit=Semaphore(1)
 
-@Composable internal fun GoldReceiptThumbnail(row:JSONObject,token:String?,cache:LruCache<String,Bitmap>?,enabled:Boolean,onOpen:()->Unit){
+@Composable internal fun GoldReceiptThumbnail(row:JSONObject,token:String?,cache:LruCache<String,Bitmap>?,enabled:Boolean,onOpen:()->Unit,width:androidx.compose.ui.unit.Dp=90.dp){
     val ctx=LocalContext.current
     val args=applicationMediaArgs(row)
     val key=args.toString()
@@ -57,18 +57,18 @@ private val thumbnailPermit=Semaphore(1)
         }catch(e:CancellationException){throw e}catch(_:Exception){/* keep document icon; full preview remains available */}
         finally{loading=false}
     }
-    val shape=RoundedCornerShape(9.dp)
-    Box(Modifier.width(90.dp).height(112.dp).onGloballyPositioned{coordinates->
+    val shape=RoundedCornerShape(12.dp)
+    Box(Modifier.width(width).height(width*1.16f).onGloballyPositioned{coordinates->
         val bounds=coordinates.boundsInWindow()
         visible=bounds.width>1f&&bounds.height>1f
-    }.clip(shape).background(MaterialTheme.colorScheme.surfaceVariant).border(1.dp,MaterialTheme.colorScheme.secondary.copy(alpha=.6f),shape).clickable(enabled=enabled,onClick=onOpen),
+    }.clip(shape).background(MaterialTheme.colorScheme.surfaceVariant).border(1.dp,MaterialTheme.colorScheme.secondary.copy(alpha=.9f),shape).clickable(enabled=enabled,onClick=onOpen),
         contentAlignment=Alignment.Center){
         val bitmap=preview
         if(bitmap!=null)Image(bitmap.asImageBitmap(),"Миниатюра чека",Modifier.fillMaxSize().padding(3.dp),contentScale=ContentScale.Fit)
         else if(loading)CircularProgressIndicator(Modifier.size(24.dp),strokeWidth=2.dp)
         else ScmGoldMedallion(if(row.str("role")=="ruby")R.drawable.ic_scm_diamond else R.drawable.ic_scm_receipt,diameter=40)
         Surface(Modifier.align(Alignment.BottomEnd).padding(3.dp),shape=RoundedCornerShape(7.dp),color=MaterialTheme.colorScheme.surface.copy(alpha=.94f)){
-            Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_scm_eye),"Открыть чек",Modifier.padding(5.dp).size(18.dp),tint=MaterialTheme.colorScheme.secondary)
+            Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_scm_search),"Открыть чек",Modifier.padding(5.dp).size(18.dp),tint=MaterialTheme.colorScheme.secondary)
         }
     }
 }
