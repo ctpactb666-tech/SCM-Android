@@ -3,6 +3,14 @@ package com.scm.party
 import android.graphics.Bitmap
 import android.util.LruCache
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -33,28 +41,51 @@ import org.json.JSONObject
     val toneText=if(pending)Color(0xFF211600)else Color.White
     ScmCard(Modifier.fillMaxWidth()){
         BoxWithConstraints(Modifier.fillMaxWidth().padding(10.dp)){
-            val wide=maxWidth>=440.dp&&LocalDensity.current.fontScale<=1.2f
-            val small=maxWidth<260.dp||LocalDensity.current.fontScale>1.35f
+            val fontScale=LocalDensity.current.fontScale
+            val wide=maxWidth>=520.dp&&fontScale<=1.15f
+            val small=maxWidth<280.dp||fontScale>1.35f
+            val thumbWidth=when{small->120.dp;wide->(maxWidth*.25f).coerceIn(112.dp,164.dp);else->(maxWidth*.29f).coerceIn(82.dp,110.dp)}
+            val infoWidth=if(small)maxWidth else maxWidth-thumbWidth-9.dp
+            val paired=infoWidth>=360.dp&&fontScale<=1.15f
+            val inlineActions=wide&&infoWidth>=340.dp
+            val statusInline=infoWidth>=235.dp&&fontScale<=1.2f
             Column(verticalArrangement=Arrangement.spacedBy(7.dp)){
                 val info:@Composable ()->Unit={
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically){
                         Surface(shape=RoundedCornerShape(50),border=BorderStroke(1.dp,palette.secondary.copy(alpha=.65f)),color=palette.surface){
                             Text("Сбор №${row.optInt("slot")}"+if(row.optLong("topup_id")>0)" · Докупка" else "",Modifier.padding(horizontal=7.dp,vertical=4.dp),color=palette.secondary,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall)
                         }
-                        if(wide)ReceiptStatusPill(status,tone,toneText)
+                        if(statusInline)ReceiptStatusPill(status,tone,toneText)
                     }
-                    if(!wide)ReceiptStatusPill(status,tone,toneText)
-                    ReceiptInfoLine(if(sponsor)R.drawable.ic_scm_diamond else R.drawable.ic_scm_gamepad,listOf(roleLabel(row.str("role")),when(row.str("role")){"donat"->"${row.optInt("tickets")} бил.";"ruby"->"${row.optInt("diamonds")} алмазов";else->""},if(!sponsor&&row.optInt("price")>0)"${row.optInt("price")} ₽" else "").filter{it.isNotBlank()}.joinToString(" · "),true)
+                    if(!statusInline)ReceiptStatusPill(status,tone,toneText)
+                    ReceiptInfoLine(if(sponsor)R.drawable.ic_scm_diamond else R.drawable.ic_scm_gamepad,listOf(roleLabel(row.str("role")),when(row.str("role")){"donat"->"${row.optInt("tickets")} ${receiptTicketLabel(row.optInt("tickets"))}";"ruby"->"${row.optInt("diamonds")} алмазов";else->""},if(!sponsor&&row.optInt("price")>0)"${row.optInt("price")} ₽" else "").filter{it.isNotBlank()}.joinToString(" · "),true)
                     HorizontalDivider(color=palette.outline.copy(alpha=.3f))
-                    if(row.str("telegram_name").isNotBlank())ReceiptInfoLine(R.drawable.ic_scm_telegram,"Telegram: "+row.str("telegram_name"))
-                    ReceiptInfoLine(R.drawable.ic_scm_gamepad,"Ник: "+nick)
-                    if(row.str("tag").isNotBlank())ReceiptInfoLine(R.drawable.ic_scm_tag,"Тег: "+row.str("tag"))
-                    if(profile in 1..2)ReceiptInfoLine(R.drawable.ic_scm_guests,"Игровой профиль: "+if(profile==2)"второй" else "основной")
-                    if(sponsor)ReceiptInfoLine(R.drawable.ic_scm_diamond,"Денежный перевод не требуется")
+                    val telegram=row.str("telegram_name")
+                    val tag=row.str("tag")
+                    val profileText=if(profile in 1..2)"Игровой профиль: "+(if(profile==2)"второй" else "основной") else ""
+                    if(paired){
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                            Box(Modifier.weight(1f)){if(telegram.isNotBlank())ReceiptInfoLine(R.drawable.ic_scm_telegram,"Telegram: "+telegram)}
+                            Box(Modifier.weight(1f)){ReceiptInfoLine(R.drawable.ic_scm_gamepad,"Ник: "+nick)}
+                        }
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                            Box(Modifier.weight(1f)){if(tag.isNotBlank())ReceiptInfoLine(R.drawable.ic_scm_tag,"Тег: "+tag)}
+                            Box(Modifier.weight(1f)){if(profileText.isNotBlank())ReceiptInfoLine(R.drawable.ic_scm_guests,profileText)}
+                        }
+                    }else{
+                        if(telegram.isNotBlank())ReceiptInfoLine(R.drawable.ic_scm_telegram,"Telegram: "+telegram)
+                        ReceiptInfoLine(R.drawable.ic_scm_gamepad,"Ник: "+nick)
+                        if(tag.isNotBlank())ReceiptInfoLine(R.drawable.ic_scm_tag,"Тег: "+tag)
+                        if(profileText.isNotBlank())ReceiptInfoLine(R.drawable.ic_scm_guests,profileText)
+                    }
+                    if(sponsor){
+                        HorizontalDivider(color=palette.outline.copy(alpha=.28f))
+                        ReceiptInfoLine(R.drawable.ic_scm_diamond,"Денежный перевод не требуется",note=true)
+                    }
                 }
                 val actions:@Composable ()->Unit={
                     if(pending){
-                        if(small){
+                        if((if(inlineActions)infoWidth else maxWidth)<330.dp||fontScale>1.15f){
                             ReceiptAction("Открыть",R.drawable.ic_scm_eye,null,Modifier.fillMaxWidth(),canOpen,review)
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
                                 ReceiptAction("Принять",R.drawable.ic_scm_check,Color(0xFF176B36),Modifier.weight(1f),enabled){decision(true)}
@@ -67,24 +98,26 @@ import org.json.JSONObject
                         }
                     }else{
                         val reviewerText=if(actor.isBlank())"Кто проверил: сведения не сохранены" else (if(status=="approved")"Подтверждена " else "Отклонена ")+actorLabel+": "+actor
-                        ReceiptInfoLine(R.drawable.ic_scm_profile,reviewerText,true)
+                        Surface(color=if(status=="approved")Color(0xFF176B36).copy(alpha=.20f) else palette.errorContainer.copy(alpha=.35f),shape=RoundedCornerShape(10.dp)){
+                            Box(Modifier.padding(6.dp)){ReceiptInfoLine(R.drawable.ic_scm_profile,reviewerText,true,approved=status=="approved")}
+                        }
                         if(row.str("record_at").isNotBlank())Text(scmMoscowStamp(row.str("record_at"))+" МСК",style=MaterialTheme.typography.labelSmall,color=palette.onSurfaceVariant)
-                        if(row.optBoolean("has_receipt"))ReceiptAction("Подробнее",R.drawable.ic_scm_eye,null,Modifier.fillMaxWidth(),canOpen,preview)
+                        if(row.optBoolean("has_receipt"))ReceiptAction("Подробнее",R.drawable.ic_scm_arrow,null,Modifier.fillMaxWidth(),canOpen,preview)
                     }
                 }
                 if(small){
-                    GoldReceiptThumbnail(row,token,thumbnailCache,canOpen,open)
+                    GoldReceiptThumbnail(row,token,thumbnailCache,canOpen,open,thumbWidth)
                     info()
                     actions()
                 }else{
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp),verticalAlignment=Alignment.Top){
-                        GoldReceiptThumbnail(row,token,thumbnailCache,canOpen,open)
+                        GoldReceiptThumbnail(row,token,thumbnailCache,canOpen,open,thumbWidth)
                         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
                             info()
-                            if(wide)actions()
+                            if(inlineActions)actions()
                         }
                     }
-                    if(!wide)actions()
+                    if(!inlineActions)actions()
                 }
                 if(level>0)Text(when(level){1->"Вынесен выговор №1";2->"Строгий выговор №2";else->"Снятие с должности · выговор №3"},color=palette.error,style=MaterialTheme.typography.bodySmall)
                 if(canWarn)ScmOutline(warn,Modifier.fillMaxWidth(),enabled){ScmGlyph(R.drawable.ic_scm_warning,Modifier.size(18.dp));Spacer(Modifier.width(6.dp));Text("Выговор",color=palette.error)}
@@ -94,7 +127,7 @@ import org.json.JSONObject
 }
 
 @Composable private fun ReceiptStatusPill(status:String,tone:Color,ink:Color){
-    Surface(color=tone,contentColor=ink,shape=RoundedCornerShape(50)){
+    Surface(color=tone,contentColor=ink,shape=RoundedCornerShape(50),border=BorderStroke(1.dp,when(status){"approved"->Color(0xFF6DDE78);"rejected"->Color(0xFFFF8B80);else->Color(0xFFFFD24D)})){
         Row(Modifier.padding(horizontal=7.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
             Icon(painterResource(when(status){"approved"->R.drawable.ic_scm_check;"rejected"->R.drawable.ic_scm_close;else->R.drawable.ic_scm_clock}),null,Modifier.size(13.dp),tint=ink)
             Text(when(status){"approved"->"Подтверждено";"rejected"->"Отклонена";else->"На проверке"},fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall)
@@ -102,22 +135,39 @@ import org.json.JSONObject
     }
 }
 
-@Composable private fun ReceiptInfoLine(icon:Int,value:String,emphasis:Boolean=false){
+@Composable private fun ReceiptInfoLine(icon:Int,value:String,emphasis:Boolean=false,note:Boolean=false,approved:Boolean=false){
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(5.dp)){
-        Icon(painterResource(icon),null,Modifier.size(15.dp),tint=MaterialTheme.colorScheme.secondary)
-        Text(value,Modifier.weight(1f),style=if(emphasis)MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,fontWeight=if(emphasis)FontWeight.SemiBold else FontWeight.Normal)
+        Icon(painterResource(icon),null,Modifier.size(15.dp),tint=when{approved->Color(0xFF75D88D);icon==R.drawable.ic_scm_telegram->Color(0xFF38AEE8);else->MaterialTheme.colorScheme.secondary})
+        Text(value,Modifier.weight(1f),style=if(emphasis)MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,fontWeight=if(emphasis)FontWeight.SemiBold else FontWeight.Normal,fontStyle=if(note)FontStyle.Italic else FontStyle.Normal,color=if(note)MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface)
     }
 }
 
 @Composable private fun ReceiptAction(label:String,icon:Int,tone:Color?,modifier:Modifier,enabled:Boolean,click:()->Unit){
     val c=MaterialTheme.colorScheme
-    val content:@Composable RowScope.()->Unit={
-        Icon(painterResource(icon),null,Modifier.size(15.dp))
-        Spacer(Modifier.width(3.dp))
-        Text(label,style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.SemiBold)
+    val shape=RoundedCornerShape(12.dp)
+    val positive=tone==Color(0xFF176B36)
+    val border=if(!enabled)c.outline.copy(alpha=.35f) else if(tone==null)c.secondary else if(positive)Color(0xFF7BE85A) else Color(0xFFFF7971)
+    val colors=when{
+        !enabled->listOf(c.surfaceVariant,c.surfaceVariant)
+        tone==null->listOf(c.surface,c.surface.copy(alpha=.92f))
+        positive->listOf(Color(0xFF198E31),Color(0xFF08491F))
+        else->listOf(Color(0xFFBD392D),Color(0xFF651C18))
     }
-    if(tone==null)OutlinedButton(click,modifier.heightIn(min=44.dp),enabled=enabled,shape=RoundedCornerShape(9.dp),border=BorderStroke(1.dp,c.secondary),contentPadding=PaddingValues(horizontal=4.dp,vertical=5.dp),colors=ButtonDefaults.outlinedButtonColors(contentColor=c.secondary),content=content)
-    else Button(click,modifier.heightIn(min=44.dp),enabled=enabled,shape=RoundedCornerShape(9.dp),contentPadding=PaddingValues(horizontal=4.dp,vertical=5.dp),colors=ButtonDefaults.buttonColors(containerColor=tone,contentColor=Color.White),content=content)
+    val foreground=if(!enabled)c.onSurfaceVariant else if(tone==null)c.secondary else Color.White
+    Row(modifier.heightIn(min=48.dp).clip(shape).background(Brush.verticalGradient(colors)).border(1.dp,border,shape)
+        .clickable(enabled=enabled,role=Role.Button,onClick=click).padding(horizontal=5.dp,vertical=7.dp),
+        horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
+        Icon(painterResource(icon),null,Modifier.size(18.dp),tint=foreground)
+        Spacer(Modifier.width(4.dp))
+        Text(label,style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.SemiBold,color=foreground,textAlign=TextAlign.Center)
+    }
+}
+
+internal fun receiptTicketLabel(count:Int):String=when{
+    count%100 in 11..14->"билетов"
+    count%10==1->"билет"
+    count%10 in 2..4->"билета"
+    else->"билетов"
 }
 
 internal fun applicationReviewDetails(row:JSONObject):String{
