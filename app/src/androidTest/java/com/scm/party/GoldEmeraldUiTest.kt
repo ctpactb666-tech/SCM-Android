@@ -41,6 +41,30 @@ class GoldEmeraldUiTest {
         }
     }
 
+    @Test fun viewportTransitionRetainsContent(){
+        assertEquals(1,scmViewportTransition(360,840,744,820))
+        assertEquals(-1,scmViewportTransition(744,820,360,840))
+        assertEquals(1,scmViewportTransition(360,840,840,360))
+        assertEquals(0,scmViewportTransition(360,840,360,460))
+        assertEquals(0,scmViewportTransition(360,840,380,820))
+        var selected by mutableIntStateOf(1)
+        rule.setContent{
+            ScmTheme(false){
+                CompositionLocalProvider(LocalScmMotion provides false){
+                    ScmViewportFrame{
+                        Column{
+                            Text("Выбран сбор №"+selected)
+                            ScmButton({selected=2}){Text("Выбрать второй")}
+                        }
+                    }
+                }
+            }
+        }
+        rule.onNodeWithText("Выбрать второй").performClick()
+        rule.onNodeWithText("Выбран сбор №2").assertIsDisplayed()
+        shot("20-viewport-transition")
+    }
+
     @Test fun cityWallpaperNeverEntersChat(){
         var page by mutableStateOf(ScmPage.HOME)
         var style by mutableStateOf(ScmStyle.EMERALD)
