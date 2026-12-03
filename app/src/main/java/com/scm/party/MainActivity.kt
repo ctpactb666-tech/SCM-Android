@@ -314,7 +314,9 @@ class MainActivity : FragmentActivity() {
             }
             ScmTheme(style) {
                 CompositionLocalProvider(LocalScmLanguage provides language,LocalScmLanguageChange provides {l:ScmLanguage->language=l;appearance.edit().putString("language",l.name).apply();GoldPush.channels(this@MainActivity);ScmNotifications.channels(this@MainActivity)},LocalScmMotion provides (motion&&foreground),LocalScmStyleChange provides {s:ScmStyle->style=s;appearance.edit().putString("style",s.name).apply()},LocalScmChatStyle provides chatOverride?.let{ScmStyle.from(it)},LocalScmChatStyleChange provides {s:ScmStyle?->chatOverride=s?.name;appearance.edit().putString("chat_style",chatOverride).apply()}){
-                    GoldParty(vault, foreground, goldNotice, {seq->if(goldNotice?.sequence==seq)goldNotice=null}, staffAccess, staffAuthMessage, ::authenticateStaff, ::lockStaff, { uid -> staffPinRevision;staffPins.has(uid) }, ::submitStaffPin, BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)==BiometricManager.BIOMETRIC_SUCCESS, getSystemService(android.app.KeyguardManager::class.java)?.isDeviceSecure==true, motion, { enabled -> motion=enabled;appearance.edit().putBoolean("motion",enabled).apply() })
+                    ScmViewportFrame {
+                        GoldParty(vault, foreground, goldNotice, {seq->if(goldNotice?.sequence==seq)goldNotice=null}, staffAccess, staffAuthMessage, ::authenticateStaff, ::lockStaff, { uid -> staffPinRevision;staffPins.has(uid) }, ::submitStaffPin, BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)==BiometricManager.BIOMETRIC_SUCCESS, getSystemService(android.app.KeyguardManager::class.java)?.isDeviceSecure==true, motion, { enabled -> motion=enabled;appearance.edit().putBoolean("motion",enabled).apply() })
+                    }
                 }
             }
         }
