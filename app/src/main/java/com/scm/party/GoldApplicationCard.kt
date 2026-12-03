@@ -36,7 +36,7 @@ import org.json.JSONObject
             val wide=maxWidth>=440.dp&&LocalDensity.current.fontScale<=1.2f
             val small=maxWidth<260.dp||LocalDensity.current.fontScale>1.35f
             Column(verticalArrangement=Arrangement.spacedBy(7.dp)){
-                @Composable fun Info(){
+                val info:@Composable ()->Unit={
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically){
                         Surface(shape=RoundedCornerShape(50),border=BorderStroke(1.dp,palette.secondary.copy(alpha=.65f)),color=palette.surface){
                             Text("Сбор №${row.optInt("slot")}"+if(row.optLong("topup_id")>0)" · Докупка" else "",Modifier.padding(horizontal=7.dp,vertical=4.dp),color=palette.secondary,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall)
@@ -52,7 +52,7 @@ import org.json.JSONObject
                     if(profile in 1..2)ReceiptInfoLine(R.drawable.ic_scm_guests,"Игровой профиль: "+if(profile==2)"второй" else "основной")
                     if(sponsor)ReceiptInfoLine(R.drawable.ic_scm_diamond,"Денежный перевод не требуется")
                 }
-                @Composable fun Actions(){
+                val actions:@Composable ()->Unit={
                     if(pending){
                         if(small){
                             ReceiptAction("Открыть",R.drawable.ic_scm_eye,null,Modifier.fillMaxWidth(),canOpen,review)
@@ -74,17 +74,17 @@ import org.json.JSONObject
                 }
                 if(small){
                     GoldReceiptThumbnail(row,token,thumbnailCache,canOpen,open)
-                    Info()
-                    Actions()
+                    info()
+                    actions()
                 }else{
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp),verticalAlignment=Alignment.Top){
                         GoldReceiptThumbnail(row,token,thumbnailCache,canOpen,open)
                         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                            Info()
-                            if(wide)Actions()
+                            info()
+                            if(wide)actions()
                         }
                     }
-                    if(!wide)Actions()
+                    if(!wide)actions()
                 }
                 if(level>0)Text(when(level){1->"Вынесен выговор №1";2->"Строгий выговор №2";else->"Снятие с должности · выговор №3"},color=palette.error,style=MaterialTheme.typography.bodySmall)
                 if(canWarn)ScmOutline(warn,Modifier.fillMaxWidth(),enabled){ScmGlyph(R.drawable.ic_scm_warning,Modifier.size(18.dp));Spacer(Modifier.width(6.dp));Text("Выговор",color=palette.error)}
@@ -118,6 +118,19 @@ import org.json.JSONObject
     }
     if(tone==null)OutlinedButton(click,modifier.heightIn(min=44.dp),enabled=enabled,shape=RoundedCornerShape(9.dp),border=BorderStroke(1.dp,c.secondary),contentPadding=PaddingValues(horizontal=4.dp,vertical=5.dp),colors=ButtonDefaults.outlinedButtonColors(contentColor=c.secondary),content=content)
     else Button(click,modifier.heightIn(min=44.dp),enabled=enabled,shape=RoundedCornerShape(9.dp),contentPadding=PaddingValues(horizontal=4.dp,vertical=5.dp),colors=ButtonDefaults.buttonColors(containerColor=tone,contentColor=Color.White),content=content)
+}
+
+internal fun applicationReviewDetails(row:JSONObject):String{
+    val uid=row.optLong("uid")
+    val profile=row.optInt("game_profile",if(uid<0)2 else if(uid>0)1 else 0)
+    return listOf(
+        row.str("telegram_name").takeIf{it.isNotBlank()}?.let{"Telegram: $it"}.orEmpty(),
+        row.str("nick").ifBlank{row.str("nickname")}.takeIf{it.isNotBlank()}?.let{"Ник: $it"}.orEmpty(),
+        row.str("tag").takeIf{it.isNotBlank()}?.let{"Тег: $it"}.orEmpty(),
+        if(profile in 1..2)"Игровой профиль: "+(if(profile==2)"второй" else "основной") else "",
+        roleLabel(row.str("role")),
+        when(row.str("role")){"donat"->"Билеты: ${row.optInt("tickets")} · ${row.optInt("price")} ₽";"ruby"->"Алмазы: ${row.optInt("diamonds")} · Денежный перевод не требуется";else->""}
+    ).filter{it.isNotBlank()}.joinToString("\n")
 }
 
 internal fun scmMoscowStamp(raw:String):String=runCatching{
