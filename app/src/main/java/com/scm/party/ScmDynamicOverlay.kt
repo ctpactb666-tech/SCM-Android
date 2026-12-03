@@ -166,6 +166,21 @@ internal class ScmDynamicOverlay:Service(){
             canvas.restore()
         }
     }
+    private inner class VoiceMeter:View(this@ScmDynamicOverlay){
+        private val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=emerald;strokeCap=Paint.Cap.ROUND}
+        override fun onDraw(canvas:Canvas){
+            super.onDraw(canvas)
+            val level=engine?.voiceLevel()?:0f
+            val factors=floatArrayOf(.35f,.7f,1f,.72f,.42f)
+            paint.strokeWidth=dp(2).toFloat()
+            for(i in factors.indices){
+                val x=width*(i+1)/6f
+                val half=height*(.06f+level*factors[i]*.39f)
+                canvas.drawLine(x,height/2f-half,x,height/2f+half,paint)
+            }
+            if(isAttachedToWindow&&isShown)postInvalidateDelayed(65)
+        }
+    }
     private fun dockShape():GradientDrawable{
         val r=dp(13).toFloat()
         val radii=when(edge){
@@ -368,7 +383,7 @@ internal class ScmDynamicOverlay:Service(){
             who.addView(label((if(m.str("role")=="superadmin")"♛ " else "")+m.str("name"),12f,if(talking)emerald else textColor).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
             who.addView(label(state,10f,if(talking)emerald else dim))
             r.addView(who,LinearLayout.LayoutParams(0,-2,1f))
-            if(talking)r.addView(iconView(R.drawable.ic_scm_radio_mic,15,emerald))
+            if(talking)r.addView(VoiceMeter().apply{contentDescription="Уровень голоса"},LinearLayout.LayoutParams(dp(35),dp(22)))
             if(staff&&uid!=actor.toString()&&m.str("role")!="superadmin"&&(role=="superadmin"||m.str("role")!="admin"))r.addView(button("⋮"){mutedTarget=if(mutedTarget==uid)"" else uid;render()},LinearLayout.LayoutParams(dp(30),dp(30)))
             area.addView(r,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(4)})
             if(staff&&mutedTarget==uid){if(muted)area.addView(button("Снять заглушение"){e.moderate(uid,false);mutedTarget=""})else{area.addView(label("Заглушить на:",11f,dim));val times=row();listOf(10,15,20,30,60).forEach{n->times.addView(button(n.toString()){e.moderate(uid,true,n);mutedTarget=""},LinearLayout.LayoutParams(0,dp(34),1f))};area.addView(times)}}
