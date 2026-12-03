@@ -460,6 +460,9 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
         if(counters.size==roles.size&&counters.all{it.has("occupied")&&it.has("limit")}){
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGlyph(R.drawable.ic_scm_guests);Text(scmTr("Занято мест: ")+"${counters.sumOf{it.optInt("occupied")}} / ${counters.sumOf{it.optInt("limit")}}",style=MaterialTheme.typography.bodyMedium)}
         }
+        if(counters.size==roles.size&&counters.all{it.has("confirmed")&&!it.isNull("confirmed")&&it.has("pending")&&!it.isNull("pending")}){
+            Text("Подтверждено: ${counters.sumOf{it.optInt("confirmed")}} · На проверке: ${counters.sumOf{it.optInt("pending")}}",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         val mode=when(row.str("guest_mode")){"e","legacy"->"За ебалы";"random"->"Рандомайзер";"none"->"Без гостей";else->"Не указан"}
         if(diamondsOnly){GoldRoundLine(R.drawable.ic_scm_diamond,"Сбор за алмазы");Text(diamondMinimumLabel(row),color=GoldLight,fontWeight=FontWeight.Bold)}else Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGlyph(R.drawable.ic_scm_settings);Text(scmTr("Режим гостей: ")+"$mode",style=MaterialTheme.typography.bodySmall)}
         HorizontalDivider(color=GoldMid.copy(alpha=.3f))
