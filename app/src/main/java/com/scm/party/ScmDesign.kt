@@ -484,9 +484,15 @@ internal fun ScmParticipant(name: String, tag: String, role: String, source: Str
             }
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
                 ScmCopyText(name,"Игровой ник",Modifier.weight(1f,false))
-                when(staffRole){"admin"->ScmPill("М");"superadmin"->ScmPill("А",true);else->Unit}
+                
             }
             ScmCopyText(tag,"Игровой тег")
+            when(staffRole){
+                "admin","superadmin"->Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                    ScmGlyph(if(staffRole=="superadmin")R.drawable.ic_scm_crown else R.drawable.ic_scm_staff,Modifier.size(14.dp))
+                    Text(if(staffRole=="superadmin")"Администратор" else "Модератор",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.secondary)
+                }
+            }
         }
         if(source in listOf("android", "telegram"))ScmPill(sourceLabel(source), source == "android")
     }

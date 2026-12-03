@@ -285,6 +285,8 @@ class GoldEmeraldUiTest {
         rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
             GoldEntryFrame("dashboard"){GoldRoundDashboard(listOf(r,closed),null,role,count,{target=it.toString()},{target="create"},{target="inbox"},{target="manage"})}
         }}}
+        rule.onNodeWithText("Занято мест: 12 / 20").assertExists()
+        rule.onNodeWithText("Свободные места").assertExists()
         rule.onNodeWithText("Участвовать").performScrollTo().performClick()
         rule.runOnIdle{assertEquals("1",target)}
         rule.onNodeWithText("Информация").performScrollTo().performClick()
@@ -448,6 +450,21 @@ class GoldEmeraldUiTest {
         rule.onNodeWithText("Перенести").performClick()
         rule.runOnIdle{assertEquals("move",action)}
     }
+    @Test fun compactNewReceiptCardShowsExactRoundAndAlternateProfile(){
+        var clicked=""
+        val r=JSONObject("""{"slot":2,"uid":-123,"nick":"Alt","tag":"TAG","telegram_name":"Игрок","game_profile":2,"role":"donat","tickets":4,"price":480,"status":"pending","has_receipt":true}""")
+        rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
+            GoldEntryFrame("applications"){GoldApplicationCard(r,"admin",true,{clicked="review"},{clicked="preview"},{clicked="warn"})}
+        }}}
+        rule.onNodeWithText("Сбор №2").assertExists()
+        rule.onNodeWithText("На проверке").assertExists()
+        rule.onNodeWithText("Игровой профиль: второй").assertExists()
+        rule.onNodeWithText("Telegram: Игрок").assertExists()
+        rule.onNodeWithText("Принять").assertExists()
+        rule.onNodeWithText("Отклонить").assertExists()
+        rule.onNodeWithText("Открыть").performScrollTo().performClick()
+        rule.runOnIdle{assertEquals("review",clicked)}
+    }
     @Test fun applicationHistoryCard(){
         var role by mutableStateOf("admin")
         var clicked=""
@@ -456,10 +473,10 @@ class GoldEmeraldUiTest {
         rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
             GoldEntryFrame("applications"){GoldApplicationCard(JSONObject(r.toString()).put("warning_level",if(warned)1 else 0),role,true,{clicked="review"},{clicked="preview"},{clicked="warn";warned=true})}
         }}}
-        rule.onNodeWithText("Подтверждена").assertExists()
-        rule.onNodeWithText("Принята модератором: Модератор SCM").assertExists()
+        rule.onNodeWithText("Подтверждено").assertExists()
+        rule.onNodeWithText("Подтверждена модератором: Модератор SCM").assertExists()
         rule.onNodeWithText("Выговор").assertDoesNotExist()
-        rule.onNodeWithText("Открыть чек").performScrollTo().performClick()
+        rule.onNodeWithText("Подробнее").performScrollTo().performClick()
         rule.runOnIdle{assertEquals("preview",clicked);role="superadmin"}
         rule.onNodeWithText("Выговор").performScrollTo()
         shot("18-application-history")
@@ -504,6 +521,16 @@ class GoldEmeraldUiTest {
         check(route.kind=="chat"&&route.messageId==42L&&route.room=="scm")
         check(goldNoticeRoute("chat",0,"other","chat:42",0,0,1)?.kind=="notifications")
         check(goldNoticeRoute("staff_receipt",2,"","staff_receipt:abc",-123,0,2)?.staff?.uid==-123L)
+        val direct=goldNoticeRoute("staff_receipt",2,"","staff_receipt:abc",-123,77,2)!!.staff!!
+        check(direct.slot==2&&direct.uid==-123L&&direct.topupId==77L&&direct.eventId=="staff_receipt:abc")
+        val locked=StaffAccess()
+        for(staffRole in listOf("admin","superadmin")){
+            val identity=staffIdentity(123,staffRole,"session")!!
+            check(!locked.allows(identity))
+            check(collectionWorkAllowed(staffRole,"receipts")&&collectionWorkAllowed(staffRole,"topup"))
+            check(!collectionWorkAllowed(staffRole,"releases")&&!collectionWorkAllowed(staffRole,"security"))
+        }
+        check(!collectionWorkAllowed("user","receipts")&&!collectionWorkAllowed(null,"receipts"))
         check(goldNoticeRoute("staff_receipt",3,"","staff_receipt:abc",123,0,3)==null)
         check(goldNoticeRoute("support",0,"support_123","chat:44",0,0,4)?.room=="support_123")
         check(goldNoticeRoute("reminder_10",2,"","event",0,0,5)?.slot==2)

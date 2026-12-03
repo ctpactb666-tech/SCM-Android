@@ -183,7 +183,7 @@ import org.json.JSONObject
         if(target.kind=="update"&&target.eventId.removePrefix("update:").toLongOrNull()?.let{it<=BuildConfig.VERSION_CODE}==true)return
         when(target.kind){
             "invite"->{selectedInvite=target.eventId;GoldPush.enqueue(ctx,target.eventId)}
-            "staff_receipt"->if(isStaffRole(role))target.staff?.let{openApplication(it)}
+            "staff_receipt"->if(isStaffRole(role))target.staff?.let{selectedInvite="";overlayQuick=false;openApplication(it)}
             "chat","support"->{openPage(ScmPage.CHAT);sub=if(target.kind=="support")"support" else "";chatFocus=target}
             "update"->{updateSnoozedUntil=0L;forceUpdateCheck++}
             "receipt"->{openPage(ScmPage.PROFILE);sub="receipts"}
@@ -259,7 +259,7 @@ import org.json.JSONObject
     ScmTheme(if(page==ScmPage.CHAT)LocalScmChatStyle.current?:style else style){
     if(overlayQuick&&actorId>0)ScmDynamicOverlayEntry(t){overlayQuick=false}
     val updateOffer=publicRelease
-    if(updateOffer!=null&&!BuildConfig.DEBUG&&actorId>0&&updateClock>=updateSnoozedUntil&&selectedInvite.isBlank()&&!overlayQuick&&!(page==ScmPage.SETTINGS&&sub=="updates")){
+    if(pendingStaffNotice==null&&updateOffer!=null&&!BuildConfig.DEBUG&&actorId>0&&updateClock>=updateSnoozedUntil&&selectedInvite.isBlank()&&!overlayQuick&&!(page==ScmPage.SETTINGS&&sub=="updates")){
         // Keep this composition alive during the system installation permission screen.
         GoldReleasePrompt(t,updateOffer,role,foreground){
             updateClock=System.currentTimeMillis()
@@ -459,6 +459,9 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
         val counters=roles.mapNotNull{cap.optJSONObject(it.first)}
         if(counters.size==roles.size&&counters.all{it.has("occupied")&&it.has("limit")}){
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGlyph(R.drawable.ic_scm_guests);Text(scmTr("Занято мест: ")+"${counters.sumOf{it.optInt("occupied")}} / ${counters.sumOf{it.optInt("limit")}}",style=MaterialTheme.typography.bodyMedium)}
+        }
+        if(counters.size==roles.size&&counters.all{it.has("confirmed")&&!it.isNull("confirmed")&&it.has("pending")&&!it.isNull("pending")}){
+            Text("Подтверждено: ${counters.sumOf{it.optInt("confirmed")}} · На проверке: ${counters.sumOf{it.optInt("pending")}}",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
         val mode=when(row.str("guest_mode")){"e","legacy"->"За ебалы";"random"->"Рандомайзер";"none"->"Без гостей";else->"Не указан"}
         if(diamondsOnly){GoldRoundLine(R.drawable.ic_scm_diamond,"Сбор за алмазы");Text(diamondMinimumLabel(row),color=GoldLight,fontWeight=FontWeight.Bold)}else Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGlyph(R.drawable.ic_scm_settings);Text(scmTr("Режим гостей: ")+"$mode",style=MaterialTheme.typography.bodySmall)}
