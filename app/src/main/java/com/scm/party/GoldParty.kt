@@ -72,7 +72,12 @@ import org.json.JSONObject
     var staffTasks by remember(token){mutableStateOf<List<JSONObject>>(emptyList())}
     var staffFromCollections by remember(token){mutableStateOf(false)}
     var chatFocus by remember(token){mutableStateOf<GoldNoticeRoute?>(null)}
-    var availableVersion by remember(token){mutableStateOf("")}
+    var publicRelease by remember(token){mutableStateOf<Release?>(null)}
+    val availableVersion=publicRelease?.name.orEmpty()
+    var updateSnoozedUntil by rememberSaveable(token){mutableLongStateOf(0L)}
+    var updateClock by remember{mutableLongStateOf(System.currentTimeMillis())}
+    var lastPromptVersion by rememberSaveable(token){mutableLongStateOf(0L)}
+    var forceUpdateCheck by remember(token){mutableIntStateOf(0)}
     val inviteFeed by GoldGameInvites.feed.collectAsState()
     val invites=inviteFeed?.takeIf{it.token==token}?.rows.orEmpty()
     var selectedInvite by remember(token){mutableStateOf("")}
@@ -180,7 +185,7 @@ import org.json.JSONObject
             "invite"->{selectedInvite=target.eventId;GoldPush.enqueue(ctx,target.eventId)}
             "staff_receipt"->if(isStaffRole(role))target.staff?.let{openApplication(it)}
             "chat","support"->{openPage(ScmPage.CHAT);sub=if(target.kind=="support")"support" else "";chatFocus=target}
-            "update"->{openPage(ScmPage.SETTINGS);sub="updates"}
+            "update"->{updateSnoozedUntil=0L;forceUpdateCheck++}
             "receipt"->{openPage(ScmPage.PROFILE);sub="receipts"}
             "collection"->{openPage(ScmPage.COLLECTIONS);slot=target.slot}
             else->{openPage(ScmPage.SETTINGS);sub="notifications"}
@@ -205,7 +210,32 @@ import org.json.JSONObject
             scmAwaitCollectionChange(collectionChanges,seen,20000)
         }
     }
-    LaunchedEffect(token,foreground,configured){val t=token?:return@LaunchedEffect;if(!foreground||!configured)return@LaunchedEffect;while(true){try{val r=goldAction(t,"chat","release_latest",json("version_code" to BuildConfig.VERSION_CODE)).optJSONObject("release");availableVersion=r?.takeIf{it.optLong("version_code")>BuildConfig.VERSION_CODE}?.str("version_name").orEmpty()}catch(e:CancellationException){throw e}catch(_:Exception){availableVersion=""};delay(60000)}}
+    LaunchedEffect(token,foreground,configured,forceUpdateCheck){
+        val t=token?:return@LaunchedEffect
+        if(!foreground||!configured||BuildConfig.DEBUG)return@LaunchedEffect
+        while(true){
+            try{
+                val release=latestRelease(t)
+                if(token==t){
+                    publicRelease=release
+                    if(release!=null&&release.code!=lastPromptVersion){
+                        lastPromptVersion=release.code
+                        updateSnoozedUntil=0L
+                    }
+                }
+            }catch(e:CancellationException){throw e}catch(e:Exception){
+                if(e is ApiError&&e.status in listOf(401,403))publicRelease=null
+            }
+            updateClock=System.currentTimeMillis()
+            delay(60000)
+        }
+    }
+    LaunchedEffect(foreground,updateSnoozedUntil){
+        if(!foreground)return@LaunchedEffect
+        val remaining=(updateSnoozedUntil-System.currentTimeMillis()).coerceAtLeast(0L)
+        if(remaining>0L)delay(remaining)
+        updateClock=System.currentTimeMillis()
+    }
     fun goBack(){if(page==ScmPage.STAFF&&staffFromCollections){if(staffSection in listOf("receipts","topup")&&pendingStaffNotice!=null){pendingStaffNotice=null;staffSection="inbox"}else openPage(ScmPage.COLLECTIONS);return};if(page==ScmPage.CHAT&&sub=="support"){openPage(ScmPage.SETTINGS);sub="about";return};if(page==ScmPage.STAFF&&staffSection.isNotBlank()){pendingStaffNotice=null;staffSection=staffParentSection(staffSection,role);return};if(sub.isNotEmpty())sub="" else if(slot!=0)slot=0 else openPage(ScmPage.HOME)}
     BackHandler(enabled=home!=null && (page!=ScmPage.HOME||sub.isNotEmpty()||slot!=0)){goBack()}
     if(splash){ScmStartup(foreground);return}
@@ -228,6 +258,14 @@ import org.json.JSONObject
     CompositionLocalProvider(LocalScmCollectionChanges provides collectionChanges){
     ScmTheme(if(page==ScmPage.CHAT)LocalScmChatStyle.current?:style else style){
     if(overlayQuick&&actorId>0)ScmDynamicOverlayEntry(t){overlayQuick=false}
+    val updateOffer=publicRelease
+    if(updateOffer!=null&&!BuildConfig.DEBUG&&actorId>0&&updateClock>=updateSnoozedUntil&&selectedInvite.isBlank()&&!overlayQuick&&!(page==ScmPage.SETTINGS&&sub=="updates")){
+        // Keep this composition alive during the system installation permission screen.
+        GoldReleasePrompt(t,updateOffer,role,foreground){
+            updateClock=System.currentTimeMillis()
+            updateSnoozedUntil=updateClock+15*60*1000L
+        }
+    }
     LaunchedEffect(invites,foreground,selectedInvite,overlayQuick){
         if(foreground&&!overlayQuick&&selectedInvite.isBlank()){
             invites.firstOrNull{!it.optBoolean("read")&&it.str("id") !in shownInvites&&goldInviteActive(it)}?.let{
@@ -260,7 +298,7 @@ import org.json.JSONObject
                 else->{GoldIdentity(t,h,identityData,onChanged=::updateIdentity);GoldBalance(wallet,walletError)
                     invites.filter(::goldInviteActive).forEach{row->GoldInviteCard(row){selectedInvite=row.str("id")}}
                     GoldPersonalCollections(t,h.rows("collections"),home=true,onOpen={selected,resume->openPage(ScmPage.COLLECTIONS);slot=selected;sub=if(resume)"receipt" else ""})
-                    if(availableVersion.isNotBlank())ScmActionTile("Доступно обновление $availableVersion","Открыть сведения о выпуске",R.drawable.ic_scm_download){openPage(ScmPage.SETTINGS);sub="updates"}
+                    if(availableVersion.isNotBlank())ScmActionTile("Доступно обновление $availableVersion","Открыть сведения о выпуске",R.drawable.ic_scm_download){updateSnoozedUntil=0L;forceUpdateCheck++}
                     ScmSection("SCM Party")
                     ScmActionTile("Мероприятия",h.optJSONObject("events")?.optJSONObject("giveaway")?.let(::announcementTitle)?:"Анонсы SCM Party",R.drawable.ic_scm_gold_calendar){sub="events"}
                     ScmActionTile("Рейтинг","Лидеры и статистика игроков",R.drawable.ic_scm_ranking){sub="rating"}

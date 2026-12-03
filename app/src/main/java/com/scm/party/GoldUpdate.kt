@@ -9,6 +9,11 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -49,7 +54,7 @@ private fun verifiedApk(ctx:Context,file:File,expected:Long?=null):PackageInfo {
     require(apk.applicationInfo?.flags?.and(android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)==0){"Тестовый APK нельзя публиковать или устанавливать через обновления"}
     return apk
 }
-private data class Release(val code:Long,val name:String,val sha:String,val size:Long,val notes:String){
+internal data class Release(val code:Long,val name:String,val sha:String,val size:Long,val notes:String){
     companion object{
         fun parse(r:JSONObject):Release{
             val code=r.optLong("version_code");val sha=r.str("sha256");val size=r.optLong("size")
@@ -60,7 +65,7 @@ private data class Release(val code:Long,val name:String,val sha:String,val size
         }
     }
 }
-private suspend fun latestRelease(token:String):Release? =
+internal suspend fun latestRelease(token:String):Release? =
     goldAction(token,"chat","release_latest",json("version_code" to BuildConfig.VERSION_CODE)).optJSONObject("release")?.takeIf{it.optLong("version_code")>BuildConfig.VERSION_CODE}?.let(Release::parse)
 
 private suspend fun candidateRelease(token:String):Release? =
@@ -70,7 +75,9 @@ private fun updatesDir(ctx:Context)=File(ctx.cacheDir,"updates").apply{mkdirs()}
 private fun cachedApk(ctx:Context,r:Release)=File(updatesDir(ctx),r.sha+".apk")
 private fun validFile(ctx:Context,file:File,r:Release):Boolean=file.isFile&&file.length()==r.size&&hashFile(file)==r.sha&&runCatching{verifiedApk(ctx,file,r.code)}.isSuccess
 
-private suspend fun downloadRelease(ctx:Context,token:String,r:Release,progress:(Int)->Unit):File=withContext(Dispatchers.IO){
+private val releaseDownloadLock=Mutex()
+private suspend fun downloadRelease(ctx:Context,token:String,r:Release,progress:(Int)->Unit):File=releaseDownloadLock.withLock{downloadReleaseFile(ctx,token,r,progress)}
+private suspend fun downloadReleaseFile(ctx:Context,token:String,r:Release,progress:(Int)->Unit):File=withContext(Dispatchers.IO){
     val dest=cachedApk(ctx,r)
     if(validFile(ctx,dest,r)){withContext(Dispatchers.Main){progress(100)};return@withContext dest}
     val tmp=File.createTempFile("download-",".apk",updatesDir(ctx))
@@ -120,7 +127,7 @@ private suspend fun publishRelease(ctx:Context,token:String,uri:Uri,notes:String
     var history by remember(token){mutableStateOf<List<JSONObject>?>(null)}
     var busy by remember{mutableStateOf(false)};var checked by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf("")};var success by remember{mutableStateOf("")}
-    var notes by remember{mutableStateOf("")};var uploadFile by remember{mutableStateOf<Uri?>(null)}
+    var notes by remember{mutableStateOf("")};var userNotes by remember{mutableStateOf("")};var staffNotes by remember{mutableStateOf("")};var uploadFile by remember{mutableStateOf<Uri?>(null)}
     var downloaded by remember{mutableStateOf<File?>(null)};var progress by remember{mutableIntStateOf(-1)}
     var releaseReady by remember(token){mutableStateOf<Boolean?>(null)}
     var activation by remember(token){mutableStateOf<JSONObject?>(null)}
@@ -142,7 +149,7 @@ private suspend fun publishRelease(ctx:Context,token:String,uri:Uri,notes:String
     release?.let{r->ScmCard(Modifier.fillMaxWidth()){
         Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGoldMedallion(R.drawable.ic_scm_download,diameter=44);Column(Modifier.weight(1f)){Text(if(candidate==r)"Закрытая сборка ${r.name}" else "Доступна версия ${r.name}",color=GoldLight,style=MaterialTheme.typography.titleMedium);Text("${"%.1f".format(java.util.Locale.US,r.size/1048576.0)} МБ",style=MaterialTheme.typography.bodySmall)}}
-            if(r.notes.isNotBlank())Text(r.notes)
+            if(r.notes.isNotBlank())GoldReleaseNotes(r.notes,role)
             if(progress>=0){LinearProgressIndicator(progress={progress/100f},modifier=Modifier.fillMaxWidth(),color=GoldMid);Text("Загрузка: $progress%")}
             if(downloaded==null)ScmButton(enabled=!busy&&!BuildConfig.DEBUG,onClick={scope.launch{task{progress=0;downloaded=downloadRelease(ctx,token,r){progress=it}}}},modifier=Modifier.fillMaxWidth()){Text(scmTr("Скачать и проверить APK"))}
             else {ScmPill("APK проверен",true);ScmButton(enabled=!busy,onClick={scope.launch{task{
@@ -171,12 +178,83 @@ private suspend fun publishRelease(ctx:Context,token:String,uri:Uri,notes:String
         if(candidateError.isNotBlank())ScmBanner("Закрытый каталог: $candidateError",true)
         candidate?.let{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){Text("Закрытый выпуск ${r.name}",color=GoldLight);ScmPill("Только владелец",true);Text(if(installedCandidate)"Установлен именно этот APK. Проверьте приложение перед выпуском." else "Сначала скачайте и установите эту сборку на своём телефоне.");ScmButton({promote=true},Modifier.fillMaxWidth(),!busy&&installedCandidate){Text(scmTr("Выпустить в массы"))}}}}
         ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){Text(scmTr("Серверная проверка подписи"),color=GoldLight);ScmPill(when(releaseReady){true->"Настроена";false->"Не настроена";null->"Статус недоступен"},releaseReady==true);if(releaseReady!=true)Text("Администратору сервера необходимо настроить публичный отпечаток сертификата и инструменты проверки.",style=MaterialTheme.typography.bodySmall)}}
-        OutlinedTextField(notes,{notes=it.take(1000)},label={Text(scmTr("Описание изменений"))},modifier=Modifier.fillMaxWidth())
-        ScmOutline({picker.launch(arrayOf("application/vnd.android.package-archive","application/octet-stream"))},Modifier.fillMaxWidth(),!busy&&!BuildConfig.DEBUG&&releaseReady==true){Text(scmTr("Загрузить APK для личного теста"))}
+        ScmSection("Описание выпуска","Кратко: Исправлено, Добавлено, Удалено")
+        OutlinedTextField(notes,{notes=it.take(1000)},label={Text("Общие изменения для всех")},modifier=Modifier.fillMaxWidth(),minLines=2)
+        OutlinedTextField(userNotes,{userNotes=it.take(1000)},label={Text("Для пользователей")},modifier=Modifier.fillMaxWidth(),minLines=2)
+        OutlinedTextField(staffNotes,{staffNotes=it.take(1000)},label={Text("Для администрации и модераторов")},modifier=Modifier.fillMaxWidth(),minLines=2)
+        val combinedNotes=scmComposeReleaseNotes(notes,userNotes,staffNotes)
+        Text("Описание: ${combinedNotes.length}/1000 символов",style=MaterialTheme.typography.bodySmall,color=if(combinedNotes.length>1000)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+        if(combinedNotes.length>1000)ScmBanner("Сократите описание выпуска до 1000 символов.",true)
+        ScmOutline({picker.launch(arrayOf("application/vnd.android.package-archive","application/octet-stream"))},Modifier.fillMaxWidth(),!busy&&!BuildConfig.DEBUG&&releaseReady==true&&combinedNotes.length<=1000){Text(scmTr("Загрузить APK для личного теста"))}
         ScmOutline({scope.launch{task{history=goldAction(token,"chat","release_history").rows("releases")}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("История релизов"))}
         history?.forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp)){Text(r.str("version_name"),color=GoldLight);Text(r.str("notes"),style=MaterialTheme.typography.bodySmall)}}}
         }
     }
     if(promote&&installedCandidate)candidate?.let{r->ScmDialog(onDismissRequest={if(!busy)promote=false},title={Text("Выпустить версию ${r.name} в массы?")},text={Text("Подтвердите, что лично проверили эту сборку. После публикации обновление станет доступно всем пользователям SCM Party.")},confirmButton={ScmButton(enabled=!busy,onClick={scope.launch{task{require(withContext(Dispatchers.IO){hashFile(File(ctx.applicationInfo.sourceDir))==r.sha}){"Установите именно тестируемый APK"};goldAction(token,"chat","release_promote",json("version_code" to r.code,"sha256" to r.sha,"tested" to true,"confirm" to true));promote=false;latest();success="Выпуск опубликован для всех пользователей"}}}){Text(scmTr("Проверил · выпустить"))}},dismissButton={TextButton(onClick={promote=false}){Text(scmTr("Отмена"))}})}
-    uploadFile?.takeIf{role=="superadmin"&&activation?.optBoolean("activated")==true}?.let{uri->ScmDialog(onDismissRequest={if(!busy)uploadFile=null},title={Text(scmTr("Загрузить закрытую сборку?"))},text={Text("APK проверяется по пакету, сертификату и версии. Он будет доступен только владельцу до отдельного подтверждения выпуска.")},confirmButton={ScmButton(enabled=!busy,onClick={scope.launch{task{publishRelease(ctx,token,uri,notes);uploadFile=null;latest();success="Закрытая сборка загружена"}}}){Text(scmTr("Загрузить для теста"))}},dismissButton={TextButton(enabled=!busy,onClick={uploadFile=null}){Text(scmTr("Отмена"))}})}
+    uploadFile?.takeIf{role=="superadmin"&&activation?.optBoolean("activated")==true}?.let{uri->ScmDialog(onDismissRequest={if(!busy)uploadFile=null},title={Text(scmTr("Загрузить закрытую сборку?"))},text={Text("APK проверяется по пакету, сертификату и версии. Он будет доступен только владельцу до отдельного подтверждения выпуска.")},confirmButton={ScmButton(enabled=!busy,onClick={scope.launch{task{val combined=scmComposeReleaseNotes(notes,userNotes,staffNotes);require(combined.length<=1000){"Описание длиннее 1000 символов"};publishRelease(ctx,token,uri,combined);uploadFile=null;latest();success="Закрытая сборка загружена"}}}){Text(scmTr("Загрузить для теста"))}},dismissButton={TextButton(enabled=!busy,onClick={uploadFile=null}){Text(scmTr("Отмена"))}})}
+}
+
+
+/** Public releases only. Keep the authenticated download, package and signature checks. */
+@Composable internal fun GoldReleasePrompt(token:String,release:Release,role:String?,foreground:Boolean,onLater:()->Unit){
+    val ctx=LocalContext.current
+    val scope=rememberCoroutineScope()
+    var progress by remember(release.sha){mutableIntStateOf(-1)}
+    var running by remember(release.sha){mutableStateOf(false)}
+    var waitingPermission by rememberSaveable(release.sha){mutableStateOf(false)}
+    var message by remember(release.sha){mutableStateOf("")}
+    var failed by remember(release.sha){mutableStateOf(false)}
+    fun start(){
+        if(running||BuildConfig.DEBUG)return
+        running=true;failed=false;message="";progress=0
+        scope.launch{
+            try{
+                require(latestRelease(token)==release){"Выпуск изменился. Откройте актуальное уведомление."}
+                val file=downloadRelease(ctx,token,release){progress=it}
+                require(latestRelease(token)==release){"Выпуск изменён или отозван."}
+                require(withContext(Dispatchers.IO){validFile(ctx,file,release)}){"APK не прошёл проверку."}
+                if(!ScmUpdates.permission(ctx)){
+                    waitingPermission=true
+                    message="Разрешите установку из SCM Party в системном окне."
+                    ScmUpdates.openPermission(ctx)
+                }else{
+                    waitingPermission=false
+                    val uri=FileProvider.getUriForFile(ctx,"${ctx.packageName}.files",file)
+                    ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                    message="Подтвердите установку в системном окне Android."
+                }
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){waitingPermission=false;failed=true;message=if(e is IllegalArgumentException||e is IllegalStateException)e.message.orEmpty().ifBlank{goldError(e)}else goldError(e)}
+            finally{running=false;progress=-1}
+        }
+    }
+    LaunchedEffect(foreground,waitingPermission){
+        if(foreground&&waitingPermission&&ScmUpdates.permission(ctx)){waitingPermission=false;start()}
+    }
+    ScmDialog(onDismissRequest={if(!running)onLater()},title={
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+            ScmGoldMedallion(R.drawable.ic_scm_crown,diameter=44)
+            Column(Modifier.weight(1f)){Text("SCM Party",color=MaterialTheme.colorScheme.secondary,style=MaterialTheme.typography.titleLarge);Text("Новое обновление",style=MaterialTheme.typography.titleSmall)}
+        }
+    },text={
+        Column(Modifier.fillMaxWidth().heightIn(max=340.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Text("Пожалуйста, обновите приложение",style=MaterialTheme.typography.titleMedium)
+            Text("Версия ${release.name} · ${"%.1f".format(java.util.Locale.US,release.size/1048576.0)} МБ",style=MaterialTheme.typography.bodySmall)
+            HorizontalDivider()
+            GoldReleaseNotes(release.notes,role)
+            if(progress>=0){LinearProgressIndicator(progress={progress/100f},modifier=Modifier.fillMaxWidth());Text("Загрузка и проверка: $progress%")}
+            if(message.isNotBlank())Text(message,color=if(failed)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Авторизация и данные сохраняются. Android может попросить подтвердить установку.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    },confirmButton={ScmButton(onClick={start()},enabled=!running&&!BuildConfig.DEBUG){Text(if(failed)"Повторить" else "Обновить")}},
+    dismissButton={TextButton(enabled=!running,onClick=onLater){Text("Позже")}})
+}
+
+@Composable private fun GoldReleaseNotes(notes:String,role:String?){
+    val visible=scmVisibleReleaseNotes(notes,role)
+    if(visible.isEmpty())Text("Улучшения стабильности SCM Party.")
+    visible.forEach{(title,body)->
+        if(title.isNotBlank())Text(title,color=MaterialTheme.colorScheme.secondary,style=MaterialTheme.typography.titleSmall)
+        Text(body,style=MaterialTheme.typography.bodyMedium)
+    }
 }
