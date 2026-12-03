@@ -183,7 +183,7 @@ import org.json.JSONObject
         if(target.kind=="update"&&target.eventId.removePrefix("update:").toLongOrNull()?.let{it<=BuildConfig.VERSION_CODE}==true)return
         when(target.kind){
             "invite"->{selectedInvite=target.eventId;GoldPush.enqueue(ctx,target.eventId)}
-            "staff_receipt"->if(isStaffRole(role))target.staff?.let{openApplication(it)}
+            "staff_receipt"->if(isStaffRole(role))target.staff?.let{selectedInvite="";overlayQuick=false;openApplication(it)}
             "chat","support"->{openPage(ScmPage.CHAT);sub=if(target.kind=="support")"support" else "";chatFocus=target}
             "update"->{updateSnoozedUntil=0L;forceUpdateCheck++}
             "receipt"->{openPage(ScmPage.PROFILE);sub="receipts"}
@@ -259,7 +259,7 @@ import org.json.JSONObject
     ScmTheme(if(page==ScmPage.CHAT)LocalScmChatStyle.current?:style else style){
     if(overlayQuick&&actorId>0)ScmDynamicOverlayEntry(t){overlayQuick=false}
     val updateOffer=publicRelease
-    if(updateOffer!=null&&!BuildConfig.DEBUG&&actorId>0&&updateClock>=updateSnoozedUntil&&selectedInvite.isBlank()&&!overlayQuick&&!(page==ScmPage.SETTINGS&&sub=="updates")){
+    if(pendingStaffNotice==null&&updateOffer!=null&&!BuildConfig.DEBUG&&actorId>0&&updateClock>=updateSnoozedUntil&&selectedInvite.isBlank()&&!overlayQuick&&!(page==ScmPage.SETTINGS&&sub=="updates")){
         // Keep this composition alive during the system installation permission screen.
         GoldReleasePrompt(t,updateOffer,role,foreground){
             updateClock=System.currentTimeMillis()
