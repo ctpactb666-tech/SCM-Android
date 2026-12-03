@@ -240,11 +240,11 @@ import org.json.JSONArray
             if(e is ApiError&&e.status==401){messages=emptyList();selected=null}
         }finally{busy=false}
     }
-    LaunchedEffect(id,uid,foreground,query,before){
+    LaunchedEffect(token,id,uid,foreground,query,before){
         if(!foreground)return@LaunchedEffect
         val mainChat=cache!=null&&query.isBlank()&&before==0L
         if(mainChat){
-            val saved=runCatching{kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){cache!!.load(uid)}}.getOrNull()
+            val saved=try{kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){cache!!.load(uid)}}catch(e:CancellationException){throw e}catch(_:Exception){null}
             if(saved!=null&&saved.revision>=0){messages=saved.rows;revision=saved.revision;cacheEpoch=saved.epoch;pinned=saved.pinned;cacheReady=true;messagesLoaded=true}
         }else{revision=-1}
         var socket:GoldChatLive?=null
