@@ -586,21 +586,22 @@ internal class ScmDynamicOverlay:Service(){
     private fun renderApplications(area:LinearLayout){
         val title=row();title.addView(iconView(R.drawable.ic_scm_receipt,20,gold));title.addView(label("Заявки на сборы",14f,gold).apply{typeface=Typeface.DEFAULT_BOLD});area.addView(title)
         val filters=row()
-        listOf("Все","Новые","Принятые","Отказ").forEachIndexed{i,name->
+        listOf("Новые","Подтверждённые").forEachIndexed{i,name->
             filters.addView(button(name){applicationFilter=i;render()}.apply{if(i==applicationFilter){setTextColor(emerald);background=shape(0xFF145637.toInt(),7,emerald)}},LinearLayout.LayoutParams(0,dp(34),1f).apply{rightMargin=dp(2)})
         }
         area.addView(filters);space(area)
         val data=applications
         if(data==null){area.addView(label("Загрузка заявок…",12f,dim));return}
-        area.addView(label("Всего: "+data.size+" · Новых: "+data.count{it.str("status")=="pending"},11f,emerald))
-        val filtered=data.filter{applicationFilter==0||it.str("status")==listOf("","pending","approved","rejected")[applicationFilter]}
+        area.addView(label("Новые: "+data.count{it.str("status")=="pending"}+" · Подтверждённые: "+data.count{it.str("status")=="approved"},11f,emerald))
+        val filtered=data.filter{it.str("status")==(if(applicationFilter==0)"pending" else "approved")}
         if(filtered.isEmpty())area.addView(label("Нет заявок в этой категории",12f,dim))
         for(item in filtered){
             val state=item.str("status")
             val tint=when(state){"approved"->emerald;"rejected"->0xFFFFB4AC.toInt();else->gold}
             val card=column().apply{background=shape(0xFF14251C.toInt(),8,0xFF344A3B.toInt());setPadding(dp(6),dp(4),dp(6),dp(4))}
             val top=row();top.addView(iconView(R.drawable.ic_scm_profile,20,gold));top.addView(label(item.str("nickname").ifBlank{item.str("nick")}.ifBlank{"Участник"},12f,textColor),LinearLayout.LayoutParams(0,-2,1f));top.addView(label(when(state){"approved"->"Принята";"rejected"->"Отклонена";"pending"->"Новая";else->"На проверке"},10f,tint));card.addView(top)
-            card.addView(label("Сбор №"+item.optInt("slot"),11f,dim))
+            card.addView(label("Сбор №"+item.optInt("slot")+" · "+roleLabel(item.str("role")),11f,dim))
+            if(item.str("tag").isNotBlank())card.addView(label("Тег: "+item.str("tag"),11f,dim))
             if(item.str("reviewer_name").isNotBlank())card.addView(label("Проверил: "+item.str("reviewer_name"),11f,textColor))
             area.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(4)})
         }
