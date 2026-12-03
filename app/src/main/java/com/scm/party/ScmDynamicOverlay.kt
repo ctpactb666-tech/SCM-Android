@@ -59,6 +59,7 @@ internal class ScmDynamicOverlay:Service(){
     private var py=.72f
     private var tab="radio"
     private var expanded=false
+    private var dockOnly=false
     private var editPosition=false
     private var volume=75
     private var size=42
@@ -148,6 +149,7 @@ internal class ScmDynamicOverlay:Service(){
         engine?.up()
         adjustingVolume=false;deferredRadioRender=false
         loadPosition()
+        if(edge in listOf("left","right"))dockOnly=false
         dockHandle();positionPanel();placePtt()
         if(expanded){
             render()
@@ -189,7 +191,7 @@ internal class ScmDynamicOverlay:Service(){
         if(engine!=null||authJob?.isActive==true){
             if(intent?.action=="show_roster"&&staff&&intent.getLongExtra("actor",0)==actor){
                 val requested=intent.getIntExtra("slot",0)
-                if(requested in 1..2){slot=requested;expectedRound=intent.getStringExtra("round").orEmpty();tab="roster";roster=null;if(!hiding){if(expanded){positionPanel();render()}else openPanel();scope.launch{loadData()}}}
+                if(requested in 1..2){slot=requested;expectedRound=intent.getStringExtra("round").orEmpty();tab="roster";roster=null;dockOnly=false;if(!hiding){if(expanded){positionPanel();render()}else openPanel();scope.launch{loadData()}}}
             }
             return START_NOT_STICKY
         }
@@ -324,7 +326,7 @@ internal class ScmDynamicOverlay:Service(){
             handle!!.setOnTouchListener{v,e->when(e.actionMasked){
                 MotionEvent.ACTION_DOWN->{sx=e.rawX;sy=e.rawY;moving=false;true}
                 MotionEvent.ACTION_MOVE->{if(abs(e.rawX-sx)+abs(e.rawY-sy)>dp(8))moving=true;if(moving){closePanel();val(w,h)=metrics();val bounds=safeBounds();val x=(e.rawX-bounds.left).coerceIn(0f,w.toFloat());val y=(e.rawY-bounds.top).coerceIn(0f,h.toFloat());val d=listOf(y,w-x,h-y,x);edge=listOf("top","right","bottom","left")[d.indices.minByOrNull{d[it]}?:0];along=if(edge=="top"||edge=="bottom")x/w else y/h;dockHandle()};true}
-                MotionEvent.ACTION_UP->{if(moving)savePosition()else{v.performClick();if(expanded)closePanel(true)else openPanel()};true}
+                MotionEvent.ACTION_UP->{if(moving)savePosition()else{v.performClick();if(expanded)closePanel(true)else openPanel(compactDock=true)};true}
                 MotionEvent.ACTION_CANCEL->{savePosition();true}
                 else->false
             }}
@@ -397,37 +399,37 @@ internal class ScmDynamicOverlay:Service(){
         updateBadge()
         val memberKey=e?.members?.sortedBy{it.str("user_id")}?.map{m->listOf(m.str("user_id"),m.str("name"),m.str("role"),m.optBoolean("mic_enabled",true),m.optLong("muted_until")>System.currentTimeMillis()/1000)}
         val key=listOf(e?.connected,e?.status,e?.active,e?.speakerId,e?.mic,e?.sound,e?.testMode,e?.testStatus,memberKey).joinToString("|")
-        if(expanded&&tab=="radio"&&key!=renderedRadioKey){renderedRadioKey=key;if(adjustingVolume)deferredRadioRender=true else render()}
+        if(expanded&&!dockOnly&&tab=="radio"&&key!=renderedRadioKey){renderedRadioKey=key;if(adjustingVolume)deferredRadioRender=true else render()}
     }
-    private fun openPanel(){
+    private fun openPanel(compactDock:Boolean=false){
         if(!valid()||panel!=null)return
         closingPanel?.let{it.animate().cancel();runCatching{wm.removeViewImmediate(it)}};closingPanel=null
         val root=column().apply{background=panelBackground();setPadding(dp(9),dp(9),dp(9),dp(9));clipChildren=true;clipToPadding=true}
-        panel=root;expanded=true;removeBadge();handle?.invalidate();panelParams=layoutParams(dp(300),dp(350),staff&&tab=="chat");positionPanel();render();add(root,panelParams!!)
+        panel=root;expanded=true;dockOnly=compactDock&&edge in listOf("top","bottom");removeBadge();handle?.invalidate();panelParams=layoutParams(dp(300),dp(350),staff&&tab=="chat");positionPanel();render();add(root,panelParams!!)
         root.translationX=when(edge){"left"->-dp(40).toFloat();"right"->dp(40).toFloat();else->0f};root.translationY=when(edge){"top"->-dp(40).toFloat();"bottom"->dp(40).toFloat();else->0f}
         root.alpha=0f;root.animate().alpha(1f).translationX(0f).translationY(0f).setDuration(180).start()
-        scope.launch{loadData()}
+        if(!dockOnly)scope.launch{loadData()}
     }
     private fun positionPanel(){
         val p=panelParams?:return;val(w,h)=metrics();val vertical=edge in listOf("left","right")
         val dock=ScmOverlayGeometry.handle(w,h,edge,along,dp(24),dp(76))
         val compact=w/resources.displayMetrics.density<600f&&h>=w
-        val wantW=if(vertical)minOf(dp(if(compact)340 else 440),(w*.60f).toInt().coerceAtLeast(dp(260))) else dp(if(compact)365 else 560)
-        val wantH=if(compact)minOf(dp(420),(h*.67f).toInt())else minOf(dp(370),(h*.92f).toInt())
-        val r=ScmOverlayGeometry.panel(w,h,edge,along,dock,wantW*panelWidth/100,wantH*panelHeight/100,dp(7))
+        val wantW=if(vertical)minOf(dp(if(compact)340 else 440),(w*.60f).toInt().coerceAtLeast(dp(260))) else if(dockOnly)minOf(w-dp(12),dp(760)).coerceAtLeast(1) else dp(if(compact)365 else 560)
+        val wantH=if(dockOnly)dp((108*resources.configuration.fontScale.coerceAtLeast(1f)).toInt()) else if(compact)minOf(dp(420),(h*.67f).toInt())else minOf(dp(370),(h*.92f).toInt())
+        val r=ScmOverlayGeometry.panel(w,h,edge,along,dock,wantW*panelWidth/100,if(dockOnly)wantH else wantH*panelHeight/100,dp(7))
         p.x=r.left;p.y=r.top;p.width=r.width();p.height=r.height()
         panel?.background=panelBackground()
-        p.flags=WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or (if(staff&&tab=="chat")0 else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        p.flags=WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or (if(staff&&tab=="chat"&&!dockOnly)0 else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
         place(panel,p);placePtt()
     }
     private fun closePanel(animate:Boolean=false){
         adjustingVolume=false;deferredRadioRender=false
         chatLiveJob?.cancel();chatLiveJob=null;chatSocketActive=false
-        val old=panel?:return;if(staff)chatDraft=messageInput?.text?.toString()?:chatDraft;chatMessagesView=null;chatSendButton=null;expanded=false;panel=null;panelParams=null;messageInput=null;bodyScroll=null;speakerStatus=null;connectionLabel=null;renderedTab="";renderedRadioKey="";scrollPosition=0;mutedTarget="";roster=null;applications=null;messages=emptyList()
+        val old=panel?:return;if(staff)chatDraft=messageInput?.text?.toString()?:chatDraft;chatMessagesView=null;chatSendButton=null;expanded=false;dockOnly=false;panel=null;panelParams=null;messageInput=null;bodyScroll=null;speakerStatus=null;connectionLabel=null;renderedTab="";renderedRadioKey="";scrollPosition=0;mutedTarget="";roster=null;applications=null;messages=emptyList()
         handle?.invalidate();placePtt();updateBadge()
         if(animate){closingPanel=old;old.animate().alpha(0f).translationX(if(edge=="left")-dp(35).toFloat() else if(edge=="right")dp(35).toFloat() else 0f).translationY(if(edge=="top")-dp(35).toFloat() else if(edge=="bottom")dp(35).toFloat() else 0f).setDuration(150).withEndAction{runCatching{wm.removeViewImmediate(old)};if(closingPanel===old)closingPanel=null}.start()}else runCatching{wm.removeViewImmediate(old)}
     }
-    private fun select(name:String){if(name in listOf("chat","roster","applications")&&!staff)return;chatLiveJob?.cancel();chatLiveJob=null;chatSocketActive=false;if(name!="radio")engine?.cancelTest();tab=name;error="";scrollPosition=0;mutedTarget="";positionPanel();render();scope.launch{loadData()}}
+    private fun select(name:String){if(name in listOf("chat","roster","applications")&&!staff)return;chatLiveJob?.cancel();chatLiveJob=null;chatSocketActive=false;if(name!="radio")engine?.cancelTest();dockOnly=false;tab=name;error="";scrollPosition=0;mutedTarget="";positionPanel();render();scope.launch{loadData()}}
     private fun render(){
         val root=panel?:return
         if(!staff&&tab in listOf("chat","roster","applications"))tab="radio"
@@ -446,10 +448,12 @@ internal class ScmDynamicOverlay:Service(){
         connectionLabel=label(if(engine?.connected==true)"● Рация онлайн" else "○ Рация офлайн",10f,if(engine?.connected==true)emerald else dim).also{title.addView(it)}
         top.addView(title,LinearLayout.LayoutParams(0,-2,1f))
         top.addView(iconAction(R.drawable.ic_scm_settings,"Настройки оверлея"){select("settings")})
-        top.addView(iconAction(R.drawable.ic_scm_overlay_minimize,"Свернуть оверлей"){closePanel(true)})
+        top.addView(iconAction(R.drawable.ic_scm_overlay_minimize,"Свернуть оверлей"){
+            if(!dockOnly&&edge in listOf("top","bottom")){chatDraft=messageInput?.text?.toString()?:chatDraft;chatLiveJob?.cancel();chatLiveJob=null;chatSocketActive=false;engine?.cancelTest();dockOnly=true;positionPanel();render()}else closePanel(true)
+        })
         top.addView(iconAction(R.drawable.ic_scm_overlay_close,"Закрыть оверлей"){stopSelf()})
         root.addView(top);divider(root)
-        val wide=edge in listOf("top","bottom") || (panelParams?.width?:0)<dp(310) || (panelParams?.width?:0)>=dp(390)
+        val wide=dockOnly||edge in listOf("top","bottom") || (panelParams?.width?:0)<dp(310) || (panelParams?.width?:0)>=dp(390)
         val nav=column()
         val tabs=mutableListOf("radio" to "Рация")
         if(staff){tabs.add("roster" to "Сборы");tabs.add("applications" to "Заявки")}
@@ -461,7 +465,7 @@ internal class ScmDynamicOverlay:Service(){
             val density=resources.displayMetrics.density
             val fontScale=resources.configuration.fontScale.coerceAtLeast(1f)
             val navRows=ScmOverlayGeometry.navRows((panelW/density/fontScale).toInt(),(panelH/density/fontScale).toInt(),tabs.size)
-            val splitRows=navRows==2
+            val splitRows=navRows==2&&!dockOnly
             if(splitRows){
                 tabs.chunked((tabs.size+1)/2).forEach{group->
                     val strip=row()
@@ -481,6 +485,7 @@ internal class ScmDynamicOverlay:Service(){
                 horizontal.post{active?.let{horizontal.scrollTo((it.left-horizontal.width/2+it.width/2).coerceAtLeast(0),0)}}
             }
         }else tabs.forEach{(key,name)->nav.addView(navItem(key,name),LinearLayout.LayoutParams(-1,dp(38)).apply{bottomMargin=dp(4)})}
+        if(dockOnly){root.addView(nav);bodyScroll=null;speakerStatus=null;return}
         val area=column()
         if(wide){root.addView(nav);space(root,5)}
         val sc=ScrollView(this).apply{isFillViewport=false;clipToPadding=true;isVerticalScrollBarEnabled=true};bodyScroll=sc;sc.addView(area)
