@@ -303,6 +303,7 @@ internal class ScmDynamicOverlay:Service(){
         place(panel,p);placePtt()
     }
     private fun closePanel(animate:Boolean=false){
+        adjustingVolume=false;deferredRadioRender=false
         val old=panel?:return;expanded=false;panel=null;panelParams=null;messageInput=null;bodyScroll=null;speakerStatus=null;connectionLabel=null;renderedTab="";renderedRadioKey="";scrollPosition=0;mutedTarget="";roster=null;messages=emptyList()
         handle?.invalidate();placePtt();updateBadge()
         if(animate){closingPanel=old;old.animate().alpha(0f).translationX(if(edge=="left")-dp(35).toFloat() else if(edge=="right")dp(35).toFloat() else 0f).translationY(if(edge=="top")-dp(35).toFloat() else if(edge=="bottom")dp(35).toFloat() else 0f).setDuration(150).withEndAction{runCatching{wm.removeViewImmediate(old)};if(closingPanel===old)closingPanel=null}.start()}else runCatching{wm.removeViewImmediate(old)}
@@ -418,23 +419,61 @@ internal class ScmDynamicOverlay:Service(){
         area.addView(button("Сбросить положение"){edge="top";along=.5f;px=.88f;py=.72f;savePosition();dockHandle();placePtt();positionPanel()})
     }
     private fun renderRoster(area:LinearLayout){
-        val slots=row();for(n in 1..2)slots.addView(button("Сбор №$n"){slot=n;expectedRound="";roster=null;render();scope.launch{loadData()}},LinearLayout.LayoutParams(0,dp(36),1f));area.addView(slots)
+        val title=row();title.addView(iconView(R.drawable.ic_scm_calendar,20,gold));title.addView(label("Списки участников",13f,gold).apply{typeface=Typeface.DEFAULT_BOLD});area.addView(title)
+        val slots=row()
+        for(n in 1..2)slots.addView(button("Сбор №$n"){slot=n;expectedRound="";roster=null;render();scope.launch{loadData()}}.apply{if(n==slot){setTextColor(emerald);background=shape(0xFF145637.toInt(),7,emerald)}},LinearLayout.LayoutParams(0,dp(34),1f).apply{rightMargin=if(n==1)dp(4)else 0})
+        area.addView(slots);space(area)
         val data=roster
-        if(data==null||data.str("status")!="active"){area.addView(label("Нет активного списка сбора №$slot",12f,dim));return}
-        for(m in data.rows("participants")){
-            val done=m.optBoolean("done");val r=row();r.alpha=if(done).45f else 1f
-            r.addView(label(m.str("nick")+"\n"+m.str("tag"),12f),LinearLayout.LayoutParams(0,-2,1f))
-            r.addView(button("Тег"){if(staff&&!done)shortlistCopy(this,m.str("tag"))}.apply{isEnabled=!done})
-            r.addView(CheckBox(this).apply{isChecked=done;setOnCheckedChangeListener{_,v->if(staff)scope.launch{try{goldAction(token,"collections","shortlist_mark",json("slot" to slot,"round" to data.str("round"),"uid" to m.optLong("uid"),"done" to v));loadData()}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e);render()}}}})
-            area.addView(r)
+        if(data==null||data.str("status")!="active"){area.addView(label(if(data==null)"Загрузка списка…" else "Нет активного списка сбора №$slot",12f,dim));return}
+        val people=data.rows("participants")
+        area.addView(label("Добавлено: "+people.count{it.optBoolean("done")}+" / "+people.size,11f,emerald))
+        for(m in people){
+            val done=m.optBoolean("done")
+            val r=row().apply{background=shape(0xFF101D16.toInt(),8,0xFF294737.toInt());setPadding(dp(4),dp(3),dp(4),dp(3));alpha=if(done).48f else 1f}
+            r.addView(iconView(if(done)R.drawable.ic_scm_check else R.drawable.ic_scm_profile,19,if(done)emerald else gold))
+            val who=column()
+            who.addView(label(m.str("nick"),12f,textColor).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
+            who.addView(label(m.str("tag"),10f,dim).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
+            r.addView(who,LinearLayout.LayoutParams(0,-2,1f))
+            r.addView(iconView(R.drawable.ic_scm_overlay_copy,32,if(done)dim else gold).apply{
+                contentDescription="Скопировать тег";isEnabled=!done;isClickable=!done;setPadding(dp(7),dp(7),dp(7),dp(7))
+                setOnClickListener{if(staff&&!done)shortlistCopy(this@ScmDynamicOverlay,m.str("tag"))}
+            })
+            r.addView(CheckBox(this).apply{
+                buttonTintList=ColorStateList.valueOf(emerald);isChecked=done;contentDescription="Участник добавлен"
+                setOnCheckedChangeListener{_,v->if(staff)scope.launch{
+                    try{goldAction(token,"collections","shortlist_mark",json("slot" to slot,"round" to data.str("round"),"uid" to m.optLong("uid"),"done" to v));loadData()}
+                    catch(e:CancellationException){throw e}
+                    catch(e:Exception){error=goldError(e);render()}
+                }}
+            })
+            area.addView(r,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(3)})
         }
     }
     private fun renderChat(area:LinearLayout,draft:String){
-        area.addView(label("SCM Чат",14f,gold))
-        for(m in messages)area.addView(label(m.str("nickname")+" · "+m.str("body"),12f))
-        val input=EditText(this).apply{hint="Сообщение…";setTextColor(textColor);setHintTextColor(dim);textSize=13f;maxLines=3;setText(draft)}
-        messageInput=input;area.addView(input)
-        area.addView(button("Отправить"){val body=input.text.toString().trim();if(!staff||body.isBlank())return@button;scope.launch{try{goldAction(token,"chat","send",json("room" to "scm","body" to body,"client_key" to UUID.randomUUID().toString().replace("-","")));input.setText("");loadData()}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e);render()}}})
+        val title=row();title.addView(iconView(R.drawable.ic_scm_chat,20,gold));title.addView(label("SCM Чат",14f,gold));area.addView(title)
+        for(m in messages){
+            val own=m.optLong("uid")==actor&&actor>0
+            val bubble=column().apply{background=shape(if(own)0xFF214C33.toInt() else 0xFF15251B.toInt(),9,0xFF354D3C.toInt());setPadding(dp(6),dp(4),dp(6),dp(4))}
+            bubble.addView(label(m.str("nickname"),11f,gold).apply{typeface=Typeface.DEFAULT_BOLD})
+            bubble.addView(label(m.str("body"),12f,textColor).apply{setTextIsSelectable(true)})
+            area.addView(bubble,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(4);if(own)leftMargin=dp(18)else rightMargin=dp(18)})
+        }
+        val compose=row().apply{background=shape(0xFF15291D.toInt(),9,0xFF41644A.toInt());setPadding(dp(4),dp(3),dp(4),dp(3))}
+        val input=EditText(this).apply{hint="Сообщение…";setTextColor(textColor);setHintTextColor(dim);textSize=13f;maxLines=3;setText(draft);background=null}
+        messageInput=input;compose.addView(input,LinearLayout.LayoutParams(0,-2,1f))
+        val send=iconView(R.drawable.ic_scm_send,36,emerald).apply{contentDescription="Отправить сообщение";isClickable=true;setPadding(dp(8),dp(8),dp(8),dp(8));background=shape(0xFF164C30.toInt(),8,emerald)}
+        compose.addView(send);area.addView(compose)
+        send.setOnClickListener{
+            val body=input.text.toString().trim();if(!staff||body.isBlank())return@setOnClickListener
+            send.isEnabled=false
+            scope.launch{
+                try{goldAction(token,"chat","send",json("room" to "scm","body" to body,"client_key" to UUID.randomUUID().toString().replace("-","")));input.setText("");loadData()}
+                catch(e:CancellationException){throw e}
+                catch(e:Exception){error=goldError(e);render()}
+                finally{send.isEnabled=true}
+            }
+        }
     }
     private val loading=kotlinx.coroutines.sync.Mutex()
     private suspend fun loadData(){
