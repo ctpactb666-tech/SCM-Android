@@ -283,8 +283,8 @@ internal data class ScmTileSpec(val title:String,val subtitle:String,val icon:In
     val progress by animateFloatAsState(fraction,tween(if(LocalScmMotion.current)240 else 0),label="capacity")
     Column(modifier,verticalArrangement=Arrangement.spacedBy(4.dp)){
         Text(scmTr(label),style=MaterialTheme.typography.labelSmall)
-        Text(if(occupied==null||limit==null)"—" else "$occupied/$limit",color=GoldLight,fontWeight=FontWeight.SemiBold)
-        LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)),color=GoldMid,trackColor=Color(0xFF294435))
+        Text(if(occupied==null||limit==null)"—" else "$occupied/$limit",color=MaterialTheme.colorScheme.secondary,fontWeight=FontWeight.SemiBold)
+        LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)),color=MaterialTheme.colorScheme.secondary,trackColor=MaterialTheme.colorScheme.surfaceVariant)
     }
 }
 
@@ -368,14 +368,17 @@ internal data class ScmTileSpec(val title:String,val subtitle:String,val icon:In
 @Composable internal fun ScmRoomTile(title:String, subtitle:String, icon:Int, unread:Int, enabled:Boolean=true, onClick:()->Unit){
     val interaction=remember{MutableInteractionSource()}
     val shape=MaterialTheme.shapes.medium
-    Surface(onClick=onClick,enabled=enabled,interactionSource=interaction,modifier=Modifier.fillMaxWidth().then(scmPress(interaction)).border(1.dp,metalEdge(),shape),shape=shape,color=if(LocalScmStyle.current==ScmStyle.EMERALD)EmeraldBlack else MaterialTheme.colorScheme.surface,contentColor=MaterialTheme.colorScheme.onSurface){
-        Row(Modifier.background(emeraldFill()).padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+    val emerald=LocalScmStyle.current==ScmStyle.EMERALD
+    val c=MaterialTheme.colorScheme
+    val frame=if(emerald)Modifier.border(1.dp,metalEdge(),shape)else Modifier.border(1.dp,c.secondary.copy(alpha=.45f),shape)
+    Surface(onClick=onClick,enabled=enabled,interactionSource=interaction,modifier=Modifier.fillMaxWidth().then(scmPress(interaction)).then(frame),shape=shape,color=if(emerald)EmeraldBlack else c.surface,contentColor=c.onSurface){
+        Row(Modifier.then(if(emerald)Modifier.background(emeraldFill())else Modifier).padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
             ScmGoldMedallion(icon,diameter=43)
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
-                Text(scmTr(title),color=GoldLight,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleMedium)
+                Text(scmTr(title),color=c.secondary,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleMedium)
                 Text(scmTr(subtitle),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if(unread>0) Badge(containerColor=GoldMid,contentColor=Color(0xFF211600)){Text(if(unread>99)"99+" else unread.toString())}
+            if(unread>0) Badge(containerColor=c.secondary,contentColor=c.onSecondary){Text(if(unread>99)"99+" else unread.toString())}
             else ScmGlyph(R.drawable.ic_scm_arrow)
         }
     }
@@ -384,7 +387,7 @@ internal data class ScmTileSpec(val title:String,val subtitle:String,val icon:In
 @Composable internal fun ScmBrandHeader(subtitle:String){
     Column(Modifier.fillMaxWidth().padding(vertical=2.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp)){
         Box(Modifier.size(36.dp).background(Brush.radialGradient(listOf(Color(0x66FFD459),Color.Transparent))),contentAlignment=Alignment.Center){ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(34.dp))}
-        Text("SCM Party",color=GoldLight,fontFamily=FontFamily.Serif,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.headlineSmall)
+        Text("SCM Party",color=MaterialTheme.colorScheme.secondary,fontFamily=FontFamily.Serif,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.headlineSmall)
         Text(scmTr(subtitle),color=MaterialTheme.colorScheme.onSurface,textAlign=TextAlign.Center,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleLarge)
     }
 }

@@ -41,6 +41,8 @@ internal class ScmDynamicOverlay:Service(){
     private var authJob:Job?=null
     private var dataJob:Job?=null
     private var chatLiveJob:Job?=null
+    private var chatSocketActive=false
+    private var lastChatRefresh=0L
     private var handle:DockTab?=null
     private var handleParams:WindowManager.LayoutParams?=null
     private var panel:LinearLayout?=null
@@ -220,11 +222,15 @@ internal class ScmDynamicOverlay:Service(){
             stopSelf()
         }
         dataJob=scope.launch{
-            while(isActive){delay(4000);if(!valid()){stopSelf();break};if(expanded&&staff&&tab in listOf("roster","chat","applications"))loadData()}
+            while(isActive){delay(2000);if(!valid()){stopSelf();break};if(expanded&&staff&&tab in listOf("roster","chat","applications")){
+                if(tab=="chat"&&chatSocketActive&&android.os.SystemClock.elapsedRealtime()-lastChatRefresh<12000L)continue
+                if(tab!="chat"){delay(2000);if(!expanded||!staff)continue}
+                loadData()
+            }}
         }
         return START_NOT_STICKY
     }
-    private fun restrict(){chatLiveJob?.cancel();chatLiveJob=null;pendingChatBody="";pendingChatKey="";verified=false;role="user";chatDraft="";messageInput=null;roster=null;applications=null;messages=emptyList();if(tab in listOf("chat","roster","applications"))tab="radio";if(expanded)render()}
+    private fun restrict(){chatLiveJob?.cancel();chatLiveJob=null;chatSocketActive=false;pendingChatBody="";pendingChatKey="";verified=false;role="user";chatDraft="";messageInput=null;roster=null;applications=null;messages=emptyList();if(tab in listOf("chat","roster","applications"))tab="radio";if(expanded)render()}
     private fun safeBounds():Rect{
         if(Build.VERSION.SDK_INT>=30){
             val m=wm.currentWindowMetrics
@@ -412,12 +418,12 @@ internal class ScmDynamicOverlay:Service(){
     }
     private fun closePanel(animate:Boolean=false){
         adjustingVolume=false;deferredRadioRender=false
-        chatLiveJob?.cancel();chatLiveJob=null
+        chatLiveJob?.cancel();chatLiveJob=null;chatSocketActive=false
         val old=panel?:return;if(staff)chatDraft=messageInput?.text?.toString()?:chatDraft;chatMessagesView=null;chatSendButton=null;expanded=false;panel=null;panelParams=null;messageInput=null;bodyScroll=null;speakerStatus=null;connectionLabel=null;renderedTab="";renderedRadioKey="";scrollPosition=0;mutedTarget="";roster=null;applications=null;messages=emptyList()
         handle?.invalidate();placePtt();updateBadge()
         if(animate){closingPanel=old;old.animate().alpha(0f).translationX(if(edge=="left")-dp(35).toFloat() else if(edge=="right")dp(35).toFloat() else 0f).translationY(if(edge=="top")-dp(35).toFloat() else if(edge=="bottom")dp(35).toFloat() else 0f).setDuration(150).withEndAction{runCatching{wm.removeViewImmediate(old)};if(closingPanel===old)closingPanel=null}.start()}else runCatching{wm.removeViewImmediate(old)}
     }
-    private fun select(name:String){if(name in listOf("chat","roster","applications")&&!staff)return;chatLiveJob?.cancel();chatLiveJob=null;if(name!="radio")engine?.cancelTest();tab=name;error="";scrollPosition=0;mutedTarget="";positionPanel();render();scope.launch{loadData()}}
+    private fun select(name:String){if(name in listOf("chat","roster","applications")&&!staff)return;chatLiveJob?.cancel();chatLiveJob=null;chatSocketActive=false;if(name!="radio")engine?.cancelTest();tab=name;error="";scrollPosition=0;mutedTarget="";positionPanel();render();scope.launch{loadData()}}
     private fun render(){
         val root=panel?:return
         if(!staff&&tab in listOf("chat","roster","applications"))tab="radio"
@@ -499,16 +505,35 @@ internal class ScmDynamicOverlay:Service(){
             val uid=m.str("user_id");val muted=m.optLong("muted_until")>System.currentTimeMillis()/1000
             val talking=uid==e.speakerId&&uid.isNotBlank()
             val state=when{muted->"Заглушён";talking->"Говорит";!m.optBoolean("mic_enabled",true)->"Микрофон выключен";else->"Слушает"}
-            val r=row().apply{background=shape(if(talking)0xFF173B27.toInt() else 0xFF101D16.toInt(),6,if(talking)0xFF3E8D58.toInt() else 0xFF25392D.toInt());setPadding(dp(4),dp(2),dp(4),dp(2))}
+            val r=row().apply{background=shape(if(talking)0xFF173B27.toInt() else if(muted)0xFF2D1C19.toInt() else 0xFF101D16.toInt(),9,if(talking)0xFF3E8D58.toInt() else if(muted)0xFF95665B.toInt() else 0xFF25392D.toInt());setPadding(dp(5),dp(3),dp(5),dp(3));minimumHeight=dp(42)}
             r.addView(iconView(R.drawable.ic_scm_profile,21,if(talking)emerald else gold))
             val who=column()
             who.addView(label((if(m.str("role")=="superadmin")"♛ " else "")+m.str("name"),12f,if(talking)emerald else textColor).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
-            who.addView(label(state,10f,if(talking)emerald else dim))
+            who.addView(label(state,11f,if(talking)emerald else if(muted)0xFFFFB4AC.toInt() else dim))
             r.addView(who,LinearLayout.LayoutParams(0,-2,1f))
             if(talking)r.addView(VoiceMeter().apply{contentDescription="Уровень голоса"},LinearLayout.LayoutParams(dp(35),dp(22)))
-            if(staff&&uid!=actor.toString()&&m.str("role")!="superadmin"&&(role=="superadmin"||m.str("role")!="admin"))r.addView(button("⋮"){mutedTarget=if(mutedTarget==uid)"" else uid;render()},LinearLayout.LayoutParams(dp(30),dp(30)))
+            val canModerate=staff&&uid.isNotBlank()&&uid!=actor.toString()&&m.str("role")!="superadmin"&&(role=="superadmin"||m.str("role")!="admin")
+            if(canModerate)r.addView(iconView(R.drawable.ic_scm_more,36,gold).apply{
+                contentDescription="Управление участником "+m.str("name")
+                setPadding(dp(8),dp(8),dp(8),dp(8))
+                background=shape(if(mutedTarget==uid)0xFF214C33.toInt() else 0xFF152A20.toInt(),8,0xFF345443.toInt())
+                setOnClickListener{mutedTarget=if(mutedTarget==uid)"" else uid;render()}
+            })
             area.addView(r,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(4)})
-            if(staff&&mutedTarget==uid){if(muted)area.addView(button("Снять заглушение"){e.moderate(uid,false);mutedTarget=""})else{area.addView(label("Заглушить на:",11f,dim));val times=row();listOf(10,15,20,30,60).forEach{n->times.addView(button(n.toString()){e.moderate(uid,true,n);mutedTarget=""},LinearLayout.LayoutParams(0,dp(34),1f))};area.addView(times)}}
+            if(canModerate&&mutedTarget==uid){
+                val menu=column().apply{background=shape(0xFF14291D.toInt(),9,0xFF6D6948.toInt());setPadding(dp(6),dp(4),dp(6),dp(4))}
+                if(muted)menu.addView(button("Снять заглушение"){e.moderate(uid,false);mutedTarget="";render()})
+                else{
+                    menu.addView(label("Заглушить микрофон на:",12f,gold))
+                    val narrow=(panelParams?.width?:dp(300))<dp(350)||edge in listOf("left","right")
+                    listOf(10,15,20,30,60).chunked(if(narrow)3 else 5).forEach{group->
+                        val times=row()
+                        group.forEach{n->times.addView(button("$n мин"){e.moderate(uid,true,n);mutedTarget="";render()},LinearLayout.LayoutParams(0,dp(36),1f).apply{rightMargin=dp(2)})}
+                        menu.addView(times);space(menu,2)
+                    }
+                }
+                area.addView(menu,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(5)})
+            }
         }
         if(!e.testMode)area.addView(button("Проверка микрофона"){e.toggleTest()},LinearLayout.LayoutParams(-1,dp(34)))
         if((panelParams?.height?:0)<dp(210))renderRadioControls(area)
@@ -677,9 +702,10 @@ internal class ScmDynamicOverlay:Service(){
                         for(signal in socket.changes){
                             if(!expanded||!staff||tab!="chat")break
                             backoff=1500L
-                            loadData()
+                            chatSocketActive=true
+                            loadData(waitForLock=true)
                         }
-                    }finally{socket.close()}
+                    }finally{socket.close();chatSocketActive=false}
                 }
                 delay(backoff)
                 backoff=(backoff*2).coerceAtMost(15000L)
@@ -687,14 +713,16 @@ internal class ScmDynamicOverlay:Service(){
         }
     }
     private val loading=kotlinx.coroutines.sync.Mutex()
-    private suspend fun loadData(){
-        if(!expanded||!staff||!loading.tryLock())return
+    private suspend fun loadData(waitForLock:Boolean=false){
+        if(!expanded||!staff)return
         val selected=tab;val selectedSlot=slot
+        if(waitForLock)loading.lock()else if(!loading.tryLock())return
         try{
+            if(!expanded||!staff||tab!=selected||slot!=selectedSlot)return
             when(selected){
                 "roster"->{val value=goldAction(token,"collections","shortlist",json("slot" to selectedSlot));if(expanded&&staff&&tab==selected&&slot==selectedSlot&&roster?.toString()!=value.toString()){roster=value;render();if(expectedRound.isNotBlank()&&value.str("status")=="active"&&value.str("round")==expectedRound){GoldOverlayAuto.markOpened(this,actor,selectedSlot,expectedRound);expectedRound=""}}}
                 "applications"->{val value=goldAction(token,"receipts","applications").rows("tasks");if(expanded&&staff&&tab==selected&&applications?.toString()!=value.toString()){applications=value;render()}}
-                "chat"->{val value=goldAction(token,"chat","messages",json("room" to "scm","limit" to 30)).rows("messages");if(expanded&&staff&&tab==selected){if(error.isNotBlank()){error="";messages=value;render()}else if(messages.toString()!=value.toString()){messages=value;refreshChatMessages()}}}
+                "chat"->{val value=goldAction(token,"chat","messages",json("room" to "scm","limit" to 30)).rows("messages");lastChatRefresh=android.os.SystemClock.elapsedRealtime();if(expanded&&staff&&tab==selected){if(error.isNotBlank()){error="";messages=value;render()}else if(messages.toString()!=value.toString()){messages=value;refreshChatMessages()}}}
             }
         }catch(e:CancellationException){throw e}catch(e:ApiError){if(e.status==401||e.status==403)restrict()else{error=goldError(e);if(expanded)render()}}catch(e:Exception){error=goldError(e);if(expanded)render()}finally{loading.unlock()}
     }

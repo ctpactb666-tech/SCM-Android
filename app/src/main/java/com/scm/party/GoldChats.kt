@@ -98,6 +98,8 @@ import org.json.JSONArray
     var revision by remember{mutableLongStateOf(-1)}
     var generation by remember{mutableLongStateOf(0)}
     var lastRead by remember{mutableLongStateOf(0)}
+    var pendingRead by remember(id,uid){mutableLongStateOf(0)}
+    var pendingSound by remember(id,uid){mutableLongStateOf(0)}
     val displayMessages=if(before==0L&&query.isBlank())messages+outbox else messages
     fun body(vararg pairs:Pair<String,Any?>)=json("room" to id,*pairs)
     suspend fun reloadLocked(forceSnapshot:Boolean=false){
@@ -113,9 +115,14 @@ import org.json.JSONArray
                 val gone=delta.optJSONArray("deleted")
                 val deleted=(0 until (gone?.length()?:0)).map{gone!!.optLong(it)}
                 val rev=delta.optLong("revision");val ep=delta.optLong("epoch");val pin=delta.optLong("pinned")
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){cache!!.apply(uid,changes,deleted,rev,ep,pin)}
+                if(changes.isNotEmpty()||deleted.isNotEmpty()||rev!=revision||ep!=cacheEpoch||pin!=pinned){
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){cache!!.apply(uid,changes,deleted,rev,ep,pin)}
+                }
                 if(epoch!=generation||q!=query||b!=before)return
-                messages=(messages.filter{it.optLong("id") !in deleted&&changes.none{c->c.optLong("id")==it.optLong("id")}}+changes).sortedBy{it.optLong("id")}.takeLast(500)
+                if(changes.isNotEmpty()||deleted.isNotEmpty()){
+                    val removed=deleted.toSet()+changes.map{it.optLong("id")}
+                    messages=(messages.filter{it.optLong("id") !in removed}+changes).sortedBy{it.optLong("id")}.takeLast(500)
+                }
                 revision=rev;cacheEpoch=ep;pinned=pin
                 serverOffset=delta.optDouble("server_time",System.currentTimeMillis()/1000.0)-System.currentTimeMillis()/1000.0
                 messagesLoaded=true
@@ -137,19 +144,35 @@ import org.json.JSONArray
         val mid=messages.lastOrNull()?.optLong("id")?:0
         if(foreground&&q.isBlank()&&b==0L){
             val incoming=messages.any{it.optLong("id")>latestHeard&&it.optLong("uid")!=uid}
-            if(heardInitialized&&incoming&&mid>latestHeard){
-                try{
-                    val settings=goldAction(token,"chat","notification_settings").optJSONObject("settings")
-                    if(settings?.optBoolean("sound",true)==true&&settings.optBoolean(if(id=="scm")"chat" else "support",true))GoldChatPresence.sound(ctx,id)
-                }catch(e:CancellationException){throw e}catch(_:Exception){}
-            }
+            if(heardInitialized&&incoming&&mid>latestHeard)pendingSound=mid
             latestHeard=maxOf(latestHeard,mid);heardInitialized=true
         }
         if(foreground&&q.isBlank()&&b==0L&&mid>lastRead){
-            try{goldAction(token,"chat","mark_read",body("id" to mid));lastRead=maxOf(lastRead,mid)}catch(e:CancellationException){throw e}catch(_:Exception){}
+            pendingRead=maxOf(pendingRead,mid)
         }
     }
     suspend fun reload(forceSnapshot:Boolean=false){reloadLock.withLock{reloadLocked(forceSnapshot)}}
+    // Receipt acknowledgements and sound preferences must never hold the message refresh lock.
+    LaunchedEffect(token,id,uid,foreground){
+        if(!foreground)return@LaunchedEffect
+        while(true){
+            val mid=snapshotFlow{pendingRead.takeIf{it>lastRead}}.filterNotNull().first()
+            try{goldAction(token,"chat","mark_read",body("id" to mid));lastRead=maxOf(lastRead,mid)}
+            catch(e:CancellationException){throw e}catch(e:ApiError){if(e.status in listOf(401,403,404))lastRead=maxOf(lastRead,mid)else delay(2000)}catch(_:Exception){delay(2000)}
+        }
+    }
+    LaunchedEffect(token,id,uid,foreground){
+        if(!foreground)return@LaunchedEffect
+        var handled=pendingSound
+        while(true){
+            val mid=snapshotFlow{pendingSound.takeIf{it>handled}}.filterNotNull().first()
+            handled=mid
+            try{
+                val settings=goldAction(token,"chat","notification_settings").optJSONObject("settings")
+                if(settings?.optBoolean("sound",true)==true&&settings.optBoolean(if(id=="scm")"chat" else "support",true))GoldChatPresence.sound(ctx,id)
+            }catch(e:CancellationException){throw e}catch(_:Exception){}
+        }
+    }
     fun enqueueSend(p:JSONObject){
         if(uid<=0||outbox.size>=GoldChatOutbox.LIMIT||p.str("body").isBlank())return
         val key=java.util.UUID.randomUUID().toString().replace("-","")
@@ -248,7 +271,7 @@ import org.json.JSONArray
                 }
                 liveConnected=socket?.connected==true
                 if(socket!=null){
-                    val signal=kotlinx.coroutines.withTimeoutOrNull(if(liveConnected)30000L else 1200L){socket!!.changes.receiveCatching()}
+                    val signal=kotlinx.coroutines.withTimeoutOrNull(if(liveConnected)12000L else 1200L){socket!!.changes.receiveCatching()}
                     if(signal?.isClosed==true){socket?.close();socket=null;liveConnected=false;reconnectAt=android.os.SystemClock.elapsedRealtime()+5000}
                 }else delay(if(query.isBlank()&&before==0L)1200 else 5000)
             }
@@ -283,7 +306,7 @@ import org.json.JSONArray
         if(!compactHeight&&configuration.screenWidthDp>=340)ScmGoldMedallion(if(room.str("kind")=="support")R.drawable.ic_scm_support else R.drawable.ic_scm_chat,diameter=30)
         Column(Modifier.weight(1f)){
             Text(room.str("title"),style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.secondary,maxLines=1,overflow=TextOverflow.Ellipsis)
-            if(!compactHeight)Text(if(room.has("members_count"))scmTr("Участников: ")+room.optInt("members_count") else scmTr(if(id=="scm"&&liveConnected)"В реальном времени" else "Текстовый чат"),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
+            if(!compactHeight)Text(if(room.has("members_count"))scmTr("Участников: ")+room.optInt("members_count") else scmTr(if(connectionError.isNotBlank())"Восстановление связи" else if(id=="scm"&&liveConnected)"В реальном времени" else "Синхронизация"),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
         IconButton(onClick={searchOpen=!searchOpen}){Icon(painterResource(R.drawable.ic_scm_search),"Поиск по чату",Modifier.size(20.dp),tint=MaterialTheme.colorScheme.secondary)}
         Box{
