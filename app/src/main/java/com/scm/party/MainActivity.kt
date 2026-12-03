@@ -822,6 +822,7 @@ class MainActivity : FragmentActivity() {
                         ScmProfile(data, token)
                         token?.let { current -> key(current) { AvatarSettings(current, data.avatarRef()) { refresh() } } }
                         ScmBalance(data)
+                        ScmPersonalVideoSettings()
                         ScmSettingSwitch("Светлая тема", "Чёрно-изумрудный стиль используется по умолчанию", light, onTheme)
                         ScmActionTile("Уведомления и разрешения", "Звук, напоминания и фон", R.drawable.ic_scm_notification) { lockStaff(); page=ScmPage.NOTIFICATIONS }
                         ScmActionTile("Обновления приложения", "Проверить доступную версию APK", R.drawable.ic_scm_download) { updateSettings=true }
