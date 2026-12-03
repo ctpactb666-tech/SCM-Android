@@ -76,9 +76,53 @@ private data class CityClip(val path:String,val asset:Boolean){
         return try{
             if(asset)ctx.assets.openFd(path).use{r.setDataSource(it.fileDescriptor,it.startOffset,it.length)}
             else r.setDataSource(path)
-            if(android.os.Build.VERSION.SDK_INT>=27)r.getScaledFrameAtTime(0L,MediaMetadataRetriever.OPTION_CLOSEST_SYNC,540,960)
+            if(android.os.Build.VERSION.SDK_INT>=27){
+                val w=r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()?.coerceAtLeast(1)?:540
+                val h=r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()?.coerceAtLeast(1)?:960
+                val scale=minOf(1f,960f/maxOf(w,h))
+                r.getScaledFrameAtTime(0L,MediaMetadataRetriever.OPTION_CLOSEST_SYNC,(w*scale).toInt().coerceAtLeast(1),(h*scale).toInt().coerceAtLeast(1))
+            }
             else r.getFrameAtTime(0L,MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
         }finally{r.release()}
+    }
+}
+// Preserve the approved standard pack across APK updates; no server or network involved.
+private val standardVideoDigests=mapOf(
+    "dawn.mp4" to "2fcf3be53018472c48ce7d49a48c52a2a075a00c415bb9011ce824c5690042ea",
+    "day.mp4" to "bbe3ad2b1727c2a808b5ab4d1afccf175659517dce4b329d698f4ab2f62360da",
+    "sunset.mp4" to "70d7f3460dea19c90266ca640d92315a837a8dfad47b8fc4661f445caec00bd6",
+    "night.mp4" to "2115a6042bd791989415be8b15396a17702c56055cae5ebec9f674644004750c"
+)
+private fun standardRoot(ctx:Context)=File(cityRoot(ctx),"standard-v1")
+private val standardLock=Mutex()
+private suspend fun preserveStandardVideos(ctx:Context)=withContext(Dispatchers.IO){
+    standardLock.withLock{
+        val root=standardRoot(ctx)
+        if(!root.exists()&&!root.mkdirs())return@withLock
+        for((name,digest) in standardVideoDigests){
+            ensureActive()
+            val target=File(root,name)
+            if(target.isFile&&target.length()>0)continue
+            val pending=File(root,name+".tmp")
+            try{
+                val sha=java.security.MessageDigest.getInstance("SHA-256")
+                ctx.assets.open("scm_city/"+name).use{input->
+                    pending.outputStream().use{output->
+                        val buffer=ByteArray(65536)
+                        while(true){
+                            ensureActive()
+                            val n=input.read(buffer);if(n<0)break
+                            sha.update(buffer,0,n);output.write(buffer,0,n)
+                        }
+                        output.fd.sync()
+                    }
+                }
+                check(sha.digest().joinToString(""){ "%02x".format(it.toInt() and 255) }==digest)
+                check(pending.renameTo(target))
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){android.util.Log.w("SCMCity","Standard video not cached: "+name,e)}
+            finally{pending.delete()}
+        }
     }
 }
 private fun cityClip(ctx:Context,pack:String,phase:ScmCityPhase):CityClip?{
@@ -86,6 +130,8 @@ private fun cityClip(ctx:Context,pack:String,phase:ScmCityPhase):CityClip?{
         val f=File(File(cityRoot(ctx),pack),phase.file)
         if(f.isFile)return CityClip(f.path,false)
     }
+    val local=File(standardRoot(ctx),phase.file)
+    if(local.isFile&&local.length()>0)return CityClip(local.path,false)
     val path="scm_city/"+phase.file
     return if(runCatching{ctx.assets.openFd(path).use{true}}.getOrDefault(false))CityClip(path,true)else null
 }
@@ -127,8 +173,9 @@ private suspend fun importPersonalVideo(ctx:Context,uri:Uri)=withContext(Dispatc
 }
 private suspend fun removePersonalVideo(ctx:Context)=withContext(Dispatchers.IO){
     personalVideoLock.withLock{
-        check(cityPrefs(ctx).edit().remove("custom_video").commit())
+        check(cityPrefs(ctx).edit().remove("custom_video").remove("pack").commit())
         File(cityRoot(ctx),"personal").deleteRecursively()
+        cityPosters.evictAll()
     }
 }
 private val cityImportLock=Mutex()
@@ -239,6 +286,7 @@ private val cityPosters=android.util.LruCache<String,Bitmap>(4)
     val ctx=LocalContext.current
     val style=LocalScmStyle.current
     val cfg=cityConfig(ctx)
+    LaunchedEffect(ctx){preserveStandardVideos(ctx.applicationContext)}
     var automatic by remember{mutableStateOf(currentCityPhase())}
     LaunchedEffect(Unit){while(true){automatic=currentCityPhase();delay(60000L-System.currentTimeMillis()%60000L)}}
     val phase=ScmCityPhase.entries.firstOrNull{it.name==cfg.phase}?:automatic
