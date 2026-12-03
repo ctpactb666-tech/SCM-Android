@@ -5,6 +5,16 @@ import kotlin.math.roundToInt
 
 /** Coordinates relative to the safe window origin. Never place the panel over its handle. */
 internal object ScmOverlayGeometry {
+    /** Number of rows for horizontal navigation, zero for a horizontally scrolling strip. */
+    fun navRows(widthDp:Int,heightDp:Int,tabCount:Int):Int{
+        val cells=((widthDp-18)/70).coerceAtLeast(1)
+        return when{
+            tabCount<=cells->1
+            heightDp>=260&&cells>=(tabCount+1)/2->2
+            else->0
+        }
+    }
+
     fun handle(w:Int,h:Int,edge:String,along:Float,thickness:Int,length:Int):Rect {
         val vertical=edge=="left"||edge=="right"
         val a=if(vertical)thickness.coerceAtMost(w) else length.coerceAtMost(w)
