@@ -71,6 +71,9 @@ internal class ScmDynamicOverlay:Service(){
     private var applicationFilter=0
     private var messages=emptyList<JSONObject>()
     private var messageInput:EditText?=null
+    private var chatMessagesView:LinearLayout?=null
+    private var chatDraft=""
+    private var sendingChat=false
     private var error=""
     private var hiding=false
     private var restoreExpanded=false
@@ -201,7 +204,7 @@ internal class ScmDynamicOverlay:Service(){
                     val nextRole=identity.str("role")
                     val changedRole=role!=nextRole||!verified
                     actor=uid;role=nextRole;verified=true
-                    if(!staff){roster=null;applications=null;messages=emptyList();if(tab in listOf("chat","roster","applications"))tab="radio"}
+                    if(!staff){chatDraft="";roster=null;applications=null;messages=emptyList();if(tab in listOf("chat","roster","applications"))tab="radio"}
                     if(initial){
                         volume=prefs.getInt("volume_$actor",75).coerceIn(0,100);size=prefs.getInt("size_$actor",42).coerceIn(32,64);alphaPercent=prefs.getInt("alpha_$actor",90).coerceIn(25,100);panelAlpha=prefs.getInt("panel_alpha_$actor",96).coerceIn(65,100);panelWidth=prefs.getInt("panel_width_$actor",100).coerceIn(70,100);panelHeight=prefs.getInt("panel_height_$actor",100).coerceIn(70,100);loadPosition()
                         engine=ScmPttEngine(this@ScmDynamicOverlay,token,scope,::radioChanged){stopSelf()}.also{it.volume(volume)}
@@ -217,7 +220,7 @@ internal class ScmDynamicOverlay:Service(){
         }
         return START_NOT_STICKY
     }
-    private fun restrict(){verified=false;role="user";roster=null;applications=null;messages=emptyList();if(tab in listOf("chat","roster","applications"))tab="radio";if(expanded)render()}
+    private fun restrict(){verified=false;role="user";chatDraft="";messageInput=null;roster=null;applications=null;messages=emptyList();if(tab in listOf("chat","roster","applications"))tab="radio";if(expanded)render()}
     private fun safeBounds():Rect{
         if(Build.VERSION.SDK_INT>=30){
             val m=wm.currentWindowMetrics
@@ -405,7 +408,7 @@ internal class ScmDynamicOverlay:Service(){
     }
     private fun closePanel(animate:Boolean=false){
         adjustingVolume=false;deferredRadioRender=false
-        val old=panel?:return;expanded=false;panel=null;panelParams=null;messageInput=null;bodyScroll=null;speakerStatus=null;connectionLabel=null;renderedTab="";renderedRadioKey="";scrollPosition=0;mutedTarget="";roster=null;applications=null;messages=emptyList()
+        val old=panel?:return;if(staff)chatDraft=messageInput?.text?.toString()?:chatDraft;chatMessagesView=null;expanded=false;panel=null;panelParams=null;messageInput=null;bodyScroll=null;speakerStatus=null;connectionLabel=null;renderedTab="";renderedRadioKey="";scrollPosition=0;mutedTarget="";roster=null;applications=null;messages=emptyList()
         handle?.invalidate();placePtt();updateBadge()
         if(animate){closingPanel=old;old.animate().alpha(0f).translationX(if(edge=="left")-dp(35).toFloat() else if(edge=="right")dp(35).toFloat() else 0f).translationY(if(edge=="top")-dp(35).toFloat() else if(edge=="bottom")dp(35).toFloat() else 0f).setDuration(150).withEndAction{runCatching{wm.removeViewImmediate(old)};if(closingPanel===old)closingPanel=null}.start()}else runCatching{wm.removeViewImmediate(old)}
     }
@@ -413,18 +416,45 @@ internal class ScmDynamicOverlay:Service(){
     private fun render(){
         val root=panel?:return
         if(!staff&&tab in listOf("chat","roster","applications"))tab="radio"
-        val draft=messageInput?.text?.toString().orEmpty()
+        val oldInput=messageInput
+        val hadFocus=oldInput?.hasFocus()==true
+        if(staff)chatDraft=oldInput?.text?.toString()?:chatDraft
+        val cursor=oldInput?.selectionStart?:chatDraft.length
+        val draft=if(staff)chatDraft else ""
         val testing=engine?.testMode==true
         if(renderedTab==tab&&renderedTest==testing)scrollPosition=bodyScroll?.scrollY?:scrollPosition else scrollPosition=0
         renderedTab=tab;renderedTest=testing
-        root.removeAllViews();messageInput=null
+        root.removeAllViews();messageInput=null;chatMessagesView=null
         val top=row();top.addView(iconView(R.drawable.ic_scm_crown,25,gold));val title=column();title.addView(label("SCM Party",15f,gold).apply{typeface=Typeface.DEFAULT_BOLD});connectionLabel=label(if(engine?.connected==true)"● Рация онлайн" else "○ Рация офлайн",10f,if(engine?.connected==true)emerald else dim).also{title.addView(it)};top.addView(title,LinearLayout.LayoutParams(0,-2,1f));top.addView(button("−"){closePanel(true)}.apply{contentDescription="Свернуть оверлей"},LinearLayout.LayoutParams(dp(34),dp(34)));top.addView(button("×"){stopSelf()}.apply{contentDescription="Закрыть оверлей"},LinearLayout.LayoutParams(dp(34),dp(34)).apply{leftMargin=dp(5)});root.addView(top);divider(root)
         val wide=edge in listOf("top","bottom") || (panelParams?.width?:0)<dp(310)
-        val nav=if(wide)row()else column()
+        val nav=column()
         val tabs=mutableListOf("radio" to "Рация","settings" to "Настройки")
         if(staff){tabs.add(1,"roster" to "Сборы");tabs.add(2,"applications" to "Заявки");tabs.add(3,"chat" to "Чат")}
         tabs.add(tabs.lastIndex,"identity" to "Доступ")
-        tabs.forEach{(key,name)->nav.addView(navItem(key,name).apply{if(wide&&(panelParams?.width?:0)<dp(425)){orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER}},if(wide)LinearLayout.LayoutParams(0,dp(42),1f).apply{rightMargin=dp(2)}else LinearLayout.LayoutParams(-1,dp(36)).apply{bottomMargin=dp(4)})}
+        val panelW=panelParams?.width?:dp(300)
+        val panelH=panelParams?.height?:dp(350)
+        if(wide){
+            val cells=((panelW-dp(18))/dp(70)).coerceAtLeast(1)
+            val splitRows=panelH>=dp(260)&&tabs.size>cells
+            if(splitRows){
+                tabs.chunked((tabs.size+1)/2).forEach{group->
+                    val strip=row()
+                    group.forEach{(key,name)->strip.addView(navItem(key,name),LinearLayout.LayoutParams(0,dp(38),1f).apply{rightMargin=dp(3)})}
+                    nav.addView(strip);space(nav,3)
+                }
+            }else{
+                val strip=row()
+                val horizontal=HorizontalScrollView(this).apply{isHorizontalScrollBarEnabled=false;isFillViewport=true}
+                var active:View?=null
+                tabs.forEach{(key,name)->
+                    val item=navItem(key,name)
+                    if(key==tab)active=item
+                    strip.addView(item,if(tabs.size<=cells)LinearLayout.LayoutParams(0,dp(38),1f) else LinearLayout.LayoutParams(dp(80),dp(38)))
+                }
+                horizontal.addView(strip);nav.addView(horizontal)
+                horizontal.post{active?.let{horizontal.scrollTo((it.left-horizontal.width/2+it.width/2).coerceAtLeast(0),0)}}
+            }
+        }else tabs.forEach{(key,name)->nav.addView(navItem(key,name),LinearLayout.LayoutParams(-1,dp(38)).apply{bottomMargin=dp(4)})}
         val area=column()
         if(wide){root.addView(nav);space(root,5)}
         val sc=ScrollView(this).apply{isFillViewport=false;clipToPadding=true;isVerticalScrollBarEnabled=true};bodyScroll=sc;sc.addView(area)
@@ -436,12 +466,13 @@ internal class ScmDynamicOverlay:Service(){
             "identity"->renderIdentity(area)
             "roster"->if(staff)renderRoster(area)
             "applications"->if(staff)renderApplications(area)
-            "chat"->if(staff)renderChat(area,draft)
+            "chat"->if(staff){renderChatMessages(area);val composer=column();renderChatComposer(composer,draft);if(panelH>=dp(180))root.addView(composer)else area.addView(composer)}
         }
         if(tab=="radio" && (panelParams?.height?:0)>=dp(210)){
             val footer=column();renderRadioControls(footer);root.addView(footer,LinearLayout.LayoutParams(-1,-2))
         }
         sc.post{sc.scrollTo(0,scrollPosition)}
+        if(hadFocus&&tab=="chat")messageInput?.apply{requestFocus();setSelection(cursor.coerceIn(0,text.length))}
     }
     private fun renderRadio(area:LinearLayout){
         val e=engine?:return
@@ -579,28 +610,48 @@ internal class ScmDynamicOverlay:Service(){
             area.addView(r,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(3)})
         }
     }
-    private fun renderChat(area:LinearLayout,draft:String){
+    private fun renderChatMessages(area:LinearLayout){
+        chatMessagesView=column()
+        area.addView(chatMessagesView)
+        refreshChatMessages()
+    }
+    private fun refreshChatMessages(){
+        val area=chatMessagesView?:return
+        val sc=bodyScroll
+        val atBottom=sc==null||!sc.canScrollVertically(1)
+        val oldY=sc?.scrollY?:0
+        area.removeAllViews()
         val title=row();title.addView(iconView(R.drawable.ic_scm_chat,20,gold));title.addView(label("SCM Чат",14f,gold));area.addView(title)
-        for(m in messages){
+        if(messages.isEmpty())area.addView(label("Нет сообщений",12f,dim))
+        for(m in messages.sortedBy{it.optLong("id")}){
             val own=m.optLong("uid")==actor&&actor>0
             val bubble=column().apply{background=shape(if(own)0xFF214C33.toInt() else 0xFF15251B.toInt(),9,0xFF354D3C.toInt());setPadding(dp(6),dp(4),dp(6),dp(4))}
             bubble.addView(label(m.str("nickname"),11f,gold).apply{typeface=Typeface.DEFAULT_BOLD})
             bubble.addView(label(m.str("body"),12f,textColor).apply{setTextIsSelectable(true)})
             area.addView(bubble,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(4);if(own)leftMargin=dp(18)else rightMargin=dp(18)})
         }
+        sc?.post{if(atBottom)sc.fullScroll(View.FOCUS_DOWN)else sc.scrollTo(0,oldY)}
+    }
+    private fun renderChatComposer(area:LinearLayout,draft:String){
         val compose=row().apply{background=shape(0xFF15291D.toInt(),9,0xFF41644A.toInt());setPadding(dp(4),dp(3),dp(4),dp(3))}
         val input=EditText(this).apply{hint="Сообщение…";setTextColor(textColor);setHintTextColor(dim);textSize=13f;maxLines=3;setText(draft);background=null}
         messageInput=input;compose.addView(input,LinearLayout.LayoutParams(0,-2,1f))
-        val send=iconView(R.drawable.ic_scm_send,36,emerald).apply{contentDescription="Отправить сообщение";isClickable=true;setPadding(dp(8),dp(8),dp(8),dp(8));background=shape(0xFF164C30.toInt(),8,emerald)}
+        val send=iconView(R.drawable.ic_scm_send,40,emerald).apply{contentDescription="Отправить сообщение";isClickable=true;isEnabled=!sendingChat;setPadding(dp(8),dp(8),dp(8),dp(8));background=shape(0xFF164C30.toInt(),8,emerald)}
         compose.addView(send);area.addView(compose)
         send.setOnClickListener{
-            val body=input.text.toString().trim();if(!staff||body.isBlank())return@setOnClickListener
-            send.isEnabled=false
+            val body=input.text.toString().trim();if(!staff||body.isBlank()||sendingChat)return@setOnClickListener
+            val submitted=input.text.toString()
+            sendingChat=true;send.isEnabled=false
             scope.launch{
-                try{goldAction(token,"chat","send",json("room" to "scm","body" to body,"client_key" to UUID.randomUUID().toString().replace("-","")));input.setText("");loadData()}
+                try{
+                    goldAction(token,"chat","send",json("room" to "scm","body" to body,"client_key" to UUID.randomUUID().toString().replace("-","")))
+                    if(messageInput?.text?.toString()==submitted)messageInput?.setText("")
+                    if(chatDraft==submitted)chatDraft=""
+                    loadData()
+                }
                 catch(e:CancellationException){throw e}
-                catch(e:Exception){error=goldError(e);render()}
-                finally{send.isEnabled=true}
+                catch(e:Exception){error=goldError(e);if(expanded&&tab=="chat")render()}
+                finally{sendingChat=false;send.isEnabled=true}
             }
         }
     }
@@ -612,7 +663,7 @@ internal class ScmDynamicOverlay:Service(){
             when(selected){
                 "roster"->{val value=goldAction(token,"collections","shortlist",json("slot" to selectedSlot));if(expanded&&staff&&tab==selected&&slot==selectedSlot&&roster?.toString()!=value.toString()){roster=value;render();if(expectedRound.isNotBlank()&&value.str("status")=="active"&&value.str("round")==expectedRound){GoldOverlayAuto.markOpened(this,actor,selectedSlot,expectedRound);expectedRound=""}}}
                 "applications"->{val value=goldAction(token,"receipts","applications").rows("tasks");if(expanded&&staff&&tab==selected&&applications?.toString()!=value.toString()){applications=value;render()}}
-                "chat"->{if(messageInput?.hasFocus()==true)return;val value=goldAction(token,"chat","messages",json("room" to "scm","limit" to 30)).rows("messages");if(expanded&&staff&&tab==selected&&messages.toString()!=value.toString()){messages=value;render()}}
+                "chat"->{val value=goldAction(token,"chat","messages",json("room" to "scm","limit" to 30)).rows("messages");if(expanded&&staff&&tab==selected&&messages.toString()!=value.toString()){messages=value;refreshChatMessages()}}
             }
         }catch(e:CancellationException){throw e}catch(e:ApiError){if(e.status==401||e.status==403)restrict()else{error=goldError(e);if(expanded)render()}}catch(e:Exception){error=goldError(e);if(expanded)render()}finally{loading.unlock()}
     }
