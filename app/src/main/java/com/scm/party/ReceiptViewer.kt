@@ -121,10 +121,10 @@ internal fun ReceiptDialog(context: Context, proof: ReceiptBytes, name: String, 
                 if(busy||submitting)LinearProgressIndicator(Modifier.fillMaxWidth(),color=MaterialTheme.colorScheme.secondary)
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     Button(enabled=!busy&&!submitting&&page!=null,onClick={submitting=true;onDecision(true)},modifier=Modifier.weight(1f).heightIn(min=48.dp),colors=ButtonDefaults.buttonColors(containerColor=androidx.compose.ui.graphics.Color(0xFF176B36),contentColor=androidx.compose.ui.graphics.Color.White)){
-                        ScmGlyph(R.drawable.ic_scm_check,Modifier.size(18.dp),tint=androidx.compose.ui.graphics.Color.White);Spacer(Modifier.width(4.dp));Text(scmTr("Принять"))
+                        Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_scm_check),null,Modifier.size(18.dp),tint=androidx.compose.ui.graphics.Color.White);Spacer(Modifier.width(4.dp));Text(scmTr("Принять"))
                     }
                     Button(enabled=!busy&&!submitting&&page!=null,onClick={submitting=true;onDecision(false)},modifier=Modifier.weight(1f).heightIn(min=48.dp),colors=ButtonDefaults.buttonColors(containerColor=androidx.compose.ui.graphics.Color(0xFFA42B27),contentColor=androidx.compose.ui.graphics.Color.White)){
-                        ScmGlyph(R.drawable.ic_scm_close,Modifier.size(18.dp),tint=androidx.compose.ui.graphics.Color.White);Spacer(Modifier.width(4.dp));Text(scmTr("Отклонить"))
+                        Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_scm_close),null,Modifier.size(18.dp),tint=androidx.compose.ui.graphics.Color.White);Spacer(Modifier.width(4.dp));Text(scmTr("Отклонить"))
                     }
                 }
                 TextButton(enabled=!busy&&!submitting,onClick=onDismiss,modifier=Modifier.fillMaxWidth()){Text(scmTr("Закрыть"))}
