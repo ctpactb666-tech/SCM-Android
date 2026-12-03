@@ -65,6 +65,21 @@ class GoldEmeraldUiTest {
         shot("20-viewport-transition")
     }
 
+    @Test fun wallpaperSettingsUseSingleVideoNotZip(){
+        rule.setContent{
+            ScmTheme(false){
+                Column(Modifier.fillMaxSize()){
+                    ScmCitySettings()
+                }
+            }
+        }
+        rule.onNodeWithText("Заменить пакет видео").assertDoesNotExist()
+        rule.onNodeWithText("Импортировать пакет видео").assertDoesNotExist()
+        rule.onNodeWithText("Выбрать своё видео").assertExists()
+        rule.onNodeWithText("MP4 H.264 · 1–120 секунд · до 100 МБ · звук видео автоматически отключён").assertExists()
+        shot("21-single-video-settings")
+    }
+
     @Test fun cityWallpaperNeverEntersChat(){
         var page by mutableStateOf(ScmPage.HOME)
         var style by mutableStateOf(ScmStyle.EMERALD)
