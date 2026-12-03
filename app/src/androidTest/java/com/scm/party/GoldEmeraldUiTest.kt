@@ -532,6 +532,13 @@ class GoldEmeraldUiTest {
         }
         check(!collectionWorkAllowed("user","receipts")&&!collectionWorkAllowed(null,"receipts"))
         check(goldNoticeRoute("staff_receipt",3,"","staff_receipt:abc",123,0,3)==null)
+        val overlayIntent=android.content.Intent().putExtra("scm_notice_kind","staff_receipt").putExtra("scm_staff_receipt",true)
+            .putExtra(ScmNotifications.EXTRA_SLOT,2).putExtra("scm_target_uid",-123L)
+            .putExtra("scm_topup_id",7L).putExtra("scm_staff_event","staff_receipt:abc")
+        val overlayTarget=goldNoticeFromIntent(overlayIntent,8)?.staff
+        assertEquals(StaffNoticeTarget(2,-123L,7L,8,"staff_receipt:abc"),overlayTarget)
+        check(collectionWorkAllowed("admin","topup")&&!collectionWorkAllowed("user","topup"))
+
         check(goldNoticeRoute("support",0,"support_123","chat:44",0,0,4)?.room=="support_123")
         check(goldNoticeRoute("reminder_10",2,"","event",0,0,5)?.slot==2)
         check(goldNoticeRoute("chat",0,"scm","test:chat",0,0,6)?.kind=="notifications")
