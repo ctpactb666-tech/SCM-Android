@@ -108,7 +108,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     }else if(section=="proofs"){
         ScmSection("Чеки и заявки","Оба сбора и докупки")
         ScmActionTile("Заявки на сборы","Все заявки текущих сборов",R.drawable.ic_scm_receipt){open("inbox")}
-        ScmActionTile("Все чеки текущего сбора","Ожидающие, принятые и отклонённые",R.drawable.ic_scm_receipt){open("current_receipts")}
+        ScmActionTile("Чеки текущего сбора","Новые и подтверждённые",R.drawable.ic_scm_receipt){open("current_receipts")}
         ScmActionTile("Проверка чеков","Выберите сбор №1 или №2",R.drawable.ic_scm_receipt){open("receipts")}
         ScmActionTile("Докупки №2","Дополнительные заявки",R.drawable.ic_scm_ticket){slot=2;open("topup")}
         ScmOutline({open("")},Modifier.fillMaxWidth()){Text(scmTr("Назад в панель"))}
@@ -123,15 +123,13 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
         "inbox","current_receipts"->{
             val single=section=="current_receipts"
             val tasks=data?.rows("tasks").orEmpty().filter{!single||it.optInt("slot")==slot}
-            var filter by remember(section){mutableIntStateOf(0)}
-            var status by remember{mutableIntStateOf(0)}
-            ScmSection(if(single)"Чеки текущего сбора" else "Заявки на сборы",if(data==null)"Загрузка очереди" else "Всего: ${tasks.size} · Новых: ${tasks.count{it.str("status")=="pending"}}")
-            Text(scmTr("Статусы обновляются автоматически"),style=MaterialTheme.typography.bodySmall)
-            ScmOutline({scope.launch{task{load()}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Обновить заявки"))}
-            if(legacyApplications)ScmBanner("Старый сервер: показаны доступные чеки обоих сборов. Для истории решений, имён проверяющих и выговоров требуется обновление SCM Bot.")
-            if(!single)ScmTabStrip(listOf("Все","Сбор №1","Сбор №2"),filter,!busy){filter=it}
-            ScmTabStrip(listOf("Все","Новые","Принятые","Отклонены"),status,!busy){status=it}
-            val visible=tasks.filter{(single||filter==0||it.optInt("slot")==filter)&&(status==0||it.str("status")==listOf("","pending","approved","rejected")[status])}
+            var status by remember(section){mutableIntStateOf(0)}
+            val fresh=tasks.count{it.str("status")=="pending"}
+            val approved=tasks.count{it.str("status")=="approved"}
+            ScmSection(if(single)"Чеки текущего сбора" else "Чеки на проверку",if(data==null)"Загрузка очереди" else "Статусы обновляются автоматически")
+            if(legacyApplications)ScmBanner("Старый сервер: сведения о проверяющих и выговорах могут быть недоступны.")
+            ScmTabStrip(listOf("Новые ($fresh)","Подтверждённые ($approved)"),status,!busy){status=it}
+            val visible=tasks.filter{it.str("status")==if(status==0)"pending" else "approved"}
             if(data!=null&&visible.isEmpty())ScmBanner("Нет заявок в этой категории")
             visible.forEach{r->
                 GoldApplicationCard(r,role,!busy,
