@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [feature/unified-dynamic-overlay, fix/dynamic-overlay-polish]
+    branches: [feature/unified-dynamic-overlay, fix/dynamic-overlay-polish, fix/overlay-audio-original-city]
 permissions:
   contents: read
 jobs:
@@ -32,7 +32,12 @@ jobs:
           ffmpeg -version | head -n 1
       - name: Compile, test and lint Android
         run: gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+      - name: Check whether original binary archive is available
+        id: city
+        run: |
+          if [ -f SCM_Original_City_Videos.zip ]; then echo 'available=true' >> "$GITHUB_OUTPUT"; else echo 'available=false' >> "$GITHUB_OUTPUT"; echo 'Original archive not uploaded; this is a code-only test, not a release.' >> "$GITHUB_STEP_SUMMARY"; fi
       - name: Verify all four video wallpapers are included and playable
+        if: steps.city.outputs.available == 'true'
         run: python3 tools/verify_city_apk.py app/build/outputs/apk/debug/app-debug.apk
       - name: Upload debug APK for isolated testing
         uses: actions/upload-artifact@v4

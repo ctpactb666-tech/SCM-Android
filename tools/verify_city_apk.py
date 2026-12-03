@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Verify the bundled background pack from an assembled APK."""
 import json
+import hashlib
+from generate_city_videos import EXPECTED_SHA256
 from pathlib import Path
 import subprocess
 import sys
@@ -16,6 +18,7 @@ def main():
             assert info.compress_type==zipfile.ZIP_STORED, f"{name}: must support AssetFileDescriptor"
             assert 0<info.file_size<=12*1024*1024, f"{name}: invalid size"
             file=Path(td)/(phase+".mp4");file.write_bytes(z.read(name))
+            assert hashlib.sha256(file.read_bytes()).hexdigest()==EXPECTED_SHA256[phase+'.mp4'], f"{name}: not the approved original SCM clip"
             probe=json.loads(subprocess.check_output(["ffprobe","-v","error","-show_streams","-show_format","-of","json",str(file)],text=True))
             streams=probe["streams"]
             assert len(streams)==1 and streams[0]["codec_name"]=="h264" and streams[0]["codec_type"]=="video", f"{name}: must be silent H.264"

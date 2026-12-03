@@ -97,7 +97,7 @@ internal fun ScmCard(modifier: Modifier = Modifier, content: @Composable ColumnS
     val light = LocalScmLight.current
     Surface(modifier = if(light) modifier else modifier.border(1.dp,metalEdge(),shape), shape = shape,
         border = if(light) panelBorder() else null, color = Color.Transparent, contentColor = c.onSurface,shadowElevation=0.dp) {
-        Column(Modifier.background(if(light) Brush.verticalGradient(listOf(c.surface.copy(alpha=.96f),c.surface.copy(alpha=.91f))) else Brush.verticalGradient(listOf(Color(0xF0173526),Color(0xE6081810)))).then(if(light)Modifier else Modifier.scmPanelLight()), content = content)
+        Column(Modifier.background(if(light) Brush.verticalGradient(listOf(c.surface.copy(alpha=.96f),c.surface.copy(alpha=.91f))) else Brush.verticalGradient(listOf(Color(0xE5163023),Color(0xDB081710)))).then(if(light)Modifier else Modifier.scmPanelLight()), content = content)
     }
 }
 
@@ -235,7 +235,7 @@ internal fun ScmFloatingNavigation(page:ScmPage,busy:Boolean,unreadChats:Int,onP
     val shape=RoundedCornerShape(14.dp)
     Box(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=4.dp),contentAlignment=Alignment.Center){
         Row(Modifier.widthIn(max=480.dp).fillMaxWidth().testTag("scm_floating_navigation")
-            .clip(shape).background(Brush.verticalGradient(if(light)listOf(colors.surface.copy(alpha=.88f),colors.surfaceVariant.copy(alpha=.78f)) else listOf(Color(0xCC163B28),Color(0xAA06170F))))
+            .clip(shape).background(Brush.verticalGradient(if(light)listOf(colors.surface.copy(alpha=.88f),colors.surfaceVariant.copy(alpha=.78f)) else listOf(Color(0xE0123021),Color(0xD0081B11))))
             .border(1.dp,colors.secondary.copy(alpha=.62f),shape).padding(horizontal=4.dp,vertical=3.dp).selectableGroup(),
             horizontalArrangement=Arrangement.spacedBy(3.dp),verticalAlignment=Alignment.CenterVertically){
             mainNavigation().forEach{item->
@@ -270,7 +270,7 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
     ScmCityBackground(Modifier.matchParentSize(),city=true,animate=!chatKeyboard)
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
         if(!compactChat) Surface(color = Color.Transparent,contentColor=colors.onSurface) {
-            Row(Modifier.fillMaxWidth().background(if(LocalScmLight.current)Brush.verticalGradient(listOf(colors.surface.copy(alpha=.97f),colors.surface.copy(alpha=.93f))) else Brush.verticalGradient(listOf(Color(0xF2123122),Color(0xEA06150D)))).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().background(if(LocalScmLight.current)Brush.verticalGradient(listOf(colors.surface.copy(alpha=.97f),colors.surface.copy(alpha=.93f))) else Brush.verticalGradient(listOf(Color(0xF010291D),Color(0xE606150D)))).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if(onBack!=null)IconButton(onClick=onBack){Icon(painterResource(R.drawable.ic_scm_back),"Назад",tint=colors.secondary)}
                 else if(connected&&isStaffRole(role))ScmBurgerMenu(page,role,busy,canRefresh,unreadChats,onPage,onRefresh,onStaffMode) else ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(36.dp))
                 Column(Modifier.weight(1f).padding(start = 4.dp)) {

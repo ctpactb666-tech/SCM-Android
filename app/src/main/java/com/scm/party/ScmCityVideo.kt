@@ -53,7 +53,7 @@ private fun currentCityPhase():ScmCityPhase{
 private data class CityConfig(val pack:String,val enabled:Boolean,val phase:String,val strength:Int)
 private fun cityPrefs(ctx:Context)=ctx.getSharedPreferences("scm_city_background",Context.MODE_PRIVATE)
 private fun cityRoot(ctx:Context)=File(ctx.noBackupFilesDir,"scm_city")
-private fun config(p:SharedPreferences)=CityConfig(p.getString("pack","").orEmpty(),p.getBoolean("enabled",true),p.getString("phase","auto").orEmpty(),p.getInt("strength",44).coerceIn(25,85))
+private fun config(p:SharedPreferences)=CityConfig(p.getString("pack","").orEmpty(),p.getBoolean("enabled",true),p.getString("phase","auto").orEmpty(),p.getInt("strength",28).coerceIn(15,80))
 @Composable private fun cityConfig(ctx:Context):CityConfig{
     val p=remember(ctx){cityPrefs(ctx)}
     var state by remember(p){mutableStateOf(config(p))}
@@ -200,7 +200,7 @@ private val cityPosters=android.util.LruCache<String,Bitmap>(4)
     LaunchedEffect(Unit){while(true){automatic=currentCityPhase();delay(60000L-System.currentTimeMillis()%60000L)}}
     val phase=ScmCityPhase.entries.firstOrNull{it.name==cfg.phase}?:automatic
     val clip=remember(ctx,cfg.pack,phase,cfg.enabled,city){if(cfg.enabled&&city)cityClip(ctx,cfg.pack,phase)else null}
-    if(clip==null){ScmAtmosphere(modifier,city=city,animate=animate);return}
+    if(clip==null){ScmAtmosphere(modifier,city=false,animate=animate);return}
     var still by remember(clip){mutableStateOf<Bitmap?>(cityPosters.get(clip.path))}
     LaunchedEffect(clip){
         val poster=cityPosters.get(clip.path)?:withContext(Dispatchers.IO){runCatching{clip.poster(ctx)}.getOrNull()}
@@ -232,7 +232,7 @@ private val cityPosters=android.util.LruCache<String,Bitmap>(4)
         }
     }
     ScmSection("Видеообои SCM","Рассвет, день, закат и ночь по времени Москвы")
-    ScmSettingSwitch("Видеофон",if(available)"Четыре встроенных видео доступны офлайн" else "Пока используется резервная анимация",cfg.enabled){p.edit().putBoolean("enabled",it).apply()}
+    ScmSettingSwitch("Видеофон",if(available)"Четыре оригинальных видео доступны офлайн" else "Импортируйте оригинальный ZIP-пакет SCM",cfg.enabled){p.edit().putBoolean("enabled",it).apply()}
     if(cfg.enabled){
         ScmButton({picker.launch(arrayOf("application/zip","application/x-zip-compressed","application/octet-stream"))},Modifier.fillMaxWidth(),!busy){Text(scmTr(if(available)"Заменить пакет видео" else "Импортировать пакет видео"))}
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -246,7 +246,7 @@ private val cityPosters=android.util.LruCache<String,Bitmap>(4)
             }
         }
         Text(scmTr("Затемнение фона")+": "+cfg.strength+"%",style=MaterialTheme.typography.bodySmall)
-        Slider(value=cfg.strength.toFloat(),onValueChange={p.edit().putInt("strength",it.toInt()).apply()},valueRange=25f..85f)
+        Slider(value=cfg.strength.toFloat(),onValueChange={p.edit().putInt("strength",it.toInt()).apply()},valueRange=15f..80f)
         Text(scmTr("Без звука. При отключении анимаций используется неподвижный кадр."),style=MaterialTheme.typography.bodySmall)
     }
 }
