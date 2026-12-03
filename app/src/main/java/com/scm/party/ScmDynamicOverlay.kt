@@ -280,7 +280,7 @@ internal class ScmDynamicOverlay:Service(){
         }
     }
     private fun dockShape():GradientDrawable{
-        val r=dp(13).toFloat()
+        val r=dp(9).toFloat()
         val radii=when(edge){
             "top"->floatArrayOf(0f,0f,0f,0f,r,r,r,r)
             "bottom"->floatArrayOf(r,r,r,r,0f,0f,0f,0f)
@@ -443,10 +443,14 @@ internal class ScmDynamicOverlay:Service(){
         renderedTab=tab;renderedTest=testing
         root.removeAllViews();messageInput=null;chatMessagesView=null;chatSendButton=null
         val top=row()
+        val availableWidth=panelParams?.width?:dp(300)
         top.addView(iconView(R.drawable.ic_scm_crown,32,gold).apply{background=shape(0xFF14251A.toInt(),9,gold);setPadding(dp(5),dp(5),dp(5),dp(5))})
-        val title=column();title.addView(label("SCM Party",15f,gold).apply{typeface=Typeface.DEFAULT_BOLD})
-        connectionLabel=label(if(engine?.connected==true)"● Рация онлайн" else "○ Рация офлайн",10f,if(engine?.connected==true)emerald else dim).also{title.addView(it)}
+        val title=column();title.addView(label("SCM Party",15f,gold).apply{typeface=Typeface.DEFAULT_BOLD;maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
+        if(availableWidth>=dp(440)&&!dockOnly)title.addView(label("Игровой оверлей",10f,dim))
+        connectionLabel=label(if(engine?.connected==true)"● Рация онлайн" else "○ Рация офлайн",10f,if(engine?.connected==true)emerald else dim).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END}
+        if(availableWidth<dp(440))title.addView(connectionLabel!!)
         top.addView(title,LinearLayout.LayoutParams(0,-2,1f))
+        if(availableWidth>=dp(440))top.addView(connectionLabel!!)
         top.addView(iconAction(R.drawable.ic_scm_settings,"Настройки оверлея"){select("settings")})
         top.addView(iconAction(R.drawable.ic_scm_overlay_minimize,"Свернуть оверлей"){
             if(!dockOnly&&edge in listOf("top","bottom")){chatDraft=messageInput?.text?.toString()?:chatDraft;chatLiveJob?.cancel();chatLiveJob=null;chatSocketActive=false;engine?.cancelTest();dockOnly=true;positionPanel();render()}else closePanel(true)
@@ -477,9 +481,9 @@ internal class ScmDynamicOverlay:Service(){
                 val horizontal=HorizontalScrollView(this).apply{isHorizontalScrollBarEnabled=false;isFillViewport=true}
                 var active:View?=null
                 tabs.forEach{(key,name)->
-                    val item=navItem(key,name,true)
+                    val item=navItem(key,name,!(dockOnly||navRows==1&&panelW>=dp(480)))
                     if(key==tab)active=item
-                    strip.addView(item,if(navRows==1)LinearLayout.LayoutParams(0,dp(42),1f) else LinearLayout.LayoutParams(dp((96*fontScale).toInt()),dp((42*fontScale).toInt())))
+                    strip.addView(item,if(navRows==1)LinearLayout.LayoutParams(0,dp((42*fontScale).toInt()),1f) else LinearLayout.LayoutParams(dp((if(dockOnly)112*fontScale else 96*fontScale).toInt()),dp((42*fontScale).toInt())))
                 }
                 horizontal.addView(strip);nav.addView(horizontal)
                 horizontal.post{active?.let{horizontal.scrollTo((it.left-horizontal.width/2+it.width/2).coerceAtLeast(0),0)}}
@@ -546,7 +550,7 @@ internal class ScmDynamicOverlay:Service(){
                 if(muted)menu.addView(button("Снять заглушение"){e.moderate(uid,false);mutedTarget="";render()})
                 else{
                     menu.addView(label("Заглушить микрофон на:",12f,gold))
-                    val narrow=(panelParams?.width?:dp(300))<dp(350)||edge in listOf("left","right")
+                    val narrow=(panelParams?.width?:dp(300))<dp(420)||edge in listOf("left","right")
                     listOf(10,15,20,30,60).chunked(if(narrow)3 else 5).forEach{group->
                         val times=row()
                         group.forEach{n->times.addView(button("$n мин"){e.moderate(uid,true,n);mutedTarget="";render()},LinearLayout.LayoutParams(0,dp(36),1f).apply{rightMargin=dp(2)})}
@@ -602,6 +606,12 @@ internal class ScmDynamicOverlay:Service(){
         slider(area,"Ширина панели (%)",panelWidth-70,30,70){panelWidth=it+70;positionPanel();store()}
         slider(area,"Высота панели (%)",panelHeight-70,30,70){panelHeight=it+70;positionPanel();store()}
         slider(area,"Прозрачность панели (%)",panelAlpha-65,35,65){panelAlpha=it+65;positionPanel();store()}
+        area.addView(label("Расположение панели",13f,gold))
+        listOf(listOf("left" to "Слева","right" to "Справа"),listOf("top" to "Сверху","bottom" to "Снизу")).forEach{group->
+            val positions=row()
+            group.forEach{(key,name)->positions.addView(button(if(edge==key)"✓ $name" else name){edge=key;along=.5f;dockOnly=false;savePosition();dockHandle();positionPanel();render()},LinearLayout.LayoutParams(0,dp(40),1f).apply{rightMargin=dp(3)})}
+            area.addView(positions);space(area,3)
+        }
         area.addView(label("Перетащите выступ SCM к любому краю экрана.",12f,dim))
         area.addView(button("Сбросить положение"){edge="top";along=.5f;px=.88f;py=.72f;savePosition();dockHandle();placePtt();positionPanel()})
     }
