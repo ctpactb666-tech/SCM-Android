@@ -42,27 +42,40 @@ internal fun participationAmountLabel(data:JSONObject):String {
 }
 
 @Composable internal fun GoldCollection(token:String,row:JSONObject,role:String?,onStaffReceipts:(Int)->Unit={},autoResume:Boolean=false,changed:()->Unit){
-    val slot=row.optInt("slot");val ctx=LocalContext.current;val scope=rememberCoroutineScope();var offer by remember(slot){mutableStateOf<JSONObject?>(null)};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var confirm by remember{mutableStateOf<Pair<String,JSONObject>?>(null)};var paid by remember{mutableStateOf<Pair<String,Boolean>?>(null)};var draft by rememberSaveable(token,slot,stateSaver=Saver<JSONObject?,String>(save={it?.toString().orEmpty()},restore={it.takeIf(String::isNotEmpty)?.let(::JSONObject)})){mutableStateOf<JSONObject?>(null)};var quote by remember{mutableStateOf<JSONObject?>(null)};var quantity by rememberSaveable{mutableStateOf("")};var remaining by remember{mutableLongStateOf(0)};var roster by remember{mutableStateOf<List<JSONObject>?>(null)};var topups by remember{mutableStateOf<List<JSONObject>?>(null)};var tab by rememberSaveable(slot){mutableIntStateOf(0)};var participation by remember(token,slot){mutableStateOf<JSONObject?>(null)};var ownProof by remember(token,slot){mutableStateOf<ReceiptBytes?>(null)}
+    val slot=row.optInt("slot");val ctx=LocalContext.current;val scope=rememberCoroutineScope();var offer by remember(slot){mutableStateOf<JSONObject?>(null)};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var confirm by remember{mutableStateOf<Pair<String,JSONObject>?>(null)};var paid by remember{mutableStateOf<Pair<String,Boolean>?>(null)};var draft by rememberSaveable(token,slot,stateSaver=Saver<JSONObject?,String>(save={it?.toString().orEmpty()},restore={it.takeIf(String::isNotEmpty)?.let(::JSONObject)})){mutableStateOf<JSONObject?>(null)};var quote by remember{mutableStateOf<JSONObject?>(null)};var quantity by rememberSaveable{mutableStateOf("")};var remaining by remember{mutableLongStateOf(0)};var roster by remember(token,slot){mutableStateOf<List<JSONObject>?>(null)};var topups by remember{mutableStateOf<List<JSONObject>?>(null)};var tab by rememberSaveable(slot){mutableIntStateOf(0)};var participation by remember(token,slot){mutableStateOf<JSONObject?>(null)};var ownProof by remember(token,slot){mutableStateOf<ReceiptBytes?>(null)}
     var liveRound by remember(token,slot){mutableStateOf<JSONObject?>(null)}
     var selectedParticipant by remember(token,slot){mutableStateOf<JSONObject?>(null)}
     val currentRound=liveRound?:row
     val diamondsOnly=diamondOnlyRound(currentRound)
     var compatibility by remember(token,slot){mutableStateOf("")}
     var loadGeneration by remember{mutableLongStateOf(0L)}
+    var rosterError by remember(token,slot){mutableStateOf("")}
     suspend fun load(background:Boolean=false){
         val epoch=loadGeneration
         val warnings=mutableListOf<String>()
-        val fetchedRoster=goldAction(token,"collections","public_roster",json("slot" to slot)).rows("participants")
+        fun current()=epoch==loadGeneration&&(!background||(!busy&&draft==null))
+        try{
+            val fetchedRoster=goldAction(token,"collections","public_roster",json("slot" to slot)).rows("participants")
+            if(!current())return
+            roster=fetchedRoster;rosterError=""
+        }catch(e:CancellationException){throw e}catch(e:Exception){
+            if(!current())return
+            if(e is ApiError&&e.status in listOf(401,403)){roster=null;throw e}
+            rosterError=goldError(e)
+        }
         var fetchedRound=liveRound
         try{fetchedRound=goldAction(token,"collections","round_details",json("slot" to slot))}catch(e:ApiError){if(!e.isMissingApi())throw e;warnings.add("Подробные условия требуют обновления сервера.")}
+        if(!current())return
+        liveRound=fetchedRound
+        if(fetchedRound?.optBoolean("open")==false){roster=emptyList();rosterError=""}
         val o=goldAction(token,"collections","guest_offer",json("slot" to slot))
         var fetchedParticipation:JSONObject?=null
         if(o.str("round").isNotBlank()&&(fetchedRound?:row).optBoolean("open")){
             try{fetchedParticipation=goldAction(token,"payment","state",json("slot" to slot,"round" to o.str("round"),"profile" to o.optLong("profile_id")))}
             catch(e:ApiError){if(!e.isMissingApi())throw e;warnings.add("Для оформления участия обновите сервер SCM Bot.")}
         }
-        if(background&&(busy||epoch!=loadGeneration||draft!=null))return
-        roster=fetchedRoster;liveRound=fetchedRound;offer=o;participation=fetchedParticipation;topups=fetchedParticipation?.rows("topups")
+        if(!current())return
+        offer=o;participation=fetchedParticipation;topups=fetchedParticipation?.rows("topups")
         compatibility=warnings.joinToString(" ")
     }
     suspend fun operation(f:suspend ()->Unit){if(busy)return;loadGeneration++;busy=true;try{f();error=""}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
@@ -301,7 +314,9 @@ internal fun participationAmountLabel(data:JSONObject):String {
 
     }
     if(tab==1){
-        ScmSection("Участники",roster?.let{"Подтверждённых: ${it.size}"}?:"Загрузка списка")
+        ScmSection("Участники",roster?.let{"Подтверждённых: ${it.size}"}?:if(rosterError.isBlank())"Загрузка списка" else "Список недоступен")
+        Text("В списке только подтверждённые участники. Места по чекам на проверке учитываются отдельно.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        if(rosterError.isNotBlank())ScmBanner(if(roster!=null)"Не удалось обновить список. Показаны последние полученные данные." else rosterError,true)
         ScmOutline({scope.launch{operation{load()}}},Modifier.fillMaxWidth(),!busy){ScmGlyph(R.drawable.ic_scm_refresh);Spacer(Modifier.width(6.dp));Text(scmTr("Обновить список"))}
         (if(diamondsOnly)listOf("ruby") else listOf("donat","ruby","guest")).forEach{kind->
             val group=roster.orEmpty().filter{it.str("role")==kind}
