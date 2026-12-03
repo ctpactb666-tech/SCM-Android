@@ -33,3 +33,11 @@ internal fun scmVisibleReleaseNotes(notes:String,role:String?):List<Pair<String,
     flush()
     return result
 }
+
+/** Separate owner input fields; embedded audience markers cannot change the chosen audience. */
+internal fun scmComposeReleaseNotes(common:String,user:String,staff:String):String =
+    listOf("Все" to common,"Пользователи" to user,"Администрация" to staff)
+        .mapNotNull{(audience,body)->
+            val safe=body.lineSequence().map{line->if(line.trim().let{it.startsWith("[")&&it.endsWith("]")})"• "+line.trim() else line}.joinToString("\n").trim()
+            if(safe.isEmpty())null else "[$audience]\n$safe"
+        }.joinToString("\n\n")
