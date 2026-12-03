@@ -112,10 +112,14 @@ import org.json.JSONObject
             if(authenticatedUid>0)actorId=authenticatedUid
             android.util.Log.i("SCM_STARTUP","home_ms="+(android.os.SystemClock.elapsedRealtime()-started))
             if(collectionOnly&&actorId>0)return
-            val identity=goldAction(current,"chat","profile")
-            if(token!=current)return
-            actorId=identity.optLong("uid")
-            if(revision==identityRevision)identityData=identity
+            // Legacy servers omit the authenticated UID. Only that case needs
+            // an extra profile request on the critical startup path.
+            if(actorId<=0){
+                val identity=goldHttp("/chat/profile",current,JSONObject(),connectMs=7000,readMs=15000).json()
+                if(token!=current)return
+                actorId=identity.optLong("uid")
+                if(revision==identityRevision)identityData=identity
+            }
         }catch(e:CancellationException){throw e}catch(e:Exception){
             if(token!=current)return
             if(e is ApiError && (e.status==401 || (e.status==403 && e.detail=="access_denied")))clear() else {connectionLost=true;error=goldError(e);return}
@@ -125,8 +129,23 @@ import org.json.JSONObject
     }
     LaunchedEffect(token,foreground,ready,walletRevision,priorityReceipt){
         val current=token?:return@LaunchedEffect
-        if(!foreground||!ready||priorityReceipt)return@LaunchedEffect
-        delay(700)
+        if(!foreground||!ready||priorityReceipt||walletRevision==0)return@LaunchedEffect
+        if(walletRevision==1&&identityData!=null)return@LaunchedEffect
+        delay(350)
+        val revision=identityRevision
+        try{
+            val identity=goldAction(current,"chat","profile")
+            if(token!=current)return@LaunchedEffect
+            if(identity.optLong("uid")!=actorId){clear();return@LaunchedEffect}
+            if(revision==identityRevision)identityData=identity
+        }catch(e:CancellationException){throw e}catch(e:Exception){
+            if(token==current&&e is ApiError&&(e.status==401||(e.status==403&&e.detail=="access_denied")))clear()
+        }
+    }
+    LaunchedEffect(token,foreground,ready,walletRevision,priorityReceipt){
+        val current=token?:return@LaunchedEffect
+        if(!foreground||!ready||priorityReceipt||walletRevision==0)return@LaunchedEffect
+        delay(850)
         try{
             val result=try{goldAction(current,"collections","wallet")}catch(e:ApiError){
                 if(e.status !in listOf(404,405))throw e
