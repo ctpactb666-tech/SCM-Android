@@ -34,7 +34,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.util.UUID
-import java.util.zip.ZipInputStream
 import java.time.ZonedDateTime
 import java.time.ZoneId
 
@@ -51,10 +50,10 @@ private fun currentCityPhase():ScmCityPhase{
     val m=ZonedDateTime.now(ZoneId.of("Europe/Moscow"))
     return scmCityPhase(m.hour*60+m.minute)
 }
-private data class CityConfig(val pack:String,val enabled:Boolean,val phase:String,val strength:Int,val custom:String)
+private data class CityConfig(val enabled:Boolean,val phase:String,val strength:Int,val custom:String)
 private fun cityPrefs(ctx:Context)=ctx.getSharedPreferences("scm_city_background",Context.MODE_PRIVATE)
 private fun cityRoot(ctx:Context)=File(ctx.noBackupFilesDir,"scm_city")
-private fun config(p:SharedPreferences)=CityConfig(p.getString("pack","").orEmpty(),p.getBoolean("enabled",true),p.getString("phase","auto").orEmpty(),p.getInt("strength",28).coerceIn(15,80),p.getString("custom_video","").orEmpty())
+private fun config(p:SharedPreferences)=CityConfig(p.getBoolean("enabled",true),p.getString("phase","auto").orEmpty(),p.getInt("strength",28).coerceIn(15,80),p.getString("custom_video","").orEmpty())
 @Composable private fun cityConfig(ctx:Context):CityConfig{
     val p=remember(ctx){cityPrefs(ctx)}
     var state by remember(p){mutableStateOf(config(p))}
@@ -86,11 +85,7 @@ private data class CityClip(val path:String,val asset:Boolean){
         }finally{r.release()}
     }
 }
-private fun cityClip(ctx:Context,pack:String,phase:ScmCityPhase):CityClip?{
-    if(Regex("[a-f0-9-]{36}").matches(pack)){
-        val f=File(File(cityRoot(ctx),pack),phase.file)
-        if(f.isFile)return CityClip(f.path,false)
-    }
+private fun cityClip(ctx:Context,phase:ScmCityPhase):CityClip?{
     val path="scm_city/"+phase.file
     return if(runCatching{ctx.assets.openFd(path).use{true}}.getOrDefault(false))CityClip(path,true)else null
 }
@@ -137,53 +132,6 @@ private suspend fun removePersonalVideo(ctx:Context)=withContext(Dispatchers.IO)
         withContext(Dispatchers.Main){cityPosters.evictAll()}
     }
 }
-private val cityImportLock=Mutex()
-private suspend fun importCityPack(ctx:Context,uri:Uri)=withContext(Dispatchers.IO){
-    cityImportLock.withLock{
-        val root=cityRoot(ctx);check(root.exists()||root.mkdirs())
-        val id=UUID.randomUUID().toString()
-        val staging=File(root,id);check(staging.mkdir())
-        var committed=false
-        try{
-            val expected=ScmCityPhase.entries.map{it.file}.toSet()
-            val found=mutableSetOf<String>()
-            val input=ctx.contentResolver.openInputStream(uri)?:error("Не удалось открыть пакет")
-            ZipInputStream(input.buffered()).use{zip->
-                while(true){
-                    ensureActive()
-                    val entry=zip.nextEntry?:break
-                    require(!entry.isDirectory&&entry.name in expected&&found.add(entry.name)){"Неверный состав пакета"}
-                    val f=File(staging,entry.name)
-                    var size=0L
-                    f.outputStream().buffered().use{out->
-                        val buf=ByteArray(32768)
-                        while(true){
-                            ensureActive()
-                            val n=zip.read(buf);if(n<0)break
-                            size+=n;require(size<=12L*1024*1024){"Видео слишком большое"};out.write(buf,0,n)
-                        }
-                    }
-                    zip.closeEntry()
-                    val ex=MediaExtractor()
-                    try{
-                        ex.setDataSource(f.path)
-                        require(ex.trackCount==1){"Видео должно быть без звука"}
-                        val track=ex.getTrackFormat(0)
-                        require(track.getString(MediaFormat.KEY_MIME)=="video/avc"){"Требуется MP4 H.264"}
-                        require(track.getInteger(MediaFormat.KEY_WIDTH) in 240..1920&&track.getInteger(MediaFormat.KEY_HEIGHT) in 240..1920)
-                        require(track.getLong(MediaFormat.KEY_DURATION) in 3000000L..30000000L){"Неверная длительность видео"}
-                    }finally{ex.release()}
-                }
-            }
-            require(found==expected){"В пакете должны быть четыре видео"}
-            ensureActive()
-            check(cityPrefs(ctx).edit().putString("pack",id).putBoolean("enabled",true).commit())
-            committed=true
-            root.listFiles()?.filter{it.isDirectory&&it.name!=id&&Regex("[a-f0-9-]{36}").matches(it.name)}?.forEach{it.deleteRecursively()}
-        }finally{if(!committed)staging.deleteRecursively()}
-    }
-}
-
 /** A single muted local decoder. TextureView stays behind Compose UI, unlike a separate SurfaceView window. */
 private class CityTexture(ctx:Context,private val clip:CityClip):TextureView(ctx),TextureView.SurfaceTextureListener{
     private var player:MediaPlayer?=null
@@ -206,10 +154,11 @@ private class CityTexture(ctx:Context,private val clip:CityClip):TextureView(ctx
         try{
             clip.bind(context,p)
             p.setSurface(output)
+            // Mute this player only. Do not change global media or radio volume.
             p.setVolume(0f,0f)
             p.isLooping=true
             p.setOnVideoSizeChangedListener{_,x,y->vw=x;vh=y;crop()}
-            p.setOnPreparedListener{ready->if(player===ready){prepared=true;vw=ready.videoWidth;vh=ready.videoHeight;crop();updatePlayback()}}
+            p.setOnPreparedListener{ready->if(player===ready){ready.setVolume(0f,0f);prepared=true;vw=ready.videoWidth;vh=ready.videoHeight;crop();updatePlayback()}}
             p.setOnInfoListener{mp,what,_->if(player===mp&&what==MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START){animate().alpha(1f).setDuration(450L).start();true}else false}
             p.setOnErrorListener{mp,_,_->if(player===mp){alpha=0f;releasePlayer()};true}
             p.prepareAsync()
@@ -245,22 +194,33 @@ private val cityPosters=android.util.LruCache<String,Bitmap>(4)
     val ctx=LocalContext.current
     val style=LocalScmStyle.current
     val cfg=cityConfig(ctx)
+    // Retire only old imported ZIP overrides, never the personal MP4 or APK assets.
+    LaunchedEffect(ctx){
+        withContext(Dispatchers.IO){
+            val p=cityPrefs(ctx)
+            if(p.contains("pack")){
+                if(p.edit().remove("pack").commit()){
+                    cityRoot(ctx).listFiles()?.filter{it.isDirectory&&Regex("[a-f0-9-]{36}").matches(it.name)}?.forEach{it.deleteRecursively()}
+                }
+            }
+        }
+    }
     var automatic by remember{mutableStateOf(currentCityPhase())}
     LaunchedEffect(Unit){while(true){automatic=currentCityPhase();delay(60000L-System.currentTimeMillis()%60000L)}}
     val phase=ScmCityPhase.entries.firstOrNull{it.name==cfg.phase}?:automatic
     if(!city){Box(modifier.background(style.background));return}
-    val clip=remember(ctx,cfg.pack,cfg.custom,phase,cfg.enabled){
-        if(cfg.enabled)personalVideo(ctx,cfg.custom)?:cityClip(ctx,cfg.pack,phase) else null
+    val clip=remember(ctx,cfg.custom,phase,cfg.enabled){
+        if(cfg.enabled)personalVideo(ctx,cfg.custom)?:cityClip(ctx,phase) else null
     }
     val posterPath="scm_city_photos/"+phase.file.replace(".mp4",".jpg")
     val posterKey=clip?.path?:posterPath
     var still by remember(posterKey){mutableStateOf<Bitmap?>(cityPosters.get(posterKey))}
-    LaunchedEffect(posterKey,cfg.pack){
+    LaunchedEffect(posterKey){
         val poster=cityPosters.get(posterKey)?:withContext(Dispatchers.IO){
             runCatching{
                 if(clip!=null)clip.poster(ctx)
                 else ctx.assets.open(posterPath).use{BitmapFactory.decodeStream(it)}
-            }.getOrNull()?:runCatching{cityClip(ctx,cfg.pack,phase)?.poster(ctx)}.getOrNull()
+            }.getOrNull()?:runCatching{cityClip(ctx,phase)?.poster(ctx)}.getOrNull()
         }
         if(poster!=null)cityPosters.put(posterKey,poster)
         still=poster
@@ -275,27 +235,12 @@ private val cityPosters=android.util.LruCache<String,Bitmap>(4)
     }
 }
 @Composable internal fun ScmCitySettings(){
-    val ctx=LocalContext.current;val scope=rememberCoroutineScope();val cfg=cityConfig(ctx);val p=remember(ctx){cityPrefs(ctx)}
-    var busy by remember{mutableStateOf(false)}
-    var message by remember{mutableStateOf("")}
-    var failed by remember{mutableStateOf(false)}
-    val available=remember(cfg.pack){ScmCityPhase.entries.all{cityClip(ctx,cfg.pack,it)!=null}}
-    val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
-        if(uri!=null&&!busy)scope.launch{
-            busy=true;message="";failed=false
-            try{importCityPack(ctx.applicationContext,uri);message="Четыре видео сохранены на устройстве"}
-            catch(e:CancellationException){throw e}
-            catch(e:Exception){message=e.message?.take(100)?:"Не удалось импортировать видео";failed=true}
-            finally{busy=false}
-        }
-    }
+    val ctx=LocalContext.current
+    val cfg=cityConfig(ctx)
+    val p=remember(ctx){cityPrefs(ctx)}
     ScmSection("Фон приложения SCM","Рассвет, день, закат и ночь по времени Москвы. Чат сохраняет отдельную тему.")
     ScmSettingSwitch("Видеофон",if(cfg.enabled)"Видео SCM или личное видео" else "Четыре статичных городских фото",cfg.enabled){p.edit().putBoolean("enabled",it).apply()}
-    if(cfg.enabled){
-        ScmButton({picker.launch(arrayOf("application/zip","application/x-zip-compressed","application/octet-stream"))},Modifier.fillMaxWidth(),!busy){Text(scmTr(if(available)"Заменить пакет видео" else "Импортировать пакет видео"))}
-        if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
-        if(message.isNotBlank())ScmBanner(message,failed)
-    }
+    ScmPersonalVideoSettings()
     Text("Текущий фон: "+(if(cfg.enabled&&personalVideo(ctx,cfg.custom)!=null)"Личное видео" else (ScmCityPhase.entries.firstOrNull{it.name==cfg.phase}?:currentCityPhase()).label),style=MaterialTheme.typography.titleSmall,color=MaterialTheme.colorScheme.secondary)
         val modes=listOf("auto" to "Автоматически")+ScmCityPhase.entries.map{it.name to it.label}
         modes.forEach{(value,label)->
@@ -341,7 +286,7 @@ private val cityPosters=android.util.LruCache<String,Bitmap>(4)
             }},Modifier.fillMaxWidth(),!busy){Text("Удалить личное видео")}
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(message.isNotBlank())ScmBanner(message,failed)
-            Text("MP4 H.264 · 1–120 секунд · до 100 МБ · без воспроизведения звука",style=MaterialTheme.typography.bodySmall)
+            Text("MP4 H.264 · 1–120 секунд · до 100 МБ · звук видео автоматически отключён",style=MaterialTheme.typography.bodySmall)
         }
     }
 }

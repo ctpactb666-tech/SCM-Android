@@ -18,6 +18,7 @@ case "$2" in
   floatingNavigationAndBurger) screenshot=15-floating-navigation.png ;;
   cityWallpaperNeverEntersChat) screenshot=19-chat-independent-background.png ;;
   viewportTransitionRetainsContent) screenshot=20-viewport-transition.png ;;
+  wallpaperSettingsUseSingleVideoNotZip) screenshot=21-single-video-settings.png ;;
   *) exit 2 ;;
 esac
 mkdir -p ui-audit
