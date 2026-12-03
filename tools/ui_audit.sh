@@ -16,6 +16,7 @@ case "$2" in
   staffModesSeparate) screenshot=10-staff-modes.png ;;
   overlayDemoLocalOnlyAndControls) screenshot=overlay-test-panel.png ;;
   floatingNavigationAndBurger) screenshot=15-floating-navigation.png ;;
+  cityWallpaperNeverEntersChat) screenshot=19-chat-independent-background.png ;;
   *) exit 2 ;;
 esac
 mkdir -p ui-audit
