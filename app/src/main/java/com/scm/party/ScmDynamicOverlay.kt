@@ -618,7 +618,7 @@ internal class ScmDynamicOverlay:Service(){
             }
             area.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(4)})
         }
-        area.addView(label("Просмотр статусов. Проверка чеков и решения — в приложении SCM.",11f,dim))
+        area.addView(label("Новые чеки открываются сразу для проверки в SCM Party.",11f,dim))
         area.addView(button("Открыть SCM Party"){
             packageManager.getLaunchIntentForPackage(packageName)?.let{startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}
             closePanel(true)
@@ -734,8 +734,8 @@ internal class ScmDynamicOverlay:Service(){
         try{
             if(!expanded||!staff||tab!=selected||slot!=selectedSlot)return
             when(selected){
-                "roster"->{val value=goldAction(token,"collections","shortlist",json("slot" to selectedSlot));if(expanded&&staff&&tab==selected&&slot==selectedSlot&&roster?.toString()!=value.toString()){roster=value;render();if(expectedRound.isNotBlank()&&value.str("status")=="active"&&value.str("round")==expectedRound){GoldOverlayAuto.markOpened(this,actor,selectedSlot,expectedRound);expectedRound=""}}}
-                "applications"->{val value=goldAction(token,"receipts","applications").rows("tasks");if(expanded&&staff&&tab==selected&&applications?.toString()!=value.toString()){applications=value;render()}}
+                "roster"->{val value=goldAction(token,"collections","shortlist",json("slot" to selectedSlot));if(expanded&&staff&&tab==selected&&slot==selectedSlot&&(error.isNotBlank()||roster?.toString()!=value.toString())){error="";roster=value;render();if(expectedRound.isNotBlank()&&value.str("status")=="active"&&value.str("round")==expectedRound){GoldOverlayAuto.markOpened(this,actor,selectedSlot,expectedRound);expectedRound=""}}}
+                "applications"->{val value=goldAction(token,"receipts","applications").rows("tasks");if(expanded&&staff&&tab==selected&&(error.isNotBlank()||applications?.toString()!=value.toString())){error="";applications=value;render()}}
                 "chat"->{val value=goldAction(token,"chat","messages",json("room" to "scm","limit" to 30)).rows("messages");lastChatRefresh=android.os.SystemClock.elapsedRealtime();if(expanded&&staff&&tab==selected){if(error.isNotBlank()){error="";messages=value;render()}else if(messages.toString()!=value.toString()){messages=value;refreshChatMessages()}}}
             }
         }catch(e:CancellationException){throw e}catch(e:ApiError){if(e.status==401||e.status==403)restrict()else{error=goldError(e);if(expanded)render()}}catch(e:Exception){error=goldError(e);if(expanded)render()}finally{loading.unlock()}
