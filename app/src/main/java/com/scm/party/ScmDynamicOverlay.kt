@@ -67,6 +67,8 @@ internal class ScmDynamicOverlay:Service(){
     private var mutedTarget=""
     private var slot=1
     private var roster:JSONObject?=null
+    private var applications:List<JSONObject>?=null
+    private var applicationFilter=0
     private var messages=emptyList<JSONObject>()
     private var messageInput:EditText?=null
     private var error=""
@@ -124,7 +126,7 @@ internal class ScmDynamicOverlay:Service(){
                     val nextRole=identity.str("role")
                     val changedRole=role!=nextRole||!verified
                     actor=uid;role=nextRole;verified=true
-                    if(!staff){roster=null;messages=emptyList();if(tab in listOf("chat","roster"))tab="radio"}
+                    if(!staff){roster=null;applications=null;messages=emptyList();if(tab in listOf("chat","roster","applications"))tab="radio"}
                     if(initial){
                         volume=prefs.getInt("volume_$actor",75).coerceIn(0,100);size=prefs.getInt("size_$actor",42).coerceIn(32,64);alphaPercent=prefs.getInt("alpha_$actor",90).coerceIn(25,100);panelAlpha=prefs.getInt("panel_alpha_$actor",96).coerceIn(65,100);panelWidth=prefs.getInt("panel_width_$actor",100).coerceIn(70,100);panelHeight=prefs.getInt("panel_height_$actor",100).coerceIn(70,100);loadPosition()
                         engine=ScmPttEngine(this@ScmDynamicOverlay,token,scope,::radioChanged){stopSelf()}.also{it.volume(volume)}
@@ -136,11 +138,11 @@ internal class ScmDynamicOverlay:Service(){
             stopSelf()
         }
         dataJob=scope.launch{
-            while(isActive){delay(4000);if(!valid()){stopSelf();break};if(expanded&&staff&&tab in listOf("roster","chat"))loadData()}
+            while(isActive){delay(4000);if(!valid()){stopSelf();break};if(expanded&&staff&&tab in listOf("roster","chat","applications"))loadData()}
         }
         return START_NOT_STICKY
     }
-    private fun restrict(){verified=false;role="user";roster=null;messages=emptyList();if(tab in listOf("chat","roster"))tab="radio";if(expanded)render()}
+    private fun restrict(){verified=false;role="user";roster=null;applications=null;messages=emptyList();if(tab in listOf("chat","roster","applications"))tab="radio";if(expanded)render()}
     private fun safeBounds():Rect{
         if(Build.VERSION.SDK_INT>=30){
             val m=wm.currentWindowMetrics
@@ -189,7 +191,7 @@ internal class ScmDynamicOverlay:Service(){
     private fun divider(parent:LinearLayout){parent.addView(View(this).apply{setBackgroundColor(0xFF355141.toInt())},LinearLayout.LayoutParams(-1,dp(1)).apply{topMargin=dp(5);bottomMargin=dp(5)})}
     private fun navItem(key:String,name:String):LinearLayout{
         val selected=tab==key;val tint=if(selected)emerald else gold
-        val res=when(key){"radio"->R.drawable.ic_scm_radio_mic;"roster"->R.drawable.ic_scm_calendar;"chat"->R.drawable.ic_scm_chat;"identity"->R.drawable.ic_scm_lock;else->R.drawable.ic_scm_settings}
+        val res=when(key){"radio"->R.drawable.ic_scm_radio_mic;"roster"->R.drawable.ic_scm_calendar;"applications"->R.drawable.ic_scm_receipt;"chat"->R.drawable.ic_scm_chat;"identity"->R.drawable.ic_scm_lock;else->R.drawable.ic_scm_settings}
         return row().apply{
             gravity=Gravity.CENTER;orientation=LinearLayout.HORIZONTAL;setPadding(dp(3),dp(4),dp(3),dp(4));background=shape(if(selected)0xFF145637.toInt() else 0xFF111C17.toInt(),7,if(selected)0xFF367D54.toInt() else 0xFF29382D.toInt());contentDescription=name;isClickable=true;isFocusable=true
             addView(iconView(res,15,tint));addView(label(name,10f,tint).apply{gravity=Gravity.CENTER;setPadding(dp(3),0,0,0);maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
@@ -304,14 +306,14 @@ internal class ScmDynamicOverlay:Service(){
     }
     private fun closePanel(animate:Boolean=false){
         adjustingVolume=false;deferredRadioRender=false
-        val old=panel?:return;expanded=false;panel=null;panelParams=null;messageInput=null;bodyScroll=null;speakerStatus=null;connectionLabel=null;renderedTab="";renderedRadioKey="";scrollPosition=0;mutedTarget="";roster=null;messages=emptyList()
+        val old=panel?:return;expanded=false;panel=null;panelParams=null;messageInput=null;bodyScroll=null;speakerStatus=null;connectionLabel=null;renderedTab="";renderedRadioKey="";scrollPosition=0;mutedTarget="";roster=null;applications=null;messages=emptyList()
         handle?.invalidate();placePtt();updateBadge()
         if(animate){closingPanel=old;old.animate().alpha(0f).translationX(if(edge=="left")-dp(35).toFloat() else if(edge=="right")dp(35).toFloat() else 0f).translationY(if(edge=="top")-dp(35).toFloat() else if(edge=="bottom")dp(35).toFloat() else 0f).setDuration(150).withEndAction{runCatching{wm.removeViewImmediate(old)};if(closingPanel===old)closingPanel=null}.start()}else runCatching{wm.removeViewImmediate(old)}
     }
-    private fun select(name:String){if(name in listOf("chat","roster")&&!staff)return;if(name!="radio")engine?.cancelTest();tab=name;error="";scrollPosition=0;mutedTarget="";positionPanel();render();scope.launch{loadData()}}
+    private fun select(name:String){if(name in listOf("chat","roster","applications")&&!staff)return;if(name!="radio")engine?.cancelTest();tab=name;error="";scrollPosition=0;mutedTarget="";positionPanel();render();scope.launch{loadData()}}
     private fun render(){
         val root=panel?:return
-        if(!staff&&tab in listOf("chat","roster"))tab="radio"
+        if(!staff&&tab in listOf("chat","roster","applications"))tab="radio"
         val draft=messageInput?.text?.toString().orEmpty()
         val testing=engine?.testMode==true
         if(renderedTab==tab&&renderedTest==testing)scrollPosition=bodyScroll?.scrollY?:scrollPosition else scrollPosition=0
@@ -321,19 +323,20 @@ internal class ScmDynamicOverlay:Service(){
         val wide=edge in listOf("top","bottom") || (panelParams?.width?:0)<dp(310)
         val nav=if(wide)row()else column()
         val tabs=mutableListOf("radio" to "Рация","settings" to "Настройки")
-        if(staff){tabs.add(1,"roster" to "Сборы");tabs.add(2,"chat" to "Чат")}
+        if(staff){tabs.add(1,"roster" to "Сборы");tabs.add(2,"applications" to "Заявки");tabs.add(3,"chat" to "Чат")}
         tabs.add(tabs.lastIndex,"identity" to "Доступ")
         tabs.forEach{(key,name)->nav.addView(navItem(key,name).apply{if(wide&&(panelParams?.width?:0)<dp(425)){orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER}},if(wide)LinearLayout.LayoutParams(0,dp(42),1f).apply{rightMargin=dp(2)}else LinearLayout.LayoutParams(-1,dp(36)).apply{bottomMargin=dp(4)})}
         val area=column()
         if(wide){root.addView(nav);space(root,5)}
         val sc=ScrollView(this).apply{isFillViewport=false;clipToPadding=true;isVerticalScrollBarEnabled=true};bodyScroll=sc;sc.addView(area)
-        if(wide)root.addView(sc,LinearLayout.LayoutParams(-1,0,1f))else{val split=row();val navParams=LinearLayout.LayoutParams(dp(92),-1).apply{if(edge=="right")leftMargin=dp(5)else rightMargin=dp(5)};if(edge=="right"){split.addView(sc,LinearLayout.LayoutParams(0,-1,1f));split.addView(nav,navParams)}else{split.addView(nav,navParams);split.addView(sc,LinearLayout.LayoutParams(0,-1,1f))};root.addView(split,LinearLayout.LayoutParams(-1,0,1f))}
+        if(wide)root.addView(sc,LinearLayout.LayoutParams(-1,0,1f))else{val split=row();val navParams=LinearLayout.LayoutParams(dp(92),-1).apply{if(edge=="right")leftMargin=dp(5)else rightMargin=dp(5)};val navScroll=ScrollView(this).apply{isFillViewport=false;isVerticalScrollBarEnabled=false;addView(nav)};if(edge=="right"){split.addView(sc,LinearLayout.LayoutParams(0,-1,1f));split.addView(navScroll,navParams)}else{split.addView(navScroll,navParams);split.addView(sc,LinearLayout.LayoutParams(0,-1,1f))};root.addView(split,LinearLayout.LayoutParams(-1,0,1f))}
         if(error.isNotBlank())area.addView(label(error,12f,0xFFFFB4AC.toInt()))
         when(tab){
             "radio"->renderRadio(area)
             "settings"->renderSettings(area)
             "identity"->renderIdentity(area)
             "roster"->if(staff)renderRoster(area)
+            "applications"->if(staff)renderApplications(area)
             "chat"->if(staff)renderChat(area,draft)
         }
         if(tab=="radio" && (panelParams?.height?:0)>=dp(210)){
@@ -418,6 +421,33 @@ internal class ScmDynamicOverlay:Service(){
         area.addView(label("Перетащите выступ SCM к любому краю экрана.",12f,dim))
         area.addView(button("Сбросить положение"){edge="top";along=.5f;px=.88f;py=.72f;savePosition();dockHandle();placePtt();positionPanel()})
     }
+    private fun renderApplications(area:LinearLayout){
+        val title=row();title.addView(iconView(R.drawable.ic_scm_receipt,20,gold));title.addView(label("Заявки на сборы",14f,gold).apply{typeface=Typeface.DEFAULT_BOLD});area.addView(title)
+        val filters=row()
+        listOf("Все","Новые","Принятые","Отказ").forEachIndexed{i,name->
+            filters.addView(button(name){applicationFilter=i;render()}.apply{if(i==applicationFilter){setTextColor(emerald);background=shape(0xFF145637.toInt(),7,emerald)}},LinearLayout.LayoutParams(0,dp(34),1f).apply{rightMargin=dp(2)})
+        }
+        area.addView(filters);space(area)
+        val data=applications
+        if(data==null){area.addView(label("Загрузка заявок…",12f,dim));return}
+        area.addView(label("Всего: "+data.size+" · Новых: "+data.count{it.str("status")=="pending"},11f,emerald))
+        val filtered=data.filter{applicationFilter==0||it.str("status")==listOf("","pending","approved","rejected")[applicationFilter]}
+        if(filtered.isEmpty())area.addView(label("Нет заявок в этой категории",12f,dim))
+        for(item in filtered){
+            val state=item.str("status")
+            val tint=when(state){"approved"->emerald;"rejected"->0xFFFFB4AC.toInt();else->gold}
+            val card=column().apply{background=shape(0xFF14251C.toInt(),8,0xFF344A3B.toInt());setPadding(dp(6),dp(4),dp(6),dp(4))}
+            val top=row();top.addView(iconView(R.drawable.ic_scm_profile,20,gold));top.addView(label(item.str("nickname").ifBlank{item.str("nick")}.ifBlank{"Участник"},12f,textColor),LinearLayout.LayoutParams(0,-2,1f));top.addView(label(when(state){"approved"->"Принята";"rejected"->"Отклонена";"pending"->"Новая";else->"На проверке"},10f,tint));card.addView(top)
+            card.addView(label("Сбор №"+item.optInt("slot"),11f,dim))
+            if(item.str("reviewer_name").isNotBlank())card.addView(label("Проверил: "+item.str("reviewer_name"),11f,textColor))
+            area.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(4)})
+        }
+        area.addView(label("Просмотр статусов. Проверка чеков и решения — в приложении SCM.",11f,dim))
+        area.addView(button("Открыть SCM Party"){
+            packageManager.getLaunchIntentForPackage(packageName)?.let{startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}
+            closePanel(true)
+        })
+    }
     private fun renderRoster(area:LinearLayout){
         val title=row();title.addView(iconView(R.drawable.ic_scm_calendar,20,gold));title.addView(label("Списки участников",13f,gold).apply{typeface=Typeface.DEFAULT_BOLD});area.addView(title)
         val slots=row()
@@ -482,6 +512,7 @@ internal class ScmDynamicOverlay:Service(){
         try{
             when(selected){
                 "roster"->{val value=goldAction(token,"collections","shortlist",json("slot" to selectedSlot));if(expanded&&staff&&tab==selected&&slot==selectedSlot&&roster?.toString()!=value.toString()){roster=value;render();if(expectedRound.isNotBlank()&&value.str("status")=="active"&&value.str("round")==expectedRound){GoldOverlayAuto.markOpened(this,actor,selectedSlot,expectedRound);expectedRound=""}}}
+                "applications"->{val value=goldAction(token,"receipts","applications").rows("tasks");if(expanded&&staff&&tab==selected&&applications?.toString()!=value.toString()){applications=value;render()}}
                 "chat"->{if(messageInput?.hasFocus()==true)return;val value=goldAction(token,"chat","messages",json("room" to "scm","limit" to 30)).rows("messages");if(expanded&&staff&&tab==selected&&messages.toString()!=value.toString()){messages=value;render()}}
             }
         }catch(e:CancellationException){throw e}catch(e:ApiError){if(e.status==401||e.status==403)restrict()else{error=goldError(e);if(expanded)render()}}catch(e:Exception){error=goldError(e);if(expanded)render()}finally{loading.unlock()}
