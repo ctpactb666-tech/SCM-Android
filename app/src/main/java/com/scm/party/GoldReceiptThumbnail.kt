@@ -1,0 +1,74 @@
+package com.scm.party
+
+import android.graphics.Bitmap
+import android.util.LruCache
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import org.json.JSONObject
+
+internal fun applicationMediaArgs(row:JSONObject)=json(
+    "slot" to row.optInt("slot"),"round" to row.str("round"),"uid" to row.optLong("uid"),
+    "decision_id" to row.optLong("decision_id"),"topup_id" to row.optLong("topup_id"),
+    "view_token" to row.str("view_token"))
+
+private val thumbnailPermit=Semaphore(1)
+
+@Composable internal fun GoldReceiptThumbnail(row:JSONObject,token:String?,cache:LruCache<String,Bitmap>?,enabled:Boolean,onOpen:()->Unit){
+    val ctx=LocalContext.current
+    val args=applicationMediaArgs(row)
+    val key=args.toString()
+    val eligible=token!=null&&cache!=null&&row.optBoolean("has_receipt")&&!row.optBoolean("legacy")&&row.str("view_token").matches(Regex("[a-f0-9]{64}"))
+    var visible by remember{mutableStateOf(false)}
+    var preview by remember(token,key){mutableStateOf<Bitmap?>(null)}
+    var loading by remember(token,key){mutableStateOf(false)}
+    LaunchedEffect(token,key,visible,enabled,eligible){
+        if(!visible){preview=null;loading=false;return@LaunchedEffect}
+        if(!eligible||!enabled)return@LaunchedEffect
+        val stored=cache?.get(key)
+        if(stored!=null){preview=stored;return@LaunchedEffect}
+        loading=true
+        try{
+            thumbnailPermit.withPermit{
+                val existing=cache?.get(key)
+                if(existing!=null){preview=existing;return@withPermit}
+                val res=goldHttp("/receipts/application_media",token,args,max=20*1024*1024,connectMs=6000,readMs=30000)
+                val page=renderReceipt(ctx,ReceiptBytes(res.bytes,res.mime),0,thumbnail=true)
+                cache?.put(key,page.image)
+                preview=page.image
+            }
+        }catch(e:CancellationException){throw e}catch(_:Exception){/* keep document icon; full preview remains available */}
+        finally{loading=false}
+    }
+    val shape=RoundedCornerShape(9.dp)
+    Box(Modifier.width(90.dp).height(112.dp).onGloballyPositioned{coordinates->
+        val bounds=coordinates.boundsInWindow()
+        visible=bounds.width>1f&&bounds.height>1f
+    }.clip(shape).background(MaterialTheme.colorScheme.surfaceVariant).border(1.dp,MaterialTheme.colorScheme.secondary.copy(alpha=.6f),shape).clickable(enabled=enabled,onClick=onOpen),
+        contentAlignment=Alignment.Center){
+        val bitmap=preview
+        if(bitmap!=null)Image(bitmap.asImageBitmap(),"Миниатюра чека",Modifier.fillMaxSize().padding(3.dp),contentScale=ContentScale.Fit)
+        else if(loading)CircularProgressIndicator(Modifier.size(24.dp),strokeWidth=2.dp)
+        else ScmGoldMedallion(if(row.str("role")=="ruby")R.drawable.ic_scm_diamond else R.drawable.ic_scm_receipt,diameter=40)
+        Surface(Modifier.align(Alignment.BottomEnd).padding(3.dp),shape=RoundedCornerShape(7.dp),color=MaterialTheme.colorScheme.surface.copy(alpha=.94f)){
+            Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_scm_eye),"Открыть чек",Modifier.padding(5.dp).size(18.dp),tint=MaterialTheme.colorScheme.secondary)
+        }
+    }
+}
