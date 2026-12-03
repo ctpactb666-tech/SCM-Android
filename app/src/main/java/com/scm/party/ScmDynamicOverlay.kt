@@ -300,12 +300,12 @@ internal class ScmDynamicOverlay:Service(){
     }
     private fun space(parent:LinearLayout,height:Int=5){parent.addView(View(this),LinearLayout.LayoutParams(-1,dp(height)))}
     private fun divider(parent:LinearLayout){parent.addView(View(this).apply{setBackgroundColor(0xFF355141.toInt())},LinearLayout.LayoutParams(-1,dp(1)).apply{topMargin=dp(5);bottomMargin=dp(5)})}
-    private fun navItem(key:String,name:String):LinearLayout{
+    private fun navItem(key:String,name:String,stacked:Boolean=false):LinearLayout{
         val selected=tab==key;val tint=if(selected)emerald else gold
         val res=when(key){"radio"->R.drawable.ic_scm_radio_mic;"roster"->R.drawable.ic_scm_calendar;"applications"->R.drawable.ic_scm_receipt;"chat"->R.drawable.ic_scm_chat;"identity"->R.drawable.ic_scm_lock;else->R.drawable.ic_scm_settings}
         return row().apply{
-            gravity=Gravity.CENTER;orientation=LinearLayout.HORIZONTAL;setPadding(dp(3),dp(4),dp(3),dp(4));background=shape(if(selected)0xFF145637.toInt() else 0xFF111C17.toInt(),7,if(selected)0xFF367D54.toInt() else 0xFF29382D.toInt());contentDescription=name;isClickable=true;isFocusable=true
-            addView(iconView(res,15,tint));addView(label(name,10f,tint).apply{gravity=Gravity.CENTER;setPadding(dp(3),0,0,0);maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
+            gravity=Gravity.CENTER;orientation=if(stacked)LinearLayout.VERTICAL else LinearLayout.HORIZONTAL;setPadding(dp(3),dp(3),dp(3),dp(3));background=shape(if(selected)0xFF145637.toInt() else 0xFF111C17.toInt(),7,if(selected)0xFF367D54.toInt() else 0xFF29382D.toInt());contentDescription=name;isClickable=true;isFocusable=true
+            addView(iconView(res,if(stacked)17 else 15,tint));addView(label(name,10f,tint).apply{gravity=Gravity.CENTER;setPadding(if(stacked)0 else dp(3),if(stacked)dp(1) else 0,0,0);maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
             setOnClickListener{select(key)}
         }
     }
@@ -392,7 +392,8 @@ internal class ScmDynamicOverlay:Service(){
         speakerStatus?.text=if(e?.speaker?.isNotBlank()==true)"Говорит: "+e.speaker else e?.status.orEmpty()
         connectionLabel?.apply{text=if(e?.connected==true)"● Рация онлайн" else "○ Рация офлайн";setTextColor(if(e?.connected==true)emerald else dim)}
         updateBadge()
-        val key=listOf(e?.connected,e?.status,e?.active,e?.speakerId,e?.mic,e?.sound,e?.testMode,e?.testStatus,e?.members?.joinToString()).joinToString("|")
+        val memberKey=e?.members?.sortedBy{it.str("user_id")}?.map{m->listOf(m.str("user_id"),m.str("name"),m.str("role"),m.optBoolean("mic_enabled",true),m.optLong("muted_until")>System.currentTimeMillis()/1000)}
+        val key=listOf(e?.connected,e?.status,e?.active,e?.speakerId,e?.mic,e?.sound,e?.testMode,e?.testStatus,memberKey).joinToString("|")
         if(expanded&&tab=="radio"&&key!=renderedRadioKey){renderedRadioKey=key;if(adjustingVolume)deferredRadioRender=true else render()}
     }
     private fun openPanel(){
@@ -451,7 +452,7 @@ internal class ScmDynamicOverlay:Service(){
             if(splitRows){
                 tabs.chunked((tabs.size+1)/2).forEach{group->
                     val strip=row()
-                    group.forEach{(key,name)->strip.addView(navItem(key,name),LinearLayout.LayoutParams(0,dp(38),1f).apply{rightMargin=dp(3)})}
+                    group.forEach{(key,name)->strip.addView(navItem(key,name,true),LinearLayout.LayoutParams(0,dp(42),1f).apply{rightMargin=dp(3)})}
                     nav.addView(strip);space(nav,3)
                 }
             }else{
@@ -459,9 +460,9 @@ internal class ScmDynamicOverlay:Service(){
                 val horizontal=HorizontalScrollView(this).apply{isHorizontalScrollBarEnabled=false;isFillViewport=true}
                 var active:View?=null
                 tabs.forEach{(key,name)->
-                    val item=navItem(key,name)
+                    val item=navItem(key,name,true)
                     if(key==tab)active=item
-                    strip.addView(item,if(navRows==1)LinearLayout.LayoutParams(0,dp(38),1f) else LinearLayout.LayoutParams(dp(80),dp(38)))
+                    strip.addView(item,if(navRows==1)LinearLayout.LayoutParams(0,dp(42),1f) else LinearLayout.LayoutParams(dp(80),dp(42)))
                 }
                 horizontal.addView(strip);nav.addView(horizontal)
                 horizontal.post{active?.let{horizontal.scrollTo((it.left-horizontal.width/2+it.width/2).coerceAtLeast(0),0)}}
@@ -501,15 +502,16 @@ internal class ScmDynamicOverlay:Service(){
             area.addView(test);space(area)
         }
         area.addView(label("Участники эфира · "+e.members.size,12f,gold))
-        for(m in e.members.sortedByDescending{it.str("user_id")==e.speakerId}){
+        for(m in e.members.sortedWith(compareBy<JSONObject>{it.str("name").lowercase(java.util.Locale.ROOT)}.thenBy{it.str("user_id")})){
             val uid=m.str("user_id");val muted=m.optLong("muted_until")>System.currentTimeMillis()/1000
             val talking=uid==e.speakerId&&uid.isNotBlank()
             val state=when{muted->"Заглушён";talking->"Говорит";!m.optBoolean("mic_enabled",true)->"Микрофон выключен";else->"Слушает"}
             val r=row().apply{background=shape(if(talking)0xFF173B27.toInt() else if(muted)0xFF2D1C19.toInt() else 0xFF101D16.toInt(),9,if(talking)0xFF3E8D58.toInt() else if(muted)0xFF95665B.toInt() else 0xFF25392D.toInt());setPadding(dp(5),dp(3),dp(5),dp(3));minimumHeight=dp(42)}
-            r.addView(iconView(R.drawable.ic_scm_profile,21,if(talking)emerald else gold))
+            r.addView(iconView(when(m.str("role")){"superadmin"->R.drawable.ic_scm_crown;"admin"->R.drawable.ic_scm_staff;else->R.drawable.ic_scm_profile},21,if(talking)emerald else gold))
             val who=column()
-            who.addView(label((if(m.str("role")=="superadmin")"♛ " else "")+m.str("name"),12f,if(talking)emerald else textColor).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
-            who.addView(label(state,11f,if(talking)emerald else if(muted)0xFFFFB4AC.toInt() else dim))
+            who.addView(label(m.str("name"),12f,if(talking)emerald else textColor).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
+            val staffLabel=when(m.str("role")){"superadmin"->"Администратор";"admin"->"Модератор";else->""}
+            who.addView(label(listOf(staffLabel,state).filter{it.isNotBlank()}.joinToString(" · "),11f,if(talking)emerald else if(muted)0xFFFFB4AC.toInt() else dim))
             r.addView(who,LinearLayout.LayoutParams(0,-2,1f))
             if(talking)r.addView(VoiceMeter().apply{contentDescription="Уровень голоса"},LinearLayout.LayoutParams(dp(35),dp(22)))
             val canModerate=staff&&uid.isNotBlank()&&uid!=actor.toString()&&m.str("role")!="superadmin"&&(role=="superadmin"||m.str("role")!="admin")
@@ -549,7 +551,7 @@ internal class ScmDynamicOverlay:Service(){
         val controls=row().apply{gravity=Gravity.CENTER_VERTICAL}
         val mic=Switch(this).apply{isChecked=e.mic;contentDescription="Микрофон";thumbTintList=ColorStateList.valueOf(emerald);setOnCheckedChangeListener{_,v->e.mic(v)}}
         controls.addView(iconView(R.drawable.ic_scm_radio_mic,19,if(e.mic)emerald else dim));controls.addView(mic)
-        controls.addView(iconView(R.drawable.ic_scm_sound,18,if(e.sound)gold else dim).apply{contentDescription=if(e.sound)"Выключить звук" else "Включить звук";isClickable=true;setOnClickListener{e.sound(!e.sound)}})
+        controls.addView(iconView(R.drawable.ic_scm_sound,32,if(e.sound)gold else dim).apply{setPadding(dp(6),dp(6),dp(6),dp(6));contentDescription=if(e.sound)"Выключить звук" else "Включить звук";isClickable=true;setOnClickListener{e.sound(!e.sound)}})
         val percent=label("$volume%",10f,gold)
         val seek=SeekBar(this).apply{max=100;progress=volume;contentDescription="Громкость";progressTintList=ColorStateList.valueOf(emerald);thumbTintList=ColorStateList.valueOf(emerald)}
         seek.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
@@ -603,6 +605,17 @@ internal class ScmDynamicOverlay:Service(){
             card.addView(label("Сбор №"+item.optInt("slot")+" · "+roleLabel(item.str("role")),11f,dim))
             if(item.str("tag").isNotBlank())card.addView(label("Тег: "+item.str("tag"),11f,dim))
             if(item.str("reviewer_name").isNotBlank())card.addView(label("Проверил: "+item.str("reviewer_name"),11f,textColor))
+            val target=staffApplicationTarget(item)
+            if(state=="pending"&&target.uid!=0L&&target.slot in 1..2&&target.eventId.startsWith("staff_receipt:")){
+                card.addView(button("Открыть чек"){
+                    if(staff){
+                        val intent=Intent(this,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                            .putExtra("scm_notice_kind","staff_receipt").putExtra("scm_staff_receipt",true).putExtra(ScmNotifications.EXTRA_SLOT,target.slot)
+                            .putExtra("scm_target_uid",target.uid).putExtra("scm_topup_id",target.topupId).putExtra("scm_staff_event",target.eventId)
+                        startActivity(intent);closePanel(true)
+                    }
+                },LinearLayout.LayoutParams(-1,dp(36)))
+            }
             area.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(4)})
         }
         area.addView(label("Просмотр статусов. Проверка чеков и решения — в приложении SCM.",11f,dim))
