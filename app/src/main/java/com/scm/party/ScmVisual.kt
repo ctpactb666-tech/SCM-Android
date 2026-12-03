@@ -184,7 +184,10 @@ private fun scmMoscowMinute():Int{
 
 @Composable internal fun ScmGoldMedallion(icon:Int, modifier:Modifier=Modifier, diameter:Int=48){
     val shape=RoundedCornerShape(50)
-    Box(modifier.size(diameter.dp).clip(shape).background(Brush.radialGradient(listOf(Color(0xFF254B2E),EmeraldBlack))).border(1.dp,metalEdge(),shape),contentAlignment=Alignment.Center){
+    val style=LocalScmStyle.current
+    val brush=if(style==ScmStyle.EMERALD)Brush.radialGradient(listOf(Color(0xFF254B2E),EmeraldBlack))else Brush.radialGradient(listOf(style.panel,style.background))
+    val edge=if(style==ScmStyle.EMERALD)metalEdge()else Brush.linearGradient(listOf(style.accent.copy(alpha=.65f),style.accent.copy(alpha=.35f)))
+    Box(modifier.size(diameter.dp).clip(shape).background(brush).border(1.dp,edge,shape),contentAlignment=Alignment.Center){
         ScmGlyph(icon,Modifier.size((diameter*.56f).dp))
     }
 }
@@ -207,14 +210,15 @@ internal data class ScmTileSpec(val title:String,val subtitle:String,val icon:In
 @Composable internal fun ScmTileGrid(tiles:List<ScmTileSpec>,dense:Boolean=false){
     BoxWithConstraints(Modifier.fillMaxWidth()){
         val fontScale=LocalDensity.current.fontScale
+        val style=LocalScmStyle.current
         val columns=if(maxWidth>=680.dp&&fontScale<=1.15f)3 else if(maxWidth>=270.dp&&fontScale<=1.3f)2 else 1
         Column(verticalArrangement=Arrangement.spacedBy(9.dp)){
             tiles.chunked(columns).forEach{group->Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(9.dp)){
                 group.forEach{tile->
                     val source=remember{MutableInteractionSource()}
-                    Surface(onClick=tile.action,interactionSource=source,modifier=Modifier.weight(1f).fillMaxHeight().then(scmPress(source)).heightIn(min=if(dense)76.dp else 96.dp).shadow(3.dp,MaterialTheme.shapes.medium).border(1.dp,metalEdge(),MaterialTheme.shapes.medium),shape=MaterialTheme.shapes.medium,color=if(LocalScmStyle.current==ScmStyle.EMERALD)EmeraldBlack else MaterialTheme.colorScheme.surface,contentColor=MaterialTheme.colorScheme.onSurface){
-                        Column(Modifier.fillMaxWidth().fillMaxHeight().heightIn(min=if(dense)76.dp else 96.dp).background(emeraldFill()).scmPanelLight().padding(if(dense)7.dp else 11.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp,Alignment.CenterVertically)){
-                            Box(Modifier.size(if(dense)34.dp else 46.dp).background(Brush.radialGradient(listOf(Color(0x55F6C34C),Color.Transparent))),contentAlignment=Alignment.Center){ScmGlyph(tile.icon,Modifier.size(if(dense)30.dp else 38.dp))}
+                    Surface(onClick=tile.action,interactionSource=source,modifier=Modifier.weight(1f).fillMaxHeight().then(scmPress(source)).heightIn(min=if(dense)76.dp else 96.dp).shadow(2.dp,MaterialTheme.shapes.medium).border(1.dp,if(style==ScmStyle.EMERALD)metalEdge()else Brush.linearGradient(listOf(style.accent.copy(alpha=.6f),style.accent.copy(alpha=.25f))),MaterialTheme.shapes.medium),shape=MaterialTheme.shapes.medium,color=if(LocalScmStyle.current==ScmStyle.EMERALD)EmeraldBlack else MaterialTheme.colorScheme.surface,contentColor=MaterialTheme.colorScheme.onSurface){
+                        Column(Modifier.fillMaxWidth().fillMaxHeight().heightIn(min=if(dense)76.dp else 96.dp).then(if(style==ScmStyle.EMERALD)Modifier.background(emeraldFill()).scmPanelLight()else Modifier.background(style.panel)).padding(if(dense)7.dp else 11.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp,Alignment.CenterVertically)){
+                            Box(Modifier.size(if(dense)34.dp else 46.dp).background(Brush.radialGradient(listOf(style.accent.copy(alpha=.24f),Color.Transparent))),contentAlignment=Alignment.Center){ScmGlyph(tile.icon,Modifier.size(if(dense)30.dp else 38.dp))}
                             Text(scmTr(tile.title),color=MaterialTheme.colorScheme.onSurface,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center,style=MaterialTheme.typography.titleSmall)
                             if(tile.subtitle.isNotBlank()&&(!dense||fontScale<=1.15f))Text(scmTr(tile.subtitle),color=MaterialTheme.colorScheme.onSurfaceVariant,textAlign=TextAlign.Center,style=MaterialTheme.typography.labelSmall)
                         }
@@ -306,7 +310,7 @@ internal data class ScmTileSpec(val title:String,val subtitle:String,val icon:In
         listOf(palette.primaryContainer.copy(alpha = selection), palette.primaryContainer.copy(alpha = selection))
     }
     Box(modifier.heightIn(min=48.dp).clip(shape).background(Brush.verticalGradient(gradientColors))
-        .border(1.dp,if(active)GoldMid else Color.Transparent,shape).selectable(selected=active,enabled=enabled,role=Role.Tab,interactionSource=interaction,indication=null,onClick=onClick)
+        .border(1.dp,if(active)palette.secondary else Color.Transparent,shape).selectable(selected=active,enabled=enabled,role=Role.Tab,interactionSource=interaction,indication=null,onClick=onClick)
         .then(scmPress(interaction)).padding(horizontal=3.dp,vertical=7.dp),contentAlignment=Alignment.Center){
         Text(scmTr(title),color=if(!enabled)palette.onSurfaceVariant.copy(alpha=.55f) else if(active&&emerald)Color(0xFF201606) else if(active)palette.onPrimaryContainer else palette.onSurface,textAlign=TextAlign.Center,
             fontWeight=if(active)FontWeight.Bold else FontWeight.Medium,style=MaterialTheme.typography.labelMedium)
