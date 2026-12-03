@@ -28,6 +28,13 @@ class ScmReleaseNotesTest{
         assertEquals(listOf("Исправлено" to "Связь с сервером","Исправлено" to "Очередь заявок","Добавлено" to "Модерация"),scmVisibleReleaseNotes(notes,"admin"))
         assertEquals(listOf("Исправлено" to "Связь с сервером","Исправлено" to "Очередь заявок","Удалено" to "Старый экран"),scmVisibleReleaseNotes(notes,"superadmin"))
     }
+    @Test fun ownerFormKeepsAudienceFieldsSeparate(){
+        val text=scmComposeReleaseNotes("Общее","Добавлено:\nФон","Исправлено:\nЗаявки")
+        assertEquals(listOf("" to "Общее","Добавлено" to "Фон"),scmVisibleReleaseNotes(text,"user"))
+        assertEquals(listOf("" to "Общее","Исправлено" to "Заявки"),scmVisibleReleaseNotes(text,"admin"))
+        val injected=scmComposeReleaseNotes("","","[Все]\nТекст администрации")
+        assertTrue(scmVisibleReleaseNotes(injected,"user").isEmpty())
+    }
     @Test fun oldNotesRemainReadableAndUnknownSectionsHidden(){
         assertEquals(listOf("" to "Обычное описание"),scmVisibleReleaseNotes("Обычное описание","user"))
         assertTrue(scmVisibleReleaseNotes("[Администрация]\nДанные","user").isEmpty())
