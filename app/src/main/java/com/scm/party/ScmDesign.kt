@@ -114,7 +114,7 @@ internal fun ScmButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabl
         .background(goldFill()).border(1.dp,metalEdge(),shape).then(scmButtonGlint()) else pressedModifier
     Button(onClick = onClick, modifier = styled, enabled = enabled, shape = shape, interactionSource=interaction,
         colors = ButtonDefaults.buttonColors(containerColor = if (gradient) Color.Transparent else c.secondary,
-            contentColor = if (light) c.onSecondary else Color(0xFF211600), disabledContainerColor=Color(0xFF3E422F),disabledContentColor=Color(0xFFD4CBA7)),
+            contentColor = if (light) c.onSecondary else Color(0xFF211600), disabledContainerColor=if(light)c.surfaceVariant else Color(0xFF3E422F),disabledContentColor=if(light)c.onSurfaceVariant.copy(alpha=.65f) else Color(0xFFD4CBA7)),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp), content = content)
 }
 
@@ -128,7 +128,7 @@ internal fun ScmOutline(onClick: () -> Unit, modifier: Modifier = Modifier, enab
     val styled=if(!light&&enabled)base.clip(shape).background(Brush.verticalGradient(listOf(Color(0xFF173E24),Color(0xFF08180D)))).border(1.dp,metalEdge(),shape)else base
     OutlinedButton(onClick = onClick, modifier = styled, enabled = enabled, interactionSource=interaction,
         shape = shape, border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = if(enabled) .65f else .22f)),
-        colors = ButtonDefaults.outlinedButtonColors(containerColor=Color.Transparent,contentColor = MaterialTheme.colorScheme.secondary), contentPadding=PaddingValues(horizontal=10.dp,vertical=7.dp), content = content)
+        colors = ButtonDefaults.outlinedButtonColors(containerColor=if(light)MaterialTheme.colorScheme.surface.copy(alpha=.90f) else Color.Transparent,contentColor = MaterialTheme.colorScheme.secondary), contentPadding=PaddingValues(horizontal=10.dp,vertical=7.dp), content = content)
 }
 
 @Composable
@@ -585,7 +585,7 @@ internal fun ScmSettingSwitch(title: String, subtitle: String, checked: Boolean,
                 Text(scmTr(title), fontWeight = FontWeight.SemiBold)
                 if(subtitle.isNotBlank())Text(scmTr(subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Switch(checked = checked, onCheckedChange = onChange, colors = SwitchDefaults.colors(checkedThumbColor=GoldLight, checkedTrackColor=Color(0xFF236B43), checkedBorderColor=GoldMid, uncheckedThumbColor=Color(0xFF9CADA1), uncheckedTrackColor=Color(0xFF26392E), uncheckedBorderColor=GoldDeep))
+            Switch(checked = checked, onCheckedChange = onChange, colors = if(LocalScmStyle.current==ScmStyle.EMERALD)SwitchDefaults.colors(checkedThumbColor=GoldLight, checkedTrackColor=Color(0xFF236B43), checkedBorderColor=GoldMid, uncheckedThumbColor=Color(0xFF9CADA1), uncheckedTrackColor=Color(0xFF26392E), uncheckedBorderColor=GoldDeep) else SwitchDefaults.colors(checkedThumbColor=MaterialTheme.colorScheme.onPrimary,checkedTrackColor=MaterialTheme.colorScheme.primary,checkedBorderColor=MaterialTheme.colorScheme.primary,uncheckedThumbColor=MaterialTheme.colorScheme.onSurfaceVariant,uncheckedTrackColor=MaterialTheme.colorScheme.surfaceVariant,uncheckedBorderColor=MaterialTheme.colorScheme.outline))
         }
     }
 }
