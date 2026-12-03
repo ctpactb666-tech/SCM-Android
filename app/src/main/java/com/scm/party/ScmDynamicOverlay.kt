@@ -307,7 +307,7 @@ internal class ScmDynamicOverlay:Service(){
     private fun divider(parent:LinearLayout){parent.addView(View(this).apply{setBackgroundColor(0xFF355141.toInt())},LinearLayout.LayoutParams(-1,dp(1)).apply{topMargin=dp(5);bottomMargin=dp(5)})}
     private fun navItem(key:String,name:String,stacked:Boolean=false):LinearLayout{
         val selected=tab==key;val tint=if(selected)0xFFE5FFE9.toInt() else textColor
-        val res=when(key){"radio"->R.drawable.ic_scm_radio_mic;"roster"->R.drawable.ic_scm_guests;"applications"->R.drawable.ic_scm_receipt;"chat"->R.drawable.ic_scm_chat;"identity"->R.drawable.ic_scm_moderation;else->R.drawable.ic_scm_settings}
+        val res=when(key){"radio"->R.drawable.ic_scm_radio_signal;"roster"->R.drawable.ic_scm_guests;"applications"->R.drawable.ic_scm_receipt;"chat"->R.drawable.ic_scm_chat;"identity"->R.drawable.ic_scm_moderation;else->R.drawable.ic_scm_settings}
         return row().apply{
             gravity=Gravity.CENTER;orientation=if(stacked)LinearLayout.VERTICAL else LinearLayout.HORIZONTAL;setPadding(dp(3),dp(3),dp(3),dp(3));background=if(selected)GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,intArrayOf(0xFF148B3D.toInt(),0xFF064B22.toInt())).apply{cornerRadius=dp(9).toFloat();setStroke(dp(1),emerald)}else shape(0xFF101D15.toInt(),9,0xFF29382D.toInt());contentDescription=name;isSelected=selected;isClickable=true;isFocusable=true
             addView(iconView(res,if(stacked)18 else 17,if(selected)0xFF94FFBA.toInt() else gold));addView(label(name,10f,tint).apply{gravity=Gravity.CENTER;setPadding(if(stacked)0 else dp(3),if(stacked)dp(1) else 0,0,0);maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
@@ -512,7 +512,7 @@ internal class ScmDynamicOverlay:Service(){
     }
     private fun renderRadio(area:LinearLayout){
         val e=engine?:return
-        val header=row();header.addView(iconView(R.drawable.ic_scm_radio_mic,18,emerald));header.addView(label("Рация (общий канал)",13f,gold).apply{typeface=Typeface.DEFAULT_BOLD},LinearLayout.LayoutParams(0,-2,1f));header.addView(button(if(e.active)"Выйти" else "Войти"){e.toggle()},LinearLayout.LayoutParams(-2,dp(32)));area.addView(header)
+        val header=row();header.addView(iconView(R.drawable.ic_scm_radio_signal,18,emerald));header.addView(label("Рация (общий канал)",13f,gold).apply{typeface=Typeface.DEFAULT_BOLD},LinearLayout.LayoutParams(0,-2,1f));header.addView(button(if(e.active)"Выйти" else "Войти"){e.toggle()},LinearLayout.LayoutParams(-2,dp(32)));area.addView(header)
         speakerStatus=label(if(e.speaker.isNotBlank())"Говорит: "+e.speaker else e.status,12f,if(e.connected)emerald else dim).also{area.addView(it)}
         if(e.testMode){
             val test=column().apply{background=shape(0xFF1D3626.toInt(),10,gold);setPadding(dp(6),dp(6),dp(6),dp(6))}
