@@ -100,16 +100,18 @@ import org.json.JSONObject
     suspend fun logout(){val current=token;busy=true;logoutNotice="";clear();try{if(current!=null)gold("/auth/logout",current,JSONObject())}catch(e:CancellationException){throw e}catch(e:Exception){logoutNotice="Вы вышли на этом устройстве. Сервер не подтвердил завершение сеанса."}finally{busy=false}}
     suspend fun refresh(collectionOnly:Boolean=false){
         val current=token?:return
-        if(!refreshLock.tryLock())return
+        refreshLock.lock()
         try{
+        if(token!=current)return
         val revision=identityRevision
         try{
             val started=android.os.SystemClock.elapsedRealtime()
             val h=goldHttp("/home",current,connectMs=7000,readMs=15000).json()
             if(token!=current)return
-            home=h;error="";connectionLost=false
             val authenticatedUid=h.optJSONObject("profile")?.optLong("uid")?:0L
+            if(authenticatedUid>0&&actorId>0&&authenticatedUid!=actorId){clear();return}
             if(authenticatedUid>0)actorId=authenticatedUid
+            home=h;error="";connectionLost=false
             android.util.Log.i("SCM_STARTUP","home_ms="+(android.os.SystemClock.elapsedRealtime()-started))
             if(collectionOnly&&actorId>0)return
             // Legacy servers omit the authenticated UID. Only that case needs
@@ -117,7 +119,9 @@ import org.json.JSONObject
             if(actorId<=0){
                 val identity=goldHttp("/chat/profile",current,JSONObject(),connectMs=7000,readMs=15000).json()
                 if(token!=current)return
-                actorId=identity.optLong("uid")
+                val legacyUid=identity.optLong("uid")
+                require(legacyUid>0){"Authenticated actor missing"}
+                actorId=legacyUid
                 if(revision==identityRevision)identityData=identity
             }
         }catch(e:CancellationException){throw e}catch(e:Exception){
@@ -190,7 +194,14 @@ import org.json.JSONObject
     }
     LaunchedEffect(token,foreground,ready){
         if(token==null||!foreground||!ready)return@LaunchedEffect
-        while(true){val seen=collectionChanges.value;scmAwaitCollectionChange(collectionChanges,seen);if(collectionChanges.value!=seen)refresh(collectionOnly=true)}
+        // Keep the last processed revision across network requests. An event
+        // arriving during refresh must trigger another fetch, not be discarded.
+        var seen=collectionChanges.value
+        while(true){
+            scmAwaitCollectionChange(collectionChanges,seen)
+            val next=collectionChanges.value
+            if(next!=seen){seen=next;refresh(collectionOnly=true)}
+        }
     }
     val viewingScmChat=page==ScmPage.CHAT&&sub!="support"
     LaunchedEffect(token,foreground,ready,viewingScmChat){
@@ -273,13 +284,13 @@ import org.json.JSONObject
     }
     fun goBack(){if(page==ScmPage.STAFF&&staffFromCollections){if(staffSection in listOf("receipts","topup")&&pendingStaffNotice!=null){pendingStaffNotice=null;staffSection="inbox"}else openPage(ScmPage.COLLECTIONS);return};if(page==ScmPage.CHAT&&sub=="support"){openPage(ScmPage.SETTINGS);sub="about";return};if(page==ScmPage.STAFF&&staffSection.isNotBlank()){pendingStaffNotice=null;staffSection=staffParentSection(staffSection,role);return};if(sub.isNotEmpty())sub="" else if(slot!=0)slot=0 else openPage(ScmPage.HOME)}
     BackHandler(enabled=home!=null && (page!=ScmPage.HOME||sub.isNotEmpty()||slot!=0)){goBack()}
-    if(configured&&token!=null&&home==null&&error.isBlank()&&!connectionLost){ScmStartup(foreground,connecting=true);return}
+    if(configured&&token!=null&&!ready&&error.isBlank()&&!connectionLost){ScmStartup(foreground,connecting=true);return}
     if(!configured){GoldSetup{prefs.edit().putBoolean("done",true).apply();configured=true};return}
-    if(home==null || token==null || verified){GoldEntryFrame(if(verified && home!=null) "verified" else if(token!=null) "connecting" else "auth") {
+    if(!ready || verified){GoldEntryFrame(if(verified && home!=null) "verified" else if(token!=null) "connecting" else "auth") {
         ScmBrandHeader(if(verified && home!=null) "Авторизация" else if(token!=null) "Подключение" else "Авторизация")
         if(error.isNotEmpty()&&token!=null)ScmBanner(error,true)
         if(token==null&&logoutNotice.isNotBlank())ScmBanner(logoutNotice)
-        if(verified && home!=null){GoldVerifiedContent(profile?.str("nickname").orEmpty(),staffRoleLabel(role),wallet,walletError){verified=false}}
+        if(verified && ready){GoldVerifiedContent(profile?.str("nickname").orEmpty(),staffRoleLabel(role),wallet,walletError){verified=false}}
         else if(token!=null){Box(Modifier.fillMaxWidth().padding(16.dp),contentAlignment=Alignment.Center){CircularProgressIndicator(color=GoldMid)};ScmSection("Проверка регистрации","Подключение к SCM Bot и загрузка профиля");ScmButton({scope.launch{refresh()}},Modifier.fillMaxWidth()){Text(scmTr("Проверить подключение"))};ScmOutline({scope.launch{logout()}},Modifier.fillMaxWidth()){ScmGlyph(R.drawable.ic_scm_logout);Spacer(Modifier.width(6.dp));Text(scmTr("Выйти из аккаунта"))}}
         else {if(authHealth!=null&&error.isBlank())Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){if(authHealth==true){ScmReadyMark();Spacer(Modifier.width(6.dp));Text(scmTr("Сервер готов к авторизации"),color=Color(0xFF81E7A8),style=MaterialTheme.typography.labelSmall)}else{ScmGlyph(R.drawable.ic_scm_warning,Modifier.size(16.dp));Spacer(Modifier.width(6.dp));Text(scmTr("Android API пока недоступен"),color=GoldLight,style=MaterialTheme.typography.labelSmall)}};GoldAuthContent(busy,error,challenge?.str("verification_code"),onEnter={
             scope.launch{busy=true;error="";logoutNotice="";try{val c=challenge?:gold("/auth/begin",data=JSONObject()).also{challenge=it;authHealth=true};val u=Uri.parse(c.str("telegram_url"));require(u.scheme=="https"&&u.host=="t.me"&&u.userInfo==null&&u.port==-1&&u.fragment==null&&u.pathSegments.size==1);ctx.startActivity(Intent(Intent.ACTION_VIEW,u))}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
@@ -377,7 +388,7 @@ import org.json.JSONObject
 }
 @Composable internal fun GoldEntryFrame(stage:Any? = "setup", footer:(@Composable ColumnScope.()->Unit)?=null,content:@Composable ColumnScope.()->Unit){
     Box(Modifier.fillMaxSize()){
-        ScmCityBackground(Modifier.matchParentSize(),city=true)
+        ScmCityBackground(Modifier.matchParentSize(),animate=stage!="connecting",city=true)
         Column(Modifier.safeDrawingPadding().align(Alignment.TopCenter).widthIn(max=440.dp).fillMaxWidth().fillMaxHeight().padding(horizontal=12.dp,vertical=6.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).then(scmReveal(stage)).padding(top=4.dp,bottom=if(footer==null)64.dp else 8.dp),verticalArrangement=Arrangement.spacedBy(6.dp),content=content)
             if(footer!=null) Column(Modifier.fillMaxWidth().padding(horizontal=4.dp,vertical=4.dp),verticalArrangement=Arrangement.spacedBy(6.dp),content=footer)
