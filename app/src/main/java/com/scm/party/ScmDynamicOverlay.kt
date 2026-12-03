@@ -154,15 +154,23 @@ internal class ScmDynamicOverlay:Service(){
     }
     private fun metrics():Pair<Int,Int>{val b=safeBounds();return b.width().coerceAtLeast(1) to b.height().coerceAtLeast(1)}
     private inner class DockTab:View(this@ScmDynamicOverlay){
-        private val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=gold;textAlign=Paint.Align.CENTER;typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)}
+        private val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=gold;textAlign=Paint.Align.CENTER;typeface=Typeface.create("sans-serif-medium",Typeface.BOLD)}
+        private val crown=ContextCompat.getDrawable(this@ScmDynamicOverlay,R.drawable.ic_scm_crown)?.mutate()?.apply{setTint(gold)}
         override fun onDraw(canvas:Canvas){
             super.onDraw(canvas)
             canvas.save()
             canvas.translate(width/2f,height/2f)
             if(edge=="left")canvas.rotate(-90f)else if(edge=="right")canvas.rotate(90f)
-            paint.textSize=dp(12).toFloat()
-            val arrow=when(edge){"bottom"->if(expanded)"⌄" else "⌃";else->if(expanded)"⌃" else "⌄"}
-            canvas.drawText("♛ SCM  "+arrow,0f,-(paint.ascent()+paint.descent())/2,paint)
+            val crownSize=dp(15)
+            crown?.setBounds(-dp(32),-crownSize/2,-dp(32)+crownSize,crownSize/2)
+            crown?.draw(canvas)
+            paint.textSize=dp(12).toFloat();paint.style=Paint.Style.FILL
+            canvas.drawText("SCM",-dp(1).toFloat(),-(paint.ascent()+paint.descent())/2,paint)
+            val down=if(edge=="bottom")expanded else !expanded
+            val cx=dp(24).toFloat();val d=dp(3).toFloat()
+            paint.strokeWidth=dp(1).toFloat();paint.strokeCap=Paint.Cap.ROUND
+            canvas.drawLine(cx-d,if(down)-d/2 else d/2,cx,if(down)d/2 else -d/2,paint)
+            canvas.drawLine(cx,if(down)d/2 else -d/2,cx+d,if(down)-d/2 else d/2,paint)
             canvas.restore()
         }
     }
