@@ -37,18 +37,20 @@ import org.json.JSONObject
     val canWarn=role=="superadmin"&&status=="approved"&&row.optBoolean("can_warn")&&row.optLong("approval_id")>0&&level==0
     val nick=row.str("nick").ifBlank{row.str("nickname").ifBlank{"ID ${row.optLong("uid")}"}}
     val profile=row.optInt("game_profile",if(row.optLong("uid")<0)2 else if(row.optLong("uid")>0)1 else 0)
-    val tone=when(status){"approved"->Color(0xFF176B36);"rejected"->Color(0xFFA42B27);else->Color(0xFFD4A52B)}
+    val tone=when(status){"approved"->Color(0xFF176B36);"rejected"->Color(0xFFA42B27);else->Color(0xFFFFC52C)}
     val toneText=if(pending)Color(0xFF211600)else Color.White
     ScmCard(Modifier.fillMaxWidth()){
         BoxWithConstraints(Modifier.fillMaxWidth().padding(10.dp)){
             val fontScale=LocalDensity.current.fontScale
-            val wide=maxWidth>=520.dp&&fontScale<=1.15f
-            val small=maxWidth<280.dp||fontScale>1.35f
-            val thumbWidth=when{small->120.dp;wide->(maxWidth*.25f).coerceIn(112.dp,164.dp);else->(maxWidth*.29f).coerceIn(82.dp,110.dp)}
-            val infoWidth=if(small)maxWidth else maxWidth-thumbWidth-9.dp
+            val cardWidth=maxWidth
+            val wide=cardWidth>=520.dp&&fontScale<=1.15f
+            val small=cardWidth<280.dp||fontScale>1.35f
+            val thumbWidth=when{small->120.dp;wide->(cardWidth*.25f).coerceIn(112.dp,164.dp);else->(cardWidth*.29f).coerceIn(82.dp,110.dp)}
+            val infoWidth=if(small)cardWidth else cardWidth-thumbWidth-9.dp
             val paired=infoWidth>=360.dp&&fontScale<=1.15f
             val inlineActions=wide&&infoWidth>=340.dp
-            val statusInline=infoWidth>=235.dp&&fontScale<=1.2f
+            val statusInline=infoWidth>=235.dp&&fontScale<=1.2f&&row.optLong("topup_id")==0L
+            val stackActions=(if(inlineActions)infoWidth else cardWidth)<330.dp||fontScale>1.15f
             Column(verticalArrangement=Arrangement.spacedBy(7.dp)){
                 val info:@Composable ()->Unit={
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically){
@@ -85,7 +87,7 @@ import org.json.JSONObject
                 }
                 val actions:@Composable ()->Unit={
                     if(pending){
-                        if((if(inlineActions)infoWidth else maxWidth)<330.dp||fontScale>1.15f){
+                        if(stackActions){
                             ReceiptAction("Открыть",R.drawable.ic_scm_eye,null,Modifier.fillMaxWidth(),canOpen,review)
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
                                 ReceiptAction("Принять",R.drawable.ic_scm_check,Color(0xFF176B36),Modifier.weight(1f),enabled){decision(true)}
@@ -98,11 +100,23 @@ import org.json.JSONObject
                         }
                     }else{
                         val reviewerText=if(actor.isBlank())"Кто проверил: сведения не сохранены" else (if(status=="approved")"Подтверждена " else "Отклонена ")+actorLabel+": "+actor
-                        Surface(color=if(status=="approved")Color(0xFF176B36).copy(alpha=.20f) else palette.errorContainer.copy(alpha=.35f),shape=RoundedCornerShape(10.dp)){
-                            Box(Modifier.padding(6.dp)){ReceiptInfoLine(R.drawable.ic_scm_profile,reviewerText,true,approved=status=="approved")}
+                        val reviewer:@Composable ()->Unit={
+                            Surface(color=if(status=="approved")Color(0xFF176B36).copy(alpha=.20f) else palette.errorContainer.copy(alpha=.35f),shape=RoundedCornerShape(10.dp)){
+                                Column(Modifier.padding(6.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                                    ReceiptInfoLine(R.drawable.ic_scm_profile,reviewerText,true,approved=status=="approved")
+                                    if(row.str("record_at").isNotBlank())Text(scmMoscowStamp(row.str("record_at"))+" МСК",style=MaterialTheme.typography.labelSmall,color=palette.onSurfaceVariant)
+                                }
+                            }
                         }
-                        if(row.str("record_at").isNotBlank())Text(scmMoscowStamp(row.str("record_at"))+" МСК",style=MaterialTheme.typography.labelSmall,color=palette.onSurfaceVariant)
-                        if(row.optBoolean("has_receipt"))ReceiptAction("Подробнее",R.drawable.ic_scm_arrow,null,Modifier.fillMaxWidth(),canOpen,preview)
+                        if(!stackActions&&row.optBoolean("has_receipt")){
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically){
+                                Box(Modifier.weight(1f)){reviewer()}
+                                ReceiptAction("Подробнее",R.drawable.ic_scm_arrow,null,Modifier.widthIn(min=114.dp),canOpen,preview)
+                            }
+                        }else{
+                            reviewer()
+                            if(row.optBoolean("has_receipt"))ReceiptAction("Подробнее",R.drawable.ic_scm_arrow,null,Modifier.fillMaxWidth(),canOpen,preview)
+                        }
                     }
                 }
                 if(small){
@@ -137,7 +151,7 @@ import org.json.JSONObject
 
 @Composable private fun ReceiptInfoLine(icon:Int,value:String,emphasis:Boolean=false,note:Boolean=false,approved:Boolean=false){
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(5.dp)){
-        Icon(painterResource(icon),null,Modifier.size(15.dp),tint=when{approved->Color(0xFF75D88D);icon==R.drawable.ic_scm_telegram->Color(0xFF38AEE8);else->MaterialTheme.colorScheme.secondary})
+        Icon(painterResource(icon),null,Modifier.size(15.dp),tint=when{approved->Color(0xFF75D88D);icon==R.drawable.ic_scm_telegram->Color(0xFF38AEE8);icon==R.drawable.ic_scm_diamond&&!note->Color(0xFF58C9FF);else->MaterialTheme.colorScheme.secondary})
         Text(value,Modifier.weight(1f),style=if(emphasis)MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,fontWeight=if(emphasis)FontWeight.SemiBold else FontWeight.Normal,fontStyle=if(note)FontStyle.Italic else FontStyle.Normal,color=if(note)MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface)
     }
 }
