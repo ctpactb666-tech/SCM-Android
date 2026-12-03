@@ -297,7 +297,7 @@ class MainActivity : FragmentActivity() {
             androidx.work.WorkManager.getInstance(this).cancelUniqueWork("scm_update_check")
             migration.edit().putBoolean("v54", true).apply()
         }
-        GoldPush.schedule(this)
+        // GoldParty schedules foreground work after the authenticated home is ready.
         val vault = goldVault(this)
         setContent {
             val appearance=remember { getSharedPreferences("scm_appearance",Context.MODE_PRIVATE) }
