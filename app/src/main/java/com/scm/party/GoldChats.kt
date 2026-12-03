@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import org.json.JSONObject
@@ -70,6 +72,8 @@ import org.json.JSONArray
     var cacheEpoch by remember(id,uid){mutableLongStateOf(0)}
     var cacheReady by remember(id,uid){mutableStateOf(false)}
     var liveConnected by remember(id){mutableStateOf(false)}
+    var connectionError by remember(id){mutableStateOf("")}
+    val reloadLock=remember(id,uid){Mutex()}
     var serverOffset by remember(id){mutableDoubleStateOf(0.0)}
     var outbox by remember(id,uid){mutableStateOf(GoldChatOutbox.load(ctx,uid,id))}
     var sendingKey by remember(id,uid){mutableStateOf("")}
@@ -96,15 +100,15 @@ import org.json.JSONArray
     var lastRead by remember{mutableLongStateOf(0)}
     val displayMessages=if(before==0L&&query.isBlank())messages+outbox else messages
     fun body(vararg pairs:Pair<String,Any?>)=json("room" to id,*pairs)
-    suspend fun reload(forceSnapshot:Boolean=false){
+    suspend fun reloadLocked(forceSnapshot:Boolean=false){
         val epoch=generation;val q=query;val b=before
         val p=body("limit" to 50);if(q.isNotBlank())p.put("search",q);if(b>0)p.put("before",b)
         val canDelta=cache!=null&&q.isBlank()&&b==0L&&cacheReady&&revision>=0&&!forceSnapshot
         if(canDelta){
             do{
-                val delta=try{goldAction(token,"chat","chat_delta",body("revision" to revision,"epoch" to cacheEpoch))}catch(e:ApiError){if(e.status==404&&e.detail=="unknown_action"){cacheReady=false;reload(true);return};throw e}
+                val delta=try{goldAction(token,"chat","chat_delta",body("revision" to revision,"epoch" to cacheEpoch))}catch(e:ApiError){if(e.status==404&&e.detail=="unknown_action"){cacheReady=false;reloadLocked(true);return};throw e}
                 if(epoch!=generation||q!=query||b!=before)return
-                if(delta.optBoolean("reset")){reload(true);return}
+                if(delta.optBoolean("reset")){reloadLocked(true);return}
                 val changes=delta.rows("messages")
                 val gone=delta.optJSONArray("deleted")
                 val deleted=(0 until (gone?.length()?:0)).map{gone!!.optLong(it)}
@@ -145,6 +149,7 @@ import org.json.JSONArray
             try{goldAction(token,"chat","mark_read",body("id" to mid));lastRead=maxOf(lastRead,mid)}catch(e:CancellationException){throw e}catch(_:Exception){}
         }
     }
+    suspend fun reload(forceSnapshot:Boolean=false){reloadLock.withLock{reloadLocked(forceSnapshot)}}
     fun enqueueSend(p:JSONObject){
         if(uid<=0||outbox.size>=GoldChatOutbox.LIMIT||p.str("body").isBlank())return
         val key=java.util.UUID.randomUUID().toString().replace("-","")
@@ -234,10 +239,11 @@ import org.json.JSONArray
                         val sync=goldAction(token,"chat","sync",body("revision" to revision))
                         if(epoch==generation&&!busy&&sync.optBoolean("changed"))reload()
                     }
+                    connectionError=""
                 }catch(e:CancellationException){throw e}catch(e:Exception){
                     if(e is ApiError&&e.status in listOf(401,403)){messages=emptyList();cacheReady=false;kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){cache?.clear(uid)}}
                     if(e is ApiError&&e.status==404&&e.detail=="not_found"){back();changed();return@LaunchedEffect}
-                    if(error.isBlank())error=goldError(e)
+                    connectionError=goldError(e)
                     delay(2000)
                 }
                 liveConnected=socket?.connected==true
@@ -294,6 +300,7 @@ import org.json.JSONArray
     if(selection.isEmpty()&&id=="scm"&&isStaffRole(role)&&pendingApplications>0)ScmOutline(onApplications,Modifier.fillMaxWidth()){ScmGlyph(R.drawable.ic_scm_receipt);Spacer(Modifier.width(6.dp));Text(scmTr("Заявки на сборы")+" · "+pendingApplications)}
     if(backgroundMenu)ScmDialog(onDismissRequest={backgroundMenu=false},title={Text(scmTr("Оформление чата"))},text={Column{ScmStyleChoices(chatStyle){changeChatStyle(it);backgroundMenu=false};TextButton(onClick={changeChatStyle(null);backgroundMenu=false}){Text(scmTr("Как в приложении"))}}},confirmButton={TextButton(onClick={backgroundMenu=false}){Text(scmTr("Закрыть"))}})
     if(appearance)ScmDialog(onDismissRequest={appearance=false},title={Text(scmTr("Размер текста чата"))},text={Column{Text("${textSize.toInt()} sp");Slider(value=textSize,onValueChange={textSize=it},valueRange=12f..24f,steps=11,onValueChangeFinished={chatPrefs.edit().putFloat("size",textSize).apply()});Text(scmTr("Пример сообщения SCM"),fontSize=textSize.sp)}},confirmButton={TextButton(onClick={chatPrefs.edit().putFloat("size",textSize).apply();appearance=false}){Text(scmTr("Готово"))}})
+    if(connectionError.isNotBlank())Text("Связь с чатом восстанавливается. "+connectionError,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
     if(error.isNotBlank())Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(error,Modifier.weight(1f),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall);TextButton(onClick={error=""}){Text(scmTr("Закрыть"))}}
     if(searchOpen||query.isNotBlank())Row(verticalAlignment=Alignment.CenterVertically){OutlinedTextField(search,{search=it.take(100)},modifier=Modifier.weight(1f),singleLine=true,placeholder={Text(scmTr("Поиск"))});TextButton(onClick={query=search.trim();before=0}){Text(scmTr("Найти"))}}
     if(query.isNotBlank()||before>0)TextButton(onClick={query="";search="";before=0}){Text(scmTr("К новым сообщениям"))}
