@@ -457,10 +457,12 @@ class GoldEmeraldUiTest {
             GoldEntryFrame("applications"){GoldApplicationCard(r,"admin",true,{clicked="review"},{clicked="preview"},{clicked="warn"})}
         }}}
         rule.onNodeWithText("Сбор №2").assertExists()
-        rule.onNodeWithText("Новая").assertExists()
+        rule.onNodeWithText("На проверке").assertExists()
         rule.onNodeWithText("Игровой профиль: второй").assertExists()
         rule.onNodeWithText("Telegram: Игрок").assertExists()
-        rule.onNodeWithText("Открыть и проверить чек").performScrollTo().performClick()
+        rule.onNodeWithText("Принять").assertExists()
+        rule.onNodeWithText("Отклонить").assertExists()
+        rule.onNodeWithText("Открыть").performScrollTo().performClick()
         rule.runOnIdle{assertEquals("review",clicked)}
     }
     @Test fun applicationHistoryCard(){
@@ -471,10 +473,10 @@ class GoldEmeraldUiTest {
         rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
             GoldEntryFrame("applications"){GoldApplicationCard(JSONObject(r.toString()).put("warning_level",if(warned)1 else 0),role,true,{clicked="review"},{clicked="preview"},{clicked="warn";warned=true})}
         }}}
-        rule.onNodeWithText("Подтверждена").assertExists()
+        rule.onNodeWithText("Подтверждено").assertExists()
         rule.onNodeWithText("Подтверждена модератором: Модератор SCM").assertExists()
         rule.onNodeWithText("Выговор").assertDoesNotExist()
-        rule.onNodeWithText("Открыть чек").performScrollTo().performClick()
+        rule.onNodeWithText("Подробнее").performScrollTo().performClick()
         rule.runOnIdle{assertEquals("preview",clicked);role="superadmin"}
         rule.onNodeWithText("Выговор").performScrollTo()
         shot("18-application-history")
@@ -519,6 +521,16 @@ class GoldEmeraldUiTest {
         check(route.kind=="chat"&&route.messageId==42L&&route.room=="scm")
         check(goldNoticeRoute("chat",0,"other","chat:42",0,0,1)?.kind=="notifications")
         check(goldNoticeRoute("staff_receipt",2,"","staff_receipt:abc",-123,0,2)?.staff?.uid==-123L)
+        val direct=goldNoticeRoute("staff_receipt",2,"","staff_receipt:abc",-123,77,2)!!.staff!!
+        check(direct.slot==2&&direct.uid==-123L&&direct.topupId==77L&&direct.eventId=="staff_receipt:abc")
+        val locked=StaffAccess()
+        for(staffRole in listOf("admin","superadmin")){
+            val identity=staffIdentity(123,staffRole,"session")!!
+            check(!locked.allows(identity))
+            check(collectionWorkAllowed(staffRole,"receipts")&&collectionWorkAllowed(staffRole,"topup"))
+            check(!collectionWorkAllowed(staffRole,"releases")&&!collectionWorkAllowed(staffRole,"security"))
+        }
+        check(!collectionWorkAllowed("user","receipts")&&!collectionWorkAllowed(null,"receipts"))
         check(goldNoticeRoute("staff_receipt",3,"","staff_receipt:abc",123,0,3)==null)
         check(goldNoticeRoute("support",0,"support_123","chat:44",0,0,4)?.room=="support_123")
         check(goldNoticeRoute("reminder_10",2,"","event",0,0,5)?.slot==2)
