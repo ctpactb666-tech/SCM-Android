@@ -68,7 +68,7 @@ private val thumbnailPermit=Semaphore(1)
         else if(loading)CircularProgressIndicator(Modifier.size(24.dp),strokeWidth=2.dp)
         else ScmGoldMedallion(if(row.str("role")=="ruby")R.drawable.ic_scm_diamond else R.drawable.ic_scm_receipt,diameter=40)
         Surface(Modifier.align(Alignment.BottomEnd).padding(3.dp),shape=RoundedCornerShape(7.dp),color=MaterialTheme.colorScheme.surface.copy(alpha=.94f)){
-            Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_scm_search),"Открыть чек",Modifier.padding(5.dp).size(18.dp),tint=MaterialTheme.colorScheme.secondary)
+            Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_scm_receipt_zoom),"Открыть чек",Modifier.padding(5.dp).size(18.dp),tint=MaterialTheme.colorScheme.secondary)
         }
     }
 }
