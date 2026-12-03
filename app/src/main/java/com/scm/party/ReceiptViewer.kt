@@ -52,13 +52,15 @@ internal suspend fun downloadReceipt(server: String, token: String, snapshot: JS
     } finally { connection.disconnect() }
 }
 
-internal suspend fun renderReceipt(context: Context, proof: ReceiptBytes, index: Int): ReceiptPage = withContext(Dispatchers.IO) {
+internal suspend fun renderReceipt(context: Context, proof: ReceiptBytes, index: Int, thumbnail:Boolean=false): ReceiptPage = withContext(Dispatchers.IO) {
     if (proof.mime != "application/pdf") {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(proof.bytes, 0, proof.bytes.size, bounds)
         require(bounds.outWidth > 0 && bounds.outHeight > 0)
         var sample = 1
-        while (bounds.outWidth / sample > 2400 || bounds.outHeight / sample > 4800) sample *= 2
+        val maxW=if(thumbnail) 192 else 2400
+        val maxH=if(thumbnail) 256 else 4800
+        while (bounds.outWidth / sample > maxW || bounds.outHeight / sample > maxH) sample *= 2
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
         ReceiptPage(requireNotNull(BitmapFactory.decodeByteArray(proof.bytes, 0, proof.bytes.size, opts)), 1)
     } else {
@@ -70,7 +72,7 @@ internal suspend fun renderReceipt(context: Context, proof: ReceiptBytes, index:
             renderer.use { pdf ->
                 require(pdf.pageCount in 1..100 && index in 0 until pdf.pageCount)
                 pdf.openPage(index).use { page ->
-                    val scale = minOf(1800f / page.width, 3000f / page.height, 3f)
+                    val scale = minOf((if(thumbnail)192f else 1800f) / page.width, (if(thumbnail)256f else 3000f) / page.height, 3f)
                     val bitmap = Bitmap.createBitmap((page.width * scale).toInt().coerceAtLeast(1), (page.height * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
                     bitmap.eraseColor(android.graphics.Color.WHITE)
                     page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
@@ -82,7 +84,7 @@ internal suspend fun renderReceipt(context: Context, proof: ReceiptBytes, index:
 }
 
 @Composable
-internal fun ReceiptDialog(context: Context, proof: ReceiptBytes, name: String, details: String, busy: Boolean, onDismiss: () -> Unit, failure:String="", onDecision: (Boolean) -> Unit) {
+internal fun ReceiptDialog(context: Context, proof: ReceiptBytes, name: String, details: String, busy: Boolean, onDismiss: () -> Unit, failure:String="", preferredDecision:Boolean?=null, onDecision: (Boolean) -> Unit) {
     var index by remember(proof) { mutableIntStateOf(0) }
     var page by remember(proof) { mutableStateOf<ReceiptPage?>(null) }
     var error by remember(proof) { mutableStateOf("") }
@@ -112,16 +114,17 @@ internal fun ReceiptDialog(context: Context, proof: ReceiptBytes, name: String, 
                 }
             }
             Text(scmTr("Сверьте сумму, дату и исполнение операции. Подтверждение фиксирует ответственного администратора."))
+            if(preferredDecision!=null)Text(if(preferredDecision)"Выбрано принятие. Проверьте документ и подтвердите решение." else "Выбрано отклонение. Проверьте документ и подтвердите решение.",color=MaterialTheme.colorScheme.secondary,style=MaterialTheme.typography.bodySmall)
         } },
         confirmButton = {
             Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(6.dp)){
                 if(busy||submitting)LinearProgressIndicator(Modifier.fillMaxWidth(),color=MaterialTheme.colorScheme.secondary)
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     Button(enabled=!busy&&!submitting&&page!=null,onClick={submitting=true;onDecision(true)},modifier=Modifier.weight(1f).heightIn(min=48.dp),colors=ButtonDefaults.buttonColors(containerColor=androidx.compose.ui.graphics.Color(0xFF176B36),contentColor=androidx.compose.ui.graphics.Color.White)){
-                        Text(scmTr("Принять"))
+                        ScmGlyph(R.drawable.ic_scm_check,Modifier.size(18.dp),tint=androidx.compose.ui.graphics.Color.White);Spacer(Modifier.width(4.dp));Text(scmTr("Принять"))
                     }
                     Button(enabled=!busy&&!submitting&&page!=null,onClick={submitting=true;onDecision(false)},modifier=Modifier.weight(1f).heightIn(min=48.dp),colors=ButtonDefaults.buttonColors(containerColor=androidx.compose.ui.graphics.Color(0xFFA42B27),contentColor=androidx.compose.ui.graphics.Color.White)){
-                        Text(scmTr("Отклонить"))
+                        ScmGlyph(R.drawable.ic_scm_close,Modifier.size(18.dp),tint=androidx.compose.ui.graphics.Color.White);Spacer(Modifier.width(4.dp));Text(scmTr("Отклонить"))
                     }
                 }
                 TextButton(enabled=!busy&&!submitting,onClick=onDismiss,modifier=Modifier.fillMaxWidth()){Text(scmTr("Закрыть"))}
