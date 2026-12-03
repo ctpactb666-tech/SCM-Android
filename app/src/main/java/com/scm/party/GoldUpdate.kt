@@ -127,7 +127,7 @@ private suspend fun publishRelease(ctx:Context,token:String,uri:Uri,notes:String
     var history by remember(token){mutableStateOf<List<JSONObject>?>(null)}
     var busy by remember{mutableStateOf(false)};var checked by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf("")};var success by remember{mutableStateOf("")}
-    var notes by remember{mutableStateOf("")};var uploadFile by remember{mutableStateOf<Uri?>(null)}
+    var notes by remember{mutableStateOf("")};var userNotes by remember{mutableStateOf("")};var staffNotes by remember{mutableStateOf("")};var uploadFile by remember{mutableStateOf<Uri?>(null)}
     var downloaded by remember{mutableStateOf<File?>(null)};var progress by remember{mutableIntStateOf(-1)}
     var releaseReady by remember(token){mutableStateOf<Boolean?>(null)}
     var activation by remember(token){mutableStateOf<JSONObject?>(null)}
@@ -178,15 +178,20 @@ private suspend fun publishRelease(ctx:Context,token:String,uri:Uri,notes:String
         if(candidateError.isNotBlank())ScmBanner("Закрытый каталог: $candidateError",true)
         candidate?.let{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){Text("Закрытый выпуск ${r.name}",color=GoldLight);ScmPill("Только владелец",true);Text(if(installedCandidate)"Установлен именно этот APK. Проверьте приложение перед выпуском." else "Сначала скачайте и установите эту сборку на своём телефоне.");ScmButton({promote=true},Modifier.fillMaxWidth(),!busy&&installedCandidate){Text(scmTr("Выпустить в массы"))}}}}
         ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){Text(scmTr("Серверная проверка подписи"),color=GoldLight);ScmPill(when(releaseReady){true->"Настроена";false->"Не настроена";null->"Статус недоступен"},releaseReady==true);if(releaseReady!=true)Text("Администратору сервера необходимо настроить публичный отпечаток сертификата и инструменты проверки.",style=MaterialTheme.typography.bodySmall)}}
-        OutlinedTextField(notes,{notes=it.take(1000)},label={Text(scmTr("Описание изменений"))},modifier=Modifier.fillMaxWidth())
-        Text("Разделы: [Пользователи], [Администрация], [Модераторы], [Все]. Внутри — Исправлено, Добавлено, Удалено.",style=MaterialTheme.typography.bodySmall)
-        ScmOutline({picker.launch(arrayOf("application/vnd.android.package-archive","application/octet-stream"))},Modifier.fillMaxWidth(),!busy&&!BuildConfig.DEBUG&&releaseReady==true){Text(scmTr("Загрузить APK для личного теста"))}
+        ScmSection("Описание выпуска","Кратко: Исправлено, Добавлено, Удалено")
+        OutlinedTextField(notes,{notes=it.take(1000)},label={Text("Общие изменения для всех")},modifier=Modifier.fillMaxWidth(),minLines=2)
+        OutlinedTextField(userNotes,{userNotes=it.take(1000)},label={Text("Для пользователей")},modifier=Modifier.fillMaxWidth(),minLines=2)
+        OutlinedTextField(staffNotes,{staffNotes=it.take(1000)},label={Text("Для администрации и модераторов")},modifier=Modifier.fillMaxWidth(),minLines=2)
+        val combinedNotes=scmComposeReleaseNotes(notes,userNotes,staffNotes)
+        Text("Описание: ${combinedNotes.length}/1000 символов",style=MaterialTheme.typography.bodySmall,color=if(combinedNotes.length>1000)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+        if(combinedNotes.length>1000)ScmBanner("Сократите описание выпуска до 1000 символов.",true)
+        ScmOutline({picker.launch(arrayOf("application/vnd.android.package-archive","application/octet-stream"))},Modifier.fillMaxWidth(),!busy&&!BuildConfig.DEBUG&&releaseReady==true&&combinedNotes.length<=1000){Text(scmTr("Загрузить APK для личного теста"))}
         ScmOutline({scope.launch{task{history=goldAction(token,"chat","release_history").rows("releases")}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("История релизов"))}
         history?.forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp)){Text(r.str("version_name"),color=GoldLight);Text(r.str("notes"),style=MaterialTheme.typography.bodySmall)}}}
         }
     }
     if(promote&&installedCandidate)candidate?.let{r->ScmDialog(onDismissRequest={if(!busy)promote=false},title={Text("Выпустить версию ${r.name} в массы?")},text={Text("Подтвердите, что лично проверили эту сборку. После публикации обновление станет доступно всем пользователям SCM Party.")},confirmButton={ScmButton(enabled=!busy,onClick={scope.launch{task{require(withContext(Dispatchers.IO){hashFile(File(ctx.applicationInfo.sourceDir))==r.sha}){"Установите именно тестируемый APK"};goldAction(token,"chat","release_promote",json("version_code" to r.code,"sha256" to r.sha,"tested" to true,"confirm" to true));promote=false;latest();success="Выпуск опубликован для всех пользователей"}}}){Text(scmTr("Проверил · выпустить"))}},dismissButton={TextButton(onClick={promote=false}){Text(scmTr("Отмена"))}})}
-    uploadFile?.takeIf{role=="superadmin"&&activation?.optBoolean("activated")==true}?.let{uri->ScmDialog(onDismissRequest={if(!busy)uploadFile=null},title={Text(scmTr("Загрузить закрытую сборку?"))},text={Text("APK проверяется по пакету, сертификату и версии. Он будет доступен только владельцу до отдельного подтверждения выпуска.")},confirmButton={ScmButton(enabled=!busy,onClick={scope.launch{task{publishRelease(ctx,token,uri,notes);uploadFile=null;latest();success="Закрытая сборка загружена"}}}){Text(scmTr("Загрузить для теста"))}},dismissButton={TextButton(enabled=!busy,onClick={uploadFile=null}){Text(scmTr("Отмена"))}})}
+    uploadFile?.takeIf{role=="superadmin"&&activation?.optBoolean("activated")==true}?.let{uri->ScmDialog(onDismissRequest={if(!busy)uploadFile=null},title={Text(scmTr("Загрузить закрытую сборку?"))},text={Text("APK проверяется по пакету, сертификату и версии. Он будет доступен только владельцу до отдельного подтверждения выпуска.")},confirmButton={ScmButton(enabled=!busy,onClick={scope.launch{task{val combined=scmComposeReleaseNotes(notes,userNotes,staffNotes);require(combined.length<=1000){"Описание длиннее 1000 символов"};publishRelease(ctx,token,uri,combined);uploadFile=null;latest();success="Закрытая сборка загружена"}}}){Text(scmTr("Загрузить для теста"))}},dismissButton={TextButton(enabled=!busy,onClick={uploadFile=null}){Text(scmTr("Отмена"))}})}
 }
 
 
