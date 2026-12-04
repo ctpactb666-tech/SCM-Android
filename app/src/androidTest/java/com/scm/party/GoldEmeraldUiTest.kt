@@ -591,6 +591,16 @@ class GoldEmeraldUiTest {
             .putExtra("scm_topup_id",7L).putExtra("scm_staff_event","staff_receipt:abc")
         val overlayTarget=goldNoticeFromIntent(overlayIntent,8)?.staff
         assertEquals(StaffNoticeTarget(2,-123L,7L,8,"staff_receipt:abc"),overlayTarget)
+        val pendingRow=JSONObject("""{"id":"staff_receipt:abc","slot":2,"uid":-123,"target_uid":-123,"topup_id":7,"status":"pending"}""")
+        val exact=requireNotNull(overlayTarget)
+        assertTrue(staffReceiptMatchesNotice(pendingRow,exact))
+        assertEquals(false,staffReceiptMatchesNotice(JSONObject(pendingRow.toString()).put("id","staff_receipt:new"),exact))
+        assertEquals(false,staffReceiptMatchesNotice(JSONObject(pendingRow.toString()).put("uid",123).put("target_uid",123),exact))
+        assertEquals(false,staffReceiptMatchesNotice(JSONObject(pendingRow.toString()).put("topup_id",8),exact))
+        assertEquals(false,staffReceiptMatchesNotice(JSONObject(pendingRow.toString()).put("status","approved"),exact))
+        assertEquals(false,staffReceiptMatchesNotice(JSONObject(pendingRow.toString()).put("legacy",true),exact))
+        assertEquals(false,staffReceiptMatchesNotice(pendingRow,exact.copy(eventId="")))
+        check(collectionWorkAllowed("admin","inbox")&&!collectionWorkAllowed("user","inbox"))
         check(collectionWorkAllowed("admin","topup")&&!collectionWorkAllowed("user","topup"))
 
         check(goldNoticeRoute("support",0,"support_123","chat:44",0,0,4)?.room=="support_123")

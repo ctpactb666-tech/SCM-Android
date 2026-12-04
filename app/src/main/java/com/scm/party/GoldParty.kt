@@ -166,7 +166,7 @@ import org.json.JSONObject
     }
     fun openApplication(target:StaffNoticeTarget){
         if(!isStaffRole(role)||target.slot !in 1..2||target.uid==0L)return
-        openCollectionStaff(if(target.topupId>0)"topup" else "receipts")
+        openCollectionStaff("inbox")
         staffInitialSlot=target.slot;pendingStaffNotice=target
     }
     suspend fun refreshApplications(current:String){
@@ -275,7 +275,7 @@ import org.json.JSONObject
         if(remaining>0L)delay(remaining)
         updateClock=System.currentTimeMillis()
     }
-    fun goBack(){if(page==ScmPage.STAFF&&staffFromCollections){if(staffSection in listOf("receipts","topup")&&pendingStaffNotice!=null){pendingStaffNotice=null;staffSection="inbox"}else openPage(ScmPage.COLLECTIONS);return};if(page==ScmPage.CHAT&&sub=="support"){openPage(ScmPage.SETTINGS);sub="about";return};if(page==ScmPage.STAFF&&staffSection.isNotBlank()){pendingStaffNotice=null;staffSection=staffParentSection(staffSection,role);return};if(sub.isNotEmpty())sub="" else if(slot!=0)slot=0 else openPage(ScmPage.HOME)}
+    fun goBack(){if(page==ScmPage.STAFF&&staffFromCollections){if(pendingStaffNotice!=null){pendingStaffNotice=null;staffSection="inbox"}else openPage(ScmPage.COLLECTIONS);return};if(page==ScmPage.CHAT&&sub=="support"){openPage(ScmPage.SETTINGS);sub="about";return};if(page==ScmPage.STAFF&&staffSection.isNotBlank()){pendingStaffNotice=null;staffSection=staffParentSection(staffSection,role);return};if(sub.isNotEmpty())sub="" else if(slot!=0)slot=0 else openPage(ScmPage.HOME)}
     BackHandler(enabled=home!=null && (page!=ScmPage.HOME||sub.isNotEmpty()||slot!=0)){goBack()}
     if(configured&&token!=null&&!ready&&error.isBlank()&&!connectionLost){ScmStartup(foreground,connecting=true);return}
     if(!configured){GoldSetup{prefs.edit().putBoolean("done",true).apply();configured=true};return}
