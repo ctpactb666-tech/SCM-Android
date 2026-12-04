@@ -59,19 +59,18 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
         return json("tasks" to tasks,"count" to (0 until tasks.length()).count{tasks.optJSONObject(it)?.str("status")=="pending"})
     }
     var refreshGeneration by remember{mutableLongStateOf(0L)}
-    var inlineApplication by remember{mutableStateOf<JSONObject?>(null)}
-    var preferredDecision by remember{mutableStateOf<Boolean?>(null)}
+    var cardPreview by remember(token,section,slot){mutableStateOf<ReceiptBytes?>(null)}
     val thumbnailCache=remember(token,role,section,slot){android.util.LruCache<String,android.graphics.Bitmap>(24)}
     DisposableEffect(thumbnailCache){onDispose{thumbnailCache.evictAll()}}
     suspend fun load(background:Boolean=false){val epoch=refreshGeneration;val selectedSection=section;val selectedSlot=slot;val fetched=when(section){"inbox","current_receipts"->loadApplications();"roster"->goldAction(token,"collections","roster",base());"settings"->goldAction(token,"collections","settings",base());"live"->goldAction(token,"collections","live_settings",base());"receipts"->goldAction(token,"receipts","pending",base());"topup"->goldAction(token,"receipts","topup_pending",base());"users","security"->goldAction(token,"collections","users",json("section" to if(noRegistration)"no_registration" else "telegram","page" to page).apply{if(query.isNotBlank())put("query",query.trim())});"archive"->goldAction(token,"receipts","archive");"discipline"->goldAction(token,"receipts","discipline");"audit"->goldAction(token,"collections","audit");"reports"->null;else->null};if(background&&(busy||epoch!=refreshGeneration||selectedSection!=section||selectedSlot!=slot))return;if(fetched?.toString()!=data?.toString())data=fetched;if(section=="roster"){try{roundInfo=goldAction(token,"collections","round_details",base())}catch(e:ApiError){if(!e.isMissingApi())throw e;roundInfo=null}}}
     suspend fun task(f:suspend ()->Unit){if(busy)return;refreshGeneration++;busy=true;try{f();error=""}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
-    LaunchedEffect(token,slot,section,page,noRegistration,notice){data=null;proof=null;proofRow=null;inlineApplication=null;task{load()}}
+    LaunchedEffect(token,slot,section,page,noRegistration,notice){data=null;proof=null;proofRow=null;cardPreview=null;task{load()}}
     val liveChanges=LocalScmCollectionChanges.current
     LaunchedEffect(token,section,slot,notice,liveChanges){
         if(section in listOf("inbox","current_receipts","receipts","topup","roster"))while(true){
             val seen=liveChanges.value
             scmAwaitCollectionChange(liveChanges,seen,20000)
-            if(!busy&&command==null&&editor==null&&proof==null&&report==null){
+            if(!busy&&command==null&&editor==null&&proof==null&&report==null&&cardPreview==null){
                 try{load(background=true)}catch(e:CancellationException){throw e}catch(_:Exception){/* keep last successful data */}
             }
         }
@@ -146,27 +145,35 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             val visible=tasks.filter{it.str("status")==(if(status==0)"pending" else "approved")}
             if(data!=null&&visible.isEmpty())ScmBanner("Нет заявок в этой категории")
             visible.forEach{r->
-                fun openReview(choice:Boolean?){scope.launch{task{
-                        val target=staffApplicationTarget(r);val s=r.optInt("slot");val top=r.optLong("topup_id")
-                        val prefix=if(top>0)"topup_" else ""
-                        val fresh=goldAction(token,"receipts",prefix+"pending",json("slot" to s))
-                        require(fresh.str("round")==r.str("round")){"Сбор изменился"}
-                        val exact=fresh.rows("receipts").firstOrNull{if(top>0)it.optLong("topup_id")==top else it.optLong("uid")==r.optLong("uid")}?:error("Заявка уже обработана")
-                        if(!r.optBoolean("legacy")&&target.eventId.isNotBlank()){
-                            require(goldAction(token,"collections","staff_inbox").rows("tasks").any{staffApplicationTarget(it).eventId==target.eventId}){"Заявка уже обработана или заменена"}
-                        }
-                        val p=json("slot" to s,"round" to fresh.str("round"),"receipt_token" to exact.str("receipt_token")).apply{if(top>0)put("topup_id",top)else put("uid",r.optLong("uid"))}
-                        val media=goldHttp("/receipts/"+prefix+"media",token,p,max=20*1024*1024)
-                        preferredDecision=choice;inlineApplication=r;proofRow=p;proof=ReceiptBytes(media.bytes,media.mime)
+                val prefix=if(r.optLong("topup_id")>0)"topup_" else ""
+                fun openMedia(){scope.launch{task{
+                    val media=if(!r.optBoolean("legacy")){
+                        goldHttp("/receipts/application_media",token,applicationMediaArgs(r),max=20*1024*1024)
+                    }else if(r.str("status")=="pending"){
+                        val p=staffCardReviewRequest(r){action,args->goldAction(token,"receipts",action,args)}
+                        goldHttp("/receipts/"+prefix+"media",token,p,max=20*1024*1024)
+                    }else goldHttp("/receipts/current_media",token,applicationMediaArgs(r),max=20*1024*1024)
+                    cardPreview=ReceiptBytes(media.bytes,media.mime)
+                }}}
+                fun decide(approve:Boolean){scope.launch{task{
+                    try{
+                        val request=staffCardReviewRequest(r){action,args->goldAction(token,"receipts",action,args)}
+                        goldAction(token,"receipts",prefix+"review",request.put("approve",approve).put("confirm",true))
+                    }catch(e:ApiError){
+                        if(e.status!=409)throw e
+                        load();changed();onReviewed()
+                        throw IllegalStateException("Заявка уже обработана или изменена. Список обновлён.")
+                    }catch(e:StaleReceiptCard){
+                        load();changed();onReviewed();throw e
+                    }
+                    GoldPush.enqueue(ctx);changed();onReviewed()
+                    load()
                 }}}
                 GoldApplicationCard(r,role,!busy,
-                    review={openReview(null)},
-                    preview={scope.launch{task{
-                        val res=goldHttp(if(r.optBoolean("legacy"))"/receipts/current_media" else "/receipts/application_media",token,json("slot" to r.optInt("slot"),"round" to r.str("round"),"uid" to r.optLong("uid"),"decision_id" to r.optLong("decision_id"),"topup_id" to r.optLong("topup_id"),"view_token" to r.str("view_token")),max=20*1024*1024)
-                        report="Чек текущего сбора" to res
-                    }}},
+                    review={openMedia()},
+                    preview={openMedia()},
                     warn={command=StaffCommand("receipts","warn",json("approval_id" to r.optLong("approval_id"),"confirm" to true),"Вынести выговор модератору ${r.str("reviewer_name")}? Третье взыскание снимает должность и аннулирует Е.")},
-                    token=token,thumbnailCache=thumbnailCache,decision={choice->openReview(choice)}
+                    token=token,thumbnailCache=thumbnailCache,decision={choice->decide(choice)}
                 )
             }
         }
@@ -204,19 +211,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
         "releases"->GoldUpdatePanel(token,role)
     }
     }
-    if(section in listOf("inbox","current_receipts"))inlineApplication?.let{r->proof?.let{b->
-        val s=r.optInt("slot");val prefix=if(r.optLong("topup_id")>0)"topup_" else ""
-        val details=applicationReviewDetails(r)
-        ReceiptDialog(ctx,b,scmTr("Сбор №")+s+" · "+scmTr(roleLabel(r.str("role"))),details,busy,{proof=null;proofRow=null;inlineApplication=null;preferredDecision=null},failure=error,preferredDecision=preferredDecision){approve->scope.launch{task{
-            try{goldAction(token,"receipts",prefix+"review",requireNotNull(proofRow).put("approve",approve).put("confirm",true))}
-            catch(e:ApiError){
-                if(e.status!=409)throw e
-                proof=null;proofRow=null;inlineApplication=null;load();changed();onReviewed()
-                throw IllegalStateException("Заявка уже обработана или изменена. Список обновлён.")
-            }
-            proof=null;proofRow=null;inlineApplication=null;load();GoldPush.enqueue(ctx);changed();onReviewed()
-        }}}
-    }}
+    cardPreview?.let{GoldCardReceiptViewer(ctx,it){cardPreview=null}}
     rosterProfile?.let{r->GoldRosterProfile(r,true,token){rosterProfile=null}}
     chosenUser?.let{u->ScmDialog(onDismissRequest={chosenUser=null},title={Text(u.str("nick"))},text={Column(Modifier.verticalScroll(rememberScrollState())){Text(u.str("name").ifBlank{u.str("nick")});Text(scmTr("Игровой ник"));ScmCopyText(u.str("nick"),"Игровой ник");Text(scmTr("Игровой тег"));ScmCopyText(u.str("tag"),"Игровой тег");Text("Telegram ID");ScmCopyText(u.optLong("uid").toString(),"ID");if(!noRegistration&&u.optLong("uid")>0)ScmTelegramContact(u.str("username"),u.optLong("uid"));GoldStaffContact(token,u.optLong("uid"));if(role=="superadmin"&&section=="security")OutlinedTextField(reason,{reason=it.take(500)},label={Text(scmTr("Причина"))});if(role=="superadmin"&&section=="security"&&u.str("role")=="user"&&!u.optBoolean("blocked")&&u.optLong("uid")>0)TextButton(enabled=reason.isNotBlank(),onClick={chosenUser=null;command=StaffCommand("collections","block",json("uid" to u.optLong("uid"),"reason" to reason,"confirm" to true),"Заблокировать? Обе заявки и Е будут аннулированы без возврата.")}){Text(scmTr("Заблокировать"))};if(role=="superadmin"&&section=="security"&&u.optBoolean("blocked")&&u.optLong("uid")>0)TextButton(enabled=reason.isNotBlank(),onClick={chosenUser=null;command=StaffCommand("collections","unblock",json("uid" to u.optLong("uid"),"reason" to reason,"confirm" to true),"Снять блокировку? Это доступно только тому, кто её установил. Заявки и баллы не восстанавливаются.")}){Text(scmTr("Разблокировать"))};if(role=="superadmin"&&section=="security"&&u.str("role")!="superadmin"&&u.optLong("uid")>0)TextButton(enabled=reason.isNotBlank(),onClick={chosenUser=null;val old=u.str("role")=="admin";command=StaffCommand("collections","staff_role",json("uid" to u.optLong("uid"),"reason" to reason,"previous" to old,"value" to !old,"confirm" to true),if(old)"Снять модератора?" else "Назначить модератора?")}){Text(scmTr(if(u.str("role")=="admin")"Снять модератора" else "Назначить модератором"))}}},confirmButton={TextButton(onClick={chosenUser=null}){Text(scmTr("Закрыть"))}})}
     command?.let{c->val lifecycle=c.action in listOf("cancel_round","finish_round");ScmDialog(onDismissRequest={command=null},title={Text(c.title)},text={Column{if(lifecycle){OutlinedTextField(reason,{reason=it.take(500)},label={Text(scmTr("Причина"))});if(c.action=="cancel_round")Text(scmTr("Е и пропуска возвращаются автоматически. Денежные возвраты выполняются вручную."))}else Text(scmTr("Подтвердите операцию. Не повторяйте при неопределённом результате до проверки состояния."))}},confirmButton={ScmButton(enabled=!busy&&(!lifecycle||reason.isNotBlank()),onClick={command=null;scope.launch{task{if(lifecycle)c.body.put("reason",reason.trim());goldAction(token,c.group,c.action,c.body);load();changed()}}}){Text(scmTr("Подтвердить"))}},dismissButton={TextButton(onClick={command=null}){Text(scmTr("Отмена"))}})}
