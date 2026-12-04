@@ -6,7 +6,7 @@ import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
 /** In-memory snapshots owned by one authenticated UI session. Never persisted. */
-internal class ReceiptSessionSnapshots{
+internal class ReceiptSessionSnapshots(private val now:()->Long={android.os.SystemClock.elapsedRealtime()}){
     private val ownLock=Mutex()
     private val staffLock=Mutex()
     var own:JSONObject?=null
@@ -19,21 +19,21 @@ internal class ReceiptSessionSnapshots{
     fun invalidate(){revision++;ownAt=0;staffAt=0}
     fun forgetStaff(){revision++;staff=null;staffAt=0}
     suspend fun own(fetch:suspend ()->JSONObject):JSONObject=ownLock.withLock{
-        val before=android.os.SystemClock.elapsedRealtime()
+        val before=now()
         val cached=own
         if(cached!=null&&ownAt>0&&before-ownAt<1500L)return@withLock cached
         val epoch=revision
         val fresh=fetch()
-        if(epoch==revision){own=fresh;ownAt=android.os.SystemClock.elapsedRealtime()}
+        if(epoch==revision){own=fresh;ownAt=now()}
         fresh
     }
     suspend fun staff(fetch:suspend ()->JSONObject):JSONObject=staffLock.withLock{
-        val before=android.os.SystemClock.elapsedRealtime()
+        val before=now()
         val cached=staff
         if(cached!=null&&staffAt>0&&before-staffAt<1500L)return@withLock cached
         val epoch=revision
         val fresh=fetch()
-        if(epoch==revision){staff=fresh;staffAt=android.os.SystemClock.elapsedRealtime()}
+        if(epoch==revision){staff=fresh;staffAt=now()}
         fresh
     }
 }
