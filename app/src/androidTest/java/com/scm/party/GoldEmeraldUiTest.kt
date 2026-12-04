@@ -462,7 +462,9 @@ class GoldEmeraldUiTest {
         rule.onNodeWithText("Telegram: Игрок").assertExists()
         rule.onNodeWithText("Принять").assertExists()
         rule.onNodeWithText("Отклонить").assertExists()
-        rule.onNodeWithText("Открыть").performScrollTo().performClick()
+        rule.onNodeWithText("Открыть").performScrollTo()
+        shot("receipt-review-pending")
+        rule.onNodeWithText("Открыть").performClick()
         rule.runOnIdle{assertEquals("review",clicked)}
     }
     @Test fun receiptReviewFiltersSwitch(){
