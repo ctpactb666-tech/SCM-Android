@@ -42,4 +42,22 @@ class ScmOverlayNavPolicyTest {
         assertEquals(true,ScmOverlayGeometry.pinRadioControls(360,1f,true))
         assertEquals(false,ScmOverlayGeometry.pinRadioControls(360,1.5f,false))
     }
+    @Test fun delayedOverlayResultsNeverOverwriteCurrentPanel(){
+        fun allowed(expanded:Boolean=true,dock:Boolean=false,staff:Boolean=true,tab:String="roster",slot:Int=2,revision:Long=8)=
+            ScmOverlayGeometry.acceptsRefresh(expanded,dock,staff,tab,slot,revision,"roster",2,8L)
+        assertEquals(true,allowed())
+        assertEquals(false,allowed(expanded=false))
+        assertEquals(false,allowed(dock=true))
+        assertEquals(false,allowed(staff=false))
+        assertEquals(false,allowed(tab="chat"))
+        assertEquals(false,allowed(slot=1))
+        assertEquals(false,allowed(revision=9L))
+    }
+    @Test fun fallbackPollingBackoffRemainsBounded(){
+        assertEquals(15000L,scmBackgroundPollDelay(0))
+        assertEquals(30000L,scmBackgroundPollDelay(1))
+        assertEquals(60000L,scmBackgroundPollDelay(2))
+        assertEquals(120000L,scmBackgroundPollDelay(3))
+        assertEquals(120000L,scmBackgroundPollDelay(100))
+    }
 }

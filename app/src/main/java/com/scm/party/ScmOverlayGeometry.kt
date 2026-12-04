@@ -26,6 +26,9 @@ internal object ScmOverlayGeometry {
     fun scrollWholePanel(heightDp:Int,fontScale:Float):Boolean=heightDp<220*fontScale.coerceAtLeast(1f)
     fun pinRadioControls(heightDp:Int,fontScale:Float,split:Boolean):Boolean=heightDp>=(if(split)350 else 300)*fontScale.coerceAtLeast(1f)
 
+    fun acceptsRefresh(expanded:Boolean,dockOnly:Boolean,staff:Boolean,tab:String,slot:Int,revision:Long,selected:String,selectedSlot:Int,requestedRevision:Long):Boolean=
+        expanded&&!dockOnly&&staff&&tab==selected&&slot==selectedSlot&&revision==requestedRevision
+
     fun handle(w:Int,h:Int,edge:String,along:Float,thickness:Int,length:Int):Rect {
         val vertical=edge=="left"||edge=="right"
         val a=if(vertical)thickness.coerceAtMost(w) else length.coerceAtMost(w)
