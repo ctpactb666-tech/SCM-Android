@@ -45,6 +45,8 @@ internal object GoldBackgroundDelivery {
     }
 }
 
+internal fun scmBackgroundPollDelay(failures:Int):Long=if(failures<=0)15000L else (15000L*(1L shl failures.coerceIn(1,4))).coerceAtMost(120000L)
+
 class GoldBackgroundService:Service(){
     companion object{
         private const val CHANNEL="scm_background_status"
@@ -84,6 +86,7 @@ class GoldBackgroundService:Service(){
             var cycle=0
             var failures=0
             while(isActive&&!GoldPush.pushAvailable(this@GoldBackgroundService)&&GoldBackgroundDelivery.enabled(this@GoldBackgroundService)&&goldVault(this@GoldBackgroundService).read()!=null&&ScmNotifications.allowed(this@GoldBackgroundService)){
+                val session=goldVault(this@GoldBackgroundService).read()?:break
                 try{
                     // Check every 15 seconds when connected. Release polling is less frequent.
                     if(cycle%8==0)GoldPush.enqueueRegistration(this@GoldBackgroundService)
@@ -92,13 +95,18 @@ class GoldBackgroundService:Service(){
                 }catch(e:CancellationException){throw e}
                 catch(e:ApiError){
                     if(e.status==401||(e.status==403&&e.detail=="access_denied")){
-                        goldVault(this@GoldBackgroundService).clear()
-                        GoldPush.clear(this@GoldBackgroundService)
-                        break
+                        // A response for a previous login must not clear a newer session.
+                        if(goldVault(this@GoldBackgroundService).read()==session){
+                            goldVault(this@GoldBackgroundService).clear()
+                            GoldPush.clear(this@GoldBackgroundService)
+                            break
+                        }
+                        failures=0;cycle=0;continue
                     }
                     failures=(failures+1).coerceAtMost(4)
                 }catch(_:Exception){failures=(failures+1).coerceAtMost(4)}
-                delay(if(failures==0)15000L else (15000L*(1L shl failures)).coerceAtMost(120000L))
+                if(goldVault(this@GoldBackgroundService).read()!=session){failures=0;cycle=0;continue}
+                delay(scmBackgroundPollDelay(failures))
             }
             stopSelf()
         }
