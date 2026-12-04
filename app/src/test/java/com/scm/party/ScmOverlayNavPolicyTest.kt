@@ -26,4 +26,20 @@ class ScmOverlayNavPolicyTest {
         assertEquals("билетов",receiptTicketLabel(11))
         assertEquals("билетов",receiptTicketLabel(25))
     }
+    @Test fun liveOverlayBudgetsKeepControlsReachable(){
+        assertEquals(2,ScmOverlayGeometry.navigationRows(340,340,5,1f,false))
+        assertEquals(0,ScmOverlayGeometry.navigationRows(340,270,5,1f,false))
+        assertEquals(0,ScmOverlayGeometry.navigationRows(340,340,5,1f,true))
+        assertEquals(1,ScmOverlayGeometry.navigationRows(540,320,5,1f,false))
+        assertEquals(0,ScmOverlayGeometry.navigationRows(540,320,5,1.5f,false))
+        assertEquals(true,ScmOverlayGeometry.splitRadioControls(320,1f))
+        assertEquals(true,ScmOverlayGeometry.splitRadioControls(480,1.5f))
+        assertEquals(false,ScmOverlayGeometry.splitRadioControls(480,1f))
+        assertEquals(true,ScmOverlayGeometry.scrollWholePanel(180,1f))
+        assertEquals(true,ScmOverlayGeometry.scrollWholePanel(300,1.5f))
+        assertEquals(false,ScmOverlayGeometry.scrollWholePanel(360,1f))
+        assertEquals(false,ScmOverlayGeometry.pinRadioControls(300,1f,true))
+        assertEquals(true,ScmOverlayGeometry.pinRadioControls(360,1f,true))
+        assertEquals(false,ScmOverlayGeometry.pinRadioControls(360,1.5f,false))
+    }
 }
