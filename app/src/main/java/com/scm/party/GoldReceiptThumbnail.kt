@@ -50,7 +50,7 @@ internal fun receiptCardKey(row:JSONObject):String=json(
     LaunchedEffect(token,key,cache,visible,eligible){
         if(!eligible){preview=null;loading=false;return@LaunchedEffect}
         // Temporary disabling of action buttons must not cancel an in-flight thumbnail.
-        if(!visible){loading=false;return@LaunchedEffect}
+        if(!visible){preview=null;loading=false;return@LaunchedEffect}
         val stored=cache?.get(key)
         if(stored!=null){preview=stored;return@LaunchedEffect}
         if(preview!=null)return@LaunchedEffect
