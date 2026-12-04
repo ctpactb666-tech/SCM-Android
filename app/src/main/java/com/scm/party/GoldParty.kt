@@ -98,9 +98,10 @@ import org.json.JSONObject
     val priorityReceipt=notice?.kind=="staff_receipt"||pendingStaffNotice!=null
     fun clear(){runCatching{GoldArtworkCache(ctx).clearAll()};if(actorId>0){val old=actorId;GoldChatOutbox.clear(ctx,old);runCatching{GoldChatCache(ctx).use{it.clear(old)}}};notice?.let{consumeNotice(it.sequence)};chatFocus=null;ctx.stopService(Intent(ctx,GoldRosterOverlay::class.java));ctx.stopService(Intent(ctx,ScmDynamicOverlay::class.java));artworkRequest=null;artworkSelection=null;lockStaff();actorId=0;unreadChats=0;vault.clear();ScmAvatarCache.clear(ctx);GoldPush.clear(ctx);token=null;home=null;verified=false;challenge=null;page=ScmPage.HOME;sub="";slot=0;error=""}
     suspend fun logout(){val current=token;busy=true;logoutNotice="";clear();try{if(current!=null)gold("/auth/logout",current,JSONObject())}catch(e:CancellationException){throw e}catch(e:Exception){logoutNotice="Вы вышли на этом устройстве. Сервер не подтвердил завершение сеанса."}finally{busy=false}}
-    suspend fun refresh(collectionOnly:Boolean=false){
+    suspend fun refresh(collectionOnly:Boolean=false,periodic:Boolean=false){
         val current=token?:return
-        refreshLock.lock()
+        // Periodic refreshes never queue behind an explicit refresh or mutation.
+        if(periodic){if(!refreshLock.tryLock())return}else refreshLock.lock()
         try{
         if(token!=current)return
         val revision=identityRevision
@@ -111,7 +112,8 @@ import org.json.JSONObject
             val authenticatedUid=h.optJSONObject("profile")?.optLong("uid")?:0L
             if(authenticatedUid>0&&actorId>0&&authenticatedUid!=actorId){clear();return}
             if(authenticatedUid>0)actorId=authenticatedUid
-            home=h;error="";connectionLost=false
+            if(home?.toString()!=h.toString())home=h
+            error="";connectionLost=false
             android.util.Log.i("SCM_STARTUP","home_ms="+(android.os.SystemClock.elapsedRealtime()-started))
             if(collectionOnly&&actorId>0)return
             // Legacy servers omit the authenticated UID. Only that case needs
@@ -176,7 +178,7 @@ import org.json.JSONObject
         }catch(e:CancellationException){throw e}catch(_:Exception){if(token==current){/* retain last successful inbox on transient failure */}}
     }
     LaunchedEffect(token,foreground,configured){if(token==null&&foreground&&configured){authHealth=null;try{val status=gold("/health");authHealth=status.optBoolean("enabled")&&status.optBoolean("auth_ready")}catch(e:CancellationException){throw e}catch(e:ApiError){authHealth=if(e.status in listOf(404,405,503))false else null}catch(_:Exception){authHealth=null}}}
-    LaunchedEffect(token,foreground,configured){if(token!=null&&foreground&&configured){refresh();while(true){delay(if(home==null||actorId<=0)5000L else 30000L);refresh()}}}
+    LaunchedEffect(token,foreground,configured){if(token!=null&&foreground&&configured){refresh();while(true){delay(if(home==null||actorId<=0)5000L else 30000L);refresh(periodic=true)}}}
     LaunchedEffect(token,foreground,ready){if(foreground&&ready){delay(1200);GoldBackgroundDelivery.startIfEnabled(ctx);GoldPush.schedule(ctx)}}
     LaunchedEffect(token,foreground,ready){
         val current=token?:return@LaunchedEffect
