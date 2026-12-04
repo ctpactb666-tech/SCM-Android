@@ -108,8 +108,9 @@ internal object GoldPush {
         val configured=gold("/health").optBoolean("push_configured")
         if(goldVault(ctx).read()==token){p.edit().putBoolean("server_push",configured).putInt("registered_version",BuildConfig.VERSION_CODE).apply();if(pushAvailable(ctx))ctx.stopService(Intent(ctx,GoldBackgroundService::class.java))}
     }
-    suspend fun sync(ctx:Context,event:String):Boolean = feedLock.withLock {
+    suspend fun sync(ctx:Context,event:String,expectedSession:String?=null):Boolean = feedLock.withLock {
         val token=goldVault(ctx).read()?:return@withLock true
+        if(expectedSession!=null&&token!=expectedSession)return@withLock true
         val p=prefs(ctx);val now=System.currentTimeMillis()/1000
         val feed=goldAction(token,"chat","notifications");if(goldVault(ctx).read()!=token)return@withLock true
         GoldGameInvites.publish(token,feed)
@@ -138,6 +139,20 @@ internal object GoldPush {
     }
 }
 class GoldPushRegisterWorker(ctx:Context,params:WorkerParameters):CoroutineWorker(ctx,params){override suspend fun doWork():Result=try{GoldPush.register(applicationContext);Result.success()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:ApiError){if(e.status in listOf(401,403))Result.success()else Result.retry()}catch(_:Exception){Result.retry()}}
-class GoldPushWorker(ctx:Context,params:WorkerParameters):CoroutineWorker(ctx,params){override suspend fun doWork():Result=try{GoldPush.sync(applicationContext,inputData.getString("event").orEmpty());Result.success()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:ApiError){if(e.status==401||(e.status==403&&e.detail=="access_denied")){goldVault(applicationContext).clear();GoldPush.clear(applicationContext);Result.success()}else Result.retry()}catch(_:Exception){Result.retry()}}
+class GoldPushWorker(ctx:Context,params:WorkerParameters):CoroutineWorker(ctx,params){
+    override suspend fun doWork():Result{
+        val session=goldVault(applicationContext).read()?:return Result.success()
+        return try{
+            GoldPush.sync(applicationContext,inputData.getString("event").orEmpty(),session)
+            Result.success()
+        }catch(e:kotlinx.coroutines.CancellationException){throw e}
+        catch(e:ApiError){
+            if(e.status==401||(e.status==403&&e.detail=="access_denied")){
+                if(goldVault(applicationContext).read()==session){goldVault(applicationContext).clear();GoldPush.clear(applicationContext)}
+                Result.success()
+            }else Result.retry()
+        }catch(_:Exception){Result.retry()}
+    }
+}
 class GoldFirebaseService:FirebaseMessagingService(){override fun onNewToken(token:String){GoldPush.enqueueRegistration(this);GoldPush.enqueue(this)};override fun onMessageReceived(message:RemoteMessage){if(message.data["type"]=="refresh")GoldPush.enqueue(this,message.data["event"].orEmpty())}}
 class GoldBootReceiver:android.content.BroadcastReceiver(){override fun onReceive(context:Context,intent:Intent){GoldPush.schedule(context)}}
