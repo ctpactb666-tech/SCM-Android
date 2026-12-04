@@ -139,7 +139,9 @@ internal fun ownPaymentState(row:JSONObject):String{
 }
 
 @Composable internal fun GoldPersonalCollections(token:String,rounds:List<JSONObject>,slot:Int?=null,home:Boolean=false,onOpen:((Int,Boolean)->Unit)?=null){
-    var rows by remember(token,slot){mutableStateOf<List<JSONObject>?>(null)}
+    val snapshots=LocalReceiptSessionSnapshots.current
+    fun filterOwn(data:JSONObject)=data.rows("receipts").filter{(slot==null||it.optInt("slot")==slot)&&it.str("role") in listOf("donat","ruby","guest")}
+    var rows by remember(token,slot,snapshots){mutableStateOf(snapshots?.own?.let(::filterOwn))}
     var error by remember(token,slot){mutableStateOf("")}
     var refreshing by remember(token,slot){mutableStateOf(false)}
     val scope=rememberCoroutineScope()
@@ -147,9 +149,10 @@ internal fun ownPaymentState(row:JSONObject):String{
         if(refreshing)return
         refreshing=true
         try{
-            rows=goldAction(token,"receipts","mine").rows("receipts").filter{(slot==null||it.optInt("slot")==slot)&&it.str("role") in listOf("donat","ruby","guest")}
+            val fresh=filterOwn(snapshots?.own{goldAction(token,"receipts","mine")}?:goldAction(token,"receipts","mine"))
+            if(rows?.toString()!=fresh.toString())rows=fresh
             error=""
-        }catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{refreshing=false}
+        }catch(e:CancellationException){throw e}catch(e:Exception){if(e is ApiError&&e.status in listOf(401,403))rows=null;error=goldError(e)}finally{refreshing=false}
     }
     val liveChanges=LocalScmCollectionChanges.current
     LaunchedEffect(token,slot,liveChanges){while(true){val seen=liveChanges.value;load();scmAwaitCollectionChange(liveChanges,seen,20000)}}

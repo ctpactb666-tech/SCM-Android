@@ -21,14 +21,16 @@ import androidx.activity.result.contract.ActivityResultContracts
 private data class StaffCommand(val group:String,val action:String,val body:JSONObject,val title:String)
 @Composable internal fun GoldStaff(token:String,role:String,actorId:Long=0,notice:StaffNoticeTarget?=null,initialSection:String="",initialSlot:Int=1,collectionOnly:Boolean=false,onReceiptTask:(StaffNoticeTarget)->Unit={},onSectionChanged:(String)->Unit={},artworkSelection:Pair<Int,android.net.Uri>?=null,onArtworkConsumed:()->Unit={},pickArtwork:(Int)->Unit={},back:()->Unit,moderation:()->Unit,notifications:()->Unit,onReviewed:()->Unit={},changed:()->Unit){
     if(collectionOnly&&!collectionWorkAllowed(role,initialSection)){ScmBanner("Доступ запрещён",true);return}
-    val ctx=LocalContext.current;val scope=rememberCoroutineScope();var slot by remember(notice,initialSlot){mutableIntStateOf(notice?.slot?:initialSlot)};var section by remember(initialSection,notice){mutableStateOf(if(initialSection.isNotBlank()||notice==null)initialSection else "inbox")};var data by remember{mutableStateOf<JSONObject?>(null)};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var command by remember{mutableStateOf<StaffCommand?>(null)};var editor by remember{mutableStateOf<JSONObject?>(null)};var query by remember{mutableStateOf("")};var noRegistration by remember{mutableStateOf(false)};var page by remember{mutableIntStateOf(0)};var from by remember{mutableStateOf(LocalDate.now().minusMonths(1).toString())};var to by remember{mutableStateOf(LocalDate.now().toString())};var reason by remember{mutableStateOf("")};var chosenUser by remember{mutableStateOf<JSONObject?>(null)};var createRound by remember(initialSection){mutableStateOf(initialSection=="create")};var manualRound by remember{mutableStateOf<String?>(null)};var report by remember{mutableStateOf<Pair<String,GoldResponse>?>(null)}
+    val snapshots=LocalReceiptSessionSnapshots.current
+    val ctx=LocalContext.current;val scope=rememberCoroutineScope();var slot by remember(notice,initialSlot){mutableIntStateOf(notice?.slot?:initialSlot)};var section by remember(initialSection,notice){mutableStateOf(if(initialSection.isNotBlank()||notice==null)initialSection else "inbox")};var data by remember{mutableStateOf(if(initialSection in listOf("inbox","current_receipts","receipts","topup"))snapshots?.staff else null)};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var command by remember{mutableStateOf<StaffCommand?>(null)};var editor by remember{mutableStateOf<JSONObject?>(null)};var query by remember{mutableStateOf("")};var noRegistration by remember{mutableStateOf(false)};var page by remember{mutableIntStateOf(0)};var from by remember{mutableStateOf(LocalDate.now().minusMonths(1).toString())};var to by remember{mutableStateOf(LocalDate.now().toString())};var reason by remember{mutableStateOf("")};var chosenUser by remember{mutableStateOf<JSONObject?>(null)};var createRound by remember(initialSection){mutableStateOf(initialSection=="create")};var manualRound by remember{mutableStateOf<String?>(null)};var report by remember{mutableStateOf<Pair<String,GoldResponse>?>(null)}
     var roundInfo by remember(token,slot){mutableStateOf<JSONObject?>(null)}
     var rosterProfile by remember(token,slot){mutableStateOf<JSONObject?>(null)}
     fun base()=json("slot" to slot)
     var legacyApplications by remember(token){mutableStateOf(false)}
+    var receiptReady by remember(token,section,slot,notice){mutableStateOf(false)}
     suspend fun loadApplications():JSONObject{
         try{
-            val result=goldAction(token,"receipts","applications")
+            val result=snapshots?.staff{goldAction(token,"receipts","applications").also{require(it.optJSONArray("tasks")!=null)}}?:goldAction(token,"receipts","applications")
             require(result.optJSONArray("tasks")!=null){"Сервер не вернул список заявок"}
             legacyApplications=false
             return result
@@ -63,10 +65,11 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     var cardPreview by remember(token,section,slot){mutableStateOf<ReceiptBytes?>(null)}
     val thumbnailCache=remember(token,role){object:android.util.LruCache<String,android.graphics.Bitmap>(8*1024*1024){override fun sizeOf(key:String,value:android.graphics.Bitmap)=value.allocationByteCount.coerceAtLeast(1)}}
     DisposableEffect(thumbnailCache){onDispose{thumbnailCache.evictAll()}}
-    suspend fun load(background:Boolean=false){val epoch=refreshGeneration;val selectedSection=section;val selectedSlot=slot;val fetched=when(section){"inbox","current_receipts","receipts","topup"->loadApplications();"roster"->goldAction(token,"collections","roster",base());"settings"->goldAction(token,"collections","settings",base());"live"->goldAction(token,"collections","live_settings",base());"users","security"->goldAction(token,"collections","users",json("section" to if(noRegistration)"no_registration" else "telegram","page" to page).apply{if(query.isNotBlank())put("query",query.trim())});"archive"->goldAction(token,"receipts","archive");"discipline"->goldAction(token,"receipts","discipline");"audit"->goldAction(token,"collections","audit");"reports"->null;else->null};if(epoch!=refreshGeneration||selectedSection!=section||selectedSlot!=slot||(background&&busy))return;if(fetched?.toString()!=data?.toString())data=fetched;if(section=="roster"){try{roundInfo=goldAction(token,"collections","round_details",base())}catch(e:ApiError){if(!e.isMissingApi())throw e;roundInfo=null}}}
-    suspend fun task(f:suspend ()->Unit){if(busy)return;refreshGeneration++;busy=true;try{f();error=""}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
+    suspend fun load(background:Boolean=false){val epoch=refreshGeneration;val selectedSection=section;val selectedSlot=slot;val fetched=when(section){"inbox","current_receipts","receipts","topup"->loadApplications();"roster"->goldAction(token,"collections","roster",base());"settings"->goldAction(token,"collections","settings",base());"live"->goldAction(token,"collections","live_settings",base());"users","security"->goldAction(token,"collections","users",json("section" to if(noRegistration)"no_registration" else "telegram","page" to page).apply{if(query.isNotBlank())put("query",query.trim())});"archive"->goldAction(token,"receipts","archive");"discipline"->goldAction(token,"receipts","discipline");"audit"->goldAction(token,"collections","audit");"reports"->null;else->null};if(epoch!=refreshGeneration||selectedSection!=section||selectedSlot!=slot||(background&&busy))return;if(fetched?.toString()!=data?.toString())data=fetched;if(section in listOf("inbox","current_receipts","receipts","topup"))receiptReady=true;if(section=="roster"){try{roundInfo=goldAction(token,"collections","round_details",base())}catch(e:ApiError){if(!e.isMissingApi())throw e;roundInfo=null}}}
+    suspend fun task(f:suspend ()->Unit){if(busy)return;refreshGeneration++;busy=true;try{f();error=""}catch(e:CancellationException){throw e}catch(e:Exception){if(e is ApiError&&e.status in listOf(401,403)){snapshots?.forgetStaff();data=null;receiptReady=false};error=goldError(e)}finally{busy=false}}
     LaunchedEffect(token,slot,section,page,noRegistration,notice){
-        data=null;cardPreview=null
+        data=if(section in listOf("inbox","current_receipts","receipts","topup"))snapshots?.staff else null;cardPreview=null
+        receiptReady=false
         snapshotFlow{busy}.first{!it}
         task{load()}
     }
@@ -80,7 +83,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
                 snapshotFlow{!busy&&command==null&&editor==null&&report==null&&cardPreview==null}.first{it}
                 val requested=liveChanges.value
                 val epoch=refreshGeneration
-                try{load(background=true)}catch(e:CancellationException){throw e}catch(_:Exception){/* keep last successful data */}
+                try{load(background=true)}catch(e:CancellationException){throw e}catch(e:Exception){if(e is ApiError&&e.status in listOf(401,403)){snapshots?.forgetStaff();data=null;receiptReady=false}}
                 if(epoch==refreshGeneration&&!busy)seen=requested
             }
         }
@@ -118,7 +121,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
         val parent=staffParentSection(section,role)
         ScmOutline({if(collectionOnly){if(section in listOf("receipts","topup")||notice!=null)open("inbox") else back()}else open(parent)},Modifier.fillMaxWidth()){ScmGlyph(R.drawable.ic_scm_back);Spacer(Modifier.width(6.dp));Text(scmTr(if(collectionOnly&&(section in listOf("receipts","topup")||notice!=null))"Назад к заявкам" else "Назад в раздел"))}
         if((!collectionOnly||notice==null)&&section in listOf("roster","settings","live","receipts","current_receipts","reports"))ScmTabStrip(listOf("Сбор №1","Сбор №2"),slot-1,!busy){slot=it+1}
-        if(section !in listOf("artwork","releases","shortlists","staff_settings"))ScmOutline({scope.launch{task{load()}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Обновить"))}
+        if(section !in listOf("artwork","releases","shortlists","staff_settings"))ScmOutline({scope.launch{task{snapshots?.invalidate();load()}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Обновить"))}
     }
     Column(Modifier.fillMaxWidth().then(scmReveal(section,6f)),verticalArrangement=Arrangement.spacedBy(9.dp)){
     when(section){
@@ -132,11 +135,12 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
                 ScmGlyph(R.drawable.ic_scm_receipt,Modifier.size(30.dp))
                 Text(when{notice!=null->"Заявка на сбор";section=="topup"->"Докупки №2";single->"Чеки текущего сбора";else->"Чеки на проверку"},Modifier.weight(1f),style=MaterialTheme.typography.titleLarge,fontWeight=androidx.compose.ui.text.font.FontWeight.Bold,color=MaterialTheme.colorScheme.secondary)
             }
-            if(data==null)LinearProgressIndicator(Modifier.fillMaxWidth())
+            if(!receiptReady)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(legacyApplications)ScmBanner("Старый сервер: сведения о проверяющих и выговорах могут быть недоступны.")
-            if(notice==null)ReceiptReviewFilters(fresh,approved,status,!busy){status=it}
+            if(data==null){Text("Загружаем заявки…",style=MaterialTheme.typography.bodyMedium)}
+            else if(notice==null)ReceiptReviewFilters(fresh,approved,status,!busy&&receiptReady){status=it}
             val visible=if(notice!=null)tasks else tasks.filter{it.str("status")==(if(status==0)"pending" else "approved")}
-            if(data!=null&&visible.isEmpty())ScmBanner(if(notice!=null)"Заявка уже обработана, заменена или недоступна" else "Нет заявок в этой категории")
+            if(receiptReady&&data!=null&&visible.isEmpty())ScmBanner(if(notice!=null)"Заявка уже обработана, заменена или недоступна" else "Нет заявок в этой категории")
             visible.distinctBy(::receiptCardKey).forEach{r->key(receiptCardKey(r)){
                 val prefix=if(r.optLong("topup_id")>0)"topup_" else ""
                 fun openMedia(){scope.launch{task{
@@ -150,8 +154,10 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
                 }}}
                 fun decide(approve:Boolean){scope.launch{task{
                     try{
+                        snapshots?.invalidate()
                         val request=staffCardReviewRequest(r){action,args->goldAction(token,"receipts",action,args)}
                         goldAction(token,"receipts",prefix+"review",request.put("approve",approve).put("confirm",true))
+                        snapshots?.forgetStaff()
                         // Server accepted the decision; do not keep an actionable stale pending card if the reload fails.
                         data=data?.let{previous->
                             val rows=previous.rows("tasks").filterNot{receiptCardKey(it)==receiptCardKey(r)}
@@ -159,14 +165,14 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
                         }
                     }catch(e:ApiError){
                         if(e.status!=409)throw e
-                        load();changed();onReviewed()
+                        snapshots?.forgetStaff();load();changed();onReviewed()
                         throw IllegalStateException("Заявка уже обработана или изменена. Список обновлён.")
                     }catch(e:StaleReceiptCard){
-                        load();changed();onReviewed();throw e
+                        snapshots?.forgetStaff();load();changed();onReviewed();throw e
                     }
                     try{load()}finally{GoldPush.enqueue(ctx);changed();onReviewed()}
                 }}}
-                GoldApplicationCard(r,role,!busy,
+                GoldApplicationCard(r,role,!busy&&receiptReady,
                     review={openMedia()},
                     preview={openMedia()},
                     warn={command=StaffCommand("receipts","warn",json("approval_id" to r.optLong("approval_id"),"confirm" to true),"Вынести выговор модератору ${r.str("reviewer_name")}? Третье взыскание снимает должность и аннулирует Е.")},

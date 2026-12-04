@@ -17,6 +17,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
@@ -49,34 +52,47 @@ internal fun participationAmountLabel(data:JSONObject):String {
     val diamondsOnly=diamondOnlyRound(currentRound)
     var compatibility by remember(token,slot){mutableStateOf("")}
     var loadGeneration by remember{mutableLongStateOf(0L)}
+    var receiptRefresh by remember(token,slot){mutableLongStateOf(0L)}
     var rosterError by remember(token,slot){mutableStateOf("")}
-    suspend fun load(background:Boolean=false){
+    suspend fun load(background:Boolean=false)=coroutineScope{
         val epoch=loadGeneration
-        val warnings=mutableListOf<String>()
         fun current()=epoch==loadGeneration&&(!background||(!busy&&draft==null))
-        try{
-            val fetchedRoster=goldAction(token,"collections","public_roster",json("slot" to slot)).rows("participants")
-            if(!current())return
-            roster=fetchedRoster;rosterError=""
-        }catch(e:CancellationException){throw e}catch(e:Exception){
-            if(!current())return
-            if(e is ApiError&&e.status in listOf(401,403)){roster=null;throw e}
-            rosterError=goldError(e)
+        // Independent, read-only requests run concurrently; the roster does not block participation.
+        val rosterJob=launch{
+            try{
+                val fetched=goldAction(token,"collections","public_roster",json("slot" to slot)).rows("participants")
+                if(current()){if(roster?.toString()!=fetched.toString())roster=fetched;rosterError=""}
+            }catch(e:CancellationException){throw e}catch(e:Exception){
+                if(current()){if(e is ApiError&&e.status in listOf(401,403))roster=null;rosterError=goldError(e)}
+            }
         }
-        var fetchedRound=liveRound
-        try{fetchedRound=goldAction(token,"collections","round_details",json("slot" to slot))}catch(e:ApiError){if(!e.isMissingApi())throw e;warnings.add("Подробные условия требуют обновления сервера.")}
-        if(!current())return
-        liveRound=fetchedRound
-        if(fetchedRound?.optBoolean("open")==false){roster=emptyList();rosterError=""}
+        val roundJob=async{
+            try{
+                val fetched=goldAction(token,"collections","round_details",json("slot" to slot))
+                if(current()&&liveRound?.toString()!=fetched.toString())liveRound=fetched
+                fetched to ""
+            }catch(e:ApiError){if(!e.isMissingApi())throw e;(liveRound?:row) to "Подробные условия требуют обновления сервера."}
+        }
         val o=goldAction(token,"collections","guest_offer",json("slot" to slot))
         var fetchedParticipation:JSONObject?=null
-        if(o.str("round").isNotBlank()&&(fetchedRound?:row).optBoolean("open")){
+        var paymentWarning=""
+        // A nonempty server round token is required; state is read-only and validates the exact profile.
+        if(o.str("round").isNotBlank()&&((liveRound?:row).optBoolean("open")||roundJob.await().first.optBoolean("open"))){
             try{fetchedParticipation=goldAction(token,"payment","state",json("slot" to slot,"round" to o.str("round"),"profile" to o.optLong("profile_id")))}
-            catch(e:ApiError){if(!e.isMissingApi())throw e;warnings.add("Для оформления участия обновите сервер SCM Bot.")}
+            catch(e:ApiError){if(!e.isMissingApi())throw e;paymentWarning="Для оформления участия обновите сервер SCM Bot."}
         }
-        if(!current())return
-        offer=o;participation=fetchedParticipation;topups=fetchedParticipation?.rows("topups")
-        compatibility=warnings.joinToString(" ")
+        if(current()){
+            if(offer?.toString()!=o.toString())offer=o
+            if(participation?.toString()!=fetchedParticipation?.toString())participation=fetchedParticipation
+            val freshTopups=fetchedParticipation?.rows("topups")
+            if(topups?.toString()!=freshTopups?.toString())topups=freshTopups
+        }
+        val (fetchedRound,warning)=roundJob.await()
+        rosterJob.join()
+        if(current()){
+            if(!fetchedRound.optBoolean("open")){roster=emptyList();rosterError="";participation=null;topups=null}
+            compatibility=listOf(warning,paymentWarning).filter{it.isNotBlank()}.joinToString(" ")
+        }
     }
     suspend fun operation(f:suspend ()->Unit){if(busy)return;loadGeneration++;busy=true;try{f();error=""}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
     fun base():JSONObject {val o=requireNotNull(offer);return json("slot" to slot,"round" to o.str("round"),"profile" to o.optLong("profile_id"))}
@@ -144,6 +160,7 @@ internal fun participationAmountLabel(data:JSONObject):String {
         }
     }
     fun proofReceived(d:JSONObject){
+        loadGeneration++;receiptRefresh++
         if(d.optLong("topup_id")==0L&&!d.optBoolean("topup")){
             participation=json("state" to "review","role" to d.str("role"),"tickets" to d.optInt("tickets"),"diamonds" to d.optInt("diamonds"),"price" to d.optLong("price"),"has_receipt" to true)
         }
@@ -203,7 +220,14 @@ internal fun participationAmountLabel(data:JSONObject):String {
         if(verify)checkProofStatus(d)
     }
     val liveChanges=LocalScmCollectionChanges.current
-    LaunchedEffect(token,slot,currentRound.optBoolean("open"),liveChanges){while(true){val seen=liveChanges.value;if(!sending&&!checkingProof&&!preparing&&!busy&&draft==null&&quote==null&&paid==null&&confirm==null&&ownProof==null){try{load(background=true);error=""}catch(e:CancellationException){throw e}catch(e:Exception){if(offer==null)error=goldError(e)}};scmAwaitCollectionChange(liveChanges,seen,20000)}}
+    LaunchedEffect(token,slot,currentRound.optBoolean("open"),liveChanges,receiptRefresh){
+        while(true){
+            snapshotFlow{!sending&&!checkingProof&&!preparing&&!busy&&draft==null&&quote==null&&paid==null&&confirm==null&&ownProof==null}.first{it}
+            val seen=liveChanges.value
+            try{load(background=true);error=""}catch(e:CancellationException){throw e}catch(e:Exception){if(offer==null)error=goldError(e)}
+            scmAwaitCollectionChange(liveChanges,seen,20000)
+        }
+    }
     LaunchedEffect(autoResume,offer?.str("round"),participation?.str("state"),busy){
         if(autoResume&&!resumedFromHome&&!busy&&draft==null&&offer!=null&&participation?.optBoolean("can_resume")==true){
             resumedFromHome=true

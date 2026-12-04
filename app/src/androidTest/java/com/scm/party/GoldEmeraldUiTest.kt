@@ -451,6 +451,25 @@ class GoldEmeraldUiTest {
         rule.runOnIdle{assertEquals("move",action)}
     }
     @Test fun compactNewReceiptCardShowsExactRoundAndAlternateProfile(){
+        kotlinx.coroutines.runBlocking{
+            var clock=100L
+            val session=ReceiptSessionSnapshots{clock}
+            var fetches=0
+            suspend fun load():JSONObject=session.staff{fetches++;json("tasks" to org.json.JSONArray(),"count" to fetches)}
+            assertEquals(1,load().optInt("count"))
+            clock=500L
+            assertEquals(1,load().optInt("count"))
+            session.invalidate()
+            assertEquals(2,load().optInt("count"))
+            clock=2500L
+            assertEquals(3,load().optInt("count"))
+            session.forgetStaff()
+            assertEquals(null,session.staff)
+            assertEquals(4,load().optInt("count"))
+            val anotherSession=ReceiptSessionSnapshots{clock}
+            assertEquals(null,anotherSession.staff)
+        }
+
         val original=JSONObject("""{"slot":1,"round":"round-a","uid":123,"id":"staff_receipt:one","view_token":"proof-a","status":"pending"}""")
         val key=receiptCardKey(original)
         assertEquals(key,receiptCardKey(JSONObject(original.toString()).put("telegram_name","Updated name")))
