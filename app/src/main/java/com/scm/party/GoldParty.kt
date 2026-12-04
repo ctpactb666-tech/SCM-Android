@@ -97,7 +97,18 @@ import org.json.JSONObject
     var overlayQuick by remember(token,actorId){mutableStateOf(false)}
     val ready=configured&&token!=null&&home!=null&&actorId>0
     val unlockIdentity=appIdentity(actorId,token)
-    val appUnlocked=staffAccess.allows(unlockIdentity)
+    val securityPrefs=remember{ctx.getSharedPreferences("scm_app_unlock_v1",Context.MODE_PRIVATE)}
+    var pinEnabled by remember(actorId){mutableStateOf(securityPrefs.getBoolean("${actorId}_pin",true))}
+    var biometricEnabled by remember(actorId){mutableStateOf(securityPrefs.getBoolean("${actorId}_biometric",staffBiometric))}
+    val appUnlocked=(!pinEnabled&&!biometricEnabled)||staffAccess.allows(unlockIdentity)
+    fun setPinEnabled(value:Boolean){
+        if(actorId<=0)return
+        if(securityPrefs.edit().putBoolean("${actorId}_pin",value).commit())pinEnabled=value
+    }
+    fun setBiometricEnabled(value:Boolean){
+        if(actorId<=0||value&&!staffBiometric)return
+        if(securityPrefs.edit().putBoolean("${actorId}_biometric",value).commit())biometricEnabled=value
+    }
     val priorityReceipt=notice?.kind=="staff_receipt"||pendingStaffNotice!=null
     fun clear(){runCatching{GoldArtworkCache(ctx).clearAll()};if(actorId>0){val old=actorId;GoldChatOutbox.clear(ctx,old);runCatching{GoldChatCache(ctx).use{it.clear(old)}}};notice?.let{consumeNotice(it.sequence)};chatFocus=null;ctx.stopService(Intent(ctx,GoldRosterOverlay::class.java));ctx.stopService(Intent(ctx,ScmDynamicOverlay::class.java));artworkRequest=null;artworkSelection=null;lockStaff();actorId=0;unreadChats=0;vault.clear();ScmAvatarCache.clear(ctx);GoldPush.clear(ctx);token=null;home=null;verified=false;challenge=null;page=ScmPage.HOME;sub="";slot=0;error=""}
     suspend fun logout(){val current=token;busy=true;logoutNotice="";clear();try{if(current!=null)gold("/auth/logout",current,JSONObject())}catch(e:CancellationException){throw e}catch(e:Exception){logoutNotice="Вы вышли на этом устройстве. Сервер не подтвердил завершение сеанса."}finally{busy=false}}
@@ -284,10 +295,10 @@ import org.json.JSONObject
     BackHandler(enabled=appUnlocked&&home!=null && (page!=ScmPage.HOME||sub.isNotEmpty()||slot!=0)){goBack()}
     if(configured&&token!=null&&!ready&&error.isBlank()&&!connectionLost){ScmStartup(foreground,connecting=true);return}
     if(!configured){GoldSetup{prefs.edit().putBoolean("done",true).apply();configured=true};return}
-    if(ready&&unlockIdentity!=null&&(!appUnlocked||!hasStaffPin(unlockIdentity.userId))){
+    if(ready&&unlockIdentity!=null&&(!appUnlocked||(pinEnabled&&!hasStaffPin(unlockIdentity.userId)))){
         GoldEntryFrame("unlock"){
             ScmBrandHeader("Защита приложения")
-            GoldStaffUnlock(unlockIdentity,staffAccess.pending!=null,staffAuthMessage,hasStaffPin(unlockIdentity.userId),staffBiometric,staffDeviceSecure,foreground,submitStaffPin,authenticate)
+            GoldStaffUnlock(unlockIdentity,staffAccess.pending!=null,staffAuthMessage,hasStaffPin(unlockIdentity.userId),staffBiometric&&biometricEnabled,staffDeviceSecure,foreground,submitStaffPin,authenticate,pinEnabled)
             ScmOutline({scope.launch{logout()}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Выйти из аккаунта"))}
         }
         return
@@ -339,7 +350,7 @@ import org.json.JSONObject
             delay(10000);if(invites.none{it.str("id")==selectedInvite&&goldInviteActive(it)})selectedInvite=""
         }
     }
-    ScmShell(if(page==ScmPage.STAFF&&staffFromCollections)ScmPage.COLLECTIONS else page,role,true,busy,true,!connectionLost,{openPage(it)},{scope.launch{refresh()}},{openPage(ScmPage.SETTINGS);sub="notifications"},unreadChats=unreadChats,onOverlay=if(actorId>0)({overlayQuick=true})else null,onStaffMode={advanced->openPage(ScmPage.STAFF);staffSection=if(advanced&&role=="superadmin")"super" else ""},routeKey=Triple(page,sub,slot),onBack=if(page!=ScmPage.HOME||sub.isNotBlank()||slot!=0)({goBack()})else null,screenTitle=when{slot in 1..2&&page==ScmPage.COLLECTIONS->"Сбор №$slot";sub=="events"->"Мероприятия";sub=="settings"->"Настройки";sub=="account"->"Аккаунт";sub=="notifications"->"Уведомления";sub=="appearance"->"Оформление";sub=="updates"->"Обновления";sub=="permissions"->"Разрешения";sub=="rating"->"Рейтинг";sub=="receipts"->"Мои чеки";sub=="participation"->"Мои участия";sub=="personal_video"->"Личный видеофон";sub=="about"->"О приложении";sub=="support"->"Поддержка";sub=="language"->"Язык";sub=="moderation"->"Модерация чата";page==ScmPage.STAFF->when{staffFromCollections&&staffSection=="inbox"->"Заявки на сборы";staffFromCollections&&staffSection=="create"->"Создать сбор";staffFromCollections->"Сборы · управление";staffSection=="super"->"Панель суперадмина";else->"Панель администратора"};page!=ScmPage.HOME->page.label;else->null}) {
+    ScmShell(if(page==ScmPage.STAFF&&staffFromCollections)ScmPage.COLLECTIONS else page,role,true,busy,true,!connectionLost,{openPage(it)},{scope.launch{refresh()}},{openPage(ScmPage.SETTINGS);sub="notifications"},unreadChats=unreadChats,onOverlay=if(actorId>0)({overlayQuick=true})else null,onStaffMode={advanced->openPage(ScmPage.STAFF);staffSection=if(advanced&&role=="superadmin")"super" else ""},routeKey=Triple(page,sub,slot),onBack=if(page!=ScmPage.HOME||sub.isNotBlank()||slot!=0)({goBack()})else null,screenTitle=when{slot in 1..2&&page==ScmPage.COLLECTIONS->"Сбор №$slot";sub=="events"->"Мероприятия";sub=="settings"->"Настройки";sub=="account"->"Аккаунт";sub=="security"->"Вход и безопасность";sub=="notifications"->"Уведомления";sub=="appearance"->"Оформление";sub=="updates"->"Обновления";sub=="permissions"->"Разрешения";sub=="rating"->"Рейтинг";sub=="receipts"->"Мои чеки";sub=="participation"->"Мои участия";sub=="personal_video"->"Личный видеофон";sub=="about"->"О приложении";sub=="support"->"Поддержка";sub=="language"->"Язык";sub=="moderation"->"Модерация чата";page==ScmPage.STAFF->when{staffFromCollections&&staffSection=="inbox"->"Заявки на сборы";staffFromCollections&&staffSection=="create"->"Создать сбор";staffFromCollections->"Сборы · управление";staffSection=="super"->"Панель суперадмина";else->"Панель администратора"};page!=ScmPage.HOME->page.label;else->null}) {
         if(connectionLost)ScmBanner("Нет связи с сервером. Отображаются последние полученные данные.",true)
         else if(error.isNotEmpty())ScmBanner(error,true)
         if(isStaffRole(role)&&((page==ScmPage.HOME&&sub.isBlank())||(page==ScmPage.COLLECTIONS&&slot==0&&sub.isBlank()))&&staffTasks.isNotEmpty()){
@@ -368,6 +379,7 @@ import org.json.JSONObject
             ScmPage.CHAT->key(sub,chatFocus?.sequence){GoldChats(t,role,foreground,supportOnly=sub=="support",actorId=actorId,onBack={goBack()},noticeRoom=chatFocus?.room.orEmpty(),noticeMessage=chatFocus?.messageId?:0L,onApplications={openCollectionStaff("inbox")},pendingApplications=staffPending?:0,openModeration=sub=="moderation")}
             ScmPage.SETTINGS,ScmPage.NOTIFICATIONS->{
                 when(sub){
+                    "security"->{ScmSection("Вход и безопасность","Настройки входа на этом устройстве");ScmSettingSwitch("Вход по PIN","Запрашивать PIN при открытии приложения",pinEnabled,::setPinEnabled);ScmSettingSwitch("Биометрия","Вход по отпечатку или другой биометрии устройства",biometricEnabled,::setBiometricEnabled);if(!staffBiometric)ScmBanner("Биометрия недоступна. Настройте её в Android.",true);if(!pinEnabled&&!biometricEnabled)ScmBanner("Приложение открывается без локальной проверки, пока сеанс действителен.");if(!pinEnabled&&biometricEnabled&&!staffBiometric)ScmBanner("Используйте системную защиту устройства или повторный вход.",true)}
                     "notifications"->GoldNoticeSettings(t,isStaffRole(role),openNotice={target->openNotice(target)}){target->openApplication(target)}
                     "appearance"->{ScmSection("Оформление","Выберите тему приложения");ScmStyleChoices(style,changeStyle);ScmSettingSwitch("Анимации интерфейса","Переходы, золотые блики и эффекты нажатия",motion,onMotion);ScmCitySettings()}
                     "language"->{
@@ -380,7 +392,7 @@ import org.json.JSONObject
                     "updates"->GoldUpdatePanel(t,role)
                     "permissions"->{ScmSection("Разрешения приложения");GoldPermissionRows();if(isStaffRole(role))GoldOverlayPermission(actorId)}
                     "about"->GoldAbout(t){openPage(ScmPage.CHAT);sub="support"}
-                    else->{ScmSection("Настройки приложения","Управление этим устройством");ScmActionTile("Уведомления","Звук, вибрация, напоминания",R.drawable.ic_scm_notification){sub="notifications"};ScmActionTile("Разрешения приложения","Системные доступы и работа в фоне",R.drawable.ic_scm_lock){sub="permissions"};ScmActionTile("Оформление",style.label,R.drawable.ic_scm_palette){sub="appearance"};ScmActionTile("Язык",LocalScmLanguage.current.title,R.drawable.ic_scm_language){sub="language"};ScmActionTile("Обновления приложения",if(availableVersion.isNotBlank())"Доступна $availableVersion" else "Версия ${BuildConfig.VERSION_NAME}",R.drawable.ic_scm_download){sub="updates"};ScmActionTile("Поддержка","Личное обращение к администрации",R.drawable.ic_scm_support){openPage(ScmPage.CHAT);sub="support"};ScmActionTile("О приложении","Команда, благодарности и поддержка",R.drawable.ic_scm_info){sub="about"}}
+                    else->{ScmSection("Настройки приложения","Управление этим устройством");ScmActionTile("Уведомления","Звук, вибрация, напоминания",R.drawable.ic_scm_notification){sub="notifications"};ScmActionTile("Вход и безопасность","PIN и биометрия",R.drawable.ic_scm_lock){sub="security"};ScmActionTile("Разрешения приложения","Системные доступы и работа в фоне",R.drawable.ic_scm_lock){sub="permissions"};ScmActionTile("Оформление",style.label,R.drawable.ic_scm_palette){sub="appearance"};ScmActionTile("Язык",LocalScmLanguage.current.title,R.drawable.ic_scm_language){sub="language"};ScmActionTile("Обновления приложения",if(availableVersion.isNotBlank())"Доступна $availableVersion" else "Версия ${BuildConfig.VERSION_NAME}",R.drawable.ic_scm_download){sub="updates"};ScmActionTile("Поддержка","Личное обращение к администрации",R.drawable.ic_scm_support){openPage(ScmPage.CHAT);sub="support"};ScmActionTile("О приложении","Команда, благодарности и поддержка",R.drawable.ic_scm_info){sub="about"}}
                 }
             }
             ScmPage.PROFILE->{when(sub){
@@ -571,27 +583,27 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
     if(challengeCode!=null)ScmOutline(onReset,Modifier.fillMaxWidth(),!busy){Text(scmTr("Начать заново"))}
 }
 
-@Composable internal fun GoldStaffUnlock(identity:StaffIdentity,pending:Boolean,message:String,hasPin:Boolean,biometric:Boolean,deviceSecure:Boolean,foreground:Boolean,submitPin:(StaffIdentity,String,Boolean)->Unit,authenticate:(StaffIdentity,Boolean)->Unit){
+@Composable internal fun GoldStaffUnlock(identity:StaffIdentity,pending:Boolean,message:String,hasPin:Boolean,biometric:Boolean,deviceSecure:Boolean,foreground:Boolean,submitPin:(StaffIdentity,String,Boolean)->Unit,authenticate:(StaffIdentity,Boolean)->Unit,pinEnabled:Boolean=true){
     var attempted by remember(identity){mutableStateOf(false)}
-    var showPin by remember(identity){mutableStateOf(!biometric||!hasPin)}
+    var showPin by remember(identity){mutableStateOf(pinEnabled&&(!biometric||!hasPin))}
     var pin by remember(identity,hasPin){mutableStateOf("")}
     var confirm by remember(identity,hasPin){mutableStateOf("")}
     LaunchedEffect(identity,foreground,biometric,hasPin){
-        if(foreground&&biometric&&hasPin&&!attempted&&!pending){attempted=true;authenticate(identity,false)}
+        if(foreground&&biometric&&(!pinEnabled||hasPin)&&!attempted&&!pending){attempted=true;authenticate(identity,false)}
     }
     LaunchedEffect(message){if(message.isNotBlank()){showPin=true;pin="";confirm=""}}
     Box(Modifier.fillMaxWidth().padding(top=24.dp,bottom=12.dp),contentAlignment=Alignment.Center){
         ScmCard(Modifier.widthIn(max=360.dp).fillMaxWidth()){
             Column(Modifier.padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)){
                 Text(scmTr("Вход в SCM Party"),style=MaterialTheme.typography.titleMedium,color=GoldLight,textAlign=TextAlign.Center,fontWeight=FontWeight.Bold)
-                if(biometric&&hasPin){
+                if(biometric&&(!pinEnabled||hasPin)){
                     Box(Modifier.size(76.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF102B1B)).border(1.dp,GoldLight,RoundedCornerShape(22.dp)).clickable(enabled=!pending){authenticate(identity,false)},contentAlignment=Alignment.Center){
                         ScmGlyph(R.drawable.ic_scm_fingerprint,Modifier.size(52.dp))
                     }
                     Text(scmTr("Прислоните палец"),color=GoldLight,style=MaterialTheme.typography.titleSmall)
-                    if(!showPin)ScmOutline({showPin=true},Modifier.fillMaxWidth(),!pending){Text(scmTr("Ввести PIN"))}
+                    if(pinEnabled&&!showPin)ScmOutline({showPin=true},Modifier.fillMaxWidth(),!pending){Text(scmTr("Ввести PIN"))}
                 }
-                if(showPin){
+                if(pinEnabled&&showPin){
                     Text(if(hasPin)scmTr("Введите PIN") else scmTr("Создайте PIN из 4 цифр"),style=MaterialTheme.typography.titleSmall)
                     OutlinedTextField(value=pin,onValueChange={v->if(v.length<=4&&v.all{it in '0'..'9'}){pin=v;if(hasPin&&v.length==4&&!pending){submitPin(identity,v,false);pin=""}}},label={Text("PIN")},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword),enabled=!pending,modifier=Modifier.fillMaxWidth())
                     if(!hasPin){
@@ -600,6 +612,7 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
                     }
 
                 }
+                if(!pinEnabled&&deviceSecure)ScmOutline({authenticate(identity,true)},Modifier.fillMaxWidth(),!pending){Text("Защита устройства")}
                 if(pending)LinearProgressIndicator(Modifier.fillMaxWidth())
                 if(message.isNotBlank())ScmBanner(message,true)
                 Text(scmTr("Одна проверка при входе в приложение"),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
