@@ -454,7 +454,7 @@ class GoldEmeraldUiTest {
         var clicked=""
         val r=JSONObject("""{"slot":2,"uid":-123,"nick":"Alt","tag":"TAG","telegram_name":"Игрок","game_profile":2,"role":"donat","tickets":4,"price":480,"status":"pending","has_receipt":true}""")
         rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
-            GoldEntryFrame("applications"){GoldApplicationCard(r,"admin",true,{clicked="review"},{clicked="preview"},{clicked="warn"})}
+            GoldEntryFrame("applications"){GoldApplicationCard(r,"admin",true,{clicked="review"},{clicked="preview"},{clicked="warn"},decision={clicked=if(it)"approve" else "reject"})}
         }}}
         rule.onNodeWithText("Сбор №2").assertExists()
         rule.onNodeWithText("На проверке").assertExists()
@@ -466,6 +466,25 @@ class GoldEmeraldUiTest {
         shot("receipt-review-pending")
         rule.onNodeWithText("Открыть").performClick()
         rule.runOnIdle{assertEquals("review",clicked)}
+        rule.onNodeWithText("Принять").performScrollTo().performClick()
+        rule.runOnIdle{assertEquals("approve",clicked)}
+        rule.onNodeWithText("Отклонить").performScrollTo().performClick()
+        rule.runOnIdle{assertEquals("reject",clicked)}
+        kotlinx.coroutines.runBlocking{
+            val card=JSONObject("""{"slot":2,"round":"round-a","uid":-123,"id":"staff_receipt:one","view_token":"proof-a","status":"pending","role":"ruby","diamonds":200}""")
+            val pending=JSONObject("""{"round":"round-a","receipts":[{"uid":-123,"receipt_token":"exact-token"}]}""")
+            val queue=json("tasks" to org.json.JSONArray().put(card))
+            val calls=mutableListOf<String>()
+            val request=staffCardReviewRequest(card){action,_->calls.add(action);if(action=="pending")pending else queue}
+            assertEquals(listOf("pending","applications"),calls)
+            assertEquals("exact-token",request.str("receipt_token"))
+            assertEquals(-123L,request.optLong("uid"))
+            var stale=false
+            try{
+                staffCardReviewRequest(card){action,_->if(action=="pending")pending else json("tasks" to org.json.JSONArray().put(JSONObject(card.toString()).put("view_token","replaced")))}
+            }catch(_:StaleReceiptCard){stale=true}
+            assertTrue(stale)
+        }
     }
     @Test fun receiptReviewFiltersSwitch(){
         var selected by mutableStateOf(0)
