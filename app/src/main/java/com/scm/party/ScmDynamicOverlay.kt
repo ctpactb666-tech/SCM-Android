@@ -193,7 +193,7 @@ internal class ScmDynamicOverlay:Service(){
         if(engine!=null||authJob?.isActive==true){
             if(intent?.action=="show_roster"&&staff&&intent.getLongExtra("actor",0)==actor){
                 val requested=intent.getIntExtra("slot",0)
-                if(requested in 1..2){panelRevision++;slot=requested;expectedRound=intent.getStringExtra("round").orEmpty();tab="roster";roster=null;dockOnly=false;if(!hiding){if(expanded){positionPanel();render()}else openPanel();scope.launch{loadData()}}}
+                if(requested in 1..2){panelRevision++;slot=requested;expectedRound=intent.getStringExtra("round").orEmpty();tab="roster";roster=null;dockOnly=false;if(!hiding){if(expanded){positionPanel();render()}else openPanel();scope.launch{loadData(waitForLock=true)}}}
             }
             return START_NOT_STICKY
         }
@@ -774,7 +774,7 @@ internal class ScmDynamicOverlay:Service(){
     private suspend fun loadData(waitForLock:Boolean=false){
         if(!expanded||dockOnly||!staff||tab !in listOf("roster","applications","chat"))return
         val selected=tab;val selectedSlot=slot;val revision=panelRevision
-        fun current()=expanded&&!dockOnly&&staff&&tab==selected&&slot==selectedSlot&&panelRevision==revision
+        fun current()=ScmOverlayGeometry.acceptsRefresh(expanded,dockOnly,staff,tab,slot,panelRevision,selected,selectedSlot,revision)
         if(waitForLock)loading.lock()else if(!loading.tryLock())return
         try{
             if(!current())return
