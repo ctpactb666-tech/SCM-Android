@@ -14,6 +14,7 @@ case "$2" in
   applicationHistoryCard) screenshot=18-application-history.png ;;
   compactNewReceiptCardShowsExactRoundAndAlternateProfile) screenshot=receipt-review-pending.png ;;
   receiptReviewFiltersSwitch) screenshot=receipt-review-filters.png ;;
+  receiptViewerOnlyDisplaysMedia) screenshot=receipt-viewer-read-only.png ;;
   fullRoundReadOnly) screenshot=09-full-round.png ;;
   staffModesSeparate) screenshot=10-staff-modes.png ;;
   overlayDemoLocalOnlyAndControls) screenshot=overlay-test-panel.png ;;
