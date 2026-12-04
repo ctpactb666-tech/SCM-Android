@@ -7,6 +7,11 @@ internal data class StaffIdentity(val userId: Long, val role: String, private va
 internal fun staffIdentity(userId: Long, role: String?, session: String?): StaffIdentity? =
     if (userId > 0 && isStaffRole(role) && !session.isNullOrBlank()) StaffIdentity(userId, role!!, session) else null
 
+// The application unlock is bound to the authenticated user and session,
+ // not to their current role. Live server authorization still governs staff actions.
+internal fun appIdentity(userId:Long,session:String?):StaffIdentity? =
+    if(userId>0&&!session.isNullOrBlank())StaffIdentity(userId,"app",session) else null
+
 internal const val STAFF_TRUST_MS = 30 * 60 * 1000L
 internal fun staffClock() = System.nanoTime() / 1_000_000L
 internal data class StaffAccess(val grant: StaffIdentity? = null, val pending: StaffIdentity? = null, val serial: Long = 0, val expiresAt: Long = 0) {
@@ -15,7 +20,7 @@ internal data class StaffAccess(val grant: StaffIdentity? = null, val pending: S
     fun begin(identity: StaffIdentity) = StaffAccess(pending = identity, serial = serial + 1)
     fun success(ticket: Long, foreground: Boolean, now:Long=staffClock()): StaffAccess =
         if (ticket != serial || pending == null) this
-        else if (!foreground) lock() else StaffAccess(grant = pending, serial = serial, expiresAt = now + STAFF_TRUST_MS)
+        else if (!foreground) lock() else StaffAccess(grant = pending, serial = serial, expiresAt = if(pending.role=="app") Long.MAX_VALUE else now + STAFF_TRUST_MS)
     fun fail(ticket: Long): StaffAccess = if (ticket == serial && pending != null) lock() else this
     fun lock() = StaffAccess(serial = serial + 1)
     // System credential UI may itself temporarily stop the Activity. Never
