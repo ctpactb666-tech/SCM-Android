@@ -329,7 +329,7 @@ import org.json.JSONObject
     if((ready||cachedHome!=null)&&unlockIdentity!=null&&(!appUnlocked||(pinEnabled&&!hasStaffPin(unlockIdentity.userId)))){
         GoldEntryFrame("unlock"){
             ScmBrandHeader("Защита приложения")
-            GoldStaffUnlock(unlockIdentity,staffAccess.pending!=null,staffAuthMessage,hasStaffPin(unlockIdentity.userId),staffBiometric&&biometricEnabled,staffDeviceSecure,foreground,submitStaffPin,authenticate,pinEnabled)
+            GoldStaffUnlock(unlockIdentity,staffAccess.pending!=null,staffAuthMessage,hasStaffPin(unlockIdentity.userId),staffBiometric&&biometricEnabled,staffDeviceSecure,foreground,submitStaffPin,pinEnabled,authenticate)
             ScmOutline({scope.launch{logout()}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Выйти из аккаунта"))}
         }
         return
@@ -666,7 +666,7 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
     if(challengeCode!=null)ScmOutline(onReset,Modifier.fillMaxWidth(),!busy){Text(scmTr("Начать заново"))}
 }
 
-@Composable internal fun GoldStaffUnlock(identity:StaffIdentity,pending:Boolean,message:String,hasPin:Boolean,biometric:Boolean,deviceSecure:Boolean,foreground:Boolean,submitPin:(StaffIdentity,String,Boolean)->Unit,authenticate:(StaffIdentity,Boolean)->Unit,pinEnabled:Boolean=true){
+@Composable internal fun GoldStaffUnlock(identity:StaffIdentity,pending:Boolean,message:String,hasPin:Boolean,biometric:Boolean,deviceSecure:Boolean,foreground:Boolean,submitPin:(StaffIdentity,String,Boolean)->Unit,pinEnabled:Boolean=true,authenticate:(StaffIdentity,Boolean)->Unit){
     var attempted by remember(identity){mutableStateOf(false)}
     var showPin by remember(identity){mutableStateOf(pinEnabled&&(!biometric||!hasPin))}
     var pin by remember(identity,hasPin){mutableStateOf("")}
