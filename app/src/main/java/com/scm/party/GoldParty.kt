@@ -96,10 +96,26 @@ import org.json.JSONObject
     val receiptSnapshots=remember(token,actorId,role){ReceiptSessionSnapshots()}
     var overlayQuick by remember(token,actorId){mutableStateOf(false)}
     val ready=configured&&token!=null&&home!=null&&actorId>0
-    val unlockIdentity=appIdentity(actorId,token)
+    val homeCache=remember{GoldHomeCache(ctx)}
+    var cachedHome by remember(token){mutableStateOf<JSONObject?>(null)}
+    LaunchedEffect(token){
+        val current=token?:return@LaunchedEffect
+        val saved=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){homeCache.load(current)}
+        if(token==current&&home==null)cachedHome=saved
+    }
+    LaunchedEffect(token,home){
+        val current=token?:return@LaunchedEffect
+        val snapshot=home?:return@LaunchedEffect
+        if(snapshot.optJSONObject("profile")?.optLong("uid")!=actorId||actorId<=0)return@LaunchedEffect
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){
+            runCatching{homeCache.save(current,snapshot)}
+        }
+    }
+    val localActor=if(actorId>0)actorId else cachedHome?.optLong("uid")?:0L
+    val unlockIdentity=appIdentity(localActor,token)
     val securityPrefs=remember{ctx.getSharedPreferences("scm_app_unlock_v1",Context.MODE_PRIVATE)}
-    var pinEnabled by remember(actorId){mutableStateOf(securityPrefs.getBoolean("${actorId}_pin",true))}
-    var biometricEnabled by remember(actorId){mutableStateOf(securityPrefs.getBoolean("${actorId}_biometric",staffBiometric))}
+    var pinEnabled by remember(localActor){mutableStateOf(securityPrefs.getBoolean("${localActor}_pin",true))}
+    var biometricEnabled by remember(localActor){mutableStateOf(securityPrefs.getBoolean("${localActor}_biometric",staffBiometric))}
     val appUnlocked=(!pinEnabled&&!biometricEnabled)||staffAccess.allows(unlockIdentity)
     fun setPinEnabled(value:Boolean){
         if(actorId<=0)return
@@ -126,7 +142,7 @@ import org.json.JSONObject
         }
     }
     val priorityReceipt=notice?.kind=="staff_receipt"||pendingStaffNotice!=null
-    fun clear(){runCatching{GoldArtworkCache(ctx).clearAll()};if(actorId>0){val old=actorId;GoldChatOutbox.clear(ctx,old);runCatching{GoldChatCache(ctx).use{it.clear(old)}}};notice?.let{consumeNotice(it.sequence)};chatFocus=null;ctx.stopService(Intent(ctx,GoldRosterOverlay::class.java));ctx.stopService(Intent(ctx,ScmDynamicOverlay::class.java));artworkRequest=null;artworkSelection=null;lockStaff();actorId=0;unreadChats=0;vault.clear();ScmAvatarCache.clear(ctx);GoldPush.clear(ctx);token=null;home=null;verified=false;challenge=null;page=ScmPage.HOME;sub="";slot=0;error=""}
+    fun clear(){homeCache.clear();cachedHome=null;runCatching{GoldArtworkCache(ctx).clearAll()};if(actorId>0){val old=actorId;GoldChatOutbox.clear(ctx,old);runCatching{GoldChatCache(ctx).use{it.clear(old)}}};notice?.let{consumeNotice(it.sequence)};chatFocus=null;ctx.stopService(Intent(ctx,GoldRosterOverlay::class.java));ctx.stopService(Intent(ctx,ScmDynamicOverlay::class.java));artworkRequest=null;artworkSelection=null;lockStaff();actorId=0;unreadChats=0;vault.clear();ScmAvatarCache.clear(ctx);GoldPush.clear(ctx);token=null;home=null;verified=false;challenge=null;page=ScmPage.HOME;sub="";slot=0;error=""}
     suspend fun logout(){val current=token;busy=true;logoutNotice="";clear();try{if(current!=null)gold("/auth/logout",current,JSONObject())}catch(e:CancellationException){throw e}catch(e:Exception){logoutNotice="Вы вышли на этом устройстве. Сервер не подтвердил завершение сеанса."}finally{busy=false}}
     suspend fun refresh(collectionOnly:Boolean=false,periodic:Boolean=false){
         val current=token?:return
@@ -309,9 +325,8 @@ import org.json.JSONObject
     }
     fun goBack(){if(page==ScmPage.STAFF&&staffFromCollections){if(pendingStaffNotice!=null){pendingStaffNotice=null;staffSection="inbox"}else openPage(ScmPage.COLLECTIONS);return};if(page==ScmPage.CHAT&&sub=="support"){openPage(ScmPage.SETTINGS);sub="about";return};if(page==ScmPage.STAFF&&staffSection.isNotBlank()){pendingStaffNotice=null;staffSection=staffParentSection(staffSection,role);return};if(sub.isNotEmpty())sub="" else if(slot!=0)slot=0 else openPage(ScmPage.HOME)}
     BackHandler(enabled=appUnlocked&&home!=null && (page!=ScmPage.HOME||sub.isNotEmpty()||slot!=0)){goBack()}
-    if(configured&&token!=null&&!ready&&error.isBlank()&&!connectionLost){ScmStartup(foreground,connecting=true);return}
     if(!configured){GoldSetup{prefs.edit().putBoolean("done",true).apply();configured=true};return}
-    if(ready&&unlockIdentity!=null&&(!appUnlocked||(pinEnabled&&!hasStaffPin(unlockIdentity.userId)))){
+    if((ready||cachedHome!=null)&&unlockIdentity!=null&&(!appUnlocked||(pinEnabled&&!hasStaffPin(unlockIdentity.userId)))){
         GoldEntryFrame("unlock"){
             ScmBrandHeader("Защита приложения")
             GoldStaffUnlock(unlockIdentity,staffAccess.pending!=null,staffAuthMessage,hasStaffPin(unlockIdentity.userId),staffBiometric&&biometricEnabled,staffDeviceSecure,foreground,submitStaffPin,authenticate,pinEnabled)
@@ -319,6 +334,29 @@ import org.json.JSONObject
         }
         return
     }
+    if(!ready&&token!=null&&cachedHome!=null&&appUnlocked){
+        val saved=cachedHome!!
+        GoldEntryFrame("cached_home"){
+            ScmBrandHeader("SCM Party")
+            ScmBanner(if(connectionLost)"Нет связи. Сохранённые данные, только просмотр." else "Сохранённые данные. Подключение к серверу…",connectionLost)
+            ScmSection("Мой профиль",saved.str("nickname"))
+            if(saved.str("tag").isNotBlank())Text(saved.str("tag"))
+            ScmSection("Сборы","Последнее сохранённое состояние")
+            saved.rows("collections").forEach{row->
+                ScmCard(Modifier.fillMaxWidth()){
+                    Column(Modifier.padding(12.dp)){
+                        Text("Сбор №"+row.optInt("slot"),fontWeight=FontWeight.Bold)
+                        Text(if(row.optBoolean("open"))"Был открыт · "+row.str("time") else "Был закрыт")
+                    }
+                }
+            }
+            Text("Обновлено: "+java.text.DateFormat.getDateTimeInstance().format(java.util.Date(saved.optLong("saved_at"))),style=MaterialTheme.typography.bodySmall)
+            ScmOutline({scope.launch{refresh()}},Modifier.fillMaxWidth()){Text("Обновить подключение")}
+            ScmOutline({scope.launch{logout()}},Modifier.fillMaxWidth(),!busy){Text("Выйти из аккаунта")}
+        }
+        return
+    }
+    if(configured&&token!=null&&!ready&&error.isBlank()&&!connectionLost){ScmStartup(foreground,connecting=true);return}
     if(ready&&appUnlocked&&!passwordApiMissing&&(passwordStatus?.optBoolean("configured")!=true||newPermanentLogin.isNotBlank())){
         GoldEntryFrame("password_setup"){
             ScmBrandHeader("Защита аккаунта")
