@@ -6,18 +6,27 @@ import android.database.sqlite.SQLiteOpenHelper
 import android.content.ContentValues
 import org.json.JSONObject
 
-/** Device-private, per-account SCM cache. Server revisions are authoritative. */
-internal class GoldChatCache(ctx:Context):SQLiteOpenHelper(ctx.applicationContext,"scm_public_chat.db",null,1){
+/** Encrypted, device-private, per-account SCM cache. Server revisions are authoritative. */
+internal class GoldChatCache(ctx:Context):SQLiteOpenHelper(ctx.applicationContext,"scm_public_chat.db",null,2){
     data class Snapshot(val rows:List<JSONObject>,val revision:Long,val epoch:Long,val pinned:Long)
     override fun onCreate(db:SQLiteDatabase){
         db.execSQL("CREATE TABLE messages (uid INTEGER NOT NULL, mid INTEGER NOT NULL, value TEXT NOT NULL, PRIMARY KEY(uid,mid))")
         db.execSQL("CREATE TABLE state (uid INTEGER PRIMARY KEY, rev INTEGER NOT NULL, epoch INTEGER NOT NULL, pinned INTEGER NOT NULL)")
     }
-    override fun onUpgrade(db:SQLiteDatabase,oldVersion:Int,newVersion:Int){}
+    override fun onConfigure(db:SQLiteDatabase){
+        super.onConfigure(db)
+        db.execSQL("PRAGMA secure_delete=ON")
+    }
+    override fun onUpgrade(db:SQLiteDatabase,oldVersion:Int,newVersion:Int){
+        // Old plaintext rows are disposable; invalidate the cursor as well so
+        // the authoritative server snapshot repopulates the encrypted cache.
+        if(oldVersion<2){db.delete("messages",null,null);db.delete("state",null,null)}
+    }
+    private fun scope(uid:Long,mid:Long)="scm-chat-v2:$uid:$mid"
     fun load(uid:Long,limit:Int=50,before:Long=Long.MAX_VALUE):Snapshot{
         val db=readableDatabase
         val rows=mutableListOf<JSONObject>()
-        db.rawQuery("SELECT value FROM messages WHERE uid=? AND mid<? ORDER BY mid DESC LIMIT ?",arrayOf(uid.toString(),before.toString(),limit.toString())).use{c->while(c.moveToNext())rows.add(JSONObject(c.getString(0)))}
+        db.rawQuery("SELECT mid,value FROM messages WHERE uid=? AND mid<? ORDER BY mid DESC LIMIT ?",arrayOf(uid.toString(),before.toString(),limit.toString())).use{c->while(c.moveToNext())rows.add(JSONObject(ScmCacheCipher.open(c.getString(1),scope(uid,c.getLong(0)))))}
         db.rawQuery("SELECT rev,epoch,pinned FROM state WHERE uid=?",arrayOf(uid.toString())).use{c->
             return if(c.moveToFirst())Snapshot(rows.asReversed(),c.getLong(0),c.getLong(1),c.getLong(2)) else Snapshot(emptyList(),-1,0,0)
         }
@@ -30,8 +39,9 @@ internal class GoldChatCache(ctx:Context):SQLiteOpenHelper(ctx.applicationContex
             for(mid in deleted)db.delete("messages","uid=? AND mid=?",arrayOf(uid.toString(),mid.toString()))
             for(row in rows){
                 val mid=row.optLong("id")
-                if(mid>0)db.insertWithOnConflict("messages",null,ContentValues().apply{put("uid",uid);put("mid",mid);put("value",row.toString())},SQLiteDatabase.CONFLICT_REPLACE)
+                if(mid>0)db.insertWithOnConflict("messages",null,ContentValues().apply{put("uid",uid);put("mid",mid);put("value",ScmCacheCipher.seal(row.toString(),scope(uid,mid)))},SQLiteDatabase.CONFLICT_REPLACE)
             }
+            db.execSQL("DELETE FROM messages WHERE uid=? AND mid NOT IN (SELECT mid FROM messages WHERE uid=? ORDER BY mid DESC LIMIT 100000)",arrayOf(uid,uid))
             db.insertWithOnConflict("state",null,ContentValues().apply{put("uid",uid);put("rev",rev);put("epoch",epoch);put("pinned",pinned)},SQLiteDatabase.CONFLICT_REPLACE)
             db.setTransactionSuccessful()
         }finally{db.endTransaction()}
