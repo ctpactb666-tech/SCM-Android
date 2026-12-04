@@ -390,6 +390,31 @@ class GoldEmeraldUiTest {
         shot("15-floating-navigation")
     }
 
+    @Test fun localCacheEncryptionAndSessionIsolation(){
+        val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+        val encrypted=ScmCacheCipher.seal("private message","test:1")
+        check(!encrypted.contains("private message"))
+        assertEquals("private message",ScmCacheCipher.open(encrypted,"test:1"))
+        check(runCatching{ScmCacheCipher.open(encrypted,"test:2")}.isFailure)
+        val cache=GoldHomeCache(ctx)
+        try{
+            cache.save("test-token",json("profile" to json("uid" to 123,"nickname" to "Tester","tag" to "ABC","role" to "superadmin"),"collections" to org.json.JSONArray().put(json("slot" to 1,"open" to true,"time" to "18:00"))))
+            val saved=checkNotNull(cache.load("test-token"))
+            assertEquals("Tester",saved.str("nickname"))
+            check(!saved.has("role")&&!saved.has("balance"))
+            check(cache.load("other-token")==null)
+        }finally{cache.clear()}
+        val uid=java.security.SecureRandom().nextLong().ushr(1).coerceAtLeast(1)
+        GoldChatCache(ctx).use{chat->
+            try{
+                chat.apply(uid,listOf(json("id" to 10,"body" to "private message")),emptyList(),1,1,0,true)
+                assertEquals("private message",chat.load(uid).rows.single().str("body"))
+                chat.apply(uid,emptyList(),listOf(10L),2,1,0)
+                check(chat.load(uid).rows.isEmpty())
+            }finally{chat.clear(uid)}
+        }
+    }
+
     @Test fun staffUnlockSeparateChoices(){
         var chosen=""
         rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
@@ -399,11 +424,10 @@ class GoldEmeraldUiTest {
         rule.runOnIdle{assertEquals("biometric",chosen)}
         shot("05-staff-unlock")
         rule.onNodeWithText("Ввести PIN").performScrollTo().performClick()
-        rule.onNodeWithText("Доступ на 30 минут").assertExists()
+        rule.onNodeWithText("Одна проверка при входе в приложение").assertExists()
         rule.onNodeWithText("PIN").performScrollTo().performTextInput("1234")
         rule.runOnIdle{assertEquals("1234",chosen)}
-        rule.onNodeWithText("Использовать PIN телефона").performScrollTo().performClick()
-        rule.runOnIdle{assertEquals("device",chosen)}
+        rule.onNodeWithText("Использовать PIN телефона").assertDoesNotExist()
         check(validStaffPin("0123")&&!validStaffPin("123")&&!validStaffPin("12a4"))
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext
         val uid=java.security.SecureRandom().nextLong().ushr(1).coerceAtLeast(1)
