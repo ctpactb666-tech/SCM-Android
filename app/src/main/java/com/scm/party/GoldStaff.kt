@@ -78,8 +78,10 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
                 scmAwaitCollectionChange(liveChanges,seen,20000)
                 // Preserve pending invalidations while a review or viewer is active.
                 snapshotFlow{!busy&&command==null&&editor==null&&report==null&&cardPreview==null}.first{it}
-                seen=liveChanges.value
+                val requested=liveChanges.value
+                val epoch=refreshGeneration
                 try{load(background=true)}catch(e:CancellationException){throw e}catch(_:Exception){/* keep last successful data */}
+                if(epoch==refreshGeneration&&!busy)seen=requested
             }
         }
     }
@@ -150,6 +152,11 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
                     try{
                         val request=staffCardReviewRequest(r){action,args->goldAction(token,"receipts",action,args)}
                         goldAction(token,"receipts",prefix+"review",request.put("approve",approve).put("confirm",true))
+                        // Server accepted the decision; do not keep an actionable stale pending card if the reload fails.
+                        data=data?.let{previous->
+                            val rows=previous.rows("tasks").filterNot{receiptCardKey(it)==receiptCardKey(r)}
+                            JSONObject(previous.toString()).put("tasks",org.json.JSONArray().apply{rows.forEach{put(it)}}).put("count",rows.count{it.str("status")=="pending"})
+                        }
                     }catch(e:ApiError){
                         if(e.status!=409)throw e
                         load();changed();onReviewed()
