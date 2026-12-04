@@ -93,6 +93,7 @@ import org.json.JSONObject
     }
     val profile=home?.optJSONObject("profile")
     val role=profile?.str("role")
+    val receiptSnapshots=remember(token,actorId,role){ReceiptSessionSnapshots()}
     var overlayQuick by remember(token,actorId){mutableStateOf(false)}
     val ready=configured&&token!=null&&home!=null&&actorId>0
     val priorityReceipt=notice?.kind=="staff_receipt"||pendingStaffNotice!=null
@@ -180,7 +181,7 @@ import org.json.JSONObject
     LaunchedEffect(token,foreground,configured){if(token==null&&foreground&&configured){authHealth=null;try{val status=gold("/health");authHealth=status.optBoolean("enabled")&&status.optBoolean("auth_ready")}catch(e:CancellationException){throw e}catch(e:ApiError){authHealth=if(e.status in listOf(404,405,503))false else null}catch(_:Exception){authHealth=null}}}
     LaunchedEffect(token,foreground,configured){if(token!=null&&foreground&&configured){refresh();while(true){delay(if(home==null||actorId<=0)5000L else 30000L);refresh(periodic=true)}}}
     LaunchedEffect(token,foreground,ready){if(foreground&&ready){delay(1200);GoldBackgroundDelivery.startIfEnabled(ctx);GoldPush.schedule(ctx)}}
-    LaunchedEffect(token,foreground,ready){
+    LaunchedEffect(token,foreground,ready,receiptSnapshots){
         val current=token?:return@LaunchedEffect
         if(!foreground||!ready)return@LaunchedEffect
         delay(1800)
@@ -188,7 +189,7 @@ import org.json.JSONObject
         while(true){
             val socket=runCatching{GoldChatLive(current,collections=true)}.getOrNull()
             if(socket!=null){
-                try{for(signal in socket.changes){backoff=5000L;collectionChanges.value++;GoldPush.enqueue(ctx)}}finally{socket.close()}
+                try{for(signal in socket.changes){backoff=5000L;receiptSnapshots.invalidate();collectionChanges.value++;GoldPush.enqueue(ctx)}}finally{socket.close()}
             }
             delay(backoff)
             backoff=(backoff*2).coerceAtMost(60000L)
@@ -295,7 +296,12 @@ import org.json.JSONObject
     val t=token!!;val h=home!!
     LaunchedEffect(role,actorId,page,token){if(!isStaffRole(role)||token==null)ctx.stopService(Intent(ctx,GoldRosterOverlay::class.java));val identity=staffIdentity(actorId,role,token);if(identity==null||(staffAccess.grant!=null&&staffAccess.grant!=identity)||(page!=ScmPage.STAFF&&!staffAccess.retainOnNavigation(identity)))lockStaff()}
     LaunchedEffect(staffAccess.grant,staffAccess.expiresAt){if(staffAccess.grant!=null){delay((staffAccess.expiresAt-staffClock()).coerceAtLeast(0));lockStaff()}}
-    CompositionLocalProvider(LocalScmCollectionChanges provides collectionChanges){
+    LaunchedEffect(token,foreground,ready,page,slot,role,receiptSnapshots){
+        val current=token?:return@LaunchedEffect
+        if(!foreground||!ready||page!=ScmPage.COLLECTIONS||slot!=0||!isStaffRole(role))return@LaunchedEffect
+        try{receiptSnapshots.staff{goldAction(current,"receipts","applications").also{require(it.optJSONArray("tasks")!=null)}}}catch(e:CancellationException){throw e}catch(_:Exception){}
+    }
+    CompositionLocalProvider(LocalScmCollectionChanges provides collectionChanges,LocalReceiptSessionSnapshots provides receiptSnapshots){
     ScmTheme(if(page==ScmPage.CHAT)LocalScmChatStyle.current?:style else style){
     if(overlayQuick&&actorId>0)ScmDynamicOverlayEntry(t){overlayQuick=false}
     val updateOffer=publicRelease
@@ -348,7 +354,7 @@ import org.json.JSONObject
             ScmPage.COLLECTIONS->{
                 if(slot==0){
                     GoldRoundDashboard(h.rows("collections"),t,role,staffPending,{slot=it},{openCollectionStaff("create")},{openCollectionStaff("inbox")},{openCollectionStaff("rounds")})
-                }else{h.rows("collections").firstOrNull{it.optInt("slot")==slot}?.let{GoldCollection(t,it,role,autoResume=sub=="receipt",onStaffReceipts={selected->openCollectionStaff("current_receipts");staffInitialSlot=selected}){scope.launch{refresh()}}}}
+                }else{h.rows("collections").firstOrNull{it.optInt("slot")==slot}?.let{GoldCollection(t,it,role,autoResume=sub=="receipt",onStaffReceipts={selected->openCollectionStaff("current_receipts");staffInitialSlot=selected}){receiptSnapshots.invalidate();collectionChanges.value++;scope.launch{refresh()}}}}
             }
             ScmPage.CHAT->key(sub,chatFocus?.sequence){GoldChats(t,role,foreground,supportOnly=sub=="support",actorId=actorId,onBack={goBack()},noticeRoom=chatFocus?.room.orEmpty(),noticeMessage=chatFocus?.messageId?:0L,onApplications={openCollectionStaff("inbox")},pendingApplications=staffPending?:0,openModeration=sub=="moderation")}
             ScmPage.SETTINGS,ScmPage.NOTIFICATIONS->{
@@ -375,7 +381,7 @@ import org.json.JSONObject
                     else->{ScmSection("Мой профиль","Личные данные SCM");GoldIdentity(t,h,identityData,editable=true,onChanged=::updateIdentity);GoldBalance(wallet,walletError);GoldGameProfiles(t){result->val selected=result.rows("profiles").firstOrNull{it.optInt("slot")==result.optInt("active")};if(selected!=null){home=JSONObject(h.toString()).apply{put("profile",JSONObject(h.optJSONObject("profile")!!.toString()).put("nickname",selected.str("nickname")).put("tag",selected.str("tag")))}};scope.launch{refresh()}};ScmActionTile("Личный видеофон","Выбрать или удалить видео на этом устройстве",R.drawable.ic_scm_palette){sub="personal_video"};ScmActionTile("Мои участия и история","Текущие заявки и статистика",R.drawable.ic_scm_calendar){sub="participation"};ScmActionTile("Мои чеки","Статусы подтверждений",R.drawable.ic_scm_receipt){sub="receipts"};GoldOwnStats(t);OutlinedButton(onClick={scope.launch{logout()}},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=!busy,border=androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.error),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text(scmTr("Выйти из аккаунта"))}}
                 }
             }
-            ScmPage.STAFF->{val identity=staffIdentity(actorId,role,t);if(identity==null)Text(scmTr("Доступ запрещён"))else if(staffAccess.allows(identity)||(staffFromCollections&&collectionWorkAllowed(role,staffSection)))key(staffFromCollections,staffSection,pendingStaffNotice){GoldStaff(t,role!!,actorId=actorId,notice=pendingStaffNotice,initialSection=staffSection,initialSlot=staffInitialSlot,collectionOnly=staffFromCollections&&collectionWorkAllowed(role,staffSection),onReceiptTask={target->openApplication(target)},onSectionChanged={pendingStaffNotice=null;staffSection=it},artworkSelection=artworkSelection,onArtworkConsumed={artworkSelection=null},pickArtwork={selectedSlot->artworkRequest=t to selectedSlot;artworkPicker.launch(arrayOf("image/jpeg","image/png","video/mp4"))},back={openPage(if(staffFromCollections)ScmPage.COLLECTIONS else ScmPage.HOME)},moderation={openPage(ScmPage.CHAT);sub="moderation"},notifications={openPage(ScmPage.SETTINGS);sub="notifications"},onReviewed={if(staffFromCollections||pendingStaffNotice!=null){pendingStaffNotice=null;staffSection="inbox"};scope.launch{refreshApplications(t);refresh()}}){scope.launch{refresh()}}}else{GoldStaffUnlock(identity,staffAccess.pending!=null,staffAuthMessage,hasStaffPin(identity.userId),staffBiometric,staffDeviceSecure,foreground,submitStaffPin,authenticate)}}
+            ScmPage.STAFF->{val identity=staffIdentity(actorId,role,t);if(identity==null)Text(scmTr("Доступ запрещён"))else if(staffAccess.allows(identity)||(staffFromCollections&&collectionWorkAllowed(role,staffSection)))key(staffFromCollections,staffSection,pendingStaffNotice){GoldStaff(t,role!!,actorId=actorId,notice=pendingStaffNotice,initialSection=staffSection,initialSlot=staffInitialSlot,collectionOnly=staffFromCollections&&collectionWorkAllowed(role,staffSection),onReceiptTask={target->openApplication(target)},onSectionChanged={pendingStaffNotice=null;staffSection=it},artworkSelection=artworkSelection,onArtworkConsumed={artworkSelection=null},pickArtwork={selectedSlot->artworkRequest=t to selectedSlot;artworkPicker.launch(arrayOf("image/jpeg","image/png","video/mp4"))},back={openPage(if(staffFromCollections)ScmPage.COLLECTIONS else ScmPage.HOME)},moderation={openPage(ScmPage.CHAT);sub="moderation"},notifications={openPage(ScmPage.SETTINGS);sub="notifications"},onReviewed={receiptSnapshots.invalidate();collectionChanges.value++;if(staffFromCollections||pendingStaffNotice!=null){pendingStaffNotice=null;staffSection="inbox"};scope.launch{refreshApplications(t);refresh()}}){scope.launch{refresh()}}}else{GoldStaffUnlock(identity,staffAccess.pending!=null,staffAuthMessage,hasStaffPin(identity.userId),staffBiometric,staffDeviceSecure,foreground,submitStaffPin,authenticate)}}
         }
     }
 }
