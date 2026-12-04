@@ -12,6 +12,8 @@ case "$2" in
   rosterActionsUseAvailableWidth) screenshot=07-roster-actions.png ;;
   notificationCardOpensExactReceipt) screenshot=08-notifications.png ;;
   applicationHistoryCard) screenshot=18-application-history.png ;;
+  compactNewReceiptCardShowsExactRoundAndAlternateProfile) screenshot=receipt-review-pending.png ;;
+  receiptReviewFiltersSwitch) screenshot=receipt-review-filters.png ;;
   fullRoundReadOnly) screenshot=09-full-round.png ;;
   staffModesSeparate) screenshot=10-staff-modes.png ;;
   overlayDemoLocalOnlyAndControls) screenshot=overlay-test-panel.png ;;
@@ -19,7 +21,7 @@ case "$2" in
   cityWallpaperNeverEntersChat) screenshot=19-chat-independent-background.png ;;
   viewportTransitionRetainsContent) screenshot=20-viewport-transition.png ;;
   wallpaperSettingsUseSingleVideoNotZip) screenshot=21-single-video-settings.png ;;
-  *) exit 2 ;;
+  *) echo "Unsupported UI audit case: $2" >&2; exit 2 ;;
 esac
 mkdir -p ui-audit
 timeout 60s adb wait-for-device || exit 1
