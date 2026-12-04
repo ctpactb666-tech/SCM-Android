@@ -486,6 +486,24 @@ class GoldEmeraldUiTest {
             assertTrue(stale)
         }
     }
+    @Test fun receiptViewerOnlyDisplaysMedia(){
+        val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+        val bitmap=Bitmap.createBitmap(320,180,Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(android.graphics.Color.WHITE)
+        val bytes=java.io.ByteArrayOutputStream().use{out->bitmap.compress(Bitmap.CompressFormat.PNG,100,out);out.toByteArray()}
+        bitmap.recycle()
+        var open by mutableStateOf(true)
+        rule.setContent{ScmTheme(false){
+            if(open)GoldCardReceiptViewer(ctx,ReceiptBytes(bytes,"image/png")){open=false}
+            else Text("Карточка заявки")
+        }}
+        rule.waitUntil(10000){rule.onAllNodesWithContentDescription("Чек").fetchSemanticsNodes().isNotEmpty()}
+        rule.onNodeWithText("Принять").assertDoesNotExist()
+        rule.onNodeWithText("Отклонить").assertDoesNotExist()
+        shot("receipt-viewer-read-only")
+        rule.onNodeWithContentDescription("Закрыть чек").performClick()
+        rule.onNodeWithText("Карточка заявки").assertExists()
+    }
     @Test fun receiptReviewFiltersSwitch(){
         var selected by mutableStateOf(0)
         rule.setContent{ScmTheme(false){
