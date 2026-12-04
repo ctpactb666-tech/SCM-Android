@@ -77,7 +77,7 @@ internal fun participationAmountLabel(data:JSONObject):String {
         var fetchedParticipation:JSONObject?=null
         var paymentWarning=""
         // A nonempty server round token is required; state is read-only and validates the exact profile.
-        if(o.str("round").isNotBlank()&&(liveRound?:row).optBoolean("open")){
+        if(o.str("round").isNotBlank()&&((liveRound?:row).optBoolean("open")||roundJob.await().first.optBoolean("open"))){
             try{fetchedParticipation=goldAction(token,"payment","state",json("slot" to slot,"round" to o.str("round"),"profile" to o.optLong("profile_id")))}
             catch(e:ApiError){if(!e.isMissingApi())throw e;paymentWarning="Для оформления участия обновите сервер SCM Bot."}
         }
