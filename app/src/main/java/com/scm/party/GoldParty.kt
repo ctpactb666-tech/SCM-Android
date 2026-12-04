@@ -96,6 +96,8 @@ import org.json.JSONObject
     val receiptSnapshots=remember(token,actorId,role){ReceiptSessionSnapshots()}
     var overlayQuick by remember(token,actorId){mutableStateOf(false)}
     val ready=configured&&token!=null&&home!=null&&actorId>0
+    val unlockIdentity=appIdentity(actorId,token)
+    val appUnlocked=staffAccess.allows(unlockIdentity)
     val priorityReceipt=notice?.kind=="staff_receipt"||pendingStaffNotice!=null
     fun clear(){runCatching{GoldArtworkCache(ctx).clearAll()};if(actorId>0){val old=actorId;GoldChatOutbox.clear(ctx,old);runCatching{GoldChatCache(ctx).use{it.clear(old)}}};notice?.let{consumeNotice(it.sequence)};chatFocus=null;ctx.stopService(Intent(ctx,GoldRosterOverlay::class.java));ctx.stopService(Intent(ctx,ScmDynamicOverlay::class.java));artworkRequest=null;artworkSelection=null;lockStaff();actorId=0;unreadChats=0;vault.clear();ScmAvatarCache.clear(ctx);GoldPush.clear(ctx);token=null;home=null;verified=false;challenge=null;page=ScmPage.HOME;sub="";slot=0;error=""}
     suspend fun logout(){val current=token;busy=true;logoutNotice="";clear();try{if(current!=null)gold("/auth/logout",current,JSONObject())}catch(e:CancellationException){throw e}catch(e:Exception){logoutNotice="Вы вышли на этом устройстве. Сервер не подтвердил завершение сеанса."}finally{busy=false}}
@@ -162,7 +164,7 @@ import org.json.JSONObject
         }catch(e:CancellationException){throw e}catch(e:Exception){if(token==current)walletError=goldError(e)}
     }
     fun updateIdentity(value:JSONObject){identityRevision++;identityData=value}
-    fun openPage(p:ScmPage){chatFocus=null;staffFromCollections=false;if(p==ScmPage.STAFF&&!isStaffRole(role))return;if(p!=ScmPage.STAFF){if(!staffAccess.retainOnNavigation(staffIdentity(actorId,role,token)))lockStaff();pendingStaffNotice=null};page=p;sub="";slot=0;error="";staffSection="";staffInitialSlot=1}
+    fun openPage(p:ScmPage){chatFocus=null;staffFromCollections=false;if(p==ScmPage.STAFF&&!isStaffRole(role))return;if(p!=ScmPage.STAFF){pendingStaffNotice=null};page=p;sub="";slot=0;error="";staffSection="";staffInitialSlot=1}
     fun openCollectionStaff(section:String){
         if(!isStaffRole(role))return
         openPage(ScmPage.STAFF);staffFromCollections=true;staffSection=section;pendingStaffNotice=null
@@ -230,9 +232,9 @@ import org.json.JSONObject
             else->{openPage(ScmPage.SETTINGS);sub="notifications"}
         }
     }
-    LaunchedEffect(notice,token,home!=null,actorId,role,configured,verified){
+    LaunchedEffect(notice,token,home!=null,actorId,role,configured,verified,appUnlocked){
         val target=notice?:return@LaunchedEffect
-        if(!configured||token==null||home==null||actorId<=0||verified)return@LaunchedEffect
+        if(!configured||token==null||home==null||actorId<=0||verified||!appUnlocked)return@LaunchedEffect
         openNotice(target);consumeNotice(target.sequence)
     }
     LaunchedEffect(token,foreground,ready,role){
@@ -279,9 +281,17 @@ import org.json.JSONObject
         updateClock=System.currentTimeMillis()
     }
     fun goBack(){if(page==ScmPage.STAFF&&staffFromCollections){if(pendingStaffNotice!=null){pendingStaffNotice=null;staffSection="inbox"}else openPage(ScmPage.COLLECTIONS);return};if(page==ScmPage.CHAT&&sub=="support"){openPage(ScmPage.SETTINGS);sub="about";return};if(page==ScmPage.STAFF&&staffSection.isNotBlank()){pendingStaffNotice=null;staffSection=staffParentSection(staffSection,role);return};if(sub.isNotEmpty())sub="" else if(slot!=0)slot=0 else openPage(ScmPage.HOME)}
-    BackHandler(enabled=home!=null && (page!=ScmPage.HOME||sub.isNotEmpty()||slot!=0)){goBack()}
+    BackHandler(enabled=appUnlocked&&home!=null && (page!=ScmPage.HOME||sub.isNotEmpty()||slot!=0)){goBack()}
     if(configured&&token!=null&&!ready&&error.isBlank()&&!connectionLost){ScmStartup(foreground,connecting=true);return}
     if(!configured){GoldSetup{prefs.edit().putBoolean("done",true).apply();configured=true};return}
+    if(ready&&unlockIdentity!=null&&(!appUnlocked||!hasStaffPin(unlockIdentity.userId))){
+        GoldEntryFrame("unlock"){
+            ScmBrandHeader("Защита приложения")
+            GoldStaffUnlock(unlockIdentity,staffAccess.pending!=null,staffAuthMessage,hasStaffPin(unlockIdentity.userId),staffBiometric,staffDeviceSecure,foreground,submitStaffPin,authenticate)
+            ScmOutline({scope.launch{logout()}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Выйти из аккаунта"))}
+        }
+        return
+    }
     if(!ready || verified){GoldEntryFrame(if(verified && home!=null) "verified" else if(token!=null) "connecting" else "auth") {
         ScmBrandHeader(if(verified && home!=null) "Авторизация" else if(token!=null) "Подключение" else "Авторизация")
         if(error.isNotEmpty()&&token!=null)ScmBanner(error,true)
@@ -294,8 +304,7 @@ import org.json.JSONObject
 
     };return}
     val t=token!!;val h=home!!
-    LaunchedEffect(role,actorId,page,token){if(!isStaffRole(role)||token==null)ctx.stopService(Intent(ctx,GoldRosterOverlay::class.java));val identity=staffIdentity(actorId,role,token);if(identity==null||(staffAccess.grant!=null&&staffAccess.grant!=identity)||(page!=ScmPage.STAFF&&!staffAccess.retainOnNavigation(identity)))lockStaff()}
-    LaunchedEffect(staffAccess.grant,staffAccess.expiresAt){if(staffAccess.grant!=null){delay((staffAccess.expiresAt-staffClock()).coerceAtLeast(0));lockStaff()}}
+    LaunchedEffect(role,actorId,token){if(!isStaffRole(role)||token==null)ctx.stopService(Intent(ctx,GoldRosterOverlay::class.java))}
     LaunchedEffect(token,foreground,ready,page,slot,role,receiptSnapshots){
         val current=token?:return@LaunchedEffect
         if(!foreground||!ready||page!=ScmPage.COLLECTIONS||slot!=0||!isStaffRole(role))return@LaunchedEffect
@@ -381,7 +390,7 @@ import org.json.JSONObject
                     else->{ScmSection("Мой профиль","Личные данные SCM");GoldIdentity(t,h,identityData,editable=true,onChanged=::updateIdentity);GoldBalance(wallet,walletError);GoldGameProfiles(t){result->val selected=result.rows("profiles").firstOrNull{it.optInt("slot")==result.optInt("active")};if(selected!=null){home=JSONObject(h.toString()).apply{put("profile",JSONObject(h.optJSONObject("profile")!!.toString()).put("nickname",selected.str("nickname")).put("tag",selected.str("tag")))}};scope.launch{refresh()}};ScmActionTile("Личный видеофон","Выбрать или удалить видео на этом устройстве",R.drawable.ic_scm_palette){sub="personal_video"};ScmActionTile("Мои участия и история","Текущие заявки и статистика",R.drawable.ic_scm_calendar){sub="participation"};ScmActionTile("Мои чеки","Статусы подтверждений",R.drawable.ic_scm_receipt){sub="receipts"};GoldOwnStats(t);OutlinedButton(onClick={scope.launch{logout()}},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=!busy,border=androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.error),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text(scmTr("Выйти из аккаунта"))}}
                 }
             }
-            ScmPage.STAFF->{val identity=staffIdentity(actorId,role,t);if(identity==null)Text(scmTr("Доступ запрещён"))else if(staffAccess.allows(identity)||(staffFromCollections&&collectionWorkAllowed(role,staffSection)))key(staffFromCollections,staffSection,pendingStaffNotice){GoldStaff(t,role!!,actorId=actorId,notice=pendingStaffNotice,initialSection=staffSection,initialSlot=staffInitialSlot,collectionOnly=staffFromCollections&&collectionWorkAllowed(role,staffSection),onReceiptTask={target->openApplication(target)},onSectionChanged={pendingStaffNotice=null;staffSection=it},artworkSelection=artworkSelection,onArtworkConsumed={artworkSelection=null},pickArtwork={selectedSlot->artworkRequest=t to selectedSlot;artworkPicker.launch(arrayOf("image/jpeg","image/png","video/mp4"))},back={openPage(if(staffFromCollections)ScmPage.COLLECTIONS else ScmPage.HOME)},moderation={openPage(ScmPage.CHAT);sub="moderation"},notifications={openPage(ScmPage.SETTINGS);sub="notifications"},onReviewed={receiptSnapshots.invalidate();collectionChanges.value++;if(staffFromCollections||pendingStaffNotice!=null){pendingStaffNotice=null;staffSection="inbox"};scope.launch{refreshApplications(t);refresh()}}){scope.launch{refresh()}}}else{GoldStaffUnlock(identity,staffAccess.pending!=null,staffAuthMessage,hasStaffPin(identity.userId),staffBiometric,staffDeviceSecure,foreground,submitStaffPin,authenticate)}}
+            ScmPage.STAFF->{if(!isStaffRole(role))Text(scmTr("Доступ запрещён"))else key(staffFromCollections,staffSection,pendingStaffNotice){GoldStaff(t,role!!,actorId=actorId,notice=pendingStaffNotice,initialSection=staffSection,initialSlot=staffInitialSlot,collectionOnly=staffFromCollections&&collectionWorkAllowed(role,staffSection),onReceiptTask={target->openApplication(target)},onSectionChanged={pendingStaffNotice=null;staffSection=it},artworkSelection=artworkSelection,onArtworkConsumed={artworkSelection=null},pickArtwork={selectedSlot->artworkRequest=t to selectedSlot;artworkPicker.launch(arrayOf("image/jpeg","image/png","video/mp4"))},back={openPage(if(staffFromCollections)ScmPage.COLLECTIONS else ScmPage.HOME)},moderation={openPage(ScmPage.CHAT);sub="moderation"},notifications={openPage(ScmPage.SETTINGS);sub="notifications"},onReviewed={receiptSnapshots.invalidate();collectionChanges.value++;if(staffFromCollections||pendingStaffNotice!=null){pendingStaffNotice=null;staffSection="inbox"};scope.launch{refreshApplications(t);refresh()}}){scope.launch{refresh()}}}}
         }
     }
 }
@@ -564,18 +573,18 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
 
 @Composable internal fun GoldStaffUnlock(identity:StaffIdentity,pending:Boolean,message:String,hasPin:Boolean,biometric:Boolean,deviceSecure:Boolean,foreground:Boolean,submitPin:(StaffIdentity,String,Boolean)->Unit,authenticate:(StaffIdentity,Boolean)->Unit){
     var attempted by remember(identity){mutableStateOf(false)}
-    var showPin by remember(identity){mutableStateOf(!biometric)}
+    var showPin by remember(identity){mutableStateOf(!biometric||!hasPin)}
     var pin by remember(identity,hasPin){mutableStateOf("")}
     var confirm by remember(identity,hasPin){mutableStateOf("")}
-    LaunchedEffect(identity,foreground,biometric){
-        if(foreground&&biometric&&!attempted&&!pending){attempted=true;authenticate(identity,false)}
+    LaunchedEffect(identity,foreground,biometric,hasPin){
+        if(foreground&&biometric&&hasPin&&!attempted&&!pending){attempted=true;authenticate(identity,false)}
     }
     LaunchedEffect(message){if(message.isNotBlank()){showPin=true;pin="";confirm=""}}
     Box(Modifier.fillMaxWidth().padding(top=24.dp,bottom=12.dp),contentAlignment=Alignment.Center){
         ScmCard(Modifier.widthIn(max=360.dp).fillMaxWidth()){
             Column(Modifier.padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)){
-                Text(scmTr(if(identity.role=="superadmin")"Доступ администратора" else "Доступ модератора"),style=MaterialTheme.typography.titleMedium,color=GoldLight,textAlign=TextAlign.Center,fontWeight=FontWeight.Bold)
-                if(biometric){
+                Text(scmTr("Вход в SCM Party"),style=MaterialTheme.typography.titleMedium,color=GoldLight,textAlign=TextAlign.Center,fontWeight=FontWeight.Bold)
+                if(biometric&&hasPin){
                     Box(Modifier.size(76.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF102B1B)).border(1.dp,GoldLight,RoundedCornerShape(22.dp)).clickable(enabled=!pending){authenticate(identity,false)},contentAlignment=Alignment.Center){
                         ScmGlyph(R.drawable.ic_scm_fingerprint,Modifier.size(52.dp))
                     }
@@ -589,11 +598,11 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
                         OutlinedTextField(value=confirm,onValueChange={v->if(v.length<=4&&v.all{it in '0'..'9'})confirm=v},label={Text(scmTr("Повторите PIN"))},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword),enabled=!pending,modifier=Modifier.fillMaxWidth())
                         ScmButton({val value=pin;pin="";confirm="";submitPin(identity,value,true)},Modifier.fillMaxWidth(),!pending&&validStaffPin(pin)&&pin==confirm){Text(scmTr("Создать PIN"))}
                     }
-                    if(deviceSecure)ScmOutline({authenticate(identity,true)},Modifier.fillMaxWidth(),!pending){Text(scmTr("Использовать PIN телефона"))}
+
                 }
                 if(pending)LinearProgressIndicator(Modifier.fillMaxWidth())
                 if(message.isNotBlank())ScmBanner(message,true)
-                Text(scmTr("Доступ на 30 минут"),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(scmTr("Одна проверка при входе в приложение"),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
