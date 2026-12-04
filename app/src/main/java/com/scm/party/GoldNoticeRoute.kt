@@ -40,3 +40,10 @@ internal fun goldNoticeFromIntent(intent:Intent,sequence:Int):GoldNoticeRoute?{
         intent.getStringExtra("scm_notice_event").orEmpty().ifBlank{intent.getStringExtra("scm_staff_event").orEmpty()},
         intent.getLongExtra("scm_target_uid",0),intent.getLongExtra("scm_topup_id",0),sequence)
 }
+
+/** A notification identifies a particular receipt, not just its owner. */
+internal fun staffReceiptMatchesNotice(row:JSONObject,target:StaffNoticeTarget):Boolean{
+    if(row.str("status")!="pending"||row.optInt("slot")!=target.slot||row.optLong("uid")!=target.uid||row.optLong("topup_id")!=target.topupId)return false
+    if(!target.eventId.startsWith("staff_receipt:"))return false
+    return !row.optBoolean("legacy")&&staffApplicationTarget(row).eventId==target.eventId
+}
