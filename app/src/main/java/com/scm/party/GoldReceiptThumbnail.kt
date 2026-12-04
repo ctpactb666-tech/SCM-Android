@@ -72,3 +72,35 @@ private val thumbnailPermit=Semaphore(1)
         }
     }
 }
+
+internal class StaleReceiptCard:IllegalStateException("Заявка уже обработана или изменена. Список обновлён.")
+
+/** Resolve an exact pending snapshot before a direct decision; never download media to decide. */
+internal suspend fun staffCardReviewRequest(row:JSONObject,action:suspend (String,JSONObject)->JSONObject):JSONObject{
+    val slot=row.optInt("slot")
+    val uid=row.optLong("uid")
+    val top=row.optLong("topup_id")
+    val round=row.str("round")
+    if(slot !in 1..2||uid==0L||round.isBlank()||row.str("status")!="pending")throw StaleReceiptCard()
+    val prefix=if(top>0)"topup_" else ""
+    val pending=action(prefix+"pending",json("slot" to slot))
+    if(pending.str("round")!=round)throw StaleReceiptCard()
+    val exact=(pending.rows("receipts")+pending.rows("topups")).firstOrNull{
+        if(top>0)it.optLong("topup_id")==top&&it.optLong("uid")==uid else it.optLong("uid")==uid
+    }?:throw StaleReceiptCard()
+    val receiptToken=exact.str("receipt_token")
+    if(receiptToken.isBlank())throw StaleReceiptCard()
+    if(row.optBoolean("legacy")){
+        if(row.str("receipt_token").isBlank()||row.str("receipt_token")!=receiptToken)throw StaleReceiptCard()
+    }else{
+        val view=row.str("view_token")
+        if(view.isBlank()||row.str("id").isBlank())throw StaleReceiptCard()
+        val current=action("applications",json()).rows("tasks").firstOrNull{
+            it.str("id")==row.str("id")&&it.str("view_token")==view&&it.str("round")==round&&it.optInt("slot")==slot&&it.optLong("uid")==uid&&it.optLong("topup_id")==top&&it.str("status")=="pending"
+        }?:throw StaleReceiptCard()
+        if(current.str("role")!=row.str("role")||listOf("tickets","diamonds","price").any{current.optLong(it)!=row.optLong(it)})throw StaleReceiptCard()
+    }
+    return json("slot" to slot,"round" to round,"receipt_token" to receiptToken).apply{
+        if(top>0)put("topup_id",top)else put("uid",uid)
+    }
+}

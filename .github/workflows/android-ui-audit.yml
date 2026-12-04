@@ -58,7 +58,7 @@ jobs:
       max-parallel: 8
       matrix:
         screen: [phone, wide]
-        case: [authorizationUsesRealComponentsAndControls, permissionRowsAndFixedFooter, collectionCardAndSelectedTabs, collectionDashboardRoles, chatMessageGesturesAndMenu, mainTilesAndSettings, floatingNavigationAndBurger, staffUnlockSeparateChoices, verifiedProfileFourRows, rosterActionsUseAvailableWidth, notificationCardOpensExactReceipt, compactNewReceiptCardShowsExactRoundAndAlternateProfile, receiptReviewFiltersSwitch, applicationHistoryCard, fullRoundReadOnly, staffModesSeparate, overlayDemoLocalOnlyAndControls, cityWallpaperNeverEntersChat, viewportTransitionRetainsContent, wallpaperSettingsUseSingleVideoNotZip]
+        case: [authorizationUsesRealComponentsAndControls, permissionRowsAndFixedFooter, collectionCardAndSelectedTabs, collectionDashboardRoles, chatMessageGesturesAndMenu, mainTilesAndSettings, floatingNavigationAndBurger, staffUnlockSeparateChoices, verifiedProfileFourRows, rosterActionsUseAvailableWidth, notificationCardOpensExactReceipt, compactNewReceiptCardShowsExactRoundAndAlternateProfile, receiptReviewFiltersSwitch, receiptViewerOnlyDisplaysMedia, applicationHistoryCard, fullRoundReadOnly, staffModesSeparate, overlayDemoLocalOnlyAndControls, cityWallpaperNeverEntersChat, viewportTransitionRetainsContent, wallpaperSettingsUseSingleVideoNotZip]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

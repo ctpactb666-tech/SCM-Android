@@ -16,6 +16,16 @@ internal object ScmOverlayGeometry {
         }
     }
 
+    /** Header and navigation must not consume the entire panel on short displays. */
+    fun navigationRows(widthDp:Int,heightDp:Int,tabCount:Int,fontScale:Float,dockOnly:Boolean):Int{
+        val scale=fontScale.coerceAtLeast(1f)
+        val rows=navRows((widthDp/scale).toInt(),(heightDp/scale).toInt(),tabCount)
+        return if(rows==2&&(dockOnly||heightDp<310*scale))0 else rows
+    }
+    fun splitRadioControls(widthDp:Int,fontScale:Float):Boolean=widthDp<390*fontScale.coerceAtLeast(1f)
+    fun scrollWholePanel(heightDp:Int,fontScale:Float):Boolean=heightDp<220*fontScale.coerceAtLeast(1f)
+    fun pinRadioControls(heightDp:Int,fontScale:Float,split:Boolean):Boolean=heightDp>=(if(split)350 else 300)*fontScale.coerceAtLeast(1f)
+
     fun handle(w:Int,h:Int,edge:String,along:Float,thickness:Int,length:Int):Rect {
         val vertical=edge=="left"||edge=="right"
         val a=if(vertical)thickness.coerceAtMost(w) else length.coerceAtMost(w)

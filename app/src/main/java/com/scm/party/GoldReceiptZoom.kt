@@ -96,3 +96,39 @@ internal fun receiptDate(raw:String):String{
     }
     Text((if(archive)"Архивирован: " else r.str("record_at_label").ifBlank{"Дата записи"}+": ")+receiptDate(r.str(if(archive)"archived_at" else "record_at")),style=MaterialTheme.typography.bodySmall)
 }
+
+/** Full-screen, read-only media viewer: no repeated review form and no decision buttons. */
+@Composable internal fun GoldCardReceiptViewer(context:android.content.Context,proof:ReceiptBytes,onClose:()->Unit){
+    var index by remember(proof){mutableIntStateOf(0)}
+    var rendered by remember(proof){mutableStateOf<ReceiptPage?>(null)}
+    var failed by remember(proof){mutableStateOf(false)}
+    LaunchedEffect(proof,index){
+        rendered=null;failed=false
+        try{rendered=renderReceipt(context,proof,index)}
+        catch(e:kotlinx.coroutines.CancellationException){throw e}
+        catch(_:Exception){failed=true}
+    }
+    Dialog(onDismissRequest=onClose,properties=DialogProperties(usePlatformDefaultWidth=false)){
+        Surface(Modifier.fillMaxSize(),color=Color(0xFF060C08)){
+            Column(Modifier.fillMaxSize().padding(8.dp)){
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    Text("Чек",Modifier.weight(1f),color=Color.White,style=MaterialTheme.typography.titleMedium)
+                    IconButton(onClick=onClose){
+                        Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_scm_close),"Закрыть чек",tint=Color.White)
+                    }
+                }
+                val page=rendered
+                if(page!=null){
+                    ReceiptZoomSurface(page.image,"Чек",Modifier.weight(1f).fillMaxWidth())
+                    if(page.pages>1)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
+                        TextButton(onClick={index--},enabled=index>0){Text("Назад")}
+                        Text("${index+1}/${page.pages}",color=Color.White)
+                        TextButton(onClick={index++},enabled=index+1<page.pages){Text("Далее")}
+                    }
+                }else Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){
+                    if(failed)Text("Не удалось открыть чек",color=Color.White)else CircularProgressIndicator()
+                }
+            }
+        }
+    }
+}
