@@ -130,6 +130,7 @@ import org.json.JSONObject
     var passwordStatusRevision by remember(token){mutableIntStateOf(0)}
     var passwordApiMissing by remember(token){mutableStateOf(false)}
     var newPermanentLogin by remember(token){mutableStateOf("")}
+    var firstLoginExpanded by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(token,ready,passwordStatusRevision){
         val current=token?:return@LaunchedEffect
         if(!ready)return@LaunchedEffect
@@ -328,9 +329,9 @@ import org.json.JSONObject
     if(!configured){GoldSetup{prefs.edit().putBoolean("done",true).apply();configured=true};return}
     if((ready||cachedHome!=null)&&unlockIdentity!=null&&(!appUnlocked||(pinEnabled&&!hasStaffPin(unlockIdentity.userId)))){
         GoldEntryFrame("unlock"){
-            ScmBrandHeader("Защита приложения")
+            ScmBrandHeader("Вход в SCM")
             GoldStaffUnlock(unlockIdentity,staffAccess.pending!=null,staffAuthMessage,hasStaffPin(unlockIdentity.userId),staffBiometric&&biometricEnabled,staffDeviceSecure,foreground,submitStaffPin,pinEnabled,authenticate)
-            ScmOutline({scope.launch{logout()}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Выйти из аккаунта"))}
+            ScmOutline({firstLoginExpanded=false;scope.launch{logout()}},Modifier.fillMaxWidth(),!busy){Text("Войти заново по логину и паролю")}
         }
         return
     }
@@ -381,20 +382,27 @@ import org.json.JSONObject
         if(token==null&&logoutNotice.isNotBlank())ScmBanner(logoutNotice)
         if(verified && ready){GoldVerifiedContent(profile?.str("nickname").orEmpty(),staffRoleLabel(role),wallet,walletError){verified=false}}
         else if(token!=null){Box(Modifier.fillMaxWidth().padding(16.dp),contentAlignment=Alignment.Center){CircularProgressIndicator(color=GoldMid)};ScmSection("Проверка регистрации","Подключение к SCM Bot и загрузка профиля");ScmButton({scope.launch{refresh()}},Modifier.fillMaxWidth()){Text(scmTr("Проверить подключение"))};ScmOutline({scope.launch{logout()}},Modifier.fillMaxWidth()){ScmGlyph(R.drawable.ic_scm_logout);Spacer(Modifier.width(6.dp));Text(scmTr("Выйти из аккаунта"))}}
-        else {if(authHealth!=null&&error.isBlank())Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){if(authHealth==true){ScmReadyMark();Spacer(Modifier.width(6.dp));Text(scmTr("Сервер готов к авторизации"),color=Color(0xFF81E7A8),style=MaterialTheme.typography.labelSmall)}else{ScmGlyph(R.drawable.ic_scm_warning,Modifier.size(16.dp));Spacer(Modifier.width(6.dp));Text(scmTr("Android API пока недоступен"),color=GoldLight,style=MaterialTheme.typography.labelSmall)}};GoldAuthContent(busy,error,challenge?.str("verification_code"),onEnter={
+        else {
+            GoldPasswordLogin(busy){login,password->
+                challenge=null
+                firstLoginExpanded=false
+                scope.launch{
+                    busy=true;error=""
+                    try{
+                        val result=gold("/auth/password/login",data=json("login" to login,"password" to password))
+                        val next=result.getString("access_token")
+                        vault.save(next);token=next;verified=true;logoutNotice=""
+                    }catch(e:CancellationException){throw e}catch(e:Exception){error=passwordError(e)}finally{busy=false}
+                }
+            }
+            if(error.isNotBlank()&&!firstLoginExpanded&&challenge==null)ScmBanner(error,true)
+            ScmOutline({firstLoginExpanded=!firstLoginExpanded;error=""},Modifier.fillMaxWidth(),!busy&&challenge==null){Text(if(firstLoginExpanded)"Скрыть первый вход" else "Первый вход")}
+            if(firstLoginExpanded||challenge!=null){
+                if(authHealth!=null&&error.isBlank())Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){if(authHealth==true){ScmReadyMark();Spacer(Modifier.width(6.dp));Text(scmTr("Сервер готов к авторизации"),color=Color(0xFF81E7A8),style=MaterialTheme.typography.labelSmall)}else{ScmGlyph(R.drawable.ic_scm_warning,Modifier.size(16.dp));Spacer(Modifier.width(6.dp));Text(scmTr("Android API пока недоступен"),color=GoldLight,style=MaterialTheme.typography.labelSmall)}};GoldAuthContent(busy,error,challenge?.str("verification_code"),onEnter={
             scope.launch{busy=true;error="";logoutNotice="";try{val c=challenge?:gold("/auth/begin",data=JSONObject()).also{challenge=it;authHealth=true};val u=Uri.parse(c.str("telegram_url"));require(u.scheme=="https"&&u.host=="t.me"&&u.userInfo==null&&u.port==-1&&u.fragment==null&&u.pathSegments.size==1);ctx.startActivity(Intent(Intent.ACTION_VIEW,u))}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
         },onReset={challenge=null;error=""})
-        GoldPasswordLogin(busy){login,password->
-            challenge=null
-            scope.launch{
-                busy=true;error=""
-                try{
-                    val result=gold("/auth/password/login",data=json("login" to login,"password" to password))
-                    val next=result.getString("access_token")
-                    vault.save(next);token=next;verified=true;logoutNotice=""
-                }catch(e:CancellationException){throw e}catch(e:Exception){error=passwordError(e)}finally{busy=false}
             }
-        }}
+        }
 
     };return}
     val t=token!!;val h=home!!
@@ -698,7 +706,6 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
                 if(!pinEnabled&&deviceSecure)ScmOutline({authenticate(identity,true)},Modifier.fillMaxWidth(),!pending){Text("Защита устройства")}
                 if(pending)LinearProgressIndicator(Modifier.fillMaxWidth())
                 if(message.isNotBlank())ScmBanner(message,true)
-                Text(scmTr("Одна проверка при входе в приложение"),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
