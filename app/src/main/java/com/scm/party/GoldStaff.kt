@@ -166,8 +166,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
                     }catch(e:StaleReceiptCard){
                         load();changed();onReviewed();throw e
                     }
-                    GoldPush.enqueue(ctx);changed();onReviewed()
-                    load()
+                    try{load()}finally{GoldPush.enqueue(ctx);changed();onReviewed()}
                 }}}
                 GoldApplicationCard(r,role,!busy,
                     review={openMedia()},
