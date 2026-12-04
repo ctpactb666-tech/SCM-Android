@@ -222,7 +222,7 @@ class MainActivity : FragmentActivity() {
         if (!foreground || staffAccess.pending != null) return
         if(credential){
             val manager=getSystemService(android.app.KeyguardManager::class.java)
-            val intent=manager?.createConfirmDeviceCredentialIntent("Управление SCM Party","Подтвердите PIN, пароль или графический ключ устройства")
+            val intent=manager?.createConfirmDeviceCredentialIntent("Вход в SCM Party","Подтвердите защиту устройства")
             if(intent==null){staffAuthMessage="Сначала настройте защиту экрана Android.";return}
             staffAccess=staffAccess.begin(identity);credentialTicket=staffAccess.serial;staffAuthMessage=""
             try{credentialLauncher.launch(intent)}catch(_:Exception){staffAccess=staffAccess.lock();credentialTicket=null;staffAuthMessage="Не удалось открыть ввод кода устройства."}
