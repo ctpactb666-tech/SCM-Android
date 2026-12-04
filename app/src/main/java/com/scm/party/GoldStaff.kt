@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import org.json.JSONObject
 import java.time.LocalDate
 import android.content.Intent
@@ -60,18 +61,27 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     }
     var refreshGeneration by remember{mutableLongStateOf(0L)}
     var cardPreview by remember(token,section,slot){mutableStateOf<ReceiptBytes?>(null)}
-    val thumbnailCache=remember(token,role,section,slot){android.util.LruCache<String,android.graphics.Bitmap>(24)}
+    val thumbnailCache=remember(token,role){object:android.util.LruCache<String,android.graphics.Bitmap>(8*1024*1024){override fun sizeOf(key:String,value:android.graphics.Bitmap)=value.allocationByteCount.coerceAtLeast(1)}}
     DisposableEffect(thumbnailCache){onDispose{thumbnailCache.evictAll()}}
-    suspend fun load(background:Boolean=false){val epoch=refreshGeneration;val selectedSection=section;val selectedSlot=slot;val fetched=when(section){"inbox","current_receipts","receipts","topup"->loadApplications();"roster"->goldAction(token,"collections","roster",base());"settings"->goldAction(token,"collections","settings",base());"live"->goldAction(token,"collections","live_settings",base());"users","security"->goldAction(token,"collections","users",json("section" to if(noRegistration)"no_registration" else "telegram","page" to page).apply{if(query.isNotBlank())put("query",query.trim())});"archive"->goldAction(token,"receipts","archive");"discipline"->goldAction(token,"receipts","discipline");"audit"->goldAction(token,"collections","audit");"reports"->null;else->null};if(background&&(busy||epoch!=refreshGeneration||selectedSection!=section||selectedSlot!=slot))return;if(fetched?.toString()!=data?.toString())data=fetched;if(section=="roster"){try{roundInfo=goldAction(token,"collections","round_details",base())}catch(e:ApiError){if(!e.isMissingApi())throw e;roundInfo=null}}}
+    suspend fun load(background:Boolean=false){val epoch=refreshGeneration;val selectedSection=section;val selectedSlot=slot;val fetched=when(section){"inbox","current_receipts","receipts","topup"->loadApplications();"roster"->goldAction(token,"collections","roster",base());"settings"->goldAction(token,"collections","settings",base());"live"->goldAction(token,"collections","live_settings",base());"users","security"->goldAction(token,"collections","users",json("section" to if(noRegistration)"no_registration" else "telegram","page" to page).apply{if(query.isNotBlank())put("query",query.trim())});"archive"->goldAction(token,"receipts","archive");"discipline"->goldAction(token,"receipts","discipline");"audit"->goldAction(token,"collections","audit");"reports"->null;else->null};if(epoch!=refreshGeneration||selectedSection!=section||selectedSlot!=slot||(background&&busy))return;if(fetched?.toString()!=data?.toString())data=fetched;if(section=="roster"){try{roundInfo=goldAction(token,"collections","round_details",base())}catch(e:ApiError){if(!e.isMissingApi())throw e;roundInfo=null}}}
     suspend fun task(f:suspend ()->Unit){if(busy)return;refreshGeneration++;busy=true;try{f();error=""}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
-    LaunchedEffect(token,slot,section,page,noRegistration,notice){data=null;cardPreview=null;task{load()}}
+    LaunchedEffect(token,slot,section,page,noRegistration,notice){
+        data=null;cardPreview=null
+        snapshotFlow{busy}.first{!it}
+        task{load()}
+    }
     val liveChanges=LocalScmCollectionChanges.current
     LaunchedEffect(token,section,slot,notice,liveChanges){
-        if(section in listOf("inbox","current_receipts","receipts","topup","roster"))while(true){
-            val seen=liveChanges.value
-            scmAwaitCollectionChange(liveChanges,seen,20000)
-            if(!busy&&command==null&&editor==null&&report==null&&cardPreview==null){
+        if(section in listOf("inbox","current_receipts","receipts","topup","roster")){
+            var seen=liveChanges.value
+            while(true){
+                scmAwaitCollectionChange(liveChanges,seen,20000)
+                // Preserve pending invalidations while a review or viewer is active.
+                snapshotFlow{!busy&&command==null&&editor==null&&report==null&&cardPreview==null}.first{it}
+                val requested=liveChanges.value
+                val epoch=refreshGeneration
                 try{load(background=true)}catch(e:CancellationException){throw e}catch(_:Exception){/* keep last successful data */}
+                if(epoch==refreshGeneration&&!busy)seen=requested
             }
         }
     }
@@ -127,7 +137,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             if(notice==null)ReceiptReviewFilters(fresh,approved,status,!busy){status=it}
             val visible=if(notice!=null)tasks else tasks.filter{it.str("status")==(if(status==0)"pending" else "approved")}
             if(data!=null&&visible.isEmpty())ScmBanner(if(notice!=null)"Заявка уже обработана, заменена или недоступна" else "Нет заявок в этой категории")
-            visible.forEach{r->
+            visible.distinctBy(::receiptCardKey).forEach{r->key(receiptCardKey(r)){
                 val prefix=if(r.optLong("topup_id")>0)"topup_" else ""
                 fun openMedia(){scope.launch{task{
                     val media=if(!r.optBoolean("legacy")){
@@ -142,6 +152,11 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
                     try{
                         val request=staffCardReviewRequest(r){action,args->goldAction(token,"receipts",action,args)}
                         goldAction(token,"receipts",prefix+"review",request.put("approve",approve).put("confirm",true))
+                        // Server accepted the decision; do not keep an actionable stale pending card if the reload fails.
+                        data=data?.let{previous->
+                            val rows=previous.rows("tasks").filterNot{receiptCardKey(it)==receiptCardKey(r)}
+                            JSONObject(previous.toString()).put("tasks",org.json.JSONArray().apply{rows.forEach{put(it)}}).put("count",rows.count{it.str("status")=="pending"})
+                        }
                     }catch(e:ApiError){
                         if(e.status!=409)throw e
                         load();changed();onReviewed()
@@ -157,7 +172,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
                     warn={command=StaffCommand("receipts","warn",json("approval_id" to r.optLong("approval_id"),"confirm" to true),"Вынести выговор модератору ${r.str("reviewer_name")}? Третье взыскание снимает должность и аннулирует Е.")},
                     token=token,thumbnailCache=thumbnailCache,decision={choice->decide(choice)}
                 )
-            }
+            }}
         }
         "shortlists"->GoldShortlists(token,role,actorId)
         "staff_settings"->{ScmSection("Настройки рабочей панели");GoldOverlayPermission(actorId)}

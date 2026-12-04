@@ -451,6 +451,17 @@ class GoldEmeraldUiTest {
         rule.runOnIdle{assertEquals("move",action)}
     }
     @Test fun compactNewReceiptCardShowsExactRoundAndAlternateProfile(){
+        val original=JSONObject("""{"slot":1,"round":"round-a","uid":123,"id":"staff_receipt:one","view_token":"proof-a","status":"pending"}""")
+        val key=receiptCardKey(original)
+        assertEquals(key,receiptCardKey(JSONObject(original.toString()).put("telegram_name","Updated name")))
+        assertTrue(key!=receiptCardKey(JSONObject(original.toString()).put("uid",-123)))
+        assertTrue(key!=receiptCardKey(JSONObject(original.toString()).put("round","round-b")))
+        assertTrue(key!=receiptCardKey(JSONObject(original.toString()).put("topup_id",8)))
+        assertTrue(key!=receiptCardKey(JSONObject(original.toString()).put("view_token","proof-b")))
+        assertTrue(key!=receiptCardKey(JSONObject(original.toString()).put("status","approved")))
+        val legacyRow=JSONObject(original.toString()).apply{remove("view_token");put("receipt_token","legacy-a")}
+        assertTrue(receiptCardKey(legacyRow)!=receiptCardKey(JSONObject(legacyRow.toString()).put("receipt_token","legacy-b")))
+
         var clicked=""
         val r=JSONObject("""{"slot":2,"uid":-123,"nick":"Alt","tag":"TAG","telegram_name":"Игрок","game_profile":2,"role":"donat","tickets":4,"price":480,"status":"pending","has_receipt":true}""")
         rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
