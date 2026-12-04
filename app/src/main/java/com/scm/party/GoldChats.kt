@@ -45,13 +45,13 @@ import org.json.JSONArray
         key(token,actorId){GoldRoom(token,common,actorId,role,foreground,onBack,{},focusMessage=noticeMessage,onApplications=onApplications,pendingApplications=pendingApplications,openModeration=openModeration)}
         return
     }
-    var rooms by remember(token,supportOnly){mutableStateOf<List<JSONObject>>(emptyList())};var loaded by remember(token){mutableStateOf(false)};var active by remember(token,supportOnly){mutableStateOf<JSONObject?>(null)};var uid by remember(token){mutableLongStateOf(0)};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var create by remember{mutableStateOf(false)};var archived by remember{mutableStateOf<List<JSONObject>?>(null)};var deleteArchived by remember{mutableStateOf<JSONObject?>(null)};val scope=rememberCoroutineScope()
-    suspend fun load(){val r=goldAction(token,"chat","rooms").rows("rooms");rooms=r;loaded=true;active?.let{a->active=r.firstOrNull{it.str("id")==a.str("id")}}}
-    LaunchedEffect(token,foreground){if(!foreground)return@LaunchedEffect;while(true){try{uid=if(actorId>0)actorId else goldAction(token,"chat","profile").optLong("uid");load();goldAction(token,"chat","heartbeat");error=""}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)};delay(15000)}}
+    var rooms by remember(token,supportOnly){mutableStateOf<List<JSONObject>>(emptyList())};var loaded by remember(token){mutableStateOf(false)};var active by remember(token,supportOnly){mutableStateOf<JSONObject?>(null)};var uid by remember(token,actorId){mutableLongStateOf(actorId.coerceAtLeast(0L))};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var create by remember{mutableStateOf(false)};var archived by remember{mutableStateOf<List<JSONObject>?>(null)};var deleteArchived by remember{mutableStateOf<JSONObject?>(null)};val scope=rememberCoroutineScope()
+    suspend fun load(){val r=goldAction(token,"chat","rooms").rows("rooms");if(rooms.toString()!=r.toString())rooms=r;loaded=true;active?.let{a->val next=r.firstOrNull{it.str("id")==a.str("id")};if(a.toString()!=next?.toString())active=next}}
+    LaunchedEffect(token,foreground){if(!foreground)return@LaunchedEffect;while(true){try{if(actorId>0)uid=actorId else if(uid<=0)uid=goldAction(token,"chat","profile").optLong("uid");load();goldAction(token,"chat","heartbeat");error=""}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)};delay(15000)}}
     var noticeHandled by remember(noticeRoom,noticeMessage){mutableStateOf(false)}
     LaunchedEffect(loaded,noticeRoom,noticeMessage){if(loaded&&!noticeHandled&&noticeRoom.isNotBlank()){noticeHandled=true;active=rooms.firstOrNull{it.str("kind")=="support"&&it.str("id")==noticeRoom}}}
     BackHandler(active!=null){active=null}
-    if(active!=null){val r=active!!;key(r.str("id")){GoldRoom(token,r,uid,role,foreground,{active=null},{scope.launch{try{load()}catch(e:Exception){error=goldError(e)}}},focusMessage=if(noticeRoom==r.str("id"))noticeMessage else 0L)};return}
+    if(active!=null){val r=active!!;key(token,uid,r.str("id")){GoldRoom(token,r,uid,role,foreground,{active=null},{scope.launch{try{load()}catch(e:Exception){error=goldError(e)}}},focusMessage=if(noticeRoom==r.str("id"))noticeMessage else 0L)};return}
     val ownSupport=rooms.firstOrNull{it.str("kind")=="support"&&it.optLong("owner")==uid}
     val common=rooms.firstOrNull{it.str("id")=="scm"}
     LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=8.dp)){
@@ -111,6 +111,7 @@ import org.json.JSONArray
                 val delta=try{goldAction(token,"chat","chat_delta",body("revision" to revision,"epoch" to cacheEpoch))}catch(e:ApiError){if(e.status==404&&e.detail=="unknown_action"){cacheReady=false;reloadLocked(true);return};throw e}
                 if(epoch!=generation||q!=query||b!=before)return
                 if(delta.optBoolean("reset")){reloadLocked(true);return}
+                val previousRevision=revision;val previousEpoch=cacheEpoch
                 val changes=delta.rows("messages")
                 val gone=delta.optJSONArray("deleted")
                 val deleted=(0 until (gone?.length()?:0)).map{gone!!.optLong(it)}
@@ -124,6 +125,7 @@ import org.json.JSONArray
                     messages=(messages.filter{it.optLong("id") !in removed}+changes).sortedBy{it.optLong("id")}.takeLast(500)
                 }
                 revision=rev;cacheEpoch=ep;pinned=pin
+                if(delta.optBoolean("more")&&rev==previousRevision&&ep==previousEpoch){reloadLocked(true);return}
                 serverOffset=delta.optDouble("server_time",System.currentTimeMillis()/1000.0)-System.currentTimeMillis()/1000.0
                 messagesLoaded=true
             }while(delta.optBoolean("more"))
@@ -138,7 +140,8 @@ import org.json.JSONArray
                 cacheEpoch=ep;cacheReady=true
             }
             if(epoch!=generation||q!=query||b!=before)return
-            messages=rows;messagesLoaded=true;pinned=r.optLong("pinned");next=r.optLong("next_before");revision=rev
+            if(messages.toString()!=rows.toString())messages=rows
+            messagesLoaded=true;pinned=r.optLong("pinned");next=r.optLong("next_before");revision=rev
             serverOffset=r.optDouble("server_time",System.currentTimeMillis()/1000.0)-System.currentTimeMillis()/1000.0
         }
         val mid=messages.lastOrNull()?.optLong("id")?:0
@@ -164,12 +167,19 @@ import org.json.JSONArray
     LaunchedEffect(token,id,uid,foreground){
         if(!foreground)return@LaunchedEffect
         var handled=pendingSound
+        var soundAllowed=false
+        var settingsAt=0L
         while(true){
             val mid=snapshotFlow{pendingSound.takeIf{it>handled}}.filterNotNull().first()
             handled=mid
             try{
-                val settings=goldAction(token,"chat","notification_settings").optJSONObject("settings")
-                if(settings?.optBoolean("sound",true)==true&&settings.optBoolean(if(id=="scm")"chat" else "support",true))GoldChatPresence.sound(ctx,id)
+                val now=android.os.SystemClock.elapsedRealtime()
+                if(settingsAt==0L||now-settingsAt>=5000L){
+                    val settings=goldAction(token,"chat","notification_settings").optJSONObject("settings")
+                    soundAllowed=settings?.optBoolean("sound",true)==true&&settings.optBoolean(if(id=="scm")"chat" else "support",true)
+                    settingsAt=now
+                }
+                if(soundAllowed)GoldChatPresence.sound(ctx,id)
             }catch(e:CancellationException){throw e}catch(_:Exception){}
         }
     }
@@ -244,9 +254,14 @@ import org.json.JSONArray
         if(!foreground)return@LaunchedEffect
         val mainChat=cache!=null&&query.isBlank()&&before==0L
         if(mainChat){
-            val saved=try{kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){cache!!.load(uid)}}catch(e:CancellationException){throw e}catch(_:Exception){null}
-            if(saved!=null&&saved.revision>=0){messages=saved.rows;revision=saved.revision;cacheEpoch=saved.epoch;pinned=saved.pinned;cacheReady=true;messagesLoaded=true}
-        }else{revision=-1}
+            // Serialize initial disk restore with network refresh and edits. Retain the live list on foreground resume.
+            reloadLock.withLock{
+                if(!cacheReady){
+                    val saved=try{kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){cache!!.load(uid)}}catch(e:CancellationException){throw e}catch(_:Exception){null}
+                    if(saved!=null&&saved.revision>=0){messages=saved.rows;revision=saved.revision;cacheEpoch=saved.epoch;pinned=saved.pinned;cacheReady=true;messagesLoaded=true}
+                }
+            }
+        }else{revision=-1;cacheReady=false}
         var socket:GoldChatLive?=null
         var reconnectAt=0L
         try{
