@@ -46,3 +46,7 @@ internal suspend fun scmConsumeCollectionChanges(events:StateFlow<Long>,onChange
         if(next!=seen){seen=next;onChange()}
     }
 }
+
+/** A broken websocket must not reconnect continuously; HTTP refresh remains independent. */
+internal fun chatReconnectDelay(failures:Int):Long=(5000L*(1L shl failures.coerceIn(0,3))).coerceAtMost(30000L)
+internal fun chatDeltaAdvanced(previousRevision:Long,previousEpoch:Long,revision:Long,epoch:Long):Boolean=revision>previousRevision||epoch!=previousEpoch
