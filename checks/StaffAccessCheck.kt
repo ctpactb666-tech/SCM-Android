@@ -39,5 +39,16 @@ fun checkStaffAccess(): Int {
     verify(pending.background()==pending)
     verify(!admin.toString().contains("session-a"))
     verify(granted.fail(granted.serial)==granted)
+    val app=appIdentity(1,"session-a")!!
+    val ordinary=appIdentity(2,"session-a")!!
+    verify(appIdentity(0,"session-a")==null)
+    verify(appIdentity(1,null)==null)
+    val appPending=StaffAccess().begin(app)
+    val appGranted=appPending.success(appPending.serial,true,1000L)
+    verify(appGranted.allows(appIdentity(1,"session-a"),1000L+STAFF_TRUST_MS+1))
+    verify(!appGranted.allows(ordinary,1001L))
+    verify(!appGranted.allows(appIdentity(1,"session-b"),1001L))
+    verify(!appGranted.background().allows(app,1001L))
+    verify(!appGranted.lock().allows(app,1001L))
     return count
 }
