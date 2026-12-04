@@ -90,7 +90,7 @@ class GoldBackgroundService:Service(){
                 try{
                     // Check every 15 seconds when connected. Release polling is less frequent.
                     if(cycle%8==0)GoldPush.enqueueRegistration(this@GoldBackgroundService)
-                    GoldPush.sync(this@GoldBackgroundService,if(cycle++%8==0)"" else "background")
+                    GoldPush.sync(this@GoldBackgroundService,if(cycle++%8==0)"" else "background",session)
                     failures=0
                 }catch(e:CancellationException){throw e}
                 catch(e:ApiError){
