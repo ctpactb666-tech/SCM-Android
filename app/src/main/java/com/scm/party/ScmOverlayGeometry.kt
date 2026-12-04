@@ -7,7 +7,8 @@ import kotlin.math.roundToInt
 internal object ScmOverlayGeometry {
     /** Number of rows for horizontal navigation, zero for a horizontally scrolling strip. */
     fun navRows(widthDp:Int,heightDp:Int,tabCount:Int):Int{
-        val cells=((widthDp-18)/70).coerceAtLeast(1)
+        val cellWidth=if(tabCount>=5)85 else 70
+        val cells=((widthDp-18)/cellWidth).coerceAtLeast(1)
         return when{
             tabCount<=cells->1
             heightDp>=260&&cells>=(tabCount+1)/2->2

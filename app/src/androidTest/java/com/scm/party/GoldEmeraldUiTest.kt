@@ -465,6 +465,21 @@ class GoldEmeraldUiTest {
         rule.onNodeWithText("Открыть").performScrollTo().performClick()
         rule.runOnIdle{assertEquals("review",clicked)}
     }
+    @Test fun receiptReviewFiltersSwitch(){
+        var selected by mutableStateOf(0)
+        rule.setContent{ScmTheme(false){
+            GoldEntryFrame("applications"){
+                ReceiptReviewFilters(6,4,selected,true){selected=it}
+                Text(if(selected==0)"Очередь новых" else "Очередь подтверждённых")
+            }
+        }}
+        rule.onNodeWithText("Новые (6)").assertExists()
+        rule.onNodeWithText("Подтверждено (4)").performClick()
+        rule.onNodeWithText("Очередь подтверждённых").assertExists()
+        rule.onNodeWithText("Новые (6)").performClick()
+        rule.onNodeWithText("Очередь новых").assertExists()
+        shot("receipt-review-filters")
+    }
     @Test fun applicationHistoryCard(){
         var role by mutableStateOf("admin")
         var clicked=""

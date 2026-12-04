@@ -6,6 +6,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -135,9 +136,13 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             var status by remember(section){mutableIntStateOf(0)}
             val fresh=tasks.count{it.str("status")=="pending"}
             val approved=tasks.count{it.str("status")=="approved"}
-            ScmSection(if(single)"Чеки текущего сбора" else "Чеки на проверку",if(data==null)"Загрузка очереди" else "Статусы обновляются автоматически")
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp),verticalAlignment=Alignment.CenterVertically){
+                ScmGlyph(R.drawable.ic_scm_receipt,Modifier.size(30.dp))
+                Text(if(single)"Чеки текущего сбора" else "Чеки на проверку",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge,fontWeight=androidx.compose.ui.text.font.FontWeight.Bold,color=MaterialTheme.colorScheme.secondary)
+            }
+            if(data==null)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(legacyApplications)ScmBanner("Старый сервер: сведения о проверяющих и выговорах могут быть недоступны.")
-            ScmTabStrip(listOf("Новые ($fresh)","Подтверждённые ($approved)"),status,!busy){status=it}
+            ReceiptReviewFilters(fresh,approved,status,!busy){status=it}
             val visible=tasks.filter{it.str("status")==(if(status==0)"pending" else "approved")}
             if(data!=null&&visible.isEmpty())ScmBanner("Нет заявок в этой категории")
             visible.forEach{r->
