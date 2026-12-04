@@ -645,7 +645,7 @@ internal class ScmDynamicOverlay:Service(){
             if(item.str("reviewer_name").isNotBlank())card.addView(label("Проверил: "+item.str("reviewer_name"),11f,textColor))
             val target=staffApplicationTarget(item)
             if(state=="pending"&&target.uid!=0L&&target.slot in 1..2&&target.eventId.startsWith("staff_receipt:")){
-                card.addView(button("Открыть чек"){
+                card.addView(button("Открыть заявку"){
                     if(staff){
                         val intent=Intent(this,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                             .putExtra("scm_notice_kind","staff_receipt").putExtra("scm_staff_receipt",true).putExtra(ScmNotifications.EXTRA_SLOT,target.slot)
@@ -656,7 +656,7 @@ internal class ScmDynamicOverlay:Service(){
             }
             area.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(4)})
         }
-        area.addView(label("Новые чеки открываются сразу для проверки в SCM Party.",11f,dim))
+        area.addView(label("Заявка открывается карточкой в SCM Party. Чек можно увеличить, решение принять прямо из карточки.",11f,dim))
         area.addView(button("Открыть SCM Party"){
             packageManager.getLaunchIntentForPackage(packageName)?.let{startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}
             closePanel(true)
