@@ -29,7 +29,15 @@ internal fun applicationMediaArgs(row:JSONObject)=json(
     "decision_id" to row.optLong("decision_id"),"topup_id" to row.optLong("topup_id"),
     "view_token" to row.str("view_token"))
 
-private val thumbnailPermit=Semaphore(1)
+// Keep receipt media concurrency bounded while allowing a second visible card to load.
+private val thumbnailPermit=Semaphore(2)
+
+/** Stable composition identity, including the exact document and the signed game profile. */
+internal fun receiptCardKey(row:JSONObject):String=json(
+    "slot" to row.optInt("slot"),"round" to row.str("round"),"uid" to row.optLong("uid"),
+    "topup_id" to row.optLong("topup_id"),"decision_id" to row.optLong("decision_id"),
+    "id" to row.str("id"),"proof" to row.str("view_token").ifBlank{row.str("receipt_token")},
+    "status" to row.str("status")).toString()
 
 @Composable internal fun GoldReceiptThumbnail(row:JSONObject,token:String?,cache:LruCache<String,Bitmap>?,enabled:Boolean,onOpen:()->Unit,width:androidx.compose.ui.unit.Dp=90.dp){
     val ctx=LocalContext.current
@@ -37,13 +45,15 @@ private val thumbnailPermit=Semaphore(1)
     val key=args.toString()
     val eligible=token!=null&&cache!=null&&row.optBoolean("has_receipt")&&!row.optBoolean("legacy")&&row.str("view_token").matches(Regex("[a-f0-9]{64}"))
     var visible by remember{mutableStateOf(false)}
-    var preview by remember(token,key){mutableStateOf<Bitmap?>(null)}
-    var loading by remember(token,key){mutableStateOf(false)}
-    LaunchedEffect(token,key,visible,enabled,eligible){
-        if(!visible){preview=null;loading=false;return@LaunchedEffect}
-        if(!eligible||!enabled)return@LaunchedEffect
+    var preview by remember(token,key,cache,eligible){mutableStateOf(if(eligible)cache?.get(key) else null)}
+    var loading by remember(token,key,cache){mutableStateOf(false)}
+    LaunchedEffect(token,key,cache,visible,eligible){
+        if(!eligible){preview=null;loading=false;return@LaunchedEffect}
+        // Temporary disabling of action buttons must not cancel an in-flight thumbnail.
+        if(!visible){loading=false;return@LaunchedEffect}
         val stored=cache?.get(key)
         if(stored!=null){preview=stored;return@LaunchedEffect}
+        if(preview!=null)return@LaunchedEffect
         loading=true
         try{
             thumbnailPermit.withPermit{
