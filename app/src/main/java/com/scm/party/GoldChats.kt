@@ -125,7 +125,7 @@ import org.json.JSONArray
                     messages=(messages.filter{it.optLong("id") !in removed}+changes).sortedBy{it.optLong("id")}.takeLast(500)
                 }
                 revision=rev;cacheEpoch=ep;pinned=pin
-                if(delta.optBoolean("more")&&rev==previousRevision&&ep==previousEpoch){reloadLocked(true);return}
+                if(delta.optBoolean("more")&&!chatDeltaAdvanced(previousRevision,previousEpoch,rev,ep)){reloadLocked(true);return}
                 serverOffset=delta.optDouble("server_time",System.currentTimeMillis()/1000.0)-System.currentTimeMillis()/1000.0
                 messagesLoaded=true
             }while(delta.optBoolean("more"))
@@ -264,11 +264,13 @@ import org.json.JSONArray
         }else{revision=-1;cacheReady=false}
         var socket:GoldChatLive?=null
         var reconnectAt=0L
+        var reconnectFailures=0
         try{
             while(true){
                 if(mainChat&&socket==null&&android.os.SystemClock.elapsedRealtime()>=reconnectAt){
                     socket=runCatching{GoldChatLive(token)}.getOrNull()
-                    reconnectAt=android.os.SystemClock.elapsedRealtime()+5000
+                    reconnectAt=android.os.SystemClock.elapsedRealtime()+chatReconnectDelay(reconnectFailures)
+                    if(socket==null)reconnectFailures=(reconnectFailures+1).coerceAtMost(3)
                 }
                 if(!busy)try{
                     if(mainChat||revision<0||query.isNotBlank()||before>0L)reload()
@@ -285,9 +287,10 @@ import org.json.JSONArray
                     delay(2000)
                 }
                 liveConnected=socket?.connected==true
+                if(liveConnected)reconnectFailures=0
                 if(socket!=null){
                     val signal=kotlinx.coroutines.withTimeoutOrNull(if(liveConnected)12000L else 1200L){socket!!.changes.receiveCatching()}
-                    if(signal?.isClosed==true){socket?.close();socket=null;liveConnected=false;reconnectAt=android.os.SystemClock.elapsedRealtime()+5000}
+                    if(signal?.isClosed==true){socket?.close();socket=null;liveConnected=false;reconnectAt=android.os.SystemClock.elapsedRealtime()+chatReconnectDelay(reconnectFailures);reconnectFailures=(reconnectFailures+1).coerceAtMost(3)}
                 }else delay(if(query.isBlank()&&before==0L)1200 else 5000)
             }
         }finally{socket?.close();liveConnected=false}
