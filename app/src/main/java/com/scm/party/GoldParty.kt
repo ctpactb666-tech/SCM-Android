@@ -50,6 +50,9 @@ import org.json.JSONObject
 internal fun scmPasswordSetupRequired(configured:Boolean?,apiMissing:Boolean,newLogin:Boolean,freshLogin:Boolean):Boolean =
     newLogin || (!apiMissing && freshLogin && configured==false)
 
+internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,graceElapsed:Boolean):Boolean =
+    !ready&&hasCache&&(failed||graceElapsed)
+
 @Composable internal fun GoldParty(vault:TokenVault, foreground:Boolean, notice:GoldNoticeRoute?, consumeNotice:(Int)->Unit, staffAccess:StaffAccess, staffAuthMessage:String, authenticate:(StaffIdentity,Boolean)->Unit, lockStaff:()->Unit, hasStaffPin:(Long)->Boolean, submitStaffPin:(StaffIdentity,String,Boolean)->Unit, staffBiometric:Boolean, staffDeviceSecure:Boolean, motion:Boolean, onMotion:(Boolean)->Unit) {
     val ctx=LocalContext.current
     val style=LocalScmStyle.current
@@ -110,6 +113,14 @@ internal fun scmPasswordSetupRequired(configured:Boolean?,apiMissing:Boolean,new
     val ready=configured&&token!=null&&home!=null&&actorId>0
     val homeCache=remember{GoldHomeCache(ctx)}
     var cachedHome by remember(token){mutableStateOf<JSONObject?>(null)}
+    var startupGraceElapsed by remember(token){mutableStateOf(false)}
+    LaunchedEffect(token,ready,foreground){
+        if(token!=null&&!ready&&foreground){
+            delay(2500L)
+            startupGraceElapsed=true
+        }
+    }
+    val showOffline=scmShowOfflineHome(ready,cachedHome!=null,connectionLost,startupGraceElapsed)
     LaunchedEffect(token){
         val current=token?:return@LaunchedEffect
         val saved=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){homeCache.load(current)}
@@ -349,7 +360,7 @@ internal fun scmPasswordSetupRequired(configured:Boolean?,apiMissing:Boolean,new
     fun goBack(){if(page==ScmPage.STAFF&&staffFromCollections){if(pendingStaffNotice!=null){pendingStaffNotice=null;staffSection="inbox"}else openPage(ScmPage.COLLECTIONS);return};if(page==ScmPage.CHAT&&sub=="support"){openPage(ScmPage.SETTINGS);sub="about";return};if(page==ScmPage.STAFF&&staffSection.isNotBlank()){pendingStaffNotice=null;staffSection=staffParentSection(staffSection,role);return};if(sub.isNotEmpty())sub="" else if(slot!=0)slot=0 else openPage(ScmPage.HOME)}
     BackHandler(enabled=appUnlocked&&home!=null && (page!=ScmPage.HOME||sub.isNotEmpty()||slot!=0)){goBack()}
     if(!configured){GoldSetup{prefs.edit().putBoolean("done",true).apply();configured=true};return}
-    if((ready||cachedHome!=null)&&unlockIdentity!=null&&(!appUnlocked||(pinEnabled&&!hasStaffPin(unlockIdentity.userId)))){
+    if((ready||showOffline)&&unlockIdentity!=null&&(!appUnlocked||(pinEnabled&&!hasStaffPin(unlockIdentity.userId)))){
         GoldEntryFrame("unlock"){
             ScmBrandHeader("Защита приложения")
             GoldStaffUnlock(unlockIdentity,staffAccess.pending!=null,staffAuthMessage,hasStaffPin(unlockIdentity.userId),staffBiometric&&biometricEnabled,staffDeviceSecure,foreground,submitStaffPin,pinEnabled,authenticate)
@@ -357,11 +368,11 @@ internal fun scmPasswordSetupRequired(configured:Boolean?,apiMissing:Boolean,new
         }
         return
     }
-    if(!ready&&token!=null&&cachedHome!=null&&appUnlocked){
+    if(token!=null&&showOffline&&appUnlocked){
         val saved=cachedHome!!
         GoldEntryFrame("cached_home"){
-            ScmBrandHeader("SCM Party")
-            ScmBanner(if(connectionLost)"Нет связи. Сохранённые данные, только просмотр." else "Сохранённые данные. Подключение к серверу…",connectionLost)
+            ScmBrandHeader("Офлайн-режим")
+            ScmBanner(if(connectionLost)"Нет связи с сервером. Показаны сохранённые данные." else "Подключение занимает больше времени. Только просмотр.",connectionLost)
             ScmSection("Мой профиль",saved.str("nickname"))
             if(saved.str("tag").isNotBlank())Text(saved.str("tag"))
             ScmSection("Сборы","Последнее сохранённое состояние")
