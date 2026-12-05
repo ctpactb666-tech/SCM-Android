@@ -65,6 +65,7 @@ import org.json.JSONObject
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var connectionLost by remember(token){mutableStateOf(false)}
+    var homeFailures by remember(token){mutableIntStateOf(0)}
     val refreshLock=remember(token){kotlinx.coroutines.sync.Mutex()}
     var walletRevision by remember(token){mutableIntStateOf(0)}
     val collectionChanges=remember(token){kotlinx.coroutines.flow.MutableStateFlow(0L)}
@@ -109,7 +110,7 @@ import org.json.JSONObject
         val saved=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){homeCache.load(current)}
         if(token==current&&home==null)cachedHome=saved
     }
-    LaunchedEffect(token,home){
+    LaunchedEffect(token,home,actorId){
         val current=token?:return@LaunchedEffect
         val snapshot=home?:return@LaunchedEffect
         if(snapshot.optJSONObject("profile")?.optLong("uid")!=actorId||actorId<=0)return@LaunchedEffect
@@ -149,7 +150,7 @@ import org.json.JSONObject
         }
     }
     val priorityReceipt=notice?.kind=="staff_receipt"||pendingStaffNotice!=null
-    fun clear(){homeCache.clear();cachedHome=null;runCatching{GoldArtworkCache(ctx).clearAll()};if(actorId>0){val old=actorId;GoldChatOutbox.clear(ctx,old);runCatching{GoldChatCache(ctx).use{it.clear(old)}}};notice?.let{consumeNotice(it.sequence)};chatFocus=null;ctx.stopService(Intent(ctx,GoldRosterOverlay::class.java));ctx.stopService(Intent(ctx,ScmDynamicOverlay::class.java));artworkRequest=null;artworkSelection=null;lockStaff();actorId=0;unreadChats=0;vault.clear();ScmAvatarCache.clear(ctx);GoldPush.clear(ctx);token=null;home=null;verified=false;challenge=null;page=ScmPage.HOME;sub="";slot=0;error=""}
+    fun clear(){homeCache.clear(token);cachedHome=null;runCatching{GoldArtworkCache(ctx).clearAll()};if(actorId>0){val old=actorId;GoldChatOutbox.clear(ctx,old);runCatching{GoldChatCache(ctx).use{it.clear(old)}}};notice?.let{consumeNotice(it.sequence)};chatFocus=null;ctx.stopService(Intent(ctx,GoldRosterOverlay::class.java));ctx.stopService(Intent(ctx,ScmDynamicOverlay::class.java));artworkRequest=null;artworkSelection=null;lockStaff();actorId=0;unreadChats=0;vault.clear();ScmAvatarCache.clear(ctx);GoldPush.clear(ctx);token=null;home=null;verified=false;challenge=null;page=ScmPage.HOME;sub="";slot=0;error=""}
     suspend fun logout(){val current=token;busy=true;logoutNotice="";clear();try{if(current!=null)gold("/auth/logout",current,JSONObject())}catch(e:CancellationException){throw e}catch(e:Exception){logoutNotice="Вы вышли на этом устройстве. Сервер не подтвердил завершение сеанса."}finally{busy=false}}
     suspend fun refresh(collectionOnly:Boolean=false,periodic:Boolean=false){
         val current=token?:return
@@ -163,10 +164,11 @@ import org.json.JSONObject
             val h=goldHttp("/home",current,connectMs=7000,readMs=15000).json()
             if(token!=current)return
             val authenticatedUid=h.optJSONObject("profile")?.optLong("uid")?:0L
-            if(authenticatedUid>0&&actorId>0&&authenticatedUid!=actorId){clear();return}
+            val knownUid=if(actorId>0)actorId else cachedHome?.optLong("uid")?:0L
+            if(authenticatedUid>0&&knownUid>0&&authenticatedUid!=knownUid){clear();return}
             if(authenticatedUid>0)actorId=authenticatedUid
             if(home?.toString()!=h.toString())home=h
-            error="";connectionLost=false
+            error="";connectionLost=false;homeFailures=0
             android.util.Log.i("SCM_STARTUP","home_ms="+(android.os.SystemClock.elapsedRealtime()-started))
             if(collectionOnly&&actorId>0)return
             // Legacy servers omit the authenticated UID. Only that case needs
@@ -176,12 +178,13 @@ import org.json.JSONObject
                 if(token!=current)return
                 val legacyUid=identity.optLong("uid")
                 require(legacyUid>0){"Authenticated actor missing"}
+                if(knownUid>0&&legacyUid!=knownUid){clear();return}
                 actorId=legacyUid
                 if(revision==identityRevision)identityData=identity
             }
         }catch(e:CancellationException){throw e}catch(e:Exception){
             if(token!=current)return
-            if(e is ApiError && (e.status==401 || (e.status==403 && e.detail=="access_denied")))clear() else {connectionLost=true;error=goldError(e);return}
+            if(e is ApiError && (e.status==401 || (e.status==403 && e.detail=="access_denied")))clear() else {connectionLost=true;homeFailures=(homeFailures+1).coerceAtMost(5);error=goldError(e);return}
         }
         if(token==current)walletRevision++
         }finally{refreshLock.unlock()}
@@ -231,7 +234,15 @@ import org.json.JSONObject
         }catch(e:CancellationException){throw e}catch(_:Exception){if(token==current){/* retain last successful inbox on transient failure */}}
     }
     LaunchedEffect(token,foreground,configured){if(token==null&&foreground&&configured){authHealth=null;try{val status=gold("/health");authHealth=status.optBoolean("enabled")&&status.optBoolean("auth_ready")}catch(e:CancellationException){throw e}catch(e:ApiError){authHealth=if(e.status in listOf(404,405,503))false else null}catch(_:Exception){authHealth=null}}}
-    LaunchedEffect(token,foreground,configured){if(token!=null&&foreground&&configured){refresh();while(true){delay(if(home==null||actorId<=0)5000L else 30000L);refresh(periodic=true)}}}
+    LaunchedEffect(token,foreground,configured){
+        if(token!=null&&foreground&&configured){
+            refresh()
+            while(true){
+                delay(scmHomeRefreshDelay(ready,homeFailures))
+                refresh(periodic=true)
+            }
+        }
+    }
     LaunchedEffect(token,foreground,ready){if(foreground&&ready){delay(1200);GoldBackgroundDelivery.startIfEnabled(ctx);GoldPush.schedule(ctx)}}
     LaunchedEffect(token,foreground,ready,receiptSnapshots){
         val current=token?:return@LaunchedEffect
@@ -532,7 +543,7 @@ import org.json.JSONObject
 }
 @Composable internal fun GoldEntryFrame(stage:Any? = "setup", footer:(@Composable ColumnScope.()->Unit)?=null,content:@Composable ColumnScope.()->Unit){
     Box(Modifier.fillMaxSize()){
-        ScmCityBackground(Modifier.matchParentSize(),animate=stage!="connecting",city=true)
+        ScmCityBackground(Modifier.matchParentSize(),animate=stage!="connecting"&&stage!="cached_home"&&stage!="unlock",city=true)
         Column(Modifier.safeDrawingPadding().align(Alignment.TopCenter).widthIn(max=440.dp).fillMaxWidth().fillMaxHeight().padding(horizontal=12.dp,vertical=6.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).then(scmReveal(stage)).padding(top=4.dp,bottom=if(footer==null)64.dp else 8.dp),verticalArrangement=Arrangement.spacedBy(6.dp),content=content)
             if(footer!=null) Column(Modifier.fillMaxWidth().padding(horizontal=4.dp,vertical=4.dp),verticalArrangement=Arrangement.spacedBy(6.dp),content=footer)
