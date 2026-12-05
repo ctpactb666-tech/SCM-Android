@@ -13,6 +13,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.foundation.border
@@ -329,7 +335,7 @@ import org.json.JSONObject
     if(!configured){GoldSetup{prefs.edit().putBoolean("done",true).apply();configured=true};return}
     if((ready||cachedHome!=null)&&unlockIdentity!=null&&(!appUnlocked||(pinEnabled&&!hasStaffPin(unlockIdentity.userId)))){
         GoldEntryFrame("unlock"){
-            ScmBrandHeader("Вход в SCM")
+            ScmBrandHeader("Защита приложения")
             GoldStaffUnlock(unlockIdentity,staffAccess.pending!=null,staffAuthMessage,hasStaffPin(unlockIdentity.userId),staffBiometric&&biometricEnabled,staffDeviceSecure,foreground,submitStaffPin,pinEnabled,authenticate)
             ScmOutline({firstLoginExpanded=false;scope.launch{logout()}},Modifier.fillMaxWidth(),!busy){Text("Войти заново по логину и паролю")}
         }
@@ -470,7 +476,32 @@ import org.json.JSONObject
             ScmPage.CHAT->key(sub,chatFocus?.sequence){GoldChats(t,role,foreground,supportOnly=sub=="support",actorId=actorId,onBack={goBack()},noticeRoom=chatFocus?.room.orEmpty(),noticeMessage=chatFocus?.messageId?:0L,onApplications={openCollectionStaff("inbox")},pendingApplications=staffPending?:0,openModeration=sub=="moderation")}
             ScmPage.SETTINGS,ScmPage.NOTIFICATIONS->{
                 when(sub){
-                    "security"->{ScmSection("Вход и безопасность","Настройки входа на этом устройстве");ScmSettingSwitch("Вход по PIN","Запрашивать PIN при открытии приложения",pinEnabled,::setPinEnabled);ScmSettingSwitch("Биометрия","Вход по отпечатку или другой биометрии устройства",biometricEnabled,::setBiometricEnabled);if(!staffBiometric)ScmBanner("Биометрия недоступна. Настройте её в Android.",true);if(!pinEnabled&&!biometricEnabled)ScmBanner("Приложение открывается без локальной проверки, пока сеанс действителен.");if(!pinEnabled&&biometricEnabled&&!staffBiometric)ScmBanner("Используйте системную защиту устройства или повторный вход.",true);val ps=passwordStatus;if(ps!=null)GoldPasswordSettings(t,ps){passwordStatus=it}else {ScmBanner(if(passwordApiMissing)"Для входа по паролю обновите сервер SCM." else passwordStatusError.ifBlank{"Загрузка настроек аккаунта…"});ScmOutline({passwordStatusRevision++},Modifier.fillMaxWidth()){Text("Повторить")}}}
+                    "security"->{
+                        ScmCard(Modifier.fillMaxWidth()){
+                            Column(Modifier.fillMaxWidth().padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
+                                ScmGlyph(R.drawable.ic_scm_lock,Modifier.size(42.dp))
+                                Text("Вход и безопасность",style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.secondary,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
+                                Text("Настройки входа на этом устройстве",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,textAlign=TextAlign.Center)
+                                GoldSecuritySwitch(R.drawable.ic_scm_pin,"Вход по PIN","Запрашивать PIN при открытии приложения",pinEnabled,::setPinEnabled)
+                                GoldSecuritySwitch(R.drawable.ic_scm_fingerprint,"Биометрия","Вход по отпечатку пальца",biometricEnabled,::setBiometricEnabled,staffBiometric)
+                                if(!staffBiometric)Text("Настройте биометрию в параметрах Android.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                if(!pinEnabled&&!biometricEnabled)Text("Вход без PIN-кода и биометрии.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                if(!pinEnabled&&biometricEnabled&&!staffBiometric)ScmBanner("Используйте системную защиту устройства или повторный вход.",true)
+                            }
+                        }
+                        val ps=passwordStatus
+                        ScmCard(Modifier.fillMaxWidth()){
+                            Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                                if(ps!=null)GoldPasswordSettings(t,ps){passwordStatus=it}
+                                else{
+                                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGlyph(R.drawable.ic_scm_lock);Text("Логин и пароль",fontWeight=FontWeight.Bold)}
+                                    Text(if(passwordApiMissing)"Вход по паролю пока недоступен." else passwordStatusError.ifBlank{"Загрузка настроек аккаунта…"},style=MaterialTheme.typography.bodySmall)
+                                    if(passwordApiMissing||passwordStatusError.isNotBlank())ScmOutline({passwordStatusRevision++},Modifier.fillMaxWidth()){Text("Повторить")}
+                                    else LinearProgressIndicator(Modifier.fillMaxWidth())
+                                }
+                            }
+                        }
+                    }
                     "notifications"->GoldNoticeSettings(t,isStaffRole(role),openNotice={target->openNotice(target)}){target->openApplication(target)}
                     "appearance"->{ScmSection("Оформление","Выберите тему приложения");ScmStyleChoices(style,changeStyle);ScmSettingSwitch("Анимации интерфейса","Переходы, золотые блики и эффекты нажатия",motion,onMotion);ScmCitySettings()}
                     "language"->{
@@ -674,38 +705,85 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
     if(challengeCode!=null)ScmOutline(onReset,Modifier.fillMaxWidth(),!busy){Text(scmTr("Начать заново"))}
 }
 
+@Composable private fun GoldSecuritySwitch(icon:Int,title:String,subtitle:String,checked:Boolean,onChange:(Boolean)->Unit,enabled:Boolean=true){
+    ScmCard(Modifier.fillMaxWidth()){
+        Row(Modifier.padding(horizontal=10.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
+            ScmGlyph(icon,Modifier.size(28.dp))
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                Text(title,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleSmall)
+                Text(subtitle,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(checked,onChange,enabled=enabled,colors=SwitchDefaults.colors(checkedThumbColor=MaterialTheme.colorScheme.onSecondary,checkedTrackColor=MaterialTheme.colorScheme.secondary,checkedBorderColor=MaterialTheme.colorScheme.secondary))
+        }
+    }
+}
+
+@Composable private fun GoldPinCells(value:String,onChange:(String)->Unit,label:String,tag:String,enabled:Boolean,focus:FocusRequester){
+    val colors=MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
+        Text(label,style=MaterialTheme.typography.titleSmall,textAlign=TextAlign.Center)
+        BasicTextField(value=value,onValueChange={v->if(v.length<=4&&v.all{it in '0'..'9'})onChange(v)},enabled=enabled,singleLine=true,
+            modifier=Modifier.fillMaxWidth().focusRequester(focus).testTag(tag).semantics{contentDescription=label},
+            visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword),
+            decorationBox={inner->
+                Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
+                    Row(Modifier.widthIn(max=264.dp).fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        repeat(4){i->
+                            Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(colors.surfaceVariant.copy(alpha=.65f)).border(if(i==value.length)2.dp else 1.dp,colors.secondary.copy(alpha=if(i<=value.length)1f else .38f),RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center){
+                                if(i<value.length)Box(Modifier.size(11.dp).clip(RoundedCornerShape(50)).background(colors.secondary))
+                            }
+                        }
+                    }
+                    // Keep the real password input/IME active without drawing digits.
+                    Box(Modifier.size(1.dp).clip(RoundedCornerShape(1.dp))){inner()}
+                }
+            })
+    }
+}
+
 @Composable internal fun GoldStaffUnlock(identity:StaffIdentity,pending:Boolean,message:String,hasPin:Boolean,biometric:Boolean,deviceSecure:Boolean,foreground:Boolean,submitPin:(StaffIdentity,String,Boolean)->Unit,pinEnabled:Boolean=true,authenticate:(StaffIdentity,Boolean)->Unit){
     var attempted by remember(identity){mutableStateOf(false)}
     var showPin by remember(identity){mutableStateOf(pinEnabled&&(!biometric||!hasPin))}
     var pin by remember(identity,hasPin){mutableStateOf("")}
     var confirm by remember(identity,hasPin){mutableStateOf("")}
+    var repeatStep by remember(identity,hasPin){mutableStateOf(false)}
+    val pinFocus=remember{FocusRequester()}
+    val confirmFocus=remember{FocusRequester()}
     LaunchedEffect(identity,foreground,biometric,hasPin){
         if(foreground&&biometric&&(!pinEnabled||hasPin)&&!attempted&&!pending){attempted=true;authenticate(identity,false)}
     }
-    LaunchedEffect(message){if(message.isNotBlank()){showPin=true;pin="";confirm=""}}
-    Box(Modifier.fillMaxWidth().padding(top=24.dp,bottom=12.dp),contentAlignment=Alignment.Center){
-        ScmCard(Modifier.widthIn(max=360.dp).fillMaxWidth()){
-            Column(Modifier.padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)){
-                Text(scmTr("Вход в SCM Party"),style=MaterialTheme.typography.titleMedium,color=GoldLight,textAlign=TextAlign.Center,fontWeight=FontWeight.Bold)
+    LaunchedEffect(message){if(message.isNotBlank()){showPin=true;pin="";confirm="";repeatStep=false}}
+    LaunchedEffect(repeatStep,showPin,hasPin,foreground){
+        if(foreground&&showPin&&repeatStep&&!hasPin)confirmFocus.requestFocus()
+    }
+    Box(Modifier.fillMaxWidth().padding(top=8.dp,bottom=8.dp),contentAlignment=Alignment.Center){
+        ScmCard(Modifier.widthIn(max=400.dp).fillMaxWidth()){
+            Column(Modifier.padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
+                ScmGlyph(R.drawable.ic_scm_lock,Modifier.size(44.dp))
+                Text(if(hasPin||!pinEnabled)"Вход в SCM Party" else "Создайте PIN-код",style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.secondary,textAlign=TextAlign.Center,fontWeight=FontWeight.Bold)
                 if(biometric&&(!pinEnabled||hasPin)){
-                    Box(Modifier.size(76.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF102B1B)).border(1.dp,GoldLight,RoundedCornerShape(22.dp)).clickable(enabled=!pending){authenticate(identity,false)},contentAlignment=Alignment.Center){
-                        ScmGlyph(R.drawable.ic_scm_fingerprint,Modifier.size(52.dp))
+                    Box(Modifier.size(70.dp).clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.surfaceVariant).border(1.dp,MaterialTheme.colorScheme.secondary,RoundedCornerShape(22.dp)).clickable(enabled=!pending){authenticate(identity,false)},contentAlignment=Alignment.Center){
+                        ScmGlyph(R.drawable.ic_scm_fingerprint,Modifier.size(46.dp))
                     }
-                    Text(scmTr("Прислоните палец"),color=GoldLight,style=MaterialTheme.typography.titleSmall)
+                    Text(scmTr("Прислоните палец"),color=MaterialTheme.colorScheme.secondary,style=MaterialTheme.typography.titleSmall)
                     if(pinEnabled&&!showPin)ScmOutline({showPin=true},Modifier.fillMaxWidth(),!pending){Text(scmTr("Ввести PIN"))}
                 }
                 if(pinEnabled&&showPin){
-                    Text(if(hasPin)scmTr("Введите PIN") else scmTr("Создайте PIN из 4 цифр"),style=MaterialTheme.typography.titleSmall)
-                    OutlinedTextField(value=pin,onValueChange={v->if(v.length<=4&&v.all{it in '0'..'9'}){pin=v;if(hasPin&&v.length==4&&!pending){submitPin(identity,v,false);pin=""}}},label={Text("PIN")},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword),enabled=!pending,modifier=Modifier.fillMaxWidth())
-                    if(!hasPin){
-                        OutlinedTextField(value=confirm,onValueChange={v->if(v.length<=4&&v.all{it in '0'..'9'})confirm=v},label={Text(scmTr("Повторите PIN"))},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword),enabled=!pending,modifier=Modifier.fillMaxWidth())
-                        ScmButton({val value=pin;pin="";confirm="";submitPin(identity,value,true)},Modifier.fillMaxWidth(),!pending&&validStaffPin(pin)&&pin==confirm){Text(scmTr("Создать PIN"))}
+                    if(!hasPin)Text(if(repeatStep)"Шаг 2 из 2" else "Шаг 1 из 2 · 4 цифры",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    if(!repeatStep||hasPin){
+                        GoldPinCells(pin,{v->pin=v;if(v.length==4&&!pending){if(hasPin){submitPin(identity,v,false);pin=""}else{confirm="";repeatStep=true}}},"Введите PIN-код","scm_pin_input",!pending,pinFocus)
+                    }else{
+                        Text("PIN-код введён  • • • •",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        GoldPinCells(confirm,{confirm=it},"Повторите PIN-код","scm_pin_confirm",!pending,confirmFocus)
+                        if(confirm.length==4&&confirm!=pin)Text("PIN-коды не совпадают",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
+                        ScmButton({val value=pin;pin="";confirm="";repeatStep=false;submitPin(identity,value,true)},Modifier.fillMaxWidth(),!pending&&validStaffPin(pin)&&pin==confirm){Text("Создать PIN-код")}
+                        TextButton(onClick={pin="";confirm="";repeatStep=false},enabled=!pending){Text("Изменить PIN-код")}
                     }
-
                 }
                 if(!pinEnabled&&deviceSecure)ScmOutline({authenticate(identity,true)},Modifier.fillMaxWidth(),!pending){Text("Защита устройства")}
                 if(pending)LinearProgressIndicator(Modifier.fillMaxWidth())
                 if(message.isNotBlank())ScmBanner(message,true)
+                if(!hasPin&&pinEnabled)Text("Отключить PIN-код и биометрию можно в разделе: Настройки → Вход и безопасность.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,textAlign=TextAlign.Center)
             }
         }
     }
