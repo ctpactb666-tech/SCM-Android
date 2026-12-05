@@ -111,7 +111,7 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
     val fingerprint=remember{runCatching{ScmTrustedDeviceKey.fingerprint()}.getOrNull()}
     LaunchedEffect(token,refresh){
         try{
-            devices=gold("/auth/device/enroll/list",token,JSONObject())
+            devices=gold("/auth/device/enroll/list",token)
             error=""
         }catch(e:CancellationException){throw e}catch(e:Exception){error=passwordError(e)}
     }
