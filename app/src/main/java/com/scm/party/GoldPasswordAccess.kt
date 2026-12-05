@@ -96,3 +96,64 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
     },Modifier.fillMaxWidth(),!busy&&password.length>=12&&password==confirm&&(!configured||current.isNotEmpty())&&(!personalReady||loginValid)){Text(if(personalReady)"Сохранить логин и пароль" else if(configured)"Сменить пароль" else "Создать пароль")}
     if(message.isNotBlank())ScmBanner(message,failed)
 }
+
+/** SCM Security: explicit enrollment of this phone using a cryptographic key.
+ * Enrollment is available only while the server allows legacy-session migration.
+ * The private signing key never leaves Android Keystore.
+ */
+@Composable internal fun GoldTrustedDeviceSettings(token:String){
+    val scope=rememberCoroutineScope()
+    var devices by remember(token){mutableStateOf<JSONObject?>(null)}
+    var error by remember(token){mutableStateOf("")}
+    var message by remember(token){mutableStateOf("")}
+    var busy by remember(token){mutableStateOf(false)}
+    var refresh by remember(token){mutableIntStateOf(0)}
+    val fingerprint=remember{runCatching{ScmTrustedDeviceKey.fingerprint()}.getOrNull()}
+    LaunchedEffect(token,refresh){
+        try{
+            devices=gold("/auth/device/enroll/list",token,JSONObject())
+            error=""
+        }catch(e:CancellationException){throw e}catch(e:Exception){error=passwordError(e)}
+    }
+    ScmSection("Доверенные устройства","Для защищённого входа с нового телефона")
+    val rows=devices?.optJSONArray("devices")
+    if(rows!=null){
+        for(i in 0 until rows.length()){
+            val item=rows.optJSONObject(i)?:continue
+            val trusted=item.str("fingerprint")==fingerprint
+            ScmCard(Modifier.fillMaxWidth()){
+                Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                    Text(item.str("label"),style=MaterialTheme.typography.titleSmall)
+                    Text(if(trusted)"Это устройство · доверенное" else "Доверенное устройство",color=MaterialTheme.colorScheme.secondary)
+                    Text(item.str("fingerprint").take(12)+"…",style=MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+    }
+    if(fingerprint==null)ScmBanner("Android Keystore недоступен. Проверьте блокировку устройства.",true)
+    else if(rows==null||!(0 until rows.length()).any{rows.optJSONObject(it)?.str("fingerprint")==fingerprint}){
+        ScmButton({
+            busy=true;error="";message=""
+            scope.launch{
+                try{
+                    val key=ScmTrustedDeviceKey.publicKey()
+                    val challenge=gold("/auth/device/enroll/start",token,json("public_key" to key))
+                    val signed=ScmTrustedDeviceKey.sign(
+                        challenge.getLong("uid"),challenge.str("generation"),challenge.str("purpose"),
+                        challenge.str("request_id"),challenge.str("nonce"))
+                    val label=(android.os.Build.MANUFACTURER+" "+android.os.Build.MODEL).trim().take(100).ifBlank{"Android"}
+                    val result=gold("/auth/device/enroll/complete",token,json(
+                        "request_id" to challenge.str("request_id"),"public_key" to key,
+                        "signature" to signed,"label" to label))
+                    require(result.str("status")=="trusted")
+                    message="Это устройство добавлено в доверенные."
+                    refresh++
+                }catch(e:CancellationException){throw e}catch(e:Exception){error=passwordError(e)}finally{busy=false}
+            }
+        },Modifier.fillMaxWidth(),!busy){Text("Сделать этот телефон доверенным")}
+    }
+    if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+    if(error.isNotBlank())ScmBanner(error,true)
+    if(message.isNotBlank())ScmBanner(message)
+    ScmOutline({refresh++},Modifier.fillMaxWidth(),!busy){Text("Обновить список устройств")}
+}
