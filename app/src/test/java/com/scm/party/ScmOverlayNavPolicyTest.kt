@@ -4,6 +4,17 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ScmOverlayNavPolicyTest {
+    @Test fun rosterFitsSafeAreaAndCompactFoldViewports(){
+        assertEquals(36,ScmOverlayGeometry.rosterExtent(320,36))
+        assertEquals(20,ScmOverlayGeometry.rosterExtent(20,36))
+        assertEquals(312,ScmOverlayGeometry.rosterExtent(320,500,8))
+        assertEquals(172,ScmOverlayGeometry.rosterExtent(180,390,8))
+        assertEquals(1,ScmOverlayGeometry.rosterExtent(4,390,8))
+        assertEquals(true,ScmOverlayGeometry.rosterWholeScroll(240,1f))
+        assertEquals(false,ScmOverlayGeometry.rosterWholeScroll(390,1f))
+        assertEquals(true,ScmOverlayGeometry.rosterWholeScroll(390,1.5f))
+        assertEquals(false,ScmOverlayGeometry.rosterWholeScroll(460,1.5f))
+    }
     @Test fun sixStaffTabsRemainReadable(){
         assertEquals(2,ScmOverlayGeometry.navRows(340,340,6))
         assertEquals(1,ScmOverlayGeometry.navRows(560,320,6))
