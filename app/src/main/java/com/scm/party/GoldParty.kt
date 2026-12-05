@@ -494,9 +494,9 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                 Text("Потерял доступ к старому Telegram")
             }
             }
-            if(deviceApproval==null&&error.isNotBlank()&&!firstLoginExpanded&&challenge==null)ScmBanner(error,true)
-            if(deviceApproval==null)ScmOutline({firstLoginExpanded=!firstLoginExpanded;error=""},Modifier.fillMaxWidth(),!busy&&challenge==null){Text(if(firstLoginExpanded)"Скрыть первый вход" else "Первый вход")}
-            if(deviceApproval==null&&(firstLoginExpanded||challenge!=null)){
+            if(!showTelegramRecovery&&deviceApproval==null&&error.isNotBlank()&&!firstLoginExpanded&&challenge==null)ScmBanner(error,true)
+            if(!showTelegramRecovery&&deviceApproval==null)ScmOutline({firstLoginExpanded=!firstLoginExpanded;error=""},Modifier.fillMaxWidth(),!busy&&challenge==null){Text(if(firstLoginExpanded)"Скрыть первый вход" else "Первый вход")}
+            if(!showTelegramRecovery&&deviceApproval==null&&(firstLoginExpanded||challenge!=null)){
                 if(authHealth!=null&&error.isBlank())Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){if(authHealth==true){ScmReadyMark();Spacer(Modifier.width(6.dp));Text(scmTr("Сервер готов к авторизации"),color=Color(0xFF81E7A8),style=MaterialTheme.typography.labelSmall)}else{ScmGlyph(R.drawable.ic_scm_warning,Modifier.size(16.dp));Spacer(Modifier.width(6.dp));Text(scmTr("Android API пока недоступен"),color=GoldLight,style=MaterialTheme.typography.labelSmall)}};GoldAuthContent(busy,error,challenge?.str("verification_code"),onEnter={
             scope.launch{busy=true;error="";logoutNotice="";try{val c=challenge?:gold("/auth/begin",data=JSONObject()).also{challenge=it;authHealth=true};val u=Uri.parse(c.str("telegram_url"));require(u.scheme=="https"&&u.host=="t.me"&&u.userInfo==null&&u.port==-1&&u.fragment==null&&u.pathSegments.size==1);ctx.startActivity(Intent(Intent.ACTION_VIEW,u))}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
         },onReset={challenge=null;error=""})
