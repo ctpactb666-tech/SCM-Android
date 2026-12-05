@@ -26,7 +26,17 @@ internal object GoldBackgroundDelivery {
     fun enabled(ctx:Context)=ctx.getSharedPreferences(PREFS,Context.MODE_PRIVATE).getBoolean(ENABLED,false)
     fun setEnabled(ctx:Context,value:Boolean){
         ctx.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putBoolean(ENABLED,value).apply()
-        if(value){GoldPush.schedule(ctx);startIfEnabled(ctx);android.widget.Toast.makeText(ctx,"Фоновая доставка включена",android.widget.Toast.LENGTH_SHORT).show()} else ctx.stopService(Intent(ctx,GoldBackgroundService::class.java))
+        if(value){
+            GoldPush.schedule(ctx)
+            val started=startIfEnabled(ctx)
+            val message=when{
+                !ScmNotifications.allowed(ctx)->"Разрешите уведомления в настройках Android"
+                goldVault(ctx).read()==null->"Фоновая доставка запустится после входа"
+                started->"Фоновая доставка разрешена"
+                else->"Не удалось запустить службу. Откройте SCM и повторите попытку."
+            }
+            android.widget.Toast.makeText(ctx,message,android.widget.Toast.LENGTH_SHORT).show()
+        }else ctx.stopService(Intent(ctx,GoldBackgroundService::class.java))
     }
     fun startIfEnabled(ctx:Context):Boolean {
         if(!enabled(ctx)||goldVault(ctx).read()==null||!ScmNotifications.allowed(ctx))return false
