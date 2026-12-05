@@ -104,6 +104,9 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
 @Composable internal fun GoldTrustedDeviceSettings(token:String){
     val scope=rememberCoroutineScope()
     var devices by remember(token){mutableStateOf<JSONObject?>(null)}
+    var pending by remember(token){mutableStateOf<JSONObject?>(null)}
+    var securityCode by remember(token){mutableStateOf("")}
+    var codeUntil by remember(token){mutableLongStateOf(0L)}
     var error by remember(token){mutableStateOf("")}
     var message by remember(token){mutableStateOf("")}
     var busy by remember(token){mutableStateOf(false)}
@@ -112,6 +115,7 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
     LaunchedEffect(token,refresh){
         try{
             devices=gold("/auth/device/enroll/list",token)
+            pending=runCatching{gold("/auth/security/pending",token)}.getOrNull()
             error=""
         }catch(e:CancellationException){throw e}catch(e:Exception){error=passwordError(e)}
     }
@@ -152,10 +156,44 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
             }
         },Modifier.fillMaxWidth(),!busy){Text("Сделать этот телефон доверенным")}
     }
+    val requests=pending?.optJSONArray("requests")
+    if(requests!=null&&requests.length()>0){
+        ScmSection("Запросы на вход","Новый телефон ожидает подтверждения")
+        for(i in 0 until requests.length()){
+            val request=requests.optJSONObject(i)?:continue
+            val rid=request.str("request_id")
+            ScmCard(Modifier.fillMaxWidth()){
+                Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+                    Text("Вход с нового устройства",style=MaterialTheme.typography.titleSmall)
+                    if(securityCode.isNotBlank()&&System.currentTimeMillis()<codeUntil){
+                        Text("Защитный код: $securityCode",style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.secondary)
+                        Text("Введите этот код на новом устройстве. Никому другому его не сообщайте.",
+                            style=MaterialTheme.typography.bodySmall)
+                    }else{
+                        ScmButton({
+                            busy=true;error=""
+                            scope.launch{
+                                try{
+                                    val key=ScmTrustedDeviceKey.publicKey()
+                                    val ch=gold("/auth/security/approval_challenge",token,json("public_key" to key))
+                                    val sig=ScmTrustedDeviceKey.sign(ch.getLong("uid"),ch.str("generation"),ch.str("purpose"),ch.str("request_id"),ch.str("nonce"))
+                                    val code=gold("/auth/security/issue",token,json("request_id" to rid,
+                                        "approval_challenge_id" to ch.str("request_id"),"public_key" to key,"signature" to sig))
+                                    securityCode=code.str("code")
+                                    codeUntil=System.currentTimeMillis()+300000L
+                                    refresh++
+                                }catch(e:CancellationException){throw e}catch(e:Exception){error=passwordError(e)}finally{busy=false}
+                            }
+                        },Modifier.fillMaxWidth(),!busy){Text("Показать защитный код")}
+                    }
+                }
+            }
+        }
+    }
     if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
     if(error.isNotBlank())ScmBanner(error,true)
     if(message.isNotBlank())ScmBanner(message)
-    ScmOutline({refresh++},Modifier.fillMaxWidth(),!busy){Text("Обновить список устройств")}
+    ScmOutline({refresh++},Modifier.fillMaxWidth(),!busy){Text("Обновить устройства и запросы")}
 }
 
 @Composable internal fun GoldNewDeviceApproval(
