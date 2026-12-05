@@ -45,6 +45,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
+// Only a fresh login may require account enrollment. An existing valid session
+// does not become a login screen just because the asynchronous status is unknown.
+internal fun scmPasswordSetupRequired(configured:Boolean?,apiMissing:Boolean,newLogin:Boolean,freshLogin:Boolean):Boolean =
+    newLogin || (!apiMissing && freshLogin && configured==false)
+
 @Composable internal fun GoldParty(vault:TokenVault, foreground:Boolean, notice:GoldNoticeRoute?, consumeNotice:(Int)->Unit, staffAccess:StaffAccess, staffAuthMessage:String, authenticate:(StaffIdentity,Boolean)->Unit, lockStaff:()->Unit, hasStaffPin:(Long)->Boolean, submitStaffPin:(StaffIdentity,String,Boolean)->Unit, staffBiometric:Boolean, staffDeviceSecure:Boolean, motion:Boolean, onMotion:(Boolean)->Unit) {
     val ctx=LocalContext.current
     val style=LocalScmStyle.current
@@ -295,7 +300,7 @@ import org.json.JSONObject
     }
     LaunchedEffect(notice,token,home!=null,actorId,role,configured,verified,appUnlocked,passwordStatus,passwordApiMissing,newPermanentLogin){
         val target=notice?:return@LaunchedEffect
-        if(!configured||token==null||home==null||actorId<=0||verified||!appUnlocked||(!passwordApiMissing&&passwordStatus?.optBoolean("configured")!=true)||newPermanentLogin.isNotBlank())return@LaunchedEffect
+        if(!configured||token==null||home==null||actorId<=0||verified||!appUnlocked||scmPasswordSetupRequired(passwordStatus?.optBoolean("configured"),passwordApiMissing,newPermanentLogin.isNotBlank(),verified))return@LaunchedEffect
         openNotice(target);consumeNotice(target.sequence)
     }
     LaunchedEffect(token,foreground,ready,role){
@@ -375,7 +380,18 @@ import org.json.JSONObject
         return
     }
     if(configured&&token!=null&&!ready&&error.isBlank()&&!connectionLost){ScmStartup(foreground,connecting=true);return}
-    if(ready&&appUnlocked&&!passwordApiMissing&&(passwordStatus?.optBoolean("configured")!=true||newPermanentLogin.isNotBlank())){
+    // Unknown server state is not a request to create or enter a password.
+    if(ready&&appUnlocked&&!passwordApiMissing&&passwordStatus==null&&newPermanentLogin.isBlank()&&verified){
+        if(passwordStatusError.isBlank()){ScmStartup(foreground,connecting=true);return}
+        GoldEntryFrame("account_status_retry"){
+            ScmBrandHeader("Подключение")
+            ScmBanner(passwordStatusError,true)
+            ScmButton({passwordStatusError="";passwordStatusRevision++},Modifier.fillMaxWidth()){Text("Повторить")}
+            ScmOutline({scope.launch{logout()}},Modifier.fillMaxWidth(),!busy){Text("Выйти из аккаунта")}
+        }
+        return
+    }
+    if(ready&&appUnlocked&&scmPasswordSetupRequired(passwordStatus?.optBoolean("configured"),passwordApiMissing,newPermanentLogin.isNotBlank(),verified)){
         GoldEntryFrame("password_setup"){
             ScmBrandHeader("Защита аккаунта")
             val state=passwordStatus
