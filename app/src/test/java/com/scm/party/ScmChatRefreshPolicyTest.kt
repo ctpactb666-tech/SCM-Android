@@ -6,6 +6,13 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class ScmChatRefreshPolicyTest {
+    @Test fun cachedHomeOnlyAppearsAfterFailureOrStartupGrace(){
+        assertFalse(scmShowOfflineHome(false,true,false,false))
+        assertTrue(scmShowOfflineHome(false,true,true,false))
+        assertTrue(scmShowOfflineHome(false,true,false,true))
+        assertFalse(scmShowOfflineHome(true,true,true,true))
+        assertFalse(scmShowOfflineHome(false,false,true,true))
+    }
     @Test fun deltaFallbackNeverBypassesAccessOrRateLimits(){
         for(status in listOf(401,403,429))assertFalse(chatMayFallback(status))
         for(status in listOf(400,404,405,408,409,422,500,502,503,504))assertTrue(chatMayFallback(status))
