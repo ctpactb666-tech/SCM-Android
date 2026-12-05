@@ -430,7 +430,9 @@ class GoldEmeraldUiTest {
         rule.onNodeWithText("Создать PIN-код").assertIsNotEnabled()
         rule.onNodeWithTag("scm_pin_confirm").performTextClearance()
         rule.onNodeWithTag("scm_pin_confirm").performTextInput("0123")
-        rule.onNodeWithText("Создать PIN-код").performScrollTo().assertIsEnabled().performClick()
+        rule.onNodeWithText("Создать PIN-код").performScrollTo().assertIsEnabled()
+        shot("22-pin-enrollment")
+        rule.onNodeWithText("Создать PIN-код").performClick()
         rule.runOnIdle{assertEquals("0123",submitted)}
     }
 
