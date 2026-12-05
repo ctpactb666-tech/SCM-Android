@@ -6,6 +6,9 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.widget.VideoView
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -73,6 +76,7 @@ private data class ArtworkBytes(val bytes:ByteArray,val mime:String)
     val motion=LocalScmMotion.current
     var bitmap by remember(media){mutableStateOf<Bitmap?>(null)}
     var file by remember(media){mutableStateOf<File?>(null)}
+    var videoRatio by remember(media){mutableFloatStateOf(16f/9f)}
     LaunchedEffect(media){
         withContext(Dispatchers.IO){
             if(media.mime=="video/mp4"){
@@ -81,8 +85,19 @@ private data class ArtworkBytes(val bytes:ByteArray,val mime:String)
                 try{
                     f.writeBytes(media.bytes)
                     val retriever=MediaMetadataRetriever()
-                    val frame=try{retriever.setDataSource(f.absolutePath);if(android.os.Build.VERSION.SDK_INT>=27)retriever.getScaledFrameAtTime(0,MediaMetadataRetriever.OPTION_CLOSEST_SYNC,960,540) else retriever.getFrameAtTime(0,MediaMetadataRetriever.OPTION_CLOSEST_SYNC)}catch(_:Exception){null}finally{retriever.release()}
-                    withContext(Dispatchers.Main){bitmap=frame;file=f}
+                    var ratio=16f/9f
+                    val frame=try{
+                        retriever.setDataSource(f.absolutePath)
+                        val w=retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()?:0
+                        val h=retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()?:0
+                        val rotation=retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull()?:0
+                        val dw=if(rotation%180!=0)h else w
+                        val dh=if(rotation%180!=0)w else h
+                        if(dw>0&&dh>0)ratio=dw.toFloat()/dh
+                        val scale=if(dw>0&&dh>0)minOf(1f,960f/maxOf(dw,dh)) else 1f
+                        if(android.os.Build.VERSION.SDK_INT>=27&&dw>0&&dh>0)retriever.getScaledFrameAtTime(0,MediaMetadataRetriever.OPTION_CLOSEST_SYNC,(dw*scale).toInt().coerceAtLeast(1),(dh*scale).toInt().coerceAtLeast(1)) else retriever.getFrameAtTime(0,MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    }catch(_:Exception){null}finally{retriever.release()}
+                    withContext(Dispatchers.Main){bitmap=frame;videoRatio=ratio;file=f}
                 }finally{if(file!=f)f.delete()}
             }else{
                 val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
@@ -95,20 +110,32 @@ private data class ArtworkBytes(val bytes:ByteArray,val mime:String)
         }
     }
     DisposableEffect(file){val current=file;onDispose{current?.delete()}}
-    Box(modifier){
-        bitmap?.let{Image(it.asImageBitmap(),"Фото или видео анонса",Modifier.fillMaxSize(),contentScale=ContentScale.Crop)}
+    BoxWithConstraints(modifier,contentAlignment=Alignment.Center){
         val video=file
-        if(motion&&video!=null){
-            var player by remember(video){mutableStateOf<VideoView?>(null)}
+        if(media.mime=="video/mp4"){
+            val ratio=videoRatio.coerceIn(.1f,10f)
+            val fittedWidth=minOf(maxWidth,maxHeight*ratio)
+            val fittedHeight=fittedWidth/ratio
             var failed by remember(video){mutableStateOf(false)}
-            if(!failed)AndroidView(factory={context->VideoView(context).apply{
-                player=this
-                setVideoURI(Uri.fromFile(video))
-                setOnPreparedListener{mp->mp.isLooping=true;mp.setVolume(0f,0f);start()}
-                setOnErrorListener{_,_,_->failed=true;true}
-            }},modifier=Modifier.fillMaxSize())
-            DisposableEffect(video){onDispose{player?.stopPlayback()}}
-        }
+            var started by remember(video,motion){mutableStateOf(false)}
+            // Single media plane; no cropped still behind a differently sized player.
+            Box(Modifier.fillMaxSize().background(Color(0xFF07150F)),contentAlignment=Alignment.Center){
+                Box(Modifier.size(fittedWidth,fittedHeight),contentAlignment=Alignment.Center){
+                    if(!started||failed||!motion)bitmap?.let{Image(it.asImageBitmap(),"Фото или видео анонса",Modifier.fillMaxSize(),contentScale=ContentScale.Fit)}
+                    if(motion&&video!=null&&!failed){
+                        var player by remember(video){mutableStateOf<VideoView?>(null)}
+                        AndroidView(factory={context->VideoView(context).apply{
+                            player=this
+                            setOnPreparedListener{mp->mp.isLooping=true;mp.setVolume(0f,0f);start()}
+                            setOnInfoListener{_,what,_->if(what==android.media.MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START)started=true;false}
+                            setOnErrorListener{_,_,_->failed=true;true}
+                            setVideoURI(Uri.fromFile(video))
+                        }},modifier=Modifier.fillMaxSize())
+                        DisposableEffect(video){onDispose{player?.stopPlayback()}}
+                    }
+                }
+            }
+        }else bitmap?.let{Image(it.asImageBitmap(),"Фото или видео анонса",Modifier.fillMaxSize(),contentScale=ContentScale.Fit)}
     }
 }
 
@@ -141,12 +168,12 @@ private data class ArtworkBytes(val bytes:ByteArray,val mime:String)
     ScmTabStrip(listOf("Сбор №1","Сбор №2","Мероприятие"),slots.indexOf(slot),!busy){slot=slots[it];status=""}
     if(slot==0&&eventId<=0){Text(scmTr("Сначала опубликуйте мероприятие."));if(error.isNotBlank())ScmBanner(error,true);return}
     Text(scmTr("Активное оформление"),color=GoldLight)
-    key(data?.optJSONObject("active")?.str("revision")){if(slot==0)Box(Modifier.fillMaxWidth().height(180.dp)){GoldArtworkLayer(token,0,Modifier.matchParentSize(),eventId=eventId)}else ScmRoundArtwork(slot,token=token)}
+    key(data?.optJSONObject("active")?.str("revision")){if(slot==0)Box(Modifier.fillMaxWidth().height(124.dp)){GoldArtworkLayer(token,0,Modifier.matchParentSize(),eventId=eventId)}else ScmRoundArtwork(slot,Modifier.fillMaxWidth().height(124.dp),token=token)}
     ScmOutline({pick(slot)},Modifier.fillMaxWidth(),!busy){Text(scmTr("Загрузить фото или MP4"))}
     Text(scmTr("Фото до 6 МБ, видео до 16 МБ. Видео без звука, в цикле; при отключённой анимации — статичный кадр."),style=MaterialTheme.typography.bodySmall)
     data?.optJSONObject("draft")?.let{draft->
         Text(scmTr("Предпросмотр · только суперадмин"),color=GoldLight)
-        Box(Modifier.fillMaxWidth().height(155.dp)){if(slot!=0)ScmRoundArtwork(slot,Modifier.matchParentSize(),showLabel=false);GoldArtworkLayer(token,slot,Modifier.matchParentSize(),true,draft,eventId=if(slot==0)eventId else null)}
+        Box(Modifier.fillMaxWidth().height(124.dp)){if(slot!=0)ScmRoundArtwork(slot,Modifier.matchParentSize(),showLabel=false);GoldArtworkLayer(token,slot,Modifier.matchParentSize(),true,draft,eventId=if(slot==0)eventId else null)}
         ScmButton({confirm="activate"},Modifier.fillMaxWidth(),!busy){Text(scmTr("Активировать для всех"))}
         ScmOutline({confirm="discard"},Modifier.fillMaxWidth(),!busy){Text(scmTr("Удалить черновик"))}
     }
