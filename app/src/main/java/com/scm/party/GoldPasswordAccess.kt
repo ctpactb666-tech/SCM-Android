@@ -19,6 +19,8 @@ import org.json.JSONObject
 internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail){
     "invalid_credentials"->"Неверный логин или пароль."
     "current_password_required"->"Введите текущий пароль."
+    "login_taken"->"Этот логин уже занят. Выберите другой."
+    "invalid_login"->"Логин: от 4 до 24 латинских букв, цифр или знаков подчёркивания."
     "invalid_password"->"Пароль должен содержать от 12 до 128 символов."
     "try_later"->"Слишком много попыток. Повторите через 5 минут."
     "busy"->"Сервер занят. Повторите попытку."
@@ -31,14 +33,14 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
     var password by remember{mutableStateOf("")}
     OutlinedTextField(login,{login=it.take(40)},label={Text("Логин")},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth())
     OutlinedTextField(password,{password=it.take(128)},label={Text("Пароль")},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),enabled=!busy,modifier=Modifier.fillMaxWidth())
-    ScmButton({val secret=password;password="";onLogin(login.trim().lowercase(),secret)},Modifier.fillMaxWidth(),!busy&&login.isNotBlank()&&password.isNotEmpty()){Text("Войти")}
+    ScmButton({val secret=password;password="";onLogin(login.trim().lowercase(java.util.Locale.ROOT),secret)},Modifier.fillMaxWidth(),!busy&&login.isNotBlank()&&password.isNotEmpty()){Text("Войти")}
 }
 
 @Composable internal fun GoldPermanentLogin(login:String){
     val ctx=LocalContext.current
     ScmCard(Modifier.fillMaxWidth()){
         Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-            Text("Ваш постоянный логин",style=MaterialTheme.typography.labelMedium)
+            Text("Ваш текущий логин",style=MaterialTheme.typography.labelMedium)
             Text(login,style=MaterialTheme.typography.bodyMedium)
             ScmOutline({ctx.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("SCM login",login))},Modifier.fillMaxWidth()){Text("Копировать логин")}
         }
@@ -48,27 +50,49 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
 @Composable internal fun GoldPasswordSettings(token:String,status:JSONObject,onChanged:(JSONObject)->Unit){
     val scope=rememberCoroutineScope()
     val configured=status.optBoolean("configured")
+    val savedLogin=status.str("login")
+    val personalReady=status.optBoolean("personal_login_ready")
+    val personalFormat=remember{Regex("[a-zA-Z0-9_]{4,24}")}
+    var login by remember(token,savedLogin){mutableStateOf(savedLogin.takeIf{personalFormat.matches(it)}.orEmpty())}
+    val normalizedLogin=login.trim().lowercase(java.util.Locale.ROOT)
+    val loginValid=personalFormat.matches(normalizedLogin)
     var current by remember(token,configured){mutableStateOf("")}
     var password by remember(token,configured){mutableStateOf("")}
     var confirm by remember(token,configured){mutableStateOf("")}
     var busy by remember(token){mutableStateOf(false)}
     var message by remember(token){mutableStateOf("")}
     var failed by remember(token){mutableStateOf(false)}
-    ScmSection(if(configured)"Смена пароля" else "Создайте пароль","Логин присваивается автоматически и остаётся постоянным.")
-    if(status.str("login").isNotBlank())GoldPermanentLogin(status.str("login"))
+    ScmSection("Логин и пароль","Ваш резервный способ входа в SCM Party.")
+    ScmCard(Modifier.fillMaxWidth()){
+        Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+            Text("Зачем создавать логин и пароль?",style=MaterialTheme.typography.titleSmall,color=MaterialTheme.colorScheme.secondary)
+            Text("Если вы потеряете доступ к Telegram, логин и пароль помогут вам войти в SCM Party и сохранить доступ к своему аккаунту.",style=MaterialTheme.typography.bodyMedium)
+            Text("Сохраните их в надёжном месте и никому не сообщайте пароль.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    if(savedLogin.isNotBlank())GoldPermanentLogin(savedLogin)
+    if(personalReady){
+        OutlinedTextField(login,{login=it.take(24)},label={Text("Ваш уникальный логин")},singleLine=true,enabled=!busy,isError=login.isNotEmpty()&&!loginValid,supportingText={Text("От 4 до 24 символов: латинские буквы, цифры и _")},modifier=Modifier.fillMaxWidth())
+    }else{
+        Text("Персональные логины станут доступны после обновления сервера.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    }
     if(configured)OutlinedTextField(current,{current=it.take(128)},label={Text("Текущий пароль")},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),enabled=!busy,modifier=Modifier.fillMaxWidth())
     OutlinedTextField(password,{password=it.take(128)},label={Text("Новый пароль (от 12 символов)")},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),enabled=!busy,modifier=Modifier.fillMaxWidth())
     OutlinedTextField(confirm,{confirm=it.take(128)},label={Text("Повторите пароль")},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),enabled=!busy,modifier=Modifier.fillMaxWidth())
     ScmButton({
-        val secret=password;val old=current
+        val secret=password;val old=current;val requested=normalizedLogin
         current="";password="";confirm="";busy=true;message=""
         scope.launch{
             try{
-                val result=gold("/auth/password/configure",token,json("password" to secret,"current_password" to old))
+                val body=json("password" to secret,"current_password" to old)
+                if(personalReady)body.put("login",requested)
+                val result=gold("/auth/password/configure",token,body)
                 require(result.optBoolean("configured")&&result.str("login").isNotBlank())
-                failed=false;message="Пароль сохранён. Другие сеансы завершены.";onChanged(result)
+                onChanged(result)
+                failed=personalReady&&result.str("login")!=requested
+                message=if(failed)"Пароль сохранён, но сервер не изменил логин. Проверьте обновление сервера." else "Данные для входа сохранены. Другие сеансы завершены."
             }catch(e:CancellationException){throw e}catch(e:Exception){failed=true;message=passwordError(e)}finally{busy=false}
         }
-    },Modifier.fillMaxWidth(),!busy&&password.length>=12&&password==confirm&&(!configured||current.isNotEmpty())){Text(if(configured)"Сменить пароль" else "Создать пароль")}
+    },Modifier.fillMaxWidth(),!busy&&password.length>=12&&password==confirm&&(!configured||current.isNotEmpty())&&(!personalReady||loginValid)){Text(if(personalReady)"Сохранить логин и пароль" else if(configured)"Сменить пароль" else "Создать пароль")}
     if(message.isNotBlank())ScmBanner(message,failed)
 }
