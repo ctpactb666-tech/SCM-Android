@@ -157,3 +157,26 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
     if(message.isNotBlank())ScmBanner(message)
     ScmOutline({refresh++},Modifier.fillMaxWidth(),!busy){Text("Обновить список устройств")}
 }
+
+@Composable internal fun GoldNewDeviceApproval(
+    busy:Boolean,
+    approval:JSONObject,
+    onSubmit:(String)->Unit,
+    onReset:()->Unit
+){
+    var code by remember(approval.str("request_id")){mutableStateOf("")}
+    ScmSection("SCM Security","Подтвердите новый телефон")
+    ScmCard(Modifier.fillMaxWidth()){
+        Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+            Text("Мы отправили запрос на ваше доверенное устройство.",style=MaterialTheme.typography.bodyMedium)
+            Text("Откройте SCM Party на старом телефоне → Настройки → Вход и безопасность → Защитный код.",style=MaterialTheme.typography.bodySmall)
+            OutlinedTextField(code,{code=it.filter(Char::isDigit).take(6)},Modifier.fillMaxWidth(),
+                label={Text("Шестизначный защитный код")},singleLine=true,
+                keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword),enabled=!busy)
+            ScmButton({val entered=code;code="";onSubmit(entered)},Modifier.fillMaxWidth(),!busy&&code.length==6){Text("Подтвердить новое устройство")}
+            ScmOutline(onReset,Modifier.fillMaxWidth(),!busy){Text("Отменить и начать заново")}
+            Text("Код действует 5 минут. Если старый телефон недоступен, потребуется восстановление аккаунта.",
+                style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
