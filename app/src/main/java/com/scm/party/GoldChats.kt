@@ -102,6 +102,18 @@ import org.json.JSONArray
     var pendingSound by remember(id,uid){mutableLongStateOf(0)}
     val displayMessages=if(before==0L&&query.isBlank())messages+outbox else messages
     fun body(vararg pairs:Pair<String,Any?>)=json("room" to id,*pairs)
+    // The local database is disposable. A disk/Keystore failure must not
+    // prevent displaying messages successfully returned by the server.
+    suspend fun persistCache(rows:List<JSONObject>,deleted:List<Long>,rev:Long,epoch:Long,pin:Long,reset:Boolean=false):Boolean{
+        val local=cache?:return false
+        return try{
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){local.apply(uid,rows,deleted,rev,epoch,pin,reset)}
+            true
+        }catch(e:CancellationException){throw e}catch(e:Exception){
+            android.util.Log.w("SCM_CHAT_CACHE","Local cache write failed",e)
+            false
+        }
+    }
     suspend fun reloadLocked(forceSnapshot:Boolean=false){
         val epoch=generation;val q=query;val b=before
         val p=body("limit" to 50);if(q.isNotBlank())p.put("search",q);if(b>0)p.put("before",b)
@@ -117,7 +129,7 @@ import org.json.JSONArray
                 val deleted=(0 until (gone?.length()?:0)).map{gone!!.optLong(it)}
                 val rev=delta.optLong("revision");val ep=delta.optLong("epoch");val pin=delta.optLong("pinned")
                 if(changes.isNotEmpty()||deleted.isNotEmpty()||rev!=revision||ep!=cacheEpoch||pin!=pinned){
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){cache!!.apply(uid,changes,deleted,rev,ep,pin)}
+                    cacheReady=persistCache(changes,deleted,rev,ep,pin)
                 }
                 if(epoch!=generation||q!=query||b!=before)return
                 if(changes.isNotEmpty()||deleted.isNotEmpty()){
@@ -125,7 +137,7 @@ import org.json.JSONArray
                     messages=(messages.filter{it.optLong("id") !in removed}+changes).sortedBy{it.optLong("id")}.takeLast(500)
                 }
                 revision=rev;cacheEpoch=ep;pinned=pin
-                if(delta.optBoolean("more")&&!chatDeltaAdvanced(previousRevision,previousEpoch,rev,ep)){reloadLocked(true);return}
+                if(delta.optBoolean("more")&&(!cacheReady||!chatDeltaAdvanced(previousRevision,previousEpoch,rev,ep))){reloadLocked(true);return}
                 serverOffset=delta.optDouble("server_time",System.currentTimeMillis()/1000.0)-System.currentTimeMillis()/1000.0
                 messagesLoaded=true
             }while(delta.optBoolean("more"))
@@ -136,8 +148,8 @@ import org.json.JSONArray
             val rev=r.optLong("revision",-1)
             if(cache!=null&&q.isBlank()&&b==0L&&r.has("epoch")){
                 val ep=r.optLong("epoch");val pin=r.optLong("pinned")
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){cache.apply(uid,rows,emptyList(),rev,ep,pin,reset=true)}
-                cacheEpoch=ep;cacheReady=true
+                cacheReady=persistCache(rows,emptyList(),rev,ep,pin,reset=true)
+                cacheEpoch=ep
             }
             if(epoch!=generation||q!=query||b!=before)return
             if(messages.toString()!=rows.toString())messages=rows
@@ -281,7 +293,7 @@ import org.json.JSONArray
                     }
                     connectionError=""
                 }catch(e:CancellationException){throw e}catch(e:Exception){
-                    if(e is ApiError&&e.status in listOf(401,403)){messages=emptyList();cacheReady=false;kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){cache?.clear(uid)}}
+                    if(e is ApiError&&e.status in listOf(401,403)){messages=emptyList();cacheReady=false;kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){runCatching{cache?.clear(uid)}}}
                     if(e is ApiError&&e.status==404&&e.detail=="not_found"){back();changed();return@LaunchedEffect}
                     connectionError=goldError(e)
                     delay(2000)
