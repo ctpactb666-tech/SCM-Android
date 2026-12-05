@@ -8,8 +8,10 @@ import java.security.MessageDigest
 /** Read-only snapshot. Never supplies role/permissions or enables transactions. */
 internal class GoldHomeCache(ctx:Context){
     private val prefs=ctx.getSharedPreferences("scm_home_cache_v1",Context.MODE_PRIVATE)
+    private val invalidated=mutableSetOf<String>()
     private fun scope(token:String)="home-v1:"+MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).joinToString(""){"%02x".format(it)}
-    fun save(token:String,home:JSONObject){
+    @Synchronized fun save(token:String,home:JSONObject){
+        if(scope(token) in invalidated)return
         val profile=home.optJSONObject("profile")?:return
         val uid=profile.optLong("uid")
         if(uid<=0)return
@@ -21,11 +23,21 @@ internal class GoldHomeCache(ctx:Context){
         val encoded=ScmCacheCipher.seal(snapshot.toString(),scope(token))
         prefs.edit().putString("snapshot",encoded).commit()
     }
-    fun load(token:String):JSONObject?=runCatching{
+    @Synchronized fun load(token:String):JSONObject?=runCatching{
+        if(scope(token) in invalidated)return null
         val value=prefs.getString("snapshot",null)?:return null
         val result=JSONObject(ScmCacheCipher.open(value,scope(token)))
         val age=System.currentTimeMillis()-result.optLong("saved_at")
         result.takeIf{it.optLong("uid")>0&&age in 0..86400000L}
     }.getOrNull()
-    fun clear(){prefs.edit().remove("snapshot").commit()}
+    @Synchronized fun clear(token:String?=null){
+        token?.let{invalidated.add(scope(it))}
+        prefs.edit().remove("snapshot").commit()
+    }
+}
+
+/** Preserve fast startup retries, then reduce load during sustained outages. */
+internal fun scmHomeRefreshDelay(ready:Boolean,failures:Int):Long {
+    if(failures<=0)return if(ready)30000L else 5000L
+    return (5000L * (1L shl (failures-1).coerceIn(0,4))).coerceAtMost(60000L)
 }
