@@ -89,6 +89,7 @@ import org.json.JSONArray
     var heardInitialized by remember(id,foreground){mutableStateOf(false)}
     val composerFocus=remember{FocusRequester()}
     val keyboard=LocalSoftwareKeyboardController.current
+    val imeVisible=WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)>0
     fun startReply(m:JSONObject){if(busy||m.optLong("id")<=0)return;reply=m;edit=null;selected=null;composerFocus.requestFocus();keyboard?.show()}
     val chatPrefs=remember{ctx.getSharedPreferences("scm_chat_appearance",android.content.Context.MODE_PRIVATE)}
     var textSize by remember{mutableFloatStateOf(chatPrefs.getFloat("size",15f).coerceIn(12f,24f))}
@@ -348,7 +349,7 @@ import org.json.JSONArray
         }
         if(!canDelete)Text(scmTr("Удалять можно свои сообщения не старше 48 часов."),style=MaterialTheme.typography.bodySmall)
     }else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
-        if(id!="scm")IconButton(onClick=back){Icon(painterResource(R.drawable.ic_scm_back),"Назад",Modifier.size(20.dp),tint=MaterialTheme.colorScheme.secondary)}
+        if(id!="scm"||imeVisible)IconButton(onClick={if(imeVisible)keyboard?.hide()else back()}){Icon(painterResource(R.drawable.ic_scm_back),"Назад",Modifier.size(20.dp),tint=MaterialTheme.colorScheme.secondary)}
         if(!compactHeight&&configuration.screenWidthDp>=340)ScmGoldMedallion(if(room.str("kind")=="support")R.drawable.ic_scm_support else R.drawable.ic_scm_chat,diameter=30)
         Column(Modifier.weight(1f)){
             Text(room.str("title"),style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.secondary,maxLines=1,overflow=TextOverflow.Ellipsis)
