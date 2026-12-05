@@ -29,10 +29,9 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
 @Composable internal fun GoldPasswordLogin(busy:Boolean,onLogin:(String,String)->Unit){
     var login by remember{mutableStateOf("")}
     var password by remember{mutableStateOf("")}
-    ScmSection("Вход без Telegram","Используйте постоянный логин и пароль SCM")
     OutlinedTextField(login,{login=it.take(40)},label={Text("Логин")},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth())
     OutlinedTextField(password,{password=it.take(128)},label={Text("Пароль")},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),enabled=!busy,modifier=Modifier.fillMaxWidth())
-    ScmButton({val secret=password;password="";onLogin(login.trim().lowercase(),secret)},Modifier.fillMaxWidth(),!busy&&login.isNotBlank()&&password.isNotEmpty()){Text("Войти по логину и паролю")}
+    ScmButton({val secret=password;password="";onLogin(login.trim().lowercase(),secret)},Modifier.fillMaxWidth(),!busy&&login.isNotBlank()&&password.isNotEmpty()){Text("Войти")}
 }
 
 @Composable internal fun GoldPermanentLogin(login:String){

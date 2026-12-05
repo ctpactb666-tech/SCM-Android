@@ -4,6 +4,35 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ScmOverlayNavPolicyTest {
+    @Test fun restoredSessionNeverShowsPasswordSetupDuringStatusRefresh(){
+        assertEquals(false,scmPasswordSetupRequired(null,false,false,false))
+        assertEquals(false,scmPasswordSetupRequired(false,false,false,false))
+        assertEquals(false,scmPasswordSetupRequired(true,false,false,false))
+        assertEquals(false,scmPasswordSetupRequired(null,true,false,false))
+        assertEquals(false,scmPasswordSetupRequired(null,false,false,true))
+        assertEquals(true,scmPasswordSetupRequired(false,false,false,true))
+        assertEquals(false,scmPasswordSetupRequired(true,false,false,true))
+        assertEquals(false,scmPasswordSetupRequired(false,true,false,true))
+        assertEquals(true,scmPasswordSetupRequired(true,false,true,true))
+    }
+    @Test fun headerActionsAdaptToWindowAndFontScale(){
+        assertEquals(true,scmStackHeaderActions(320,1f,true))
+        assertEquals(false,scmStackHeaderActions(360,1f,true))
+        assertEquals(false,scmStackHeaderActions(320,1f,false))
+        assertEquals(true,scmStackHeaderActions(360,1.3f,true))
+        assertEquals(false,scmStackHeaderActions(600,1.5f,true))
+    }
+    @Test fun rosterFitsSafeAreaAndCompactFoldViewports(){
+        assertEquals(36,ScmOverlayGeometry.rosterExtent(320,36))
+        assertEquals(20,ScmOverlayGeometry.rosterExtent(20,36))
+        assertEquals(312,ScmOverlayGeometry.rosterExtent(320,500,8))
+        assertEquals(172,ScmOverlayGeometry.rosterExtent(180,390,8))
+        assertEquals(1,ScmOverlayGeometry.rosterExtent(4,390,8))
+        assertEquals(true,ScmOverlayGeometry.rosterWholeScroll(240,1f))
+        assertEquals(false,ScmOverlayGeometry.rosterWholeScroll(390,1f))
+        assertEquals(true,ScmOverlayGeometry.rosterWholeScroll(390,1.5f))
+        assertEquals(false,ScmOverlayGeometry.rosterWholeScroll(460,1.5f))
+    }
     @Test fun sixStaffTabsRemainReadable(){
         assertEquals(2,ScmOverlayGeometry.navRows(340,340,6))
         assertEquals(1,ScmOverlayGeometry.navRows(560,320,6))

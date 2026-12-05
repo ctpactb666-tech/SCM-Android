@@ -50,3 +50,7 @@ internal suspend fun scmConsumeCollectionChanges(events:StateFlow<Long>,onChange
 /** A broken websocket must not reconnect continuously; HTTP refresh remains independent. */
 internal fun chatReconnectDelay(failures:Int):Long=(5000L*(1L shl failures.coerceIn(0,3))).coerceAtMost(30000L)
 internal fun chatDeltaAdvanced(previousRevision:Long,previousEpoch:Long,revision:Long,epoch:Long):Boolean=revision>previousRevision||epoch!=previousEpoch
+
+/** Read-only snapshot fallback: never bypass authentication or access denials. */
+internal fun chatMayFallback(status:Int):Boolean=status in listOf(400,404,405,408,409,422)||status in 500..599
+internal fun chatHistoryRetryDelay(failures:Int):Long=(2000L*(1L shl (failures-1).coerceIn(0,4))).coerceAtMost(15000L)

@@ -187,6 +187,11 @@ private fun openScmMainTopic(ctx:android.content.Context){
     android.widget.Toast.makeText(ctx,"Не удалось открыть группу SCM в Telegram",android.widget.Toast.LENGTH_SHORT).show()
 }
 
+internal fun scmStackHeaderActions(widthDp:Int,fontScale:Float,hasOverlay:Boolean):Boolean {
+    val reserved=if(hasOverlay)196 else 152
+    return widthDp < reserved+ (160*fontScale.coerceAtLeast(1f)).toInt()
+}
+
 @Composable internal fun ScmHeaderActions(onTelegram:()->Unit,onNotifications:()->Unit,onOverlay:(()->Unit)?=null){
     val tint=MaterialTheme.colorScheme.secondary
     if(onOverlay!=null)IconButton(onClick=onOverlay,modifier=Modifier.size(44.dp)){Icon(painterResource(R.drawable.ic_scm_overlay_launch),scmTr("Игровой оверлей и рация"),Modifier.size(24.dp),tint=tint)}
@@ -277,17 +282,25 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
         if(!compactChat) Surface(color = Color.Transparent,contentColor=colors.onSurface) {
-            Row(Modifier.fillMaxWidth().background(if(LocalScmLight.current)Brush.verticalGradient(listOf(colors.surface.copy(alpha=.97f),colors.surface.copy(alpha=.93f))) else Brush.verticalGradient(listOf(Color(0xF010291D),Color(0xE606150D)))).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            BoxWithConstraints(Modifier.fillMaxWidth().background(if(LocalScmLight.current)Brush.verticalGradient(listOf(colors.surface.copy(alpha=.97f),colors.surface.copy(alpha=.93f))) else Brush.verticalGradient(listOf(Color(0xF010291D),Color(0xE606150D))))){
+            val stackActions=connected&&screenTitle==null&&scmStackHeaderActions(maxWidth.value.toInt(),LocalDensity.current.fontScale,onOverlay!=null)
+            Column(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=4.dp)){
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if(onBack!=null)IconButton(onClick=onBack,modifier=Modifier.size(44.dp)){Icon(painterResource(R.drawable.ic_scm_back),"Назад",tint=colors.secondary)}
                 else if(connected&&isStaffRole(role))ScmBurgerMenu(page,role,busy,canRefresh,unreadChats,onPage,onRefresh,onStaffMode) else ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(36.dp))
                 Column(Modifier.weight(1f).padding(start = 4.dp)) {
                     if(screenTitle!=null){Text(scmTr(screenTitle),Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=colors.onSurface,textAlign=TextAlign.Center,softWrap=true)}else{Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){if(!narrowHeader)ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(22.dp));Text("SCM Party", style = if(narrowHeader)MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, fontFamily=FontFamily.Serif,fontWeight = FontWeight.Bold, color = colors.secondary,maxLines=1,overflow=TextOverflow.Ellipsis)};ScmServerStatus(serverOnline)}
                 }
                 if (connected && isStaffRole(role) && screenTitle!=null && onBack!=null)ScmBurgerMenu(page,role,busy,canRefresh,unreadChats,onPage,onRefresh,onStaffMode)
-                if (connected && screenTitle==null) ScmHeaderActions({openScmMainTopic(ctx)},onNotifications,onOverlay)
+                if (connected && screenTitle==null && !stackActions) ScmHeaderActions({openScmMainTopic(ctx)},onNotifications,onOverlay)
                 if(!connected)IconButton(enabled = !busy && canRefresh, onClick = onRefresh) {
                     Icon(painterResource(R.drawable.ic_scm_refresh), "Обновить данные", tint = if (!busy && canRefresh) colors.secondary else colors.onSurface.copy(alpha = .38f))
                 }
+            }
+            if(stackActions) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,verticalAlignment=Alignment.CenterVertically){
+                ScmHeaderActions({openScmMainTopic(ctx)},onNotifications,onOverlay)
+            }
+            }
             }
         }
         if(!compactChat) HorizontalDivider(color = colors.secondary.copy(alpha = .45f))
