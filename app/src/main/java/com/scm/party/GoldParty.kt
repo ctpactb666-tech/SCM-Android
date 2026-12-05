@@ -238,7 +238,7 @@ import org.json.JSONObject
         if(token!=null&&foreground&&configured){
             refresh()
             while(true){
-                delay(scmHomeRefreshDelay(ready,homeFailures))
+                delay(scmHomeRefreshDelay(home!=null&&actorId>0,homeFailures))
                 refresh(periodic=true)
             }
         }
