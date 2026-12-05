@@ -2,6 +2,9 @@ name: SCM Party Android UI audit
 on:
   workflow_dispatch:
   workflow_call:
+  push:
+    branches: [feature/unified-app-unlock]
+    paths: ['.github/workflows/android-ui-audit.yml']
 permissions:
   contents: read
 concurrency:
@@ -58,7 +61,7 @@ jobs:
       max-parallel: 8
       matrix:
         screen: [phone, wide]
-        case: [authorizationUsesRealComponentsAndControls, permissionRowsAndFixedFooter, collectionCardAndSelectedTabs, collectionDashboardRoles, chatMessageGesturesAndMenu, mainTilesAndSettings, floatingNavigationAndBurger, staffUnlockSeparateChoices, verifiedProfileFourRows, rosterActionsUseAvailableWidth, notificationCardOpensExactReceipt, compactNewReceiptCardShowsExactRoundAndAlternateProfile, receiptReviewFiltersSwitch, receiptViewerOnlyDisplaysMedia, applicationHistoryCard, fullRoundReadOnly, staffModesSeparate, overlayDemoLocalOnlyAndControls, cityWallpaperNeverEntersChat, viewportTransitionRetainsContent, wallpaperSettingsUseSingleVideoNotZip]
+        case: [authorizationUsesRealComponentsAndControls, permissionRowsAndFixedFooter, collectionCardAndSelectedTabs, collectionDashboardRoles, chatMessageGesturesAndMenu, mainTilesAndSettings, floatingNavigationAndBurger, staffUnlockSeparateChoices, verifiedProfileFourRows, rosterActionsUseAvailableWidth, notificationCardOpensExactReceipt, compactNewReceiptCardShowsExactRoundAndAlternateProfile, receiptReviewFiltersSwitch, receiptViewerOnlyDisplaysMedia, applicationHistoryCard, fullRoundReadOnly, staffModesSeparate, overlayDemoLocalOnlyAndControls, cityWallpaperNeverEntersChat, viewportTransitionRetainsContent, wallpaperSettingsUseSingleVideoNotZip, pinEnrollmentProgressiveConfirmation, localCacheEncryptionAndSessionIsolation]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
