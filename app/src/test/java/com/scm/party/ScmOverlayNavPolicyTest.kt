@@ -4,6 +4,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ScmOverlayNavPolicyTest {
+    @Test fun headerActionsAdaptToWindowAndFontScale(){
+        assertEquals(true,scmStackHeaderActions(320,1f,true))
+        assertEquals(false,scmStackHeaderActions(360,1f,true))
+        assertEquals(false,scmStackHeaderActions(320,1f,false))
+        assertEquals(true,scmStackHeaderActions(360,1.3f,true))
+        assertEquals(false,scmStackHeaderActions(600,1.5f,true))
+    }
     @Test fun rosterFitsSafeAreaAndCompactFoldViewports(){
         assertEquals(36,ScmOverlayGeometry.rosterExtent(320,36))
         assertEquals(20,ScmOverlayGeometry.rosterExtent(20,36))
