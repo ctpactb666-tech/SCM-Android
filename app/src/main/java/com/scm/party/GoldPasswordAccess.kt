@@ -13,6 +13,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -106,12 +107,14 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
     var devices by remember(token){mutableStateOf<JSONObject?>(null)}
     var pending by remember(token){mutableStateOf<JSONObject?>(null)}
     var securityCode by remember(token){mutableStateOf("")}
+    var codeRequestId by remember(token){mutableStateOf("")}
     var codeUntil by remember(token){mutableLongStateOf(0L)}
     var error by remember(token){mutableStateOf("")}
     var message by remember(token){mutableStateOf("")}
     var busy by remember(token){mutableStateOf(false)}
     var refresh by remember(token){mutableIntStateOf(0)}
     val fingerprint=remember{runCatching{ScmTrustedDeviceKey.fingerprint()}.getOrNull()}
+    LaunchedEffect(token){while(true){delay(10000);refresh++}}
     LaunchedEffect(token,refresh){
         try{
             devices=gold("/auth/device/enroll/list",token)
@@ -165,7 +168,7 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
             ScmCard(Modifier.fillMaxWidth()){
                 Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
                     Text("Вход с нового устройства",style=MaterialTheme.typography.titleSmall)
-                    if(securityCode.isNotBlank()&&System.currentTimeMillis()<codeUntil){
+                    if(securityCode.isNotBlank()&&codeRequestId==rid&&System.currentTimeMillis()<codeUntil){
                         Text("Защитный код: $securityCode",style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.secondary)
                         Text("Введите этот код на новом устройстве. Никому другому его не сообщайте.",
                             style=MaterialTheme.typography.bodySmall)
@@ -180,6 +183,7 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
                                     val code=gold("/auth/security/issue",token,json("request_id" to rid,
                                         "approval_challenge_id" to ch.str("request_id"),"public_key" to key,"signature" to sig))
                                     securityCode=code.str("code")
+                                    codeRequestId=rid
                                     codeUntil=System.currentTimeMillis()+300000L
                                     refresh++
                                 }catch(e:CancellationException){throw e}catch(e:Exception){error=passwordError(e)}finally{busy=false}
