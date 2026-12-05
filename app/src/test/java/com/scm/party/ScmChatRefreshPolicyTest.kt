@@ -6,6 +6,17 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class ScmChatRefreshPolicyTest {
+    @Test fun deltaFallbackNeverBypassesAccessOrRateLimits(){
+        for(status in listOf(401,403,429))assertFalse(chatMayFallback(status))
+        for(status in listOf(400,404,405,408,409,422,500,502,503,504))assertTrue(chatMayFallback(status))
+    }
+    @Test fun historyRetriesAreBounded(){
+        assertEquals(2000L,chatHistoryRetryDelay(1))
+        assertEquals(4000L,chatHistoryRetryDelay(2))
+        assertEquals(8000L,chatHistoryRetryDelay(3))
+        assertEquals(15000L,chatHistoryRetryDelay(4))
+        assertEquals(15000L,chatHistoryRetryDelay(100))
+    }
     @Test fun reconnectBackoffIsBounded(){
         assertEquals(5000L,chatReconnectDelay(0))
         assertEquals(10000L,chatReconnectDelay(1))
