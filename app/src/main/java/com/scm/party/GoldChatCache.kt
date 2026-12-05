@@ -15,7 +15,7 @@ internal class GoldChatCache(ctx:Context):SQLiteOpenHelper(ctx.applicationContex
     }
     override fun onConfigure(db:SQLiteDatabase){
         super.onConfigure(db)
-        db.execSQL("PRAGMA secure_delete=ON")
+        db.rawQuery("PRAGMA secure_delete=ON",null).use{cursor->check(cursor.moveToFirst()&&cursor.getInt(0)==1){"Secure deletion unavailable"}}
     }
     override fun onUpgrade(db:SQLiteDatabase,oldVersion:Int,newVersion:Int){
         // Old plaintext rows are disposable; invalidate the cursor as well so
