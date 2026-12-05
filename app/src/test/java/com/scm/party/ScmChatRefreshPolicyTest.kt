@@ -23,6 +23,20 @@ class ScmChatRefreshPolicyTest {
         assertEquals(60000L,scmHomeRefreshDelay(true,5))
         assertEquals(60000L,scmHomeRefreshDelay(false,100))
     }
+    @Test fun pushReleaseChecksDoNotOverloadFeedPolling(){
+        assertTrue(scmShouldCheckRelease("",0,-1))
+        assertFalse(scmShouldCheckRelease("",5000,0))
+        assertTrue(scmShouldCheckRelease("",60000,0))
+        assertFalse(scmShouldCheckRelease("background",90000,0))
+        assertTrue(scmShouldCheckRelease("update:158",5000,0))
+    }
+    @Test fun backgroundPollingBackoffIsBounded(){
+        assertEquals(15000L,scmBackgroundPollDelay(0))
+        assertEquals(30000L,scmBackgroundPollDelay(1))
+        assertEquals(60000L,scmBackgroundPollDelay(2))
+        assertEquals(120000L,scmBackgroundPollDelay(3))
+        assertEquals(120000L,scmBackgroundPollDelay(100))
+    }
     @Test fun stalledDeltaRequiresSnapshot(){
         assertFalse(chatDeltaAdvanced(7,2,7,2))
         assertFalse(chatDeltaAdvanced(7,2,6,2))
