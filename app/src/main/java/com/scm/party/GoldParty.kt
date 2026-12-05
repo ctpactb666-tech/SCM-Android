@@ -760,22 +760,25 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
     val colors=MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
         Text(label,style=MaterialTheme.typography.titleSmall,textAlign=TextAlign.Center)
-        BasicTextField(value=value,onValueChange={v->if(v.length<=4&&v.all{it in '0'..'9'})onChange(v)},enabled=enabled,singleLine=true,
-            modifier=Modifier.fillMaxWidth().focusRequester(focus).testTag(tag).semantics{contentDescription=label},
-            visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword),
-            decorationBox={inner->
-                Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
-                    Row(Modifier.widthIn(max=264.dp).fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                        repeat(4){i->
-                            Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(colors.surfaceVariant.copy(alpha=.65f)).border(if(i==value.length)2.dp else 1.dp,colors.secondary.copy(alpha=if(i<=value.length)1f else .38f),RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center){
-                                if(i<value.length)Box(Modifier.size(11.dp).clip(RoundedCornerShape(50)).background(colors.secondary))
-                            }
+        Row(Modifier.widthIn(max=232.dp).fillMaxWidth().testTag(tag).semantics{contentDescription=label},horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            repeat(4){i->
+                Box(Modifier.weight(1f).aspectRatio(1.25f).clip(RoundedCornerShape(12.dp)).background(colors.surfaceVariant.copy(alpha=.65f)).border(if(i==value.length)2.dp else 1.dp,colors.secondary.copy(alpha=if(i<=value.length)1f else .38f),RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center){
+                    if(i<value.length)Box(Modifier.size(11.dp).clip(RoundedCornerShape(50)).background(colors.secondary))
+                }
+            }
+        }
+        Column(Modifier.widthIn(max=280.dp).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(5.dp)){
+            listOf(listOf("1","2","3"),listOf("4","5","6"),listOf("7","8","9"),listOf("","0","delete")).forEach{keys->
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){
+                    keys.forEach{key->
+                        if(key.isEmpty())Spacer(Modifier.weight(1f))
+                        else ScmOutline(onClick={if(key=="delete")onChange(value.dropLast(1))else if(value.length<4)onChange(value+key)},modifier=Modifier.weight(1f).heightIn(min=48.dp).testTag("scm_pin_key_"+key),enabled=enabled&&(key=="delete"&&value.isNotEmpty()||key!="delete"&&value.length<4)){
+                            if(key=="delete")Icon(painterResource(R.drawable.ic_scm_delete),"Удалить цифру",Modifier.size(20.dp))else Text(key,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
                         }
                     }
-                    // Keep the real password input/IME active without drawing digits.
-                    Box(Modifier.size(1.dp).clip(RoundedCornerShape(1.dp))){inner()}
                 }
-            })
+            }
+        }
     }
 }
 
@@ -791,9 +794,6 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
         if(foreground&&biometric&&(!pinEnabled||hasPin)&&!attempted&&!pending){attempted=true;authenticate(identity,false)}
     }
     LaunchedEffect(message){if(message.isNotBlank()){showPin=true;pin="";confirm="";repeatStep=false}}
-    LaunchedEffect(repeatStep,showPin,hasPin,foreground){
-        if(foreground&&showPin&&repeatStep&&!hasPin)confirmFocus.requestFocus()
-    }
     Box(Modifier.fillMaxWidth().padding(top=8.dp,bottom=8.dp),contentAlignment=Alignment.Center){
         ScmCard(Modifier.widthIn(max=400.dp).fillMaxWidth()){
             Column(Modifier.padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
