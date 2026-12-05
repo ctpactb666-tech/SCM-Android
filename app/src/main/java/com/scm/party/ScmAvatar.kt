@@ -93,7 +93,16 @@ internal object ScmAvatarCache {
         override fun sizeOf(key:String,value:Bitmap)=value.allocationByteCount
     }
     private fun sessionKey(token:String)=MessageDigest.getInstance("SHA-256").digest(token.toByteArray(Charsets.UTF_8)).joinToString(""){"%02x".format(it.toInt() and 255)}
-    private fun root(ctx:Context)=File(ctx.noBackupFilesDir,"scm_avatars_v1")
+    private fun root(ctx:Context)=File(ctx.noBackupFilesDir,"scm_avatars_v2")
+    private fun legacyRoot(ctx:Context)=File(ctx.noBackupFilesDir,"scm_avatars_v1")
+    private fun decode(raw:ByteArray):Bitmap?{
+        val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
+        BitmapFactory.decodeByteArray(raw,0,raw.size,bounds)
+        if(bounds.outWidth<=0||bounds.outHeight<=0)return null
+        var sample=1
+        while(maxOf(bounds.outWidth,bounds.outHeight)/sample>512)sample*=2
+        return BitmapFactory.decodeByteArray(raw,0,raw.size,BitmapFactory.Options().apply{inSampleSize=sample})
+    }
     private fun trim(root:File){
         val entries=root.walkTopDown().filter{it.isFile&&it.name.endsWith(".img")}.sortedBy{it.lastModified()}.toList()
         var bytes=entries.sumOf{it.length()}
@@ -112,36 +121,49 @@ internal object ScmAvatarCache {
         val cacheKey="$namespace:$ref"
         val lock=locks[(cacheKey.hashCode() and Int.MAX_VALUE)%locks.size]
         lock.withLock{
+            if(!sessionValid())return@withLock null
             memory.get(cacheKey)?.let{return@withLock it}
             val dir=File(root(ctx),namespace)
             val file=File(dir,"$ref.img")
             val local=synchronized(diskLock){
-                if(file.isFile&&file.length() in 1L..maxBytes.toLong()){
-                    BitmapFactory.decodeFile(file.path)?.also{file.setLastModified(System.currentTimeMillis())}
+                if(legacyRoot(ctx).exists())legacyRoot(ctx).deleteRecursively()
+                if(file.isFile&&file.length() in 1L..(maxBytes.toLong()*2+256)){
+                    val decoded=runCatching{
+                        val encoded=ScmCacheCipher.open(file.readText(),"avatar-v2:$cacheKey")
+                        val raw=android.util.Base64.decode(encoded,android.util.Base64.NO_WRAP)
+                        require(raw.size in 1..maxBytes)
+                        decode(raw)
+                    }.getOrNull()
+                    if(decoded!=null)file.setLastModified(System.currentTimeMillis())else android.util.AtomicFile(file).delete()
+                    decoded
                 }else null
             }
-            if(local!=null){memory.put(cacheKey,local);return@withLock local}
+            if(local!=null){
+                synchronized(diskLock){if(!sessionValid())return@withLock null;memory.put(cacheKey,local)}
+                return@withLock local
+            }
             val raw=fetch()?:return@withLock null
             if(raw.isEmpty()||raw.size>maxBytes)return@withLock null
-            val photo=BitmapFactory.decodeByteArray(raw,0,raw.size)?:return@withLock null
+            val photo=decode(raw)?:return@withLock null
             synchronized(diskLock){
                 // If the user logged out while the network request was running, do not restore the cache.
-                if(sessionValid()){
-                    runCatching{
-                        dir.mkdirs()
-                        val temp=File.createTempFile("avatar-",".tmp",dir)
-                        try{temp.writeBytes(raw);if(!temp.renameTo(file))file.writeBytes(raw)}finally{temp.delete()}
-                        file.setLastModified(System.currentTimeMillis())
-                        trim(root(ctx))
-                    }
-                    memory.put(cacheKey,photo)
+                if(!sessionValid())return@withLock null
+                runCatching{
+                    dir.mkdirs()
+                    val encoded=ScmCacheCipher.seal(android.util.Base64.encodeToString(raw,android.util.Base64.NO_WRAP),"avatar-v2:$cacheKey")
+                    val atomic=android.util.AtomicFile(file)
+                    val stream=atomic.startWrite()
+                    try{stream.write(encoded.toByteArray(Charsets.UTF_8));atomic.finishWrite(stream)}catch(e:Exception){atomic.failWrite(stream);throw e}
+                    file.setLastModified(System.currentTimeMillis())
+                    trim(root(ctx))
                 }
+                memory.put(cacheKey,photo)
             }
             photo
         }
     }
     fun clear(ctx:Context){
-        synchronized(diskLock){memory.evictAll();root(ctx).deleteRecursively()}
+        synchronized(diskLock){memory.evictAll();root(ctx).deleteRecursively();legacyRoot(ctx).deleteRecursively()}
     }
 }
 

@@ -21,6 +21,9 @@ class UiAuditContractTests(unittest.TestCase):
             with self.subTest(case=case):
                 match = re.search(r"@Test fun " + re.escape(case) + r"\(.*?(?=@Test fun |\Z)", source, re.S)
                 self.assertIsNotNone(match, "Missing instrumentation test")
+                if mappings[case] == "-":
+                    self.assertEqual(case, "localCacheEncryptionAndSessionIsolation")
+                    continue
                 name = pathlib.Path(mappings[case]).stem
                 self.assertIn('shot("' + name + '")', match.group(), "Missing required real screenshot")
 

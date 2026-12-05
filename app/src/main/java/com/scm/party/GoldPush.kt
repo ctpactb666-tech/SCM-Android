@@ -70,12 +70,12 @@ internal object GoldPush {
         val work=OneTimeWorkRequestBuilder<GoldPushRegisterWorker>().setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).addTag(PUSH_TAG).build()
         WorkManager.getInstance(ctx).enqueueUniqueWork("gold_register",ExistingWorkPolicy.KEEP,work)
     }
-    fun enqueue(ctx:Context,event:String=""){
+    fun enqueue(ctx:Context,event:String="",urgent:Boolean=false){
         if(goldVault(ctx).read()==null)return
         val b=OneTimeWorkRequestBuilder<GoldPushWorker>().setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).setInputData(workDataOf("event" to event)).addTag(PUSH_TAG)
-        if(event.isNotBlank()&&Build.VERSION.SDK_INT>=31)b.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+        if((urgent||event.isNotBlank())&&Build.VERSION.SDK_INT>=31)b.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
         // Do not append work every five seconds to a potentially long queue. A real FCM event has its own expedited job.
-        val name=if(event.isBlank())"gold_sync" else "gold_event:"+event.take(128)
+        val name=if(event.isBlank()){if(urgent)"gold_push_refresh" else "gold_sync"} else "gold_event:"+event.take(128)
         WorkManager.getInstance(ctx).enqueueUniqueWork(name,ExistingWorkPolicy.KEEP,b.build())
     }
     private fun prefs(ctx:Context)=ctx.getSharedPreferences("scm_gold_push",Context.MODE_PRIVATE)
@@ -108,9 +108,12 @@ internal object GoldPush {
         val configured=gold("/health").optBoolean("push_configured")
         if(goldVault(ctx).read()==token){p.edit().putBoolean("server_push",configured).putInt("registered_version",BuildConfig.VERSION_CODE).apply();if(pushAvailable(ctx))ctx.stopService(Intent(ctx,GoldBackgroundService::class.java))}
     }
+    private var lastReleaseCheck=-1L
+    private var releaseSession:String?=null
     suspend fun sync(ctx:Context,event:String,expectedSession:String?=null):Boolean = feedLock.withLock {
         val token=goldVault(ctx).read()?:return@withLock true
         if(expectedSession!=null&&token!=expectedSession)return@withLock true
+        if(releaseSession!=token){releaseSession=token;lastReleaseCheck=-1L}
         val p=prefs(ctx);val now=System.currentTimeMillis()/1000
         val feed=goldAction(token,"chat","notifications");if(goldVault(ctx).read()!=token)return@withLock true
         GoldGameInvites.publish(token,feed)
@@ -128,8 +131,9 @@ internal object GoldPush {
         if(ScmNotifications.allowed(ctx)){valid.forEach{n->val id=n.str("id");if(id.isNotBlank()&&id !in seen){if((n.str("kind") in listOf("chat","support")&&GoldChatPresence.visible(n.str("room")))||show(ctx,id,n.optInt("slot"),n.str("title"),n.str("body"),settings.optBoolean("sound",true),settings.optBoolean("lockscreen_preview"),if(n.str("kind")=="reminder"&&n.optInt("minutes") in listOf(5,10,15))"reminder_${n.optInt("minutes")}" else n.str("kind"),n.optLong("target_uid"),n.optLong("topup_id"),n.str("room")))seen.add(id)}};p.edit().putStringSet("seen",seen.intersect(feed.rows("notifications").map{it.str("id")}.toSet())).apply()}
         p.edit().putLong("cutoff",cutoff).apply()
         // Release discovery is independent of the notification feed expiry/cutoff.
-        if((event.isBlank()||event.startsWith("update:"))&&settings.optBoolean("updates",true)&&!BuildConfig.DEBUG){
+        if(scmShouldCheckRelease(event,android.os.SystemClock.elapsedRealtime(),lastReleaseCheck)&&settings.optBoolean("updates",true)&&!BuildConfig.DEBUG){
             val r=goldAction(token,"chat","release_latest",json("version_code" to BuildConfig.VERSION_CODE)).optJSONObject("release")
+            lastReleaseCheck=android.os.SystemClock.elapsedRealtime()
             val code=r?.optLong("version_code")?:0L
             if(goldVault(ctx).read()==token&&code>BuildConfig.VERSION_CODE&&code>p.getLong("notified_release",0L)){
                 if(show(ctx,"update:$code",0,ScmTranslation.text(ctx,"Обновление SCM Party"),ScmTranslation.format(ctx,"Доступна версия %1\$s",r?.str("version_name").orEmpty()),settings.optBoolean("sound",true),settings.optBoolean("lockscreen_preview"),"update"))p.edit().putLong("notified_release",code).apply()
@@ -154,5 +158,8 @@ class GoldPushWorker(ctx:Context,params:WorkerParameters):CoroutineWorker(ctx,pa
         }catch(_:Exception){Result.retry()}
     }
 }
-class GoldFirebaseService:FirebaseMessagingService(){override fun onNewToken(token:String){GoldPush.enqueueRegistration(this);GoldPush.enqueue(this)};override fun onMessageReceived(message:RemoteMessage){if(message.data["type"]=="refresh")GoldPush.enqueue(this,message.data["event"].orEmpty())}}
+class GoldFirebaseService:FirebaseMessagingService(){override fun onNewToken(token:String){GoldPush.enqueueRegistration(this);GoldPush.enqueue(this)};override fun onMessageReceived(message:RemoteMessage){if(message.data["type"]=="refresh")GoldPush.enqueue(this,message.data["event"].orEmpty(),urgent=true)}}
 class GoldBootReceiver:android.content.BroadcastReceiver(){override fun onReceive(context:Context,intent:Intent){GoldPush.schedule(context)}}
+
+/** Explicit update events bypass the cooldown; normal polling does not. */
+internal fun scmShouldCheckRelease(event:String,now:Long,last:Long):Boolean = event.startsWith("update:") || (event.isBlank()&&(last<0||now<last||now-last>=60000L))

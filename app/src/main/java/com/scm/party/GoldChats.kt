@@ -73,6 +73,9 @@ import org.json.JSONArray
     var cacheReady by remember(id,uid){mutableStateOf(false)}
     var liveConnected by remember(id){mutableStateOf(false)}
     var connectionError by remember(id){mutableStateOf("")}
+    var retryConnection by remember(id,uid){mutableIntStateOf(0)}
+    var deltaRetryAt by remember(id,uid){mutableLongStateOf(0L)}
+    suspend fun readChat(action:String,p:JSONObject)=goldHttp("/chat/$action",token,p,connectMs=7000,readMs=12000).json()
     val reloadLock=remember(id,uid){Mutex()}
     var serverOffset by remember(id){mutableDoubleStateOf(0.0)}
     var outbox by remember(id,uid){mutableStateOf(GoldChatOutbox.load(ctx,uid,id))}
@@ -102,13 +105,34 @@ import org.json.JSONArray
     var pendingSound by remember(id,uid){mutableLongStateOf(0)}
     val displayMessages=if(before==0L&&query.isBlank())messages+outbox else messages
     fun body(vararg pairs:Pair<String,Any?>)=json("room" to id,*pairs)
+    // The local database is disposable. A disk/Keystore failure must not
+    // prevent displaying messages successfully returned by the server.
+    suspend fun persistCache(rows:List<JSONObject>,deleted:List<Long>,rev:Long,epoch:Long,pin:Long,reset:Boolean=false):Boolean{
+        val local=cache?:return false
+        return try{
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){local.apply(uid,rows,deleted,rev,epoch,pin,reset)}
+            true
+        }catch(e:CancellationException){throw e}catch(e:Exception){
+            android.util.Log.w("SCM_CHAT_CACHE","Local cache write failed",e)
+            false
+        }
+    }
     suspend fun reloadLocked(forceSnapshot:Boolean=false){
         val epoch=generation;val q=query;val b=before
         val p=body("limit" to 50);if(q.isNotBlank())p.put("search",q);if(b>0)p.put("before",b)
-        val canDelta=cache!=null&&q.isBlank()&&b==0L&&cacheReady&&revision>=0&&!forceSnapshot
+        val canDelta=cache!=null&&q.isBlank()&&b==0L&&cacheReady&&revision>=0&&!forceSnapshot&&android.os.SystemClock.elapsedRealtime()>=deltaRetryAt
         if(canDelta){
             do{
-                val delta=try{goldAction(token,"chat","chat_delta",body("revision" to revision,"epoch" to cacheEpoch))}catch(e:ApiError){if(e.status==404&&e.detail=="unknown_action"){cacheReady=false;reloadLocked(true);return};throw e}
+                val delta=try{
+                    readChat("chat_delta",body("revision" to revision,"epoch" to cacheEpoch)).also{
+                        require(it.optBoolean("reset")||(it.has("revision")&&it.has("epoch"))){"Invalid chat delta"}
+                    }
+                }catch(e:CancellationException){throw e}catch(e:Exception){
+                    if(e is ApiError&&!chatMayFallback(e.status))throw e
+                    deltaRetryAt=android.os.SystemClock.elapsedRealtime()+if(e is ApiError&&e.isMissingApi())300000L else 30000L
+                    android.util.Log.w("SCM_CHAT_SYNC","Delta unavailable: "+e.javaClass.simpleName)
+                    reloadLocked(true);return
+                }
                 if(epoch!=generation||q!=query||b!=before)return
                 if(delta.optBoolean("reset")){reloadLocked(true);return}
                 val previousRevision=revision;val previousEpoch=cacheEpoch
@@ -117,7 +141,7 @@ import org.json.JSONArray
                 val deleted=(0 until (gone?.length()?:0)).map{gone!!.optLong(it)}
                 val rev=delta.optLong("revision");val ep=delta.optLong("epoch");val pin=delta.optLong("pinned")
                 if(changes.isNotEmpty()||deleted.isNotEmpty()||rev!=revision||ep!=cacheEpoch||pin!=pinned){
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){cache!!.apply(uid,changes,deleted,rev,ep,pin)}
+                    cacheReady=persistCache(changes,deleted,rev,ep,pin)
                 }
                 if(epoch!=generation||q!=query||b!=before)return
                 if(changes.isNotEmpty()||deleted.isNotEmpty()){
@@ -125,19 +149,20 @@ import org.json.JSONArray
                     messages=(messages.filter{it.optLong("id") !in removed}+changes).sortedBy{it.optLong("id")}.takeLast(500)
                 }
                 revision=rev;cacheEpoch=ep;pinned=pin
-                if(delta.optBoolean("more")&&!chatDeltaAdvanced(previousRevision,previousEpoch,rev,ep)){reloadLocked(true);return}
+                if(delta.optBoolean("more")&&(!cacheReady||!chatDeltaAdvanced(previousRevision,previousEpoch,rev,ep))){reloadLocked(true);return}
                 serverOffset=delta.optDouble("server_time",System.currentTimeMillis()/1000.0)-System.currentTimeMillis()/1000.0
                 messagesLoaded=true
             }while(delta.optBoolean("more"))
         }else{
-            val r=goldAction(token,"chat","messages",p)
+            val r=readChat("messages",p)
+            require(r.optJSONArray("messages")!=null){"Invalid chat history"}
             if(epoch!=generation||q!=query||b!=before)return
             val rows=r.rows("messages")
             val rev=r.optLong("revision",-1)
             if(cache!=null&&q.isBlank()&&b==0L&&r.has("epoch")){
                 val ep=r.optLong("epoch");val pin=r.optLong("pinned")
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){cache.apply(uid,rows,emptyList(),rev,ep,pin,reset=true)}
-                cacheEpoch=ep;cacheReady=true
+                cacheReady=persistCache(rows,emptyList(),rev,ep,pin,reset=true)
+                cacheEpoch=ep
             }
             if(epoch!=generation||q!=query||b!=before)return
             if(messages.toString()!=rows.toString())messages=rows
@@ -250,7 +275,7 @@ import org.json.JSONArray
             if(e is ApiError&&e.status==401){messages=emptyList();selected=null}
         }finally{busy=false}
     }
-    LaunchedEffect(token,id,uid,foreground,query,before){
+    LaunchedEffect(token,id,uid,foreground,query,before,retryConnection){
         if(!foreground)return@LaunchedEffect
         val mainChat=cache!=null&&query.isBlank()&&before==0L
         if(mainChat){
@@ -265,6 +290,7 @@ import org.json.JSONArray
         var socket:GoldChatLive?=null
         var reconnectAt=0L
         var reconnectFailures=0
+        var historyFailures=0
         try{
             while(true){
                 if(mainChat&&socket==null&&android.os.SystemClock.elapsedRealtime()>=reconnectAt){
@@ -276,15 +302,17 @@ import org.json.JSONArray
                     if(mainChat||revision<0||query.isNotBlank()||before>0L)reload()
                     else{
                         val epoch=generation
-                        val sync=goldAction(token,"chat","sync",body("revision" to revision))
+                        val sync=readChat("sync",body("revision" to revision))
                         if(epoch==generation&&!busy&&sync.optBoolean("changed"))reload()
                     }
-                    connectionError=""
+                    connectionError="";historyFailures=0
                 }catch(e:CancellationException){throw e}catch(e:Exception){
-                    if(e is ApiError&&e.status in listOf(401,403)){messages=emptyList();cacheReady=false;kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){cache?.clear(uid)}}
+                    if(e is ApiError&&e.status in listOf(401,403)){messages=emptyList();messagesLoaded=false;cacheReady=false;kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){runCatching{cache?.clear(uid)}}}
                     if(e is ApiError&&e.status==404&&e.detail=="not_found"){back();changed();return@LaunchedEffect}
                     connectionError=goldError(e)
-                    delay(2000)
+                    android.util.Log.w("SCM_CHAT_SYNC","History unavailable: "+e.javaClass.simpleName+(if(e is ApiError)" HTTP "+e.status else ""))
+                    historyFailures=(historyFailures+1).coerceAtMost(4)
+                    delay(chatHistoryRetryDelay(historyFailures))
                 }
                 liveConnected=socket?.connected==true
                 if(liveConnected)reconnectFailures=0
@@ -341,13 +369,16 @@ import org.json.JSONArray
     if(selection.isEmpty()&&id=="scm"&&isStaffRole(role)&&pendingApplications>0)ScmOutline(onApplications,Modifier.fillMaxWidth()){ScmGlyph(R.drawable.ic_scm_receipt);Spacer(Modifier.width(6.dp));Text(scmTr("Заявки на сборы")+" · "+pendingApplications)}
     if(backgroundMenu)ScmDialog(onDismissRequest={backgroundMenu=false},title={Text(scmTr("Оформление чата"))},text={Column{ScmStyleChoices(chatStyle){changeChatStyle(it);backgroundMenu=false};TextButton(onClick={changeChatStyle(null);backgroundMenu=false}){Text(scmTr("Как в приложении"))}}},confirmButton={TextButton(onClick={backgroundMenu=false}){Text(scmTr("Закрыть"))}})
     if(appearance)ScmDialog(onDismissRequest={appearance=false},title={Text(scmTr("Размер текста чата"))},text={Column{Text("${textSize.toInt()} sp");Slider(value=textSize,onValueChange={textSize=it},valueRange=12f..24f,steps=11,onValueChangeFinished={chatPrefs.edit().putFloat("size",textSize).apply()});Text(scmTr("Пример сообщения SCM"),fontSize=textSize.sp)}},confirmButton={TextButton(onClick={chatPrefs.edit().putFloat("size",textSize).apply();appearance=false}){Text(scmTr("Готово"))}})
-    if(connectionError.isNotBlank())Text("Связь с чатом восстанавливается. "+connectionError,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
+    if(connectionError.isNotBlank())Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+        Text(if(messagesLoaded)"Нет связи · сохранённые сообщения" else "Не удалось загрузить чат",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        TextButton(onClick={retryConnection++;deltaRetryAt=0L;connectionError=""}){Text("Повторить")}
+    }
     if(error.isNotBlank())Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(error,Modifier.weight(1f),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall);TextButton(onClick={error=""}){Text(scmTr("Закрыть"))}}
     if(searchOpen||query.isNotBlank())Row(verticalAlignment=Alignment.CenterVertically){OutlinedTextField(search,{search=it.take(100)},modifier=Modifier.weight(1f),singleLine=true,placeholder={Text(scmTr("Поиск"))});TextButton(onClick={query=search.trim();before=0}){Text(scmTr("Найти"))}}
     if(query.isNotBlank()||before>0)TextButton(onClick={query="";search="";before=0}){Text(scmTr("К новым сообщениям"))}
     if(pinned>0)Text(scmTr("Закреплено: сообщение №")+"$pinned",color=MaterialTheme.colorScheme.secondary)
     if(next>0)TextButton(onClick={before=next}){Text(scmTr("Предыдущие сообщения"))}
-    if(!messagesLoaded&&displayMessages.isEmpty())LinearProgressIndicator(Modifier.fillMaxWidth())
+    if(!messagesLoaded&&displayMessages.isEmpty()&&connectionError.isBlank())LinearProgressIndicator(Modifier.fillMaxWidth())
     LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=list,verticalArrangement=Arrangement.spacedBy(4.dp),contentPadding=PaddingValues(vertical=4.dp)){
         if(messagesLoaded&&displayMessages.isEmpty())item(key="empty-chat"){Column(Modifier.fillMaxWidth().padding(vertical=24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){Icon(painterResource(R.drawable.ic_scm_chat),null,Modifier.size(36.dp),tint=GoldMid);Text(if(query.isNotBlank())scmTr("Ничего не найдено") else scmTr("Пока нет сообщений"),style=MaterialTheme.typography.titleSmall);Text(if(query.isNotBlank())scmTr("Попробуйте другой запрос") else scmTr("Напишите первое сообщение"),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}
         items(displayMessages,key={it.optLong("id")}){m->

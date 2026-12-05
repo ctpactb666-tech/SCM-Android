@@ -16,11 +16,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 
 private const val ART_MAX=16*1024*1024
+private val activeArtworkLocks=Array(3){Mutex()}
 private data class ArtworkBytes(val bytes:ByteArray,val mime:String)
 
 @Composable internal fun GoldArtworkLayer(token:String,slot:Int,modifier:Modifier=Modifier,draft:Boolean=false,preview:JSONObject?=null,eventId:Long?=null){
@@ -40,22 +43,25 @@ private data class ArtworkBytes(val bytes:ByteArray,val mime:String)
                     if(next.isBlank()){media=null;revision="";if(!draft)withContext(Dispatchers.IO){cache.clear(slot)}}
                     else{
                         val expectedMime=info?.str("mime").orEmpty()
-                        val cached=if(!draft&&expectedMime in listOf("image/jpeg","image/png","image/webp","video/mp4"))withContext(Dispatchers.IO){cache.read(slot,key,expectedMime)}else null
-                        if(cached!=null){
-                            media=ArtworkBytes(cached,expectedMime);revision=key
-                        }else{
+                        suspend fun fetchMedia():ArtworkBytes{
+                            val cached=if(!draft&&expectedMime in listOf("image/jpeg","image/png","image/webp","video/mp4"))withContext(Dispatchers.IO){cache.read(slot,key,expectedMime)}else null
+                            if(cached!=null)return ArtworkBytes(cached,expectedMime)
                             val res=goldHttp("/artwork/"+(if(draft)"draft_media" else "active_media"),token,request.put("revision",next),max=ART_MAX)
-                            run{
-                                val hash=withContext(Dispatchers.Default){MessageDigest.getInstance("SHA-256").digest(res.bytes).joinToString(""){"%02x".format(it.toInt() and 255)}}
-                                require(hash==next)
+                            val hash=withContext(Dispatchers.Default){MessageDigest.getInstance("SHA-256").digest(res.bytes).joinToString(""){"%02x".format(it.toInt() and 255)}}
+                            require(hash==next&&res.mime==expectedMime)
+                            if(!draft)withContext(Dispatchers.IO){
+                                // Display a verified response even when disk/Keystore is unavailable.
+                                runCatching{if(goldVault(ctx).read()==token)cache.write(slot,key,res.mime,res.bytes)}
                             }
-                            require(res.mime==expectedMime)
-                            if(!draft)withContext(Dispatchers.IO){cache.write(slot,key,res.mime,res.bytes)}
-                            media=ArtworkBytes(res.bytes,res.mime);revision=key
+                            return ArtworkBytes(res.bytes,res.mime)
                         }
+                        val loaded=if(draft)fetchMedia()else activeArtworkLocks[slot].withLock{fetchMedia()}
+                        media=loaded;revision=key
                     }
                 }
-            }catch(e:CancellationException){throw e}catch(_:Exception){}
+            }catch(e:CancellationException){throw e}catch(e:Exception){
+                if(e is ApiError&&e.status in listOf(401,403)){media=null;revision="";if(!draft)withContext(Dispatchers.IO){runCatching{cache.clear(slot)}};break}
+            }
             if(draft)break
             delay(15000)
         }
