@@ -415,6 +415,25 @@ class GoldEmeraldUiTest {
         }
     }
 
+    @Test fun pinEnrollmentProgressiveConfirmation(){
+        var submitted=""
+        rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
+            GoldEntryFrame("pin_enrollment"){GoldStaffUnlock(StaffIdentity(456,"user","test-session"),false,"",false,false,true,true,{_,pin,create->if(create)submitted=pin}){_,_->}}
+        }}}
+        rule.onNodeWithText("Создайте PIN-код").assertExists()
+        rule.onNodeWithTag("scm_pin_confirm").assertDoesNotExist()
+        rule.onNodeWithTag("scm_pin_input").performScrollTo().performClick().performTextInput("0123")
+        rule.onNodeWithTag("scm_pin_confirm").assertExists()
+        rule.onNodeWithText("Создать PIN-код").assertIsNotEnabled()
+        rule.onNodeWithTag("scm_pin_confirm").performScrollTo().performClick().performTextInput("9999")
+        rule.onNodeWithText("PIN-коды не совпадают").assertExists()
+        rule.onNodeWithText("Создать PIN-код").assertIsNotEnabled()
+        rule.onNodeWithTag("scm_pin_confirm").performTextClearance()
+        rule.onNodeWithTag("scm_pin_confirm").performTextInput("0123")
+        rule.onNodeWithText("Создать PIN-код").performScrollTo().assertIsEnabled().performClick()
+        rule.runOnIdle{assertEquals("0123",submitted)}
+    }
+
     @Test fun staffUnlockSeparateChoices(){
         var chosen=""
         rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
@@ -424,8 +443,8 @@ class GoldEmeraldUiTest {
         rule.runOnIdle{assertEquals("biometric",chosen)}
         shot("05-staff-unlock")
         rule.onNodeWithText("Ввести PIN").performScrollTo().performClick()
-        rule.onNodeWithText("Одна проверка при входе в приложение").assertExists()
-        rule.onNodeWithText("PIN").performScrollTo().performTextInput("1234")
+        rule.onNodeWithText("Одна проверка при входе в приложение").assertDoesNotExist()
+        rule.onNodeWithTag("scm_pin_input").performScrollTo().performClick().performTextInput("1234")
         rule.runOnIdle{assertEquals("1234",chosen)}
         rule.onNodeWithText("Использовать PIN телефона").assertDoesNotExist()
         check(validStaffPin("0123")&&!validStaffPin("123")&&!validStaffPin("12a4"))
