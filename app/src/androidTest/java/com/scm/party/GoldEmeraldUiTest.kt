@@ -422,14 +422,14 @@ class GoldEmeraldUiTest {
         }}}
         rule.onNodeWithText("Создайте PIN-код").assertExists()
         rule.onNodeWithTag("scm_pin_confirm").assertDoesNotExist()
-        rule.onNodeWithTag("scm_pin_input").performScrollTo().performClick().performTextInput("0123")
+        "0123".forEach{rule.onNodeWithTag("scm_pin_key_"+it).performScrollTo().performClick()}
         rule.onNodeWithTag("scm_pin_confirm").assertExists()
         rule.onNodeWithText("Создать PIN-код").assertIsNotEnabled()
-        rule.onNodeWithTag("scm_pin_confirm").performScrollTo().performClick().performTextInput("9999")
+        "9999".forEach{rule.onNodeWithTag("scm_pin_key_"+it).performScrollTo().performClick()}
         rule.onNodeWithText("PIN-коды не совпадают").assertExists()
         rule.onNodeWithText("Создать PIN-код").assertIsNotEnabled()
-        rule.onNodeWithTag("scm_pin_confirm").performTextClearance()
-        rule.onNodeWithTag("scm_pin_confirm").performTextInput("0123")
+        repeat(4){rule.onNodeWithTag("scm_pin_key_delete").performScrollTo().performClick()}
+        "0123".forEach{rule.onNodeWithTag("scm_pin_key_"+it).performScrollTo().performClick()}
         rule.onNodeWithText("Создать PIN-код").performScrollTo().assertIsEnabled()
         shot("22-pin-enrollment")
         rule.onNodeWithText("Создать PIN-код").performClick()
@@ -446,7 +446,7 @@ class GoldEmeraldUiTest {
         shot("05-staff-unlock")
         rule.onNodeWithText("Ввести PIN").performScrollTo().performClick()
         rule.onNodeWithText("Одна проверка при входе в приложение").assertDoesNotExist()
-        rule.onNodeWithTag("scm_pin_input").performScrollTo().performClick().performTextInput("1234")
+        "1234".forEach{rule.onNodeWithTag("scm_pin_key_"+it).performScrollTo().performClick()}
         rule.runOnIdle{assertEquals("1234",chosen)}
         rule.onNodeWithText("Использовать PIN телефона").assertDoesNotExist()
         check(validStaffPin("0123")&&!validStaffPin("123")&&!validStaffPin("12a4"))
