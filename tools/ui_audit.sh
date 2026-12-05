@@ -22,6 +22,8 @@ case "$2" in
   cityWallpaperNeverEntersChat) screenshot=19-chat-independent-background.png ;;
   viewportTransitionRetainsContent) screenshot=20-viewport-transition.png ;;
   wallpaperSettingsUseSingleVideoNotZip) screenshot=21-single-video-settings.png ;;
+  pinEnrollmentProgressiveConfirmation) screenshot=22-pin-enrollment.png ;;
+  localCacheEncryptionAndSessionIsolation) screenshot=- ;;
   *) echo "Unsupported UI audit case: $2" >&2; exit 2 ;;
 esac
 mkdir -p ui-audit
@@ -36,5 +38,5 @@ cat ui-audit/instrumentation.txt
 if ! grep -Eq "OK \(1 test\)" ui-audit/instrumentation.txt; then status=1; fi
 timeout 30s adb logcat -d > ui-audit/logcat.txt || true
 timeout 60s adb pull /sdcard/Android/data/com.scm.party/files/ui-audit/. ui-audit/ || true
-if [ "$status" -eq 0 ]; then test -s "ui-audit/$screenshot" || status=1; fi
+if [ "$status" -eq 0 ] && [ "$screenshot" != - ]; then test -s "ui-audit/$screenshot" || status=1; fi
 exit "$status"
