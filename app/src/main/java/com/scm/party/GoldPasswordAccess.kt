@@ -184,7 +184,7 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
                                         "approval_challenge_id" to ch.str("request_id"),"public_key" to key,"signature" to sig))
                                     securityCode=code.str("code")
                                     codeRequestId=rid
-                                    codeUntil=System.currentTimeMillis()+300000L
+                                    codeUntil=System.currentTimeMillis()+code.optLong("expires_in",0L).coerceIn(0L,300L)*1000L
                                     refresh++
                                 }catch(e:CancellationException){throw e}catch(e:Exception){error=passwordError(e)}finally{busy=false}
                             }
