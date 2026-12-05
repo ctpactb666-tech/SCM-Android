@@ -100,6 +100,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
     var authHealth by remember { mutableStateOf<Boolean?>(null) }
     var deviceSecurityRequired by remember { mutableStateOf(false) }
     var deviceApproval by remember { mutableStateOf<JSONObject?>(null) }
+    var showTelegramRecovery by remember { mutableStateOf(false) }
     val scope=rememberCoroutineScope()
     var logoutNotice by remember{mutableStateOf("")}
     var artworkRequest by remember{mutableStateOf<Pair<String,Int>?>(null)}
@@ -429,6 +430,9 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
         if(verified && ready){GoldVerifiedContent(profile?.str("nickname").orEmpty(),staffRoleLabel(role),wallet,walletError){verified=false}}
         else if(token!=null){Box(Modifier.fillMaxWidth().padding(16.dp),contentAlignment=Alignment.Center){CircularProgressIndicator(color=GoldMid)};ScmSection("Проверка регистрации","Подключение к SCM Bot и загрузка профиля");ScmButton({scope.launch{refresh()}},Modifier.fillMaxWidth()){Text(scmTr("Проверить подключение"))};ScmOutline({scope.launch{logout()}},Modifier.fillMaxWidth()){ScmGlyph(R.drawable.ic_scm_logout);Spacer(Modifier.width(6.dp));Text(scmTr("Выйти из аккаунта"))}}
         else {
+            if(showTelegramRecovery){
+                GoldTelegramRecovery(onClose={showTelegramRecovery=false})
+            }else{
             val awaiting=deviceApproval
             if(awaiting!=null){
                 GoldNewDeviceApproval(busy,awaiting,onSubmit={code->
@@ -485,6 +489,10 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                         }catch(e:CancellationException){throw e}catch(e:Exception){error=passwordError(e)}finally{busy=false}
                     }
                 }
+            }
+            ScmOutline({showTelegramRecovery=true;error=""},Modifier.fillMaxWidth(),!busy){
+                Text("Потерял доступ к старому Telegram")
+            }
             }
             if(deviceApproval==null&&error.isNotBlank()&&!firstLoginExpanded&&challenge==null)ScmBanner(error,true)
             if(deviceApproval==null)ScmOutline({firstLoginExpanded=!firstLoginExpanded;error=""},Modifier.fillMaxWidth(),!busy&&challenge==null){Text(if(firstLoginExpanded)"Скрыть первый вход" else "Первый вход")}
