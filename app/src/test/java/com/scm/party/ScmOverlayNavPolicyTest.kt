@@ -4,6 +4,17 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ScmOverlayNavPolicyTest {
+    @Test fun restoredSessionNeverShowsPasswordSetupDuringStatusRefresh(){
+        assertEquals(false,scmPasswordSetupRequired(null,false,false,false))
+        assertEquals(false,scmPasswordSetupRequired(false,false,false,false))
+        assertEquals(false,scmPasswordSetupRequired(true,false,false,false))
+        assertEquals(false,scmPasswordSetupRequired(null,true,false,false))
+        assertEquals(false,scmPasswordSetupRequired(null,false,false,true))
+        assertEquals(true,scmPasswordSetupRequired(false,false,false,true))
+        assertEquals(false,scmPasswordSetupRequired(true,false,false,true))
+        assertEquals(false,scmPasswordSetupRequired(false,true,false,true))
+        assertEquals(true,scmPasswordSetupRequired(true,false,true,true))
+    }
     @Test fun headerActionsAdaptToWindowAndFontScale(){
         assertEquals(true,scmStackHeaderActions(320,1f,true))
         assertEquals(false,scmStackHeaderActions(360,1f,true))
