@@ -235,7 +235,7 @@ internal class GoldRosterOverlay:Service(){
         val whole=ScmOverlayGeometry.rosterWholeScroll(height.toInt(),resources.configuration.fontScale)
         val wholeScroll=if(whole)ScrollView(this).apply{isFillViewport=true} else null
         val panel=if(wholeScroll!=null)LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}.also{
-            wholeScroll.addView(it,ScrollView.LayoutParams(-1,-2))
+            wholeScroll.addView(it,FrameLayout.LayoutParams(-1,-2))
             root.addView(wholeScroll,LinearLayout.LayoutParams(-1,-1))
         }else root
         val rows=d.rows("participants")
