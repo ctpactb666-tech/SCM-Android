@@ -25,11 +25,18 @@ internal class GoldChatCache(ctx:Context):SQLiteOpenHelper(ctx.applicationContex
     private fun scope(uid:Long,mid:Long)="scm-chat-v2:$uid:$mid"
     fun load(uid:Long,limit:Int=50,before:Long=Long.MAX_VALUE):Snapshot{
         val db=readableDatabase
+        require(uid>0&&limit in 1..500)
         val rows=mutableListOf<JSONObject>()
-        db.rawQuery("SELECT mid,value FROM messages WHERE uid=? AND mid<? ORDER BY mid DESC LIMIT ?",arrayOf(uid.toString(),before.toString(),limit.toString())).use{c->while(c.moveToNext())rows.add(JSONObject(ScmCacheCipher.open(c.getString(1),scope(uid,c.getLong(0)))))}
-        db.rawQuery("SELECT rev,epoch,pinned FROM state WHERE uid=?",arrayOf(uid.toString())).use{c->
-            return if(c.moveToFirst())Snapshot(rows.asReversed(),c.getLong(0),c.getLong(1),c.getLong(2)) else Snapshot(emptyList(),-1,0,0)
-        }
+        // Read messages and their delta cursor from the same database snapshot.
+        db.beginTransactionNonExclusive()
+        try{
+            db.rawQuery("SELECT mid,value FROM messages WHERE uid=? AND mid<? ORDER BY mid DESC LIMIT ?",arrayOf(uid.toString(),before.toString(),limit.toString())).use{c->while(c.moveToNext())rows.add(JSONObject(ScmCacheCipher.open(c.getString(1),scope(uid,c.getLong(0)))))}
+            val snapshot=db.rawQuery("SELECT rev,epoch,pinned FROM state WHERE uid=?",arrayOf(uid.toString())).use{c->
+                if(c.moveToFirst())Snapshot(rows.asReversed(),c.getLong(0),c.getLong(1),c.getLong(2)) else Snapshot(emptyList(),-1,0,0)
+            }
+            db.setTransactionSuccessful()
+            return snapshot
+        }finally{db.endTransaction()}
     }
     fun apply(uid:Long,rows:List<JSONObject>,deleted:List<Long>,rev:Long,epoch:Long,pinned:Long,reset:Boolean=false){
         val db=writableDatabase
@@ -39,10 +46,15 @@ internal class GoldChatCache(ctx:Context):SQLiteOpenHelper(ctx.applicationContex
             for(mid in deleted)db.delete("messages","uid=? AND mid=?",arrayOf(uid.toString(),mid.toString()))
             for(row in rows){
                 val mid=row.optLong("id")
-                if(mid>0)db.insertWithOnConflict("messages",null,ContentValues().apply{put("uid",uid);put("mid",mid);put("value",ScmCacheCipher.seal(row.toString(),scope(uid,mid)))},SQLiteDatabase.CONFLICT_REPLACE)
+                if(mid>0)db.insertWithOnConflict("messages",null,ContentValues().apply{put("uid",uid);put("mid",mid);put("value",ScmCacheCipher.seal(row.toString(),scope(uid,mid)))},SQLiteDatabase.CONFLICT_REPLACE).also{check(it!=-1L){"Chat cache row write failed"}}
             }
-            db.execSQL("DELETE FROM messages WHERE uid=? AND mid NOT IN (SELECT mid FROM messages WHERE uid=? ORDER BY mid DESC LIMIT 100000)",arrayOf(uid,uid))
-            db.insertWithOnConflict("state",null,ContentValues().apply{put("uid",uid);put("rev",rev);put("epoch",epoch);put("pinned",pinned)},SQLiteDatabase.CONFLICT_REPLACE)
+            // No full NOT IN list on each delta. Find the first excess row via
+            // the (uid,mid) index, then delete only the older range.
+            if(rows.isNotEmpty()){
+                val cutoff=db.rawQuery("SELECT mid FROM messages WHERE uid=? ORDER BY mid DESC LIMIT 1 OFFSET 100000",arrayOf(uid.toString())).use{if(it.moveToFirst())it.getLong(0) else null}
+                if(cutoff!=null)db.delete("messages","uid=? AND mid<=?",arrayOf(uid.toString(),cutoff.toString()))
+            }
+            db.insertWithOnConflict("state",null,ContentValues().apply{put("uid",uid);put("rev",rev);put("epoch",epoch);put("pinned",pinned)},SQLiteDatabase.CONFLICT_REPLACE).also{check(it!=-1L){"Chat cache cursor write failed"}}
             db.setTransactionSuccessful()
         }finally{db.endTransaction()}
     }
