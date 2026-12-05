@@ -5,6 +5,11 @@ import kotlin.math.roundToInt
 
 /** Coordinates relative to the safe window origin. Never place the panel over its handle. */
 internal object ScmOverlayGeometry {
+    /** Roster window dimensions in safe-area pixels, including on very short displays. */
+    fun rosterExtent(available:Int,desired:Int,margin:Int=0):Int =
+        desired.coerceIn(1,(available.coerceAtLeast(1)-margin.coerceAtLeast(0)).coerceAtLeast(1))
+    fun rosterWholeScroll(heightDp:Int,fontScale:Float):Boolean =
+        heightDp < (300*fontScale.coerceAtLeast(1f))
     /** Number of rows for horizontal navigation, zero for a horizontally scrolling strip. */
     fun navRows(widthDp:Int,heightDp:Int,tabCount:Int):Int{
         val cellWidth=if(tabCount>=5)85 else 70
