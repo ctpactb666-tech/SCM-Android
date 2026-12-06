@@ -1,0 +1,61 @@
+name: SCM Android stage existing signed APK
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/scm-159-device-fixes
+    paths:
+      - .github/scm-stage-existing-request.txt
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+jobs:
+  stage-existing:
+    if: github.ref == 'refs/heads/feature/scm-159-device-fixes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch already signed APK; do not rebuild or access signing keys
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          gh run download 47640168630 --repo "$GITHUB_REPOSITORY" --name SCM-Party-Android-signed-release --dir dist
+          python3 - <<'PY'
+          import json, pathlib
+          import sys
+          sys.path.insert(0, "tools")
+          from stage_owner_candidate import release_bundle
+          meta, content = release_bundle("dist")
+          if meta["version_code"] != 160:
+              raise SystemExit("Unexpected candidate version")
+          print(f"Existing signed candidate verified: versionCode={meta['version_code']}, bytes={len(content)}, sha256={meta['sha256']}")
+          PY
+      - name: Check Bothost release API connectivity
+        run: |
+          python3 - <<'PY'
+          import socket, urllib.error, urllib.request
+          from urllib.parse import urlsplit
+          base = "https://bot-1787818964-2094-ivan-amen.bothost.tech"
+          host = urlsplit(base).hostname
+          try:
+              addresses = sorted({info[4][0] for info in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)})
+              print("DNS resolved:", len(addresses), "address(es)")
+          except OSError as e:
+              print("DNS failure:", type(e).__name__, str(e)[:250])
+              raise
+          try:
+              with urllib.request.urlopen(base+"/api/party/android/health",timeout=15) as result:
+                  print("Health HTTP:", result.status)
+          except urllib.error.HTTPError as e:
+              print("Health HTTP error:", e.code)
+              raise
+          except urllib.error.URLError as e:
+              print("Health transport error:", type(e.reason).__name__, str(e.reason)[:250])
+              raise
+          PY
+      - name: Upload existing APK to owner-only catalogue via short-lived OIDC
+        run: python3 tools/stage_owner_candidate.py
