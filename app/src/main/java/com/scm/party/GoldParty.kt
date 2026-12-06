@@ -441,6 +441,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                 }
             }
             if(error.isNotBlank()&&!firstLoginExpanded&&challenge==null)ScmBanner(error,true)
+            GoldRecoveryAccess(busy||challenge!=null)
             ScmOutline({firstLoginExpanded=!firstLoginExpanded;error=""},Modifier.fillMaxWidth(),!busy&&challenge==null){Text(if(firstLoginExpanded)"Скрыть первый вход" else "Первый вход")}
             if(firstLoginExpanded||challenge!=null){
                 if(authHealth!=null&&error.isBlank())Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){if(authHealth==true){ScmReadyMark();Spacer(Modifier.width(6.dp));Text(scmTr("Сервер готов к авторизации"),color=Color(0xFF81E7A8),style=MaterialTheme.typography.labelSmall)}else{ScmGlyph(R.drawable.ic_scm_warning,Modifier.size(16.dp));Spacer(Modifier.width(6.dp));Text(scmTr("Android API пока недоступен"),color=GoldLight,style=MaterialTheme.typography.labelSmall)}};GoldAuthContent(busy,error,challenge?.str("verification_code"),onEnter={
