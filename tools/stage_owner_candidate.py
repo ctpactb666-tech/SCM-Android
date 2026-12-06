@@ -99,6 +99,13 @@ def main():
                 raise RuntimeError("Server candidate checksum mismatch")
             print("Private owner-only SCM candidate staged.")
             return
+        except (urllib.error.URLError, OSError, TimeoutError) as error:
+            # Some reverse proxies terminate a large APK upload before an HTTP
+            # response; retry with a FRESH short-lived OIDC identity.
+            # Do not log request headers, bearer credentials or whole URLs.
+            print(f"Candidate upload transport failure: {type(error).__name__}; attempt {attempt+1}/3", flush=True)
+            if attempt == 2:
+                raise RuntimeError("SCM upload transport failed across three attempts") from None
         except urllib.error.HTTPError as error:
             body = error.read(2048)
             try:
