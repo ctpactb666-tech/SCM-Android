@@ -1,0 +1,1 @@
+Compile GitHub Releases updater, lint migration, keep original APK signing untouched.
