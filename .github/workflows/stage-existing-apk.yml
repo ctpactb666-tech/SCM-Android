@@ -57,5 +57,5 @@ jobs:
               print("Health transport error:", type(e.reason).__name__, str(e.reason)[:250])
               raise
           PY
-      - name: Upload existing APK to owner-only catalogue via short-lived OIDC
-        run: python3 tools/stage_owner_candidate.py
+      - name: Transfer existing signed APK in 512-KiB chunks via OIDC
+        run: python3 tools/stage_existing_chunked.py
