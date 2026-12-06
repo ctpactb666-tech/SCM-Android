@@ -23,6 +23,7 @@ on:
         required: false
 permissions:
   contents: read
+  id-token: write
 jobs:
   release:
     if: github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/feature/scm-159-device-fixes' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push'))
@@ -90,3 +91,6 @@ jobs:
           name: SCM-Party-Android-signed-release
           path: dist/
           if-no-files-found: error
+      - name: Stage signed hotfix for SCM owner only
+        if: github.ref == 'refs/heads/feature/scm-159-device-fixes' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+        run: python3 tools/stage_owner_candidate.py
