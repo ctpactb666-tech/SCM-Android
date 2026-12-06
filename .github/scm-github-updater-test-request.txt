@@ -1,0 +1,3 @@
+Compile GitHub Releases updater, lint migration, keep original APK signing untouched.
+
+Retry after streaming downloader Kotlin syntax correction.

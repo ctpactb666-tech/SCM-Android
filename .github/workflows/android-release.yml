@@ -19,7 +19,7 @@ permissions:
   contents: read
 jobs:
   release:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/github-releases-manual-promotion'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:

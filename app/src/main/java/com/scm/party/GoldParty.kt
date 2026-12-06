@@ -348,7 +348,8 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                 if(e is ApiError&&e.status in listOf(401,403))publicRelease=null
             }
             updateClock=System.currentTimeMillis()
-            delay(60000)
+            // Avoid exhausting GitHub's unauthenticated public API limit.
+            delay(15*60*1000L)
         }
     }
     LaunchedEffect(foreground,updateSnoozedUntil){
