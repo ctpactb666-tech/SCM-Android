@@ -1,0 +1,92 @@
+name: SCM Android signed GitHub updater full gate
+on:
+  push:
+    branches:
+      - feature/github-releases-manual-promotion
+    paths:
+      - .github/scm-github-full-gate-request.txt
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: scm-github-updater-full-gate-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  signed:
+    uses: ./.github/workflows/android-release.yml
+    secrets: inherit
+  upgrade:
+    needs: signed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch previous signed APK version 160 and new signed candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p previous candidate
+          gh run download 47640168630 --repo "$GITHUB_REPOSITORY" --name SCM-Party-Android-signed-release --dir previous
+      - uses: actions/download-artifact@v4
+        with:
+          name: SCM-Party-Android-signed-release
+          path: candidate
+      - name: Check both APKs, versions and signing certificates
+        run: |
+          set -euo pipefail
+          "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" 'build-tools;35.0.0'
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib,re,subprocess
+          sdk=pathlib.Path(os.environ['ANDROID_HOME'])/'build-tools'/'35.0.0'
+          def verify(folder):
+              files=list(pathlib.Path(folder).rglob('*.json'))
+              assert len(files)==1, 'Expected one signed APK metadata JSON'
+              info=json.loads(files[0].read_text())
+              apk=files[0].parent/pathlib.Path(info['file']).name
+              assert apk.is_file() and len(apk.read_bytes())==info['size']
+              assert hashlib.sha256(apk.read_bytes()).hexdigest()==info['sha256']
+              certs=subprocess.check_output([str(sdk/'apksigner'),'verify','--min-sdk-version','26','--print-certs',str(apk)],text=True)
+              digests=re.findall(r'^Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F]{64})\s*$',certs,re.M)
+              assert len(digests)==1 and digests[0].lower()==info['signer_sha256'].lower()
+              return info,apk,digests[0].lower()
+          old,old_apk,old_signer=verify('previous')
+          new,new_apk,new_signer=verify('candidate')
+          assert (old['version_code'],new['version_code'])==(160,161)
+          assert old['package']==new['package']=='com.scm.party'
+          assert old_signer==new_signer,'Signing certificate changed'
+          assert new['debuggable'] is False
+          pathlib.Path('previous.apk').write_bytes(old_apk.read_bytes())
+          pathlib.Path('candidate.apk').write_bytes(new_apk.read_bytes())
+          pathlib.Path('upgrade-versions.txt').write_text('160 161\n')
+          print('Same permanent certificate and signed upgrade 160 to 161 verified.')
+          PY
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Test installing 161 over 160 without data wipe
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -gpu swangle -no-snapshot -noaudio -no-boot-anim -memory 3072 -cores 2
+          disable-animations: true
+          script: bash -e tools/signed_upgrade_check.sh
+  gate:
+    if: always()
+    needs: [signed, upgrade]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require APK signature and on-device upgrade checks
+        env:
+          SIGNED: ${{ needs.signed.result }}
+          UPGRADE: ${{ needs.upgrade.result }}
+        run: |
+          echo "Signed APK: $SIGNED; upgrade: $UPGRADE"
+          test "$SIGNED" = success
+          test "$UPGRADE" = success
+          echo "No public release. Owner must personally test and approve."
