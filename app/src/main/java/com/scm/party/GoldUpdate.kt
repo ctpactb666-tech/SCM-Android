@@ -54,22 +54,52 @@ private fun verifiedApk(ctx:Context,file:File,expected:Long?=null):PackageInfo {
     require(apk.applicationInfo?.flags?.and(android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)==0){"Тестовый APK нельзя публиковать или устанавливать через обновления"}
     return apk
 }
-internal data class Release(val code:Long,val name:String,val sha:String,val size:Long,val notes:String){
+private const val GITHUB_RELEASE_API = "https://api.github.com/repos/ctpactb666-tech/SCM-Android/releases/latest"
+private const val RELEASE_ASSET = "SCM-Party-Android.apk"
+private const val RELEASE_PAGE = "https://github.com/ctpactb666-tech/SCM-Android/releases/latest"
+
+internal data class Release(val code:Long,val name:String,val sha:String,val size:Long,val notes:String,val url:String){
     companion object{
-        fun parse(r:JSONObject):Release{
-            val code=r.optLong("version_code");val sha=r.str("sha256");val size=r.optLong("size")
-            require(code in 1..2147483647L&&sha.matches(Regex("[a-f0-9]{64}"))&&size in 1..APK_LIMIT){"Некорректные сведения о выпуске"}
-            val expected=URL(GOLD_SERVER);val actual=URL(r.str("url"))
-            require(actual.protocol=="https"&&actual.host==expected.host&&actual.port==expected.port&&actual.path==expected.path+"/apk/$sha.apk"&&actual.query==null&&actual.userInfo==null&&actual.ref==null){"Неподдерживаемый адрес APK"}
-            return Release(code,r.str("version_name"),sha,size,r.str("notes"))
+        fun fromGithub(r:JSONObject):Release {
+            require(!r.optBoolean("draft")&&!r.optBoolean("prerelease")){"Выпуск ещё не опубликован"}
+            val tag=r.str("tag_name")
+            require(tag.matches(Regex("android-v[1-9][0-9]{0,9}"))){"Неверный тег выпуска"}
+            val code=tag.removePrefix("android-v").toLong()
+            val assets=r.optJSONArray("assets")?:error("Выпуск без APK")
+            val candidates=(0 until assets.length()).mapNotNull{assets.optJSONObject(it)}
+                .filter{it.str("name")==RELEASE_ASSET&&it.str("state")=="uploaded"}
+            require(candidates.size==1){"Неверный состав выпуска"}
+            val asset=candidates.single()
+            val size=asset.optLong("size")
+            val digest=asset.str("digest")
+            require(digest.matches(Regex("sha256:[a-f0-9]{64}"))&&size in 1..APK_LIMIT){"Нет проверенной контрольной суммы"}
+            val url=asset.str("browser_download_url")
+            require(url=="https://github.com/ctpactb666-tech/SCM-Android/releases/download/$tag/$RELEASE_ASSET"){"Неверный адрес APK"}
+            val name=r.str("name").ifBlank{tag}.take(80)
+            return Release(code,name,digest.removePrefix("sha256:"),size,r.str("body").take(4000),url)
         }
     }
 }
-internal suspend fun latestRelease(token:String):Release? =
-    goldAction(token,"chat","release_latest",json("version_code" to BuildConfig.VERSION_CODE)).optJSONObject("release")?.takeIf{it.optLong("version_code")>BuildConfig.VERSION_CODE}?.let(Release::parse)
 
-private suspend fun candidateRelease(token:String):Release? =
-    goldAction(token,"chat","release_candidate_latest").optJSONObject("release")?.let(Release::parse)
+private suspend fun githubRelease():Release?=withContext(Dispatchers.IO){
+    val conn=URL(GITHUB_RELEASE_API).openConnection() as HttpsURLConnection
+    try {
+        conn.instanceFollowRedirects=false
+        conn.connectTimeout=10000
+        conn.readTimeout=15000
+        conn.setRequestProperty("Accept","application/vnd.github+json")
+        conn.setRequestProperty("X-GitHub-Api-Version","2022-11-28")
+        conn.setRequestProperty("User-Agent","SCM-Party-Android")
+        when(conn.responseCode){
+            200->Release.fromGithub(JSONObject(conn.inputStream.use{it.goldRead(128*1024)}.toString(Charsets.UTF_8)))
+            404->null
+            else->throw IllegalStateException("GitHub Releases: HTTP ${conn.responseCode}")
+        }
+    }finally{conn.disconnect()}
+}
+
+internal suspend fun latestRelease(token:String):Release? =
+    githubRelease()?.takeIf{it.code>BuildConfig.VERSION_CODE}
 
 private fun updatesDir(ctx:Context)=File(ctx.cacheDir,"updates").apply{mkdirs()}
 private fun cachedApk(ctx:Context,r:Release)=File(updatesDir(ctx),r.sha+".apk")
@@ -81,40 +111,52 @@ private suspend fun downloadReleaseFile(ctx:Context,token:String,r:Release,progr
     val dest=cachedApk(ctx,r)
     if(validFile(ctx,dest,r)){withContext(Dispatchers.Main){progress(100)};return@withContext dest}
     val tmp=File.createTempFile("download-",".apk",updatesDir(ctx))
-    val conn=URL("$GOLD_SERVER/apk/${r.sha}.apk").openConnection() as HttpsURLConnection
-    try{
-        conn.instanceFollowRedirects=false;conn.useCaches=false;conn.connectTimeout=15000;conn.readTimeout=60000
-        conn.setRequestProperty("Authorization","Bearer $token")
-        if(conn.responseCode!=200)throw ApiError(conn.responseCode)
-        var received=0L;var last=-1
-        conn.inputStream.use{input->tmp.outputStream().use{out->
-            val b=ByteArray(65536)
-            while(true){ensureActive();val n=input.read(b);if(n<0)break;received+=n;require(received<=r.size){"Размер APK не совпадает"};out.write(b,0,n)
-                val percent=(received*100/r.size).toInt();if(percent!=last){last=percent;withContext(Dispatchers.Main){progress(percent)}}
-            }
-        }}
-        require(received==r.size&&hashFile(tmp)==r.sha){"Контрольная сумма или размер APK не совпадает"}
-        verifiedApk(ctx,tmp,r.code)
-        if(dest.exists())require(dest.delete()){"Не удалось заменить временный файл"}
-        require(tmp.renameTo(dest)){"Не удалось сохранить APK"}
-        dest
-    }finally{conn.disconnect();tmp.delete()}
-}
-private suspend fun publishRelease(ctx:Context,token:String,uri:Uri,notes:String)=withContext(Dispatchers.IO){
-    val tmp=File.createTempFile("release-",".apk",ctx.cacheDir)
-    try{
-        val input=ctx.contentResolver.openInputStream(uri)?:error("Не удалось открыть APK")
-        input.use{src->tmp.outputStream().use{out->val b=ByteArray(65536);var total=0L;while(true){ensureActive();val n=src.read(b);if(n<0)break;total+=n;require(total<=APK_LIMIT){"APK больше 100 МБ"};out.write(b,0,n)}}}
-        val info=verifiedApk(ctx,tmp);val code=versionCode(info)
-        val url=URL("$GOLD_SERVER/apk/upload?confirm=true&version_code=$code&version_name=${enc(info.versionName.orEmpty())}&notes=${enc(notes)}")
-        val conn=url.openConnection() as HttpsURLConnection
-        try{
-            conn.instanceFollowRedirects=false;conn.connectTimeout=15000;conn.readTimeout=180000;conn.requestMethod="POST";conn.doOutput=true
-            conn.setRequestProperty("Authorization","Bearer $token");conn.setRequestProperty("Content-Type","application/octet-stream");conn.setFixedLengthStreamingMode(tmp.length())
-            tmp.inputStream().use{src->conn.outputStream.use{out->val b=ByteArray(65536);while(true){ensureActive();val n=src.read(b);if(n<0)break;out.write(b,0,n)}}}
-            if(conn.responseCode !in 200..299)throw ApiError(conn.responseCode,runCatching{JSONObject(conn.errorStream.use{it.goldRead(8192)}.toString(Charsets.UTF_8)).optString("error")}.getOrDefault(""))
-            conn.inputStream.use{it.goldRead(1024*1024)}
-        }finally{conn.disconnect()}
+    var target=r.url
+    try {
+        var redirects=0
+        while(true){
+            val parsed=URL(target)
+            require(parsed.protocol=="https"&&parsed.userInfo==null&&parsed.ref==null){"Небезопасный адрес загрузки"}
+            require(parsed.host=="github.com"||parsed.host=="release-assets.githubusercontent.com" ||
+                parsed.host=="objects.githubusercontent.com"){"Неподдерживаемый сервер APK"}
+            val conn=parsed.openConnection() as HttpsURLConnection
+            try {
+                conn.instanceFollowRedirects=false
+                conn.useCaches=false
+                conn.connectTimeout=15000
+                conn.readTimeout=60000
+                conn.setRequestProperty("User-Agent","SCM-Party-Android")
+                val status=conn.responseCode
+                if(status in listOf(301,302,303,307,308)){
+                    require(++redirects<=5){"Слишком много перенаправлений"}
+                    val location=conn.getHeaderField("Location")?:error("Отсутствует адрес загрузки")
+                    target=URL(parsed,location).toString()
+                    continue
+                }
+                require(status==200){"GitHub APK: HTTP $status"}
+                var received=0L
+                var last=-1
+                conn.inputStream.use{input->tmp.outputStream().use{out->
+                    val b=ByteArray(65536)
+                    while(true){
+                        ensureActive()
+                        val n=input.read(b)
+                        if(n<0)break
+                        received+=n
+                        require(received<=r.size){"Размер APK не совпадает"}
+                        out.write(b,0,n)
+                        val percent=(received*100/r.size).toInt()
+                        if(percent!=last){last=percent;withContext(Dispatchers.Main){progress(percent}}}
+                    }
+                }}
+                require(received==r.size&&hashFile(tmp)==r.sha){"Контрольная сумма или размер APK не совпадает"}
+                verifiedApk(ctx,tmp,r.code)
+                if(dest.exists())require(dest.delete()){"Не удалось заменить временный файл"}
+                require(tmp.renameTo(dest)){"Не удалось сохранить APK"}
+                return@withContext dest
+            }finally{conn.disconnect()}
+        }
+        error("APK unavailable")
     }finally{tmp.delete()}
 }
 @Composable internal fun GoldUpdatePanel(token:String,role:String?){
