@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -114,14 +115,17 @@ private data class ArtworkBytes(val bytes:ByteArray,val mime:String)
         val video=file
         if(media.mime=="video/mp4"){
             val ratio=videoRatio.coerceIn(.1f,10f)
-            val fittedWidth=minOf(maxWidth,maxHeight*ratio)
-            val fittedHeight=fittedWidth/ratio
+            // Fill the banner for landscape AND portrait media. Preserve its
+            // aspect ratio and crop only the overflow, never letterbox.
+            val croppedWidth=maxOf(maxWidth,maxHeight*ratio)
+            val croppedHeight=croppedWidth/ratio
             var failed by remember(video){mutableStateOf(false)}
             var started by remember(video,motion){mutableStateOf(false)}
-            // Single media plane; no cropped still behind a differently sized player.
-            Box(Modifier.fillMaxSize().background(Color(0xFF07150F)),contentAlignment=Alignment.Center){
-                Box(Modifier.size(fittedWidth,fittedHeight),contentAlignment=Alignment.Center){
-                    if(!started||failed||!motion)bitmap?.let{Image(it.asImageBitmap(),"Фото или видео анонса",Modifier.fillMaxSize(),contentScale=ContentScale.Fit)}
+            // Player and preview use identical crop geometry. Clip both to
+            // the actual banner, including for foldables and narrow phones.
+            Box(Modifier.fillMaxSize().clipToBounds().background(Color(0xFF07150F)),contentAlignment=Alignment.Center){
+                Box(Modifier.size(croppedWidth,croppedHeight),contentAlignment=Alignment.Center){
+                    if(!started||failed||!motion)bitmap?.let{Image(it.asImageBitmap(),"Фото или видео анонса",Modifier.fillMaxSize(),contentScale=ContentScale.Crop)}
                     if(motion&&video!=null&&!failed){
                         var player by remember(video){mutableStateOf<VideoView?>(null)}
                         AndroidView(factory={context->VideoView(context).apply{
@@ -135,7 +139,7 @@ private data class ArtworkBytes(val bytes:ByteArray,val mime:String)
                     }
                 }
             }
-        }else bitmap?.let{Image(it.asImageBitmap(),"Фото или видео анонса",Modifier.fillMaxSize(),contentScale=ContentScale.Fit)}
+        }else bitmap?.let{Image(it.asImageBitmap(),"Фото или видео анонса",Modifier.fillMaxSize(),contentScale=ContentScale.Crop)}
     }
 }
 
