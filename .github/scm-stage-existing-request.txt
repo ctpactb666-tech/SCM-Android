@@ -1,3 +1,5 @@
 Re-stage existing versionCode 160 signed artifact from run 47640168630.
 Do not rebuild APK. Do not access permanent signing secrets.
 Destination: owner-only SCM Android candidate catalogue on Bothost.
+
+Retry with sanitized transport error diagnostics (without rebuilding APK).
