@@ -1,6 +1,12 @@
 name: SCM Party Android signed release
 on:
   workflow_dispatch:
+  # One-off signed hotfix requests. Ordinary feature branch pushes never build.
+  push:
+    branches:
+      - feature/scm-159-device-fixes
+    paths:
+      - .github/scm-hotfix-build-request.txt
   workflow_call:
     secrets:
       SCM_RELEASE_KEYSTORE_BASE64:
@@ -19,7 +25,7 @@ permissions:
   contents: read
 jobs:
   release:
-    if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feature/scm-159-device-fixes')
+    if: github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/feature/scm-159-device-fixes' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push'))
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
