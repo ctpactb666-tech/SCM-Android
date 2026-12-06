@@ -6,3 +6,5 @@ Publication: private SCM app admin candidate only; DO NOT publish to everyone.
 
 Upload method: GitHub Actions OIDC -> SCM Bothost owner-only candidate catalogue.
 Gate: signed release, lint, test utility, video asset checks. No public promotion.
+
+Retry after transport fix: reattempt owner-only upload on TLS EOF with fresh short-lived OIDC.
