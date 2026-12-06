@@ -146,7 +146,7 @@ private suspend fun downloadReleaseFile(ctx:Context,token:String,r:Release,progr
                         require(received<=r.size){"Размер APK не совпадает"}
                         out.write(b,0,n)
                         val percent=(received*100/r.size).toInt()
-                        if(percent!=last){last=percent;withContext(Dispatchers.Main){progress(percent}}}
+                        if(percent!=last){last=percent;withContext(Dispatchers.Main){progress(percent)}}
                     }
                 }}
                 require(received==r.size&&hashFile(tmp)==r.sha){"Контрольная сумма или размер APK не совпадает"}
