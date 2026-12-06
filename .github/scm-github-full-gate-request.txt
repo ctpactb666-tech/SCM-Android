@@ -1,0 +1,1 @@
+Run versionCode 161 signed release with permanent certificate, validate four video backgrounds, compare with signed build 160, emulator install -r, do not publish or upload to Bothost.
