@@ -98,6 +98,9 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
     var selectedInvite by remember(token){mutableStateOf("")}
     val shownInvites=remember(token){mutableSetOf<String>()}
     var authHealth by remember { mutableStateOf<Boolean?>(null) }
+    var deviceSecurityRequired by remember { mutableStateOf(false) }
+    var deviceApproval by remember { mutableStateOf<JSONObject?>(null) }
+    var showTelegramRecovery by remember { mutableStateOf(false) }
     val scope=rememberCoroutineScope()
     var logoutNotice by remember{mutableStateOf("")}
     var artworkRequest by remember{mutableStateOf<Pair<String,Int>?>(null)}
@@ -249,7 +252,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
             if(token==current){staffTasks=result.rows("tasks");staffPending=result.optInt("count")}
         }catch(e:CancellationException){throw e}catch(_:Exception){if(token==current){/* retain last successful inbox on transient failure */}}
     }
-    LaunchedEffect(token,foreground,configured){if(token==null&&foreground&&configured){authHealth=null;try{val status=gold("/health");authHealth=status.optBoolean("enabled")&&status.optBoolean("auth_ready")}catch(e:CancellationException){throw e}catch(e:ApiError){authHealth=if(e.status in listOf(404,405,503))false else null}catch(_:Exception){authHealth=null}}}
+    LaunchedEffect(token,foreground,configured){if(token==null&&foreground&&configured){authHealth=null;try{val status=gold("/health");authHealth=status.optBoolean("enabled")&&status.optBoolean("auth_ready");deviceSecurityRequired=status.optBoolean("device_security_required")}catch(e:CancellationException){throw e}catch(e:ApiError){authHealth=if(e.status in listOf(404,405,503))false else null}catch(_:Exception){authHealth=null}}}
     LaunchedEffect(token,foreground,configured){
         if(token!=null&&foreground&&configured){
             refresh()
@@ -427,21 +430,73 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
         if(verified && ready){GoldVerifiedContent(profile?.str("nickname").orEmpty(),staffRoleLabel(role),wallet,walletError){verified=false}}
         else if(token!=null){Box(Modifier.fillMaxWidth().padding(16.dp),contentAlignment=Alignment.Center){CircularProgressIndicator(color=GoldMid)};ScmSection("Проверка регистрации","Подключение к SCM Bot и загрузка профиля");ScmButton({scope.launch{refresh()}},Modifier.fillMaxWidth()){Text(scmTr("Проверить подключение"))};ScmOutline({scope.launch{logout()}},Modifier.fillMaxWidth()){ScmGlyph(R.drawable.ic_scm_logout);Spacer(Modifier.width(6.dp));Text(scmTr("Выйти из аккаунта"))}}
         else {
-            GoldPasswordLogin(busy){login,password->
-                challenge=null
-                firstLoginExpanded=false
-                scope.launch{
-                    busy=true;error=""
-                    try{
-                        val result=gold("/auth/password/login",data=json("login" to login,"password" to password))
-                        val next=result.getString("access_token")
-                        vault.save(next);token=next;verified=true;logoutNotice=""
-                    }catch(e:CancellationException){throw e}catch(e:Exception){error=passwordError(e)}finally{busy=false}
+            if(showTelegramRecovery){
+                GoldTelegramRecovery(onClose={showTelegramRecovery=false})
+            }else{
+            val awaiting=deviceApproval
+            if(awaiting!=null){
+                GoldNewDeviceApproval(busy,awaiting,onSubmit={code->
+                    scope.launch{
+                        busy=true;error=""
+                        try{
+                            val key=ScmTrustedDeviceKey.publicKey()
+                            val proof=gold("/auth/security/code_challenge",data=json(
+                                "request_id" to awaiting.str("request_id"),"public_key" to key))
+                            val sig=ScmTrustedDeviceKey.sign(
+                                proof.getLong("uid"),proof.str("generation"),proof.str("purpose"),
+                                proof.str("request_id"),proof.str("nonce"))
+                            val label=(android.os.Build.MANUFACTURER+" "+android.os.Build.MODEL).trim().take(100).ifBlank{"Android"}
+                            val result=gold("/auth/security/finish",data=json(
+                                "request_id" to awaiting.str("request_id"),"code" to code,
+                                "proof_id" to proof.str("request_id"),"public_key" to key,
+                                "signature" to sig,"label" to label))
+                            val next=result.getString("access_token")
+                            vault.save(next);token=next;verified=true;deviceApproval=null;logoutNotice=""
+                        }catch(e:CancellationException){throw e}catch(e:Exception){error=passwordError(e)}finally{busy=false}
+                    }
+                },onReset={deviceApproval=null;error=""})
+                if(error.isNotBlank())ScmBanner(error,true)
+            }else{
+                GoldPasswordLogin(busy){login,password->
+                    challenge=null
+                    firstLoginExpanded=false
+                    scope.launch{
+                        busy=true;error=""
+                        try{
+                            val result=if(deviceSecurityRequired){
+                                val key=ScmTrustedDeviceKey.publicKey()
+                                val proof=gold("/auth/device/start",data=json(
+                                    "login" to login,"password" to password,"public_key" to key))
+                                val sig=ScmTrustedDeviceKey.sign(
+                                    proof.getLong("uid"),proof.str("generation"),proof.str("purpose"),
+                                    proof.str("request_id"),proof.str("nonce"))
+                                if(proof.optBoolean("trusted")){
+                                    gold("/auth/device/complete",data=json(
+                                        "request_id" to proof.str("request_id"),"public_key" to key,"signature" to sig))
+                                }else{
+                                    val pending=gold("/auth/security/request",data=json(
+                                        "request_id" to proof.str("request_id"),"public_key" to key,"signature" to sig))
+                                    deviceApproval=pending
+                                    null
+                                }
+                            }else{
+                                gold("/auth/password/login",data=json("login" to login,"password" to password))
+                            }
+                            if(result!=null){
+                                val next=result.getString("access_token")
+                                vault.save(next);token=next;verified=true;logoutNotice=""
+                            }
+                        }catch(e:CancellationException){throw e}catch(e:Exception){error=passwordError(e)}finally{busy=false}
+                    }
                 }
             }
-            if(error.isNotBlank()&&!firstLoginExpanded&&challenge==null)ScmBanner(error,true)
-            ScmOutline({firstLoginExpanded=!firstLoginExpanded;error=""},Modifier.fillMaxWidth(),!busy&&challenge==null){Text(if(firstLoginExpanded)"Скрыть первый вход" else "Первый вход")}
-            if(firstLoginExpanded||challenge!=null){
+            ScmOutline({showTelegramRecovery=true;error=""},Modifier.fillMaxWidth(),!busy){
+                Text("Потерял доступ к старому Telegram")
+            }
+            }
+            if(!showTelegramRecovery&&deviceApproval==null&&error.isNotBlank()&&!firstLoginExpanded&&challenge==null)ScmBanner(error,true)
+            if(!showTelegramRecovery&&deviceApproval==null)ScmOutline({firstLoginExpanded=!firstLoginExpanded;error=""},Modifier.fillMaxWidth(),!busy&&challenge==null){Text(if(firstLoginExpanded)"Скрыть первый вход" else "Первый вход")}
+            if(!showTelegramRecovery&&deviceApproval==null&&(firstLoginExpanded||challenge!=null)){
                 if(authHealth!=null&&error.isBlank())Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){if(authHealth==true){ScmReadyMark();Spacer(Modifier.width(6.dp));Text(scmTr("Сервер готов к авторизации"),color=Color(0xFF81E7A8),style=MaterialTheme.typography.labelSmall)}else{ScmGlyph(R.drawable.ic_scm_warning,Modifier.size(16.dp));Spacer(Modifier.width(6.dp));Text(scmTr("Android API пока недоступен"),color=GoldLight,style=MaterialTheme.typography.labelSmall)}};GoldAuthContent(busy,error,challenge?.str("verification_code"),onEnter={
             scope.launch{busy=true;error="";logoutNotice="";try{val c=challenge?:gold("/auth/begin",data=JSONObject()).also{challenge=it;authHealth=true};val u=Uri.parse(c.str("telegram_url"));require(u.scheme=="https"&&u.host=="t.me"&&u.userInfo==null&&u.port==-1&&u.fragment==null&&u.pathSegments.size==1);ctx.startActivity(Intent(Intent.ACTION_VIEW,u))}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
         },onReset={challenge=null;error=""})
@@ -539,6 +594,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                                 }
                             }
                         }
+                        GoldTrustedDeviceSettings(t)
                     }
                     "notifications"->GoldNoticeSettings(t,isStaffRole(role),openNotice={target->openNotice(target)}){target->openApplication(target)}
                     "appearance"->{ScmSection("Оформление","Выберите тему приложения");ScmStyleChoices(style,changeStyle);ScmSettingSwitch("Анимации интерфейса","Переходы, золотые блики и эффекты нажатия",motion,onMotion);ScmCitySettings()}
@@ -760,22 +816,25 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
     val colors=MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
         Text(label,style=MaterialTheme.typography.titleSmall,textAlign=TextAlign.Center)
-        BasicTextField(value=value,onValueChange={v->if(v.length<=4&&v.all{it in '0'..'9'})onChange(v)},enabled=enabled,singleLine=true,
-            modifier=Modifier.fillMaxWidth().focusRequester(focus).testTag(tag).semantics{contentDescription=label},
-            visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword),
-            decorationBox={inner->
-                Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
-                    Row(Modifier.widthIn(max=264.dp).fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                        repeat(4){i->
-                            Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(colors.surfaceVariant.copy(alpha=.65f)).border(if(i==value.length)2.dp else 1.dp,colors.secondary.copy(alpha=if(i<=value.length)1f else .38f),RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center){
-                                if(i<value.length)Box(Modifier.size(11.dp).clip(RoundedCornerShape(50)).background(colors.secondary))
-                            }
+        Row(Modifier.widthIn(max=232.dp).fillMaxWidth().testTag(tag).semantics{contentDescription=label},horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            repeat(4){i->
+                Box(Modifier.weight(1f).aspectRatio(1.25f).clip(RoundedCornerShape(12.dp)).background(colors.surfaceVariant.copy(alpha=.65f)).border(if(i==value.length)2.dp else 1.dp,colors.secondary.copy(alpha=if(i<=value.length)1f else .38f),RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center){
+                    if(i<value.length)Box(Modifier.size(11.dp).clip(RoundedCornerShape(50)).background(colors.secondary))
+                }
+            }
+        }
+        Column(Modifier.widthIn(max=280.dp).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(5.dp)){
+            listOf(listOf("1","2","3"),listOf("4","5","6"),listOf("7","8","9"),listOf("","0","delete")).forEach{keys->
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){
+                    keys.forEach{key->
+                        if(key.isEmpty())Spacer(Modifier.weight(1f))
+                        else ScmOutline(onClick={if(key=="delete")onChange(value.dropLast(1))else if(value.length<4)onChange(value+key)},modifier=Modifier.weight(1f).heightIn(min=48.dp).testTag("scm_pin_key_"+key),enabled=enabled&&(key=="delete"&&value.isNotEmpty()||key!="delete"&&value.length<4)){
+                            if(key=="delete")Icon(painterResource(R.drawable.ic_scm_delete),"Удалить цифру",Modifier.size(20.dp))else Text(key,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
                         }
                     }
-                    // Keep the real password input/IME active without drawing digits.
-                    Box(Modifier.size(1.dp).clip(RoundedCornerShape(1.dp))){inner()}
                 }
-            })
+            }
+        }
     }
 }
 
@@ -791,9 +850,6 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
         if(foreground&&biometric&&(!pinEnabled||hasPin)&&!attempted&&!pending){attempted=true;authenticate(identity,false)}
     }
     LaunchedEffect(message){if(message.isNotBlank()){showPin=true;pin="";confirm="";repeatStep=false}}
-    LaunchedEffect(repeatStep,showPin,hasPin,foreground){
-        if(foreground&&showPin&&repeatStep&&!hasPin)confirmFocus.requestFocus()
-    }
     Box(Modifier.fillMaxWidth().padding(top=8.dp,bottom=8.dp),contentAlignment=Alignment.Center){
         ScmCard(Modifier.widthIn(max=400.dp).fillMaxWidth()){
             Column(Modifier.padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){

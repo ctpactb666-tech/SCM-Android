@@ -13,12 +13,15 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail){
     "invalid_credentials"->"Неверный логин или пароль."
     "current_password_required"->"Введите текущий пароль."
+    "login_taken"->"Этот логин уже занят. Выберите другой."
+    "invalid_login"->"Логин: от 4 до 24 латинских букв, цифр или знаков подчёркивания."
     "invalid_password"->"Пароль должен содержать от 12 до 128 символов."
     "try_later"->"Слишком много попыток. Повторите через 5 минут."
     "busy"->"Сервер занят. Повторите попытку."
@@ -31,14 +34,14 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
     var password by remember{mutableStateOf("")}
     OutlinedTextField(login,{login=it.take(40)},label={Text("Логин")},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth())
     OutlinedTextField(password,{password=it.take(128)},label={Text("Пароль")},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),enabled=!busy,modifier=Modifier.fillMaxWidth())
-    ScmButton({val secret=password;password="";onLogin(login.trim().lowercase(),secret)},Modifier.fillMaxWidth(),!busy&&login.isNotBlank()&&password.isNotEmpty()){Text("Войти")}
+    ScmButton({val secret=password;password="";onLogin(login.trim().lowercase(java.util.Locale.ROOT),secret)},Modifier.fillMaxWidth(),!busy&&login.isNotBlank()&&password.isNotEmpty()){Text("Войти")}
 }
 
 @Composable internal fun GoldPermanentLogin(login:String){
     val ctx=LocalContext.current
     ScmCard(Modifier.fillMaxWidth()){
         Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-            Text("Ваш постоянный логин",style=MaterialTheme.typography.labelMedium)
+            Text("Ваш текущий логин",style=MaterialTheme.typography.labelMedium)
             Text(login,style=MaterialTheme.typography.bodyMedium)
             ScmOutline({ctx.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("SCM login",login))},Modifier.fillMaxWidth()){Text("Копировать логин")}
         }
@@ -48,27 +51,174 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
 @Composable internal fun GoldPasswordSettings(token:String,status:JSONObject,onChanged:(JSONObject)->Unit){
     val scope=rememberCoroutineScope()
     val configured=status.optBoolean("configured")
+    val savedLogin=status.str("login")
+    val personalReady=status.optBoolean("personal_login_ready")
+    val personalFormat=remember{Regex("[a-zA-Z0-9_]{4,24}")}
+    var login by remember(token,savedLogin){mutableStateOf(savedLogin.takeIf{personalFormat.matches(it)}.orEmpty())}
+    val normalizedLogin=login.trim().lowercase(java.util.Locale.ROOT)
+    val loginValid=personalFormat.matches(normalizedLogin)
     var current by remember(token,configured){mutableStateOf("")}
     var password by remember(token,configured){mutableStateOf("")}
     var confirm by remember(token,configured){mutableStateOf("")}
     var busy by remember(token){mutableStateOf(false)}
     var message by remember(token){mutableStateOf("")}
     var failed by remember(token){mutableStateOf(false)}
-    ScmSection(if(configured)"Смена пароля" else "Создайте пароль","Логин присваивается автоматически и остаётся постоянным.")
-    if(status.str("login").isNotBlank())GoldPermanentLogin(status.str("login"))
+    ScmSection("Логин и пароль","Ваш резервный способ входа в SCM Party.")
+    ScmCard(Modifier.fillMaxWidth()){
+        Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+            Text("Зачем создавать логин и пароль?",style=MaterialTheme.typography.titleSmall,color=MaterialTheme.colorScheme.secondary)
+            Text("Если вы потеряете доступ к Telegram, логин и пароль помогут вам войти в SCM Party и сохранить доступ к своему аккаунту.",style=MaterialTheme.typography.bodyMedium)
+            Text("Сохраните их в надёжном месте и никому не сообщайте пароль.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    if(savedLogin.isNotBlank())GoldPermanentLogin(savedLogin)
+    if(personalReady){
+        OutlinedTextField(login,{login=it.take(24)},label={Text("Ваш уникальный логин")},singleLine=true,enabled=!busy,isError=login.isNotEmpty()&&!loginValid,supportingText={Text("От 4 до 24 символов: латинские буквы, цифры и _")},modifier=Modifier.fillMaxWidth())
+    }else{
+        Text("Персональные логины станут доступны после обновления сервера.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    }
     if(configured)OutlinedTextField(current,{current=it.take(128)},label={Text("Текущий пароль")},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),enabled=!busy,modifier=Modifier.fillMaxWidth())
     OutlinedTextField(password,{password=it.take(128)},label={Text("Новый пароль (от 12 символов)")},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),enabled=!busy,modifier=Modifier.fillMaxWidth())
     OutlinedTextField(confirm,{confirm=it.take(128)},label={Text("Повторите пароль")},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),enabled=!busy,modifier=Modifier.fillMaxWidth())
     ScmButton({
-        val secret=password;val old=current
+        val secret=password;val old=current;val requested=normalizedLogin
         current="";password="";confirm="";busy=true;message=""
         scope.launch{
             try{
-                val result=gold("/auth/password/configure",token,json("password" to secret,"current_password" to old))
+                val body=json("password" to secret,"current_password" to old)
+                if(personalReady)body.put("login",requested)
+                val result=gold("/auth/password/configure",token,body)
                 require(result.optBoolean("configured")&&result.str("login").isNotBlank())
-                failed=false;message="Пароль сохранён. Другие сеансы завершены.";onChanged(result)
+                onChanged(result)
+                failed=personalReady&&result.str("login")!=requested
+                message=if(failed)"Пароль сохранён, но сервер не изменил логин. Проверьте обновление сервера." else "Данные для входа сохранены. Другие сеансы завершены."
             }catch(e:CancellationException){throw e}catch(e:Exception){failed=true;message=passwordError(e)}finally{busy=false}
         }
-    },Modifier.fillMaxWidth(),!busy&&password.length>=12&&password==confirm&&(!configured||current.isNotEmpty())){Text(if(configured)"Сменить пароль" else "Создать пароль")}
+    },Modifier.fillMaxWidth(),!busy&&password.length>=12&&password==confirm&&(!configured||current.isNotEmpty())&&(!personalReady||loginValid)){Text(if(personalReady)"Сохранить логин и пароль" else if(configured)"Сменить пароль" else "Создать пароль")}
     if(message.isNotBlank())ScmBanner(message,failed)
+}
+
+/** SCM Security: explicit enrollment of this phone using a cryptographic key.
+ * Enrollment is available only while the server allows legacy-session migration.
+ * The private signing key never leaves Android Keystore.
+ */
+@Composable internal fun GoldTrustedDeviceSettings(token:String){
+    val scope=rememberCoroutineScope()
+    var devices by remember(token){mutableStateOf<JSONObject?>(null)}
+    var pending by remember(token){mutableStateOf<JSONObject?>(null)}
+    var securityCode by remember(token){mutableStateOf("")}
+    var codeRequestId by remember(token){mutableStateOf("")}
+    var codeUntil by remember(token){mutableLongStateOf(0L)}
+    var error by remember(token){mutableStateOf("")}
+    var message by remember(token){mutableStateOf("")}
+    var busy by remember(token){mutableStateOf(false)}
+    var refresh by remember(token){mutableIntStateOf(0)}
+    val fingerprint=remember{runCatching{ScmTrustedDeviceKey.fingerprint()}.getOrNull()}
+    LaunchedEffect(token){while(true){delay(10000);refresh++}}
+    LaunchedEffect(token,refresh){
+        try{
+            devices=gold("/auth/device/enroll/list",token)
+            pending=runCatching{gold("/auth/security/pending",token)}.getOrNull()
+            error=""
+        }catch(e:CancellationException){throw e}catch(e:Exception){error=passwordError(e)}
+    }
+    ScmSection("Доверенные устройства","Для защищённого входа с нового телефона")
+    val rows=devices?.optJSONArray("devices")
+    if(rows!=null){
+        for(i in 0 until rows.length()){
+            val item=rows.optJSONObject(i)?:continue
+            val trusted=item.str("fingerprint")==fingerprint
+            ScmCard(Modifier.fillMaxWidth()){
+                Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                    Text(item.str("label"),style=MaterialTheme.typography.titleSmall)
+                    Text(if(trusted)"Это устройство · доверенное" else "Доверенное устройство",color=MaterialTheme.colorScheme.secondary)
+                    Text(item.str("fingerprint").take(12)+"…",style=MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+    }
+    if(fingerprint==null)ScmBanner("Android Keystore недоступен. Проверьте блокировку устройства.",true)
+    else if(rows==null||!(0 until rows.length()).any{rows.optJSONObject(it)?.str("fingerprint")==fingerprint}){
+        ScmButton({
+            busy=true;error="";message=""
+            scope.launch{
+                try{
+                    val key=ScmTrustedDeviceKey.publicKey()
+                    val challenge=gold("/auth/device/enroll/start",token,json("public_key" to key))
+                    val signed=ScmTrustedDeviceKey.sign(
+                        challenge.getLong("uid"),challenge.str("generation"),challenge.str("purpose"),
+                        challenge.str("request_id"),challenge.str("nonce"))
+                    val label=(android.os.Build.MANUFACTURER+" "+android.os.Build.MODEL).trim().take(100).ifBlank{"Android"}
+                    val result=gold("/auth/device/enroll/complete",token,json(
+                        "request_id" to challenge.str("request_id"),"public_key" to key,
+                        "signature" to signed,"label" to label))
+                    require(result.str("status")=="trusted")
+                    message="Это устройство добавлено в доверенные."
+                    refresh++
+                }catch(e:CancellationException){throw e}catch(e:Exception){error=passwordError(e)}finally{busy=false}
+            }
+        },Modifier.fillMaxWidth(),!busy){Text("Сделать этот телефон доверенным")}
+    }
+    val requests=pending?.optJSONArray("requests")
+    if(requests!=null&&requests.length()>0){
+        ScmSection("Запросы на вход","Новый телефон ожидает подтверждения")
+        for(i in 0 until requests.length()){
+            val request=requests.optJSONObject(i)?:continue
+            val rid=request.str("request_id")
+            ScmCard(Modifier.fillMaxWidth()){
+                Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+                    Text("Вход с нового устройства",style=MaterialTheme.typography.titleSmall)
+                    if(securityCode.isNotBlank()&&codeRequestId==rid&&System.currentTimeMillis()<codeUntil){
+                        Text("Защитный код: $securityCode",style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.secondary)
+                        Text("Введите этот код на новом устройстве. Никому другому его не сообщайте.",
+                            style=MaterialTheme.typography.bodySmall)
+                    }else{
+                        ScmButton({
+                            busy=true;error=""
+                            scope.launch{
+                                try{
+                                    val key=ScmTrustedDeviceKey.publicKey()
+                                    val ch=gold("/auth/security/approval_challenge",token,json("public_key" to key))
+                                    val sig=ScmTrustedDeviceKey.sign(ch.getLong("uid"),ch.str("generation"),ch.str("purpose"),ch.str("request_id"),ch.str("nonce"))
+                                    val code=gold("/auth/security/issue",token,json("request_id" to rid,
+                                        "approval_challenge_id" to ch.str("request_id"),"public_key" to key,"signature" to sig))
+                                    securityCode=code.str("code")
+                                    codeRequestId=rid
+                                    codeUntil=System.currentTimeMillis()+code.optLong("expires_in",0L).coerceIn(0L,300L)*1000L
+                                    refresh++
+                                }catch(e:CancellationException){throw e}catch(e:Exception){error=passwordError(e)}finally{busy=false}
+                            }
+                        },Modifier.fillMaxWidth(),!busy){Text("Показать защитный код")}
+                    }
+                }
+            }
+        }
+    }
+    if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+    if(error.isNotBlank())ScmBanner(error,true)
+    if(message.isNotBlank())ScmBanner(message)
+    ScmOutline({refresh++},Modifier.fillMaxWidth(),!busy){Text("Обновить устройства и запросы")}
+}
+
+@Composable internal fun GoldNewDeviceApproval(
+    busy:Boolean,
+    approval:JSONObject,
+    onSubmit:(String)->Unit,
+    onReset:()->Unit
+){
+    var code by remember(approval.str("request_id")){mutableStateOf("")}
+    ScmSection("SCM Security","Подтвердите новый телефон")
+    ScmCard(Modifier.fillMaxWidth()){
+        Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+            Text("Мы отправили запрос на ваше доверенное устройство.",style=MaterialTheme.typography.bodyMedium)
+            Text("Откройте SCM Party на старом телефоне → Настройки → Вход и безопасность → Защитный код.",style=MaterialTheme.typography.bodySmall)
+            OutlinedTextField(code,{code=it.filter(Char::isDigit).take(6)},Modifier.fillMaxWidth(),
+                label={Text("Шестизначный защитный код")},singleLine=true,
+                keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword),enabled=!busy)
+            ScmButton({val entered=code;code="";onSubmit(entered)},Modifier.fillMaxWidth(),!busy&&code.length==6){Text("Подтвердить новое устройство")}
+            ScmOutline(onReset,Modifier.fillMaxWidth(),!busy){Text("Отменить и начать заново")}
+            Text("Код действует 5 минут. Если старый телефон недоступен, потребуется восстановление аккаунта.",
+                style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }

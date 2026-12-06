@@ -1,0 +1,10 @@
+SCM Party Android private alpha hotfix 0.159.1 / versionCode 160
+Source: feature/scm-159-device-fixes
+Changes: crop photo and video artwork to full width in collection cards.
+Artifact: SCM-Party-Android-signed-release
+Publication: private SCM app admin candidate only; DO NOT publish to everyone.
+
+Upload method: GitHub Actions OIDC -> SCM Bothost owner-only candidate catalogue.
+Gate: signed release, lint, test utility, video asset checks. No public promotion.
+
+Retry after transport fix: reattempt owner-only upload on TLS EOF with fresh short-lived OIDC.

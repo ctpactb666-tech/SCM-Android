@@ -1,6 +1,12 @@
 name: SCM Party Android signed release
 on:
   workflow_dispatch:
+  # One-off signed hotfix requests. Ordinary feature branch pushes never build.
+  push:
+    branches:
+      - feature/scm-159-device-fixes
+    paths:
+      - .github/scm-hotfix-build-request.txt
   workflow_call:
     secrets:
       SCM_RELEASE_KEYSTORE_BASE64:
@@ -17,9 +23,10 @@ on:
         required: false
 permissions:
   contents: read
+  id-token: write
 jobs:
   release:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/feature/scm-159-device-fixes' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push'))
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -84,3 +91,6 @@ jobs:
           name: SCM-Party-Android-signed-release
           path: dist/
           if-no-files-found: error
+      - name: Stage signed hotfix for SCM owner only
+        if: github.ref == 'refs/heads/feature/scm-159-device-fixes' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+        run: python3 tools/stage_owner_candidate.py

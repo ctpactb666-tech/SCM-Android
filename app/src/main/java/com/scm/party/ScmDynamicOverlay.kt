@@ -135,8 +135,10 @@ internal class ScmDynamicOverlay:Service(){
         viewportJob=scope.launch{
             // The cover and inner display can report successive intermediate sizes.
             delay(100)
+            restoreWindows()
             relayoutViewport()
             delay(250)
+            restoreWindows()
             relayoutViewport()
         }
     }
@@ -171,7 +173,7 @@ internal class ScmDynamicOverlay:Service(){
     private fun restoreWindows(){
         if(!hiding)return
         if(!valid()){stopSelf();return}
-        if(getSystemService(KeyguardManager::class.java).isKeyguardLocked)return
+        if(!getSystemService(android.os.PowerManager::class.java).isInteractive||getSystemService(KeyguardManager::class.java).isKeyguardLocked)return
         hiding=false;viewportSignature="";loadPosition();showWindows()
         if(restoreExpanded){restoreExpanded=false;openPanel()}
         scheduleViewport()
@@ -183,7 +185,7 @@ internal class ScmDynamicOverlay:Service(){
                     if(!hiding)restoreExpanded=expanded
                     engine?.cancelTest();engine?.up();hiding=true;removeWindows()
                 }
-                Intent.ACTION_SCREEN_ON,Intent.ACTION_USER_PRESENT->restoreWindows()
+                Intent.ACTION_SCREEN_ON,Intent.ACTION_USER_PRESENT->{restoreWindows();scheduleViewport()}
             }
         }
     }
@@ -226,7 +228,7 @@ internal class ScmDynamicOverlay:Service(){
             stopSelf()
         }
         dataJob=scope.launch{
-            while(isActive){delay(2000);if(!valid()){stopSelf();break};if(expanded&&!dockOnly&&staff&&tab in listOf("roster","chat","applications")){
+            while(isActive){delay(2000);if(!valid()){stopSelf();break};if(hiding)restoreWindows();if(expanded&&!dockOnly&&staff&&tab in listOf("roster","chat","applications")){
                 if(tab=="chat"&&chatSocketActive&&android.os.SystemClock.elapsedRealtime()-lastChatRefresh<12000L)continue
                 if(tab!="chat"){delay(2000);if(!expanded||dockOnly||!staff)continue}
                 loadData()
@@ -317,7 +319,16 @@ internal class ScmDynamicOverlay:Service(){
         }
     }
     private fun place(view:View?,p:WindowManager.LayoutParams?){if(view!=null&&p!=null)runCatching{wm.updateViewLayout(view,p)}}
-    private fun add(view:View,p:WindowManager.LayoutParams){try{wm.addView(view,p)}catch(_:Exception){stopSelf()}}
+    private fun add(view:View,p:WindowManager.LayoutParams){
+        try{wm.addView(view,p)}catch(e:Exception){
+            android.util.Log.w("SCM_OVERLAY","Window attach failed during display transition",e)
+            if(!valid()){stopSelf();return}
+            scope.launch{
+                if(!hiding)restoreExpanded=expanded
+                hiding=true;engine?.up();removeWindows();delay(350);restoreWindows()
+            }
+        }
+    }
     private fun showWindows(){
         if(hiding||!valid()||actor<=0)return
         viewportSignature=safeBounds().toString()+":"+resources.displayMetrics.densityDpi+":"+resources.configuration.fontScale
