@@ -113,7 +113,9 @@ def main():
         except (urllib.error.URLError, OSError, TimeoutError) as error:
             # Some reverse proxies terminate a large APK upload before an HTTP
             # response; retry with a fresh short-lived GitHub OIDC identity.
-            print(f"Candidate upload transport failure: {type(error).__name__}; attempt {attempt+1}/3", flush=True)
+            reason = getattr(error, "reason", error)
+            # The reason contains transport diagnostics, never the OIDC token or APK.
+            print(f"Candidate upload transport failure: {type(error).__name__} / {type(reason).__name__}: {str(reason)[:260]}; attempt {attempt+1}/3", flush=True)
             if attempt == 2:
                 raise RuntimeError("SCM upload transport failed across three attempts") from None
         if attempt < 2:
