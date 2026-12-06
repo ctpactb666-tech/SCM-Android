@@ -99,13 +99,6 @@ def main():
                 raise RuntimeError("Server candidate checksum mismatch")
             print("Private owner-only SCM candidate staged.")
             return
-        except (urllib.error.URLError, OSError, TimeoutError) as error:
-            # Some reverse proxies terminate a large APK upload before an HTTP
-            # response; retry with a FRESH short-lived OIDC identity.
-            # Do not log request headers, bearer credentials or whole URLs.
-            print(f"Candidate upload transport failure: {type(error).__name__}; attempt {attempt+1}/3", flush=True)
-            if attempt == 2:
-                raise RuntimeError("SCM upload transport failed across three attempts") from None
         except urllib.error.HTTPError as error:
             body = error.read(2048)
             try:
@@ -117,6 +110,12 @@ def main():
             print(f"Candidate staging failed: HTTP {error.code} ({reason})", flush=True)
             if error.code not in (408, 429, 500, 502, 503, 504) or attempt == 2:
                 raise RuntimeError(f"Candidate staging rejected ({error.code}: {reason})") from None
+        except (urllib.error.URLError, OSError, TimeoutError) as error:
+            # Some reverse proxies terminate a large APK upload before an HTTP
+            # response; retry with a fresh short-lived GitHub OIDC identity.
+            print(f"Candidate upload transport failure: {type(error).__name__}; attempt {attempt+1}/3", flush=True)
+            if attempt == 2:
+                raise RuntimeError("SCM upload transport failed across three attempts") from None
         if attempt < 2:
             time.sleep(5 * (attempt + 1))
     raise RuntimeError("Owner-only staging unavailable")
