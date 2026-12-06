@@ -22,7 +22,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main' && inputs.confirmation == 'PUBLISH'
+    if: github.ref == 'refs/heads/main' && github.actor == 'ctpactb666-tech' && inputs.confirmation == 'PUBLISH'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
