@@ -1,0 +1,116 @@
+name: SCM Android publish approved release
+on:
+  workflow_dispatch:
+    inputs:
+      tested_run_id:
+        description: "GitHub Actions run ID containing the APK tested by the owner"
+        required: true
+        type: string
+      expected_sha256:
+        description: "SHA-256 of exactly the APK approved on the device"
+        required: true
+        type: string
+      confirmation:
+        description: "Type PUBLISH to release the approved APK to everyone"
+        required: true
+        type: string
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: scm-android-production-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && inputs.confirmation == 'PUBLISH'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Download previously signed artifact without rebuilding
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.tested_run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]{6,20}$ ]] || { echo "Invalid run ID"; exit 1; }
+          mkdir -p candidate
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --name SCM-Party-Android-signed-release --dir candidate
+      - name: Verify APK, SHA256, signing certificate and version
+        env:
+          EXPECTED_SHA256: ${{ inputs.expected_sha256 }}
+          EXPECTED_SIGNER: ${{ secrets.SCM_APK_SIGNER_SHA256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, re
+          root=pathlib.Path("candidate")
+          files=list(root.rglob("*.json"))
+          if len(files)!=1: raise SystemExit("Expected one release metadata file")
+          info=json.loads(files[0].read_text())
+          file_name=info.get("file","")
+          if pathlib.Path(file_name).name != file_name: raise SystemExit("Invalid filename")
+          apk=files[0].parent/file_name
+          payload=apk.read_bytes()
+          actual=hashlib.sha256(payload).hexdigest()
+          expected=os.environ["EXPECTED_SHA256"].lower()
+          signer=os.environ["EXPECTED_SIGNER"].lower().replace(":","")
+          if not re.fullmatch(r"[a-f0-9]{64}",expected) or not re.fullmatch(r"[a-f0-9]{64}",signer):
+              raise SystemExit("Expected SHA256 and certificate fingerprint are required")
+          if actual != expected or actual != info.get("sha256"):
+              raise SystemExit("APK does not match the device-approved SHA256")
+          if len(payload)!=info.get("size") or info.get("package")!="com.scm.party":
+              raise SystemExit("APK metadata mismatch")
+          if info.get("signer_sha256","").lower()!=signer or info.get("debuggable") is not False:
+              raise SystemExit("Wrong signer or debuggable APK")
+          code=info.get("version_code")
+          version=info.get("version_name")
+          if type(code) is not int or code<1 or not isinstance(version,str) or not re.fullmatch(r"[a-zA-Z0-9._+-]{1,40}",version):
+              raise SystemExit("Invalid version")
+          with open(os.environ["GITHUB_ENV"],"a") as out:
+              out.write(f"SCM_TAG=android-v{code}\n")
+              out.write(f"SCM_VERSION={version}\n")
+          pathlib.Path("candidate/SCM-Party-Android.apk").write_bytes(payload)
+          print("Approved artifact integrity, metadata and signer fingerprint verified.")
+          PY
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools/35.0.0"
+          "$sdk/apksigner" verify --min-sdk-version 26 --print-certs candidate/SCM-Party-Android.apk > /tmp/scm-certs.txt
+          "$sdk/aapt" dump badging candidate/SCM-Party-Android.apk > /tmp/scm-badging.txt
+          python3 - <<'PY'
+          import os,re
+          cert=open("/tmp/scm-certs.txt").read()
+          meta=open("/tmp/scm-badging.txt").read()
+          signer=os.environ["EXPECTED_SIGNER"].replace(":","").lower()
+          fingerprints=re.findall(r"^Signer #\\d+ certificate SHA-256 digest: ([0-9a-fA-F]{64})\\s*$",cert,re.M)
+          if len(fingerprints)!=1 or fingerprints[0].lower()!=signer:
+              raise SystemExit("APK signing certificate mismatch")
+          pkg=re.search(r"^package: (.*)$",meta,re.M)
+          if not pkg: raise SystemExit("No Android package metadata")
+          fields=dict(re.findall(r"(\\w+)='([^']*)'",pkg.group(1)))
+          if (fields.get("name")!="com.scm.party" or
+              fields.get("versionName")!=os.environ["SCM_VERSION"] or
+              fields.get("versionCode")!=os.environ["SCM_TAG"].removeprefix("android-v") or
+              re.search(r"^application-debuggable\\s*$",meta,re.M)):
+              raise SystemExit("APK package/version/debug mismatch")
+          print("Android package and production signing certificate verified.")
+          PY
+      - name: Publish only after explicit owner dispatch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.tested_run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$SCM_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release tag already exists; refusing to overwrite the shipped APK"
+            exit 1
+          fi
+          gh release create "$SCM_TAG" candidate/SCM-Party-Android.apk \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "SCM Android $SCM_VERSION" \
+            --notes "Approved by the owner from signed GitHub Actions run #$SOURCE_RUN. Same APK as tested; no rebuild." \
+            --latest
+          echo "Public stable entry: https://github.com/$GITHUB_REPOSITORY/releases/latest" >> "$GITHUB_STEP_SUMMARY"
