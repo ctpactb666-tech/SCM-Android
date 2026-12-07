@@ -6,10 +6,28 @@ import com.badlogic.gdx.backends.android.AndroidApplication
 import com.badlogic.gdx.backends.android.AndroidApplicationConfiguration
 import kotlinx.coroutines.*
 
+internal object CitySessionHandoff {
+    private var pending: Pair<String,Long>? = null
+    fun launch(context: android.content.Context, token: String, model: String? = null) {
+        require(token.isNotBlank())
+        pending = token to android.os.SystemClock.elapsedRealtime()
+        try {
+            context.startActivity(android.content.Intent(context, ScmCityActivity::class.java).apply {
+                if(model != null) putExtra("owned_model",model)
+            })
+        } catch(e: Exception) { pending=null; throw e }
+    }
+    fun consume(): String? {
+        val value=pending
+        pending=null
+        return value?.takeIf { android.os.SystemClock.elapsedRealtime()-it.second in 0L..30000L }?.first
+    }
+}
 class ScmCityActivity : android.app.Activity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val launchToken=CitySessionHandoff.consume()
         val status=android.widget.TextView(this).apply {
             text="SCM Anti-Cheat\nПроверка безопасности..."
             gravity=android.view.Gravity.CENTER
@@ -37,7 +55,7 @@ class ScmCityActivity : android.app.Activity() {
         scope.launch {
             try {
                 delay(250)
-                val token=TokenVault(this@ScmCityActivity).read() ?: error("No session")
+                val token=launchToken ?: error("No session")
                 phase="integrity"
                 val findings=withContext(Dispatchers.IO){
                     cityInstrumentationSignals()+listOfNotNull(
@@ -118,7 +136,7 @@ class ScmCityEngineActivity : AndroidApplication() {
         super.onCreate(savedInstanceState)
         val data=CityLaunch.pending
         CityLaunch.pending=null
-        if(data==null || TokenVault(this).read()!=data.token){
+        if(data==null){
             initialize(object:com.badlogic.gdx.ApplicationAdapter(){},AndroidApplicationConfiguration())
             finish()
             return
