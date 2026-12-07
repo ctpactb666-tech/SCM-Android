@@ -60,6 +60,7 @@ private suspend fun cityAccess(token: String, mode: String? = null): JSONObject 
     }
     ScmOutline({ scope.launch { load() } }, Modifier.fillMaxWidth(), !busy) { Text("Обновить") }
     if (manage && current?.optBoolean("can_manage") == true) ScmCityTesters(token)
+    if (!manage && current?.optBoolean("allowed") == true) ScmCityGarage(token)
 }
 
 
