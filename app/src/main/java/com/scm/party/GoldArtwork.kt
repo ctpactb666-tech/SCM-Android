@@ -124,7 +124,7 @@ private data class ArtworkBytes(val bytes:ByteArray,val mime:String)
             // Player and preview use identical crop geometry. Clip both to
             // the actual banner, including for foldables and narrow phones.
             Box(Modifier.fillMaxSize().clipToBounds().background(Color(0xFF07150F)),contentAlignment=Alignment.Center){
-                Box(Modifier.size(croppedWidth,croppedHeight),contentAlignment=Alignment.Center){
+                Box(Modifier.requiredSize(croppedWidth,croppedHeight),contentAlignment=Alignment.Center){
                     if(!started||failed||!motion)bitmap?.let{Image(it.asImageBitmap(),"Фото или видео анонса",Modifier.fillMaxSize(),contentScale=ContentScale.Crop)}
                     if(motion&&video!=null&&!failed){
                         var player by remember(video){mutableStateOf<VideoView?>(null)}
