@@ -1,3 +1,6 @@
+import java.security.MessageDigest
+import java.net.URI
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -37,7 +40,7 @@ android {
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
 }
-val cityNatives by configurations.creating
+val cityNatives by configurations.creating { isTransitive = false }
 val cityGdxVersion = "1.13.1"
 dependencies {
     implementation("com.badlogicgames.gdx:gdx:$cityGdxVersion")
@@ -148,12 +151,12 @@ val fetchCityArt = tasks.register("fetchCityArt") {
         for ((name, hash) in cityArt) {
             val file = dir.resolve(name)
             fun verified(bytes: ByteArray): Boolean {
-                val digest = java.security.MessageDigest.getInstance("SHA-1")
+                val digest = MessageDigest.getInstance("SHA-1")
                 digest.update(("blob " + bytes.size + "\\u0000").replace("\\u0000", "\u0000").toByteArray(Charsets.UTF_8))
                 return digest.digest(bytes).joinToString("") { "%02x".format(it.toInt() and 255) } == hash
             }
             if (file.exists() && verified(file.readBytes())) continue
-            val url = java.net.URI("https://raw.githubusercontent.com/ctpactb666-tech/SCM-Clicker/$cityArtRevision/assets/city/$name").toURL()
+            val url = URI("https://raw.githubusercontent.com/ctpactb666-tech/SCM-Clicker/$cityArtRevision/assets/city/$name").toURL()
             val connection = url.openConnection().apply { connectTimeout = 15000; readTimeout = 30000 }
             val bytes = connection.getInputStream().use { it.readBytes() }
             require(verified(bytes)) { "Original SCM City artwork hash mismatch: $name" }
