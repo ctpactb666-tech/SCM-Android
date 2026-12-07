@@ -12,7 +12,7 @@ import com.badlogic.gdx.math.Vector2
 import com.badlogic.gdx.physics.box2d.*
 import com.badlogic.gdx.utils.viewport.FitViewport
 
-internal class ScmCityEngine(private val city: CityGeometry, private val ownedModel: String? = null, private val initialFuel: Float = 100f, private val save: ScmCitySave? = null, private val integrityLog: ScmCityIntegrityLog? = null): ApplicationAdapter() {
+internal class ScmCityEngine(private val city: CityGeometry, private val ownedModel: String? = null, private val initialFuel: Float = 100f, private val save: ScmCitySave? = null, private val integrityLog: ScmCityIntegrityLog? = null, private val venues: Map<String,CityVenue> = emptyMap()): ApplicationAdapter() {
     private lateinit var world: World
     private lateinit var player: Body
     private lateinit var shapes: ShapeRenderer
