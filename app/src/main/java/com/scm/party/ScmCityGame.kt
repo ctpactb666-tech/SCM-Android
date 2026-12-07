@@ -1,6 +1,8 @@
 package com.scm.party
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -12,7 +14,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
-internal data class CityPlot(val x: Float, val y: Float, val w: Float, val h: Float, val color: Long)
+internal data class CityPlot(val x: Float, val y: Float, val w: Float, val h: Float, val color: Long, val solid: Boolean = true)
 internal data class CityGeometry(val width: Float, val height: Float, val plots: List<CityPlot>)
 
 internal fun parseCityGeometry(catalog: JSONObject): CityGeometry {
@@ -20,7 +22,12 @@ internal fun parseCityGeometry(catalog: JSONObject): CityGeometry {
     val width = map.getDouble("w").toFloat()
     val height = map.getDouble("h").toFloat()
     require(width.isFinite() && height.isFinite() && width > 0 && height > 0)
-    val buildings = map.getJSONArray("buildings")
+    val buildings = org.json.JSONArray().apply {
+        for (key in listOf("buildings", "landmarks")) {
+            val rows = map.optJSONArray(key) ?: continue
+            for (i in 0 until rows.length()) put(rows.getJSONObject(i))
+        }
+    }
     require(buildings.length() in 1..10000)
     val plots = (0 until buildings.length()).map { i ->
         val b = buildings.getJSONObject(i)
@@ -30,9 +37,24 @@ internal fun parseCityGeometry(catalog: JSONObject): CityGeometry {
         val h = b.getDouble("h").toFloat()
         require(listOf(x,y,w,h).all { it.isFinite() } && w > 0 && h > 0)
         val color = runCatching { android.graphics.Color.parseColor(b.optString("color")) }.getOrDefault(0xff53665d.toInt())
-        CityPlot(x,y,w,h,color.toLong() and 0xffffffffL)
+        CityPlot(x,y,w,h,color.toLong() and 0xffffffffL,b.optString("kind") != "park")
     }
     return CityGeometry(width,height,plots)
+}
+
+internal fun CityGeometry.movePlayer(from: Offset, delta: Offset): Offset {
+    fun free(p: Offset): Boolean = p.x in 8f..(width-8f) && p.y in 8f..(height-8f) &&
+        plots.none { it.solid && p.x > it.x-8f && p.x < it.x+it.w+8f && p.y > it.y-8f && p.y < it.y+it.h+8f }
+    var p = from
+    val steps = kotlin.math.ceil(delta.getDistance()/4f).toInt().coerceIn(1,256)
+    val d = delta / steps.toFloat()
+    repeat(steps) {
+        val x = p + Offset(d.x,0f)
+        if (free(x)) p = x
+        val y = p + Offset(0f,d.y)
+        if (free(y)) p = y
+    }
+    return p
 }
 
 @Composable internal fun ScmCityMapPreview(token: String) {
@@ -49,13 +71,21 @@ internal fun parseCityGeometry(catalog: JSONObject): CityGeometry {
         city == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
         else -> {
             Text("Оригинальная карта SCM City · предпросмотр")
-            Canvas(Modifier.fillMaxWidth().height(320.dp)) {
+            var player by remember(city) { mutableStateOf(Offset(40f,40f)) }
+            Canvas(Modifier.fillMaxWidth().height(320.dp).pointerInput(city) {
+                detectDragGestures { change, drag ->
+                    change.consume()
+                    val scale = minOf(size.width / city.width, size.height / city.height)
+                    if (scale > 0f) player = city.movePlayer(player, drag / scale)
+                }
+            }) {
                 val scale = minOf(size.width / city.width, size.height / city.height)
                 val origin = Offset((size.width-city.width*scale)/2f,(size.height-city.height*scale)/2f)
                 drawRect(Color(0xff243b34),origin,Size(city.width*scale,city.height*scale))
                 city.plots.forEach { p ->
                     drawRect(Color(p.color),origin+Offset(p.x*scale,p.y*scale),Size(p.w*scale,p.h*scale))
                 }
+                drawCircle(Color(0xffe6c36b), 5f, origin + player * scale)
             }
         }
     }
