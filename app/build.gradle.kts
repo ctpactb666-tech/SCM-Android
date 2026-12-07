@@ -37,7 +37,16 @@ android {
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
 }
+val cityNatives by configurations.creating
+val cityGdxVersion = "1.13.1"
 dependencies {
+    implementation("com.badlogicgames.gdx:gdx:$cityGdxVersion")
+    implementation("com.badlogicgames.gdx:gdx-backend-android:$cityGdxVersion")
+    implementation("com.badlogicgames.gdx:gdx-box2d:$cityGdxVersion")
+    for (abi in listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")) {
+        cityNatives("com.badlogicgames.gdx:gdx-platform:$cityGdxVersion:natives-$abi")
+        cityNatives("com.badlogicgames.gdx:gdx-box2d-platform:$cityGdxVersion:natives-$abi")
+    }
     implementation(platform("androidx.compose:compose-bom:2024.10.01"))
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.fragment:fragment-ktx:1.8.5")
@@ -90,4 +99,27 @@ android.sourceSets.getByName("main").assets.srcDir(scmPhotoAssets)
 tasks.named("preBuild").configure { dependsOn(generateScmCityPhotos) }
 tasks.configureEach {
     if (name.startsWith("merge") && name.endsWith("Assets")) dependsOn(generateScmCityPhotos)
+}
+
+val cityJni = layout.buildDirectory.dir("generated/cityJni")
+val extractCityNatives = tasks.register("extractCityNatives") {
+    inputs.files(cityNatives)
+    outputs.dir(cityJni)
+    doLast {
+        val output = cityJni.get().asFile
+        output.deleteRecursively()
+        for (jar in cityNatives.files) {
+            val abi = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86").first { jar.name.endsWith("natives-$it.jar") }
+            copy {
+                from(zipTree(jar))
+                include("*.so")
+                into(output.resolve(abi))
+            }
+        }
+    }
+}
+android.sourceSets.getByName("main").jniLibs.srcDir(cityJni)
+tasks.named("preBuild").configure { dependsOn(extractCityNatives) }
+tasks.configureEach {
+    if (name.startsWith("merge") && name.endsWith("JniLibFolders")) dependsOn(extractCityNatives)
 }
