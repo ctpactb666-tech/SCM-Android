@@ -65,15 +65,18 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
     private var networkError=false
     private var remotePeers=org.json.JSONArray()
     private var remoteCars=org.json.JSONArray()
+    private val remotePositions=mutableMapOf<Long,Vector2>()
+    private var retryDelay=0f
+    private var failures=0
     private fun network(work:suspend ()->org.json.JSONObject?,done:(org.json.JSONObject)->Unit){
         if(transition)return
         transition=true
         networkScope.launch {
             try{
                 val result=work()
-                Gdx.app.postRunnable { if(!closed){transition=false;networkError=false;if(result!=null){remotePeers=result.optJSONArray("peers") ?: org.json.JSONArray();remoteCars=result.optJSONArray("vehicles") ?: org.json.JSONArray();runCatching{done(result)}.onFailure{networkError=true}}} }
+                Gdx.app.postRunnable { if(!closed){transition=false;networkError=false;failures=0;retryDelay=0f;if(result!=null){remotePeers=result.optJSONArray("peers") ?: org.json.JSONArray();remoteCars=result.optJSONArray("vehicles") ?: org.json.JSONArray();runCatching{done(result)}.onFailure{networkError=true}}} }
             }catch(e:kotlinx.coroutines.CancellationException){throw e}
-            catch(e:Exception){Gdx.app.postRunnable{if(!closed){transition=false;networkError=true}}}
+            catch(e:Exception){Gdx.app.postRunnable{if(!closed){transition=false;networkError=true;failures=(failures+1).coerceAtMost(5);retryDelay=(1 shl failures).toFloat().coerceAtMost(30f)}}}
         }
     }
     private fun applyCityPosition(self:org.json.JSONObject){
@@ -111,7 +114,7 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
                 scene.update(stick.x,stick.y,Gdx.graphics.deltaTime)
                 previewPosition=scene.position
                 motionElapsed+=Gdx.graphics.deltaTime.coerceIn(0f,.1f)
-                if(motionElapsed>=1f && !action){
+                if(motionElapsed>=1f && !action && retryDelay<=0f){
                     motionElapsed=0f
                     val p=scene.position
                     network({sync?.move(p.x.toDouble(),p.y.toDouble(),0.0,0.0)}){result->
@@ -262,6 +265,7 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
             batch.end()
             return
         }
+        retryDelay=(retryDelay-Gdx.graphics.deltaTime.coerceIn(0f,.1f)).coerceAtLeast(0f)
         direction.setZero()
         if (pointer >= 0 && !Gdx.input.isTouched(pointer)) pointer = -1
         if (pointer < 0) {
@@ -390,7 +394,7 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
         }
         if(sync!=null && !transition){
             motionElapsed+=Gdx.graphics.deltaTime.coerceIn(0f,.1f)
-            if(motionElapsed>=1f){
+            if(motionElapsed>=1f && retryDelay<=0f){
                 motionElapsed=0f
                 val p=if(driving)vehicle.position else player.position
                 val x=(p.x/unit).toDouble()
@@ -433,11 +437,19 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
                 val car=remoteCars.optJSONObject(i) ?: continue
                 drawRemoteCar(car,car.optString("item"))
             }
-            for(i in 0 until remotePeers.length()){
+            val activePeers=mutableSetOf<Long>()
+            for(i in 0 until remotePeers.length()){ 
                 val peer=remotePeers.optJSONObject(i) ?: continue
+                val uid=peer.optLong("uid",0L)
+                val px=peer.optDouble("x").toFloat();val py=peer.optDouble("y").toFloat()
+                if(uid<=0L || !px.isFinite() || !py.isFinite())continue
+                activePeers.add(uid)
+                val position=remotePositions.getOrPut(uid){Vector2(px,py)}
+                if(position.dst(px,py)>450f)position.set(px,py) else position.lerp(Vector2(px,py),(Gdx.graphics.deltaTime*6f).coerceIn(0f,1f))
+                val visual=org.json.JSONObject(peer.toString()).put("x",position.x.toDouble()).put("y",position.y.toDouble())
                 val model=peer.optString("driving")
-                if(model in models)drawRemoteCar(peer,model) else {
-                    val x=peer.optDouble("x").toFloat();val y=peer.optDouble("y").toFloat()
+                if(model in models)drawRemoteCar(visual,model) else {
+                    val x=position.x;val y=position.y
                     if(x.isFinite() && y.isFinite() && x in 0f..city.width && y in 0f..city.height){
                         val a=peer.optDouble("angle",0.0)
                         val f=if(kotlin.math.abs(kotlin.math.cos(a))>.72) if(kotlin.math.cos(a)>0)2 else 3 else if(kotlin.math.sin(a)<0)1 else 0
@@ -447,6 +459,7 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
                     }
                 }
             }
+            remotePositions.keys.retainAll(activePeers)
         }
         batch.end()
         Gdx.gl.glViewport(0,0,Gdx.graphics.width,Gdx.graphics.height)
