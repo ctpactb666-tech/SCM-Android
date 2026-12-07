@@ -38,6 +38,8 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
     private var actionHeld = false
     private var facing = 0
     private var walkingAngle=0.0
+    private var drivingSeconds=0.0
+    private var serverCondition=100f
     private var pointer = -1
     private val anchor = Vector2()
     private val stick = Vector2()
@@ -77,9 +79,28 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
     private fun applyCityPosition(self:org.json.JSONObject){
         val x=self.getDouble("x").toFloat();val y=self.getDouble("y").toFloat()
         require(x.isFinite() && y.isFinite())
-        player.setTransform(x*unit,(city.height-y)*unit,0f)
-        player.setLinearVelocity(0f,0f)
+        val model=self.optString("driving")
+        driving=model in models
+        player.isActive=!driving
+        if(driving){
+            modelIndex=models.indexOf(model)
+            heading=-self.optDouble("angle",0.0).toFloat()
+            serverCondition=self.optDouble("condition",100.0).toFloat().coerceIn(0f,100f)
+            vehicle.setTransform(x*unit,(city.height-y)*unit,heading)
+            vehicle.setLinearVelocity(0f,0f)
+        }else{
+            player.setTransform(x*unit,(city.height-y)*unit,0f)
+            player.setLinearVelocity(0f,0f)
+        }
         antiCheat.reset()
+    }
+    private fun reconcileDriving(result:org.json.JSONObject){
+        val self=result.getJSONObject("self")
+        if(self.optString("scene")!="city")return
+        applyCityPosition(self)
+        if(driving){
+            fuel=result.optJSONObject("state")?.optJSONObject("fuel")?.optDouble(models[modelIndex],fuel.toDouble())?.toFloat()?.coerceIn(0f,100f) ?: fuel
+        }else speed=0f
     }
     private val roomCamera=OrthographicCamera()
     private fun renderVenuePreview(room:CityVenue,action:Boolean,radius:Float){
@@ -288,12 +309,22 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
         }
         previewRoom?.let { renderVenuePreview(it,action,radius);return }
         if(transition){action=false;selectModel=false;brake=true;direction.setZero();stick.setZero()}
-        if(ownedModel == null && selectModel && !modelHeld && !driving && player.position.dst(vehicle.position)<85f*unit) {
+        if(sync==null && ownedModel == null && selectModel && !modelHeld && !driving && player.position.dst(vehicle.position)<85f*unit) {
             modelIndex=(modelIndex+1)%models.size
             fuel=100f
         }
         modelHeld=selectModel
-        if(action && !actionHeld) {
+        if(action && !actionHeld && sync!=null && !transition){
+            val item=if(driving) "" else ownedModel
+            if(item!=null && (!driving || kotlin.math.abs(speed)<5f)){
+                val p=if(driving)vehicle.position else player.position
+                val x=(p.x/unit).toDouble();val y=(city.height-p.y/unit).toDouble()
+                val angle=if(driving)-heading.toDouble() else walkingAngle
+                val elapsed=drivingSeconds;drivingSeconds=0.0
+                val operation=ScmCitySync.operation("drive",item)
+                network({sync.move(x,y,angle,elapsed);sync.action(operation)}){result->reconcileDriving(result)}
+            }
+        }else if(action && !actionHeld && sync==null) {
             if(!driving && player.position.dst(vehicle.position)<85f*unit) {
                 driving=true
                 player.isActive=false
@@ -313,9 +344,9 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
         accumulator += Gdx.graphics.deltaTime.coerceIn(0f,0.1f)
         while (accumulator >= 1f/60f && !transition) {
             if(driving) {
-                val cap=if(fuel>0f) caps[modelIndex] else 24f
+                val cap=if(fuel>0f) caps[modelIndex]*(.2f+.8f*serverCondition/100f) else 24f
                 speed=drive.update(models[modelIndex],speed,cap,-stick.y,brake,fuel>0f,1f/60f)
-                if(kotlin.math.abs(speed)>1f) fuel=(fuel-100f/1200f/60f).coerceAtLeast(0f)
+                if(kotlin.math.abs(speed)>1f){fuel=(fuel-100f/1200f/60f).coerceAtLeast(0f);drivingSeconds=(drivingSeconds+1.0/60).coerceAtMost(12.0)}
                 heading-=stick.x*(speed/cap)*2.2f/60f
                 vehicle.setTransform(vehicle.position,heading)
                 vehicle.setLinearVelocity(kotlin.math.cos(heading)*speed*unit,kotlin.math.sin(heading)*speed*unit)
@@ -357,18 +388,17 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
                 return
             }
         }
-        if(sync!=null && !driving && !transition){
+        if(sync!=null && !transition){
             motionElapsed+=Gdx.graphics.deltaTime.coerceIn(0f,.1f)
             if(motionElapsed>=1f){
                 motionElapsed=0f
-                val x=(player.position.x/unit).toDouble()
-                val y=(city.height-player.position.y/unit).toDouble()
-                val angle=if(direction.len2()>0.001f) kotlin.math.atan2(-direction.y,direction.x).toDouble() else walkingAngle
-                walkingAngle=angle
-                network({sync.move(x,y,angle,0.0)}){result->
-                    val self=result.getJSONObject("self")
-                    if(self.optString("scene")=="city")applyCityPosition(self)
-                }
+                val p=if(driving)vehicle.position else player.position
+                val x=(p.x/unit).toDouble()
+                val y=(city.height-p.y/unit).toDouble()
+                val angle=if(driving)-heading.toDouble() else if(direction.len2()>0.001f) kotlin.math.atan2(-direction.y,direction.x).toDouble() else walkingAngle
+                if(!driving)walkingAngle=angle
+                val elapsed=drivingSeconds;drivingSeconds=0.0
+                network({sync.move(x,y,angle,elapsed)}){result->reconcileDriving(result)}
             }
         }
         saveElapsed += Gdx.graphics.deltaTime.coerceIn(0f,.1f)
@@ -397,7 +427,7 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
         val carFrame=vehicleFrames[modelIndex][((kotlin.math.round(-heading/(kotlin.math.PI.toFloat()/4f)).toInt()%8)+8)%8]
         val carWidth=70f*unit
         val carHeight=carWidth*carFrame.regionHeight/carFrame.regionWidth
-        batch.draw(carFrame,vehicle.position.x-carWidth/2,vehicle.position.y-carHeight/2,carWidth,carHeight)
+        if(sync==null || driving)batch.draw(carFrame,vehicle.position.x-carWidth/2,vehicle.position.y-carHeight/2,carWidth,carHeight)
         if(sync!=null){
             for(i in 0 until remoteCars.length()){
                 val car=remoteCars.optJSONObject(i) ?: continue
@@ -431,7 +461,7 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
         batch.projectionMatrix = hud.combined
         batch.begin()
         if(networkError)font.draw(batch,"Connection interrupted",20f,70f)
-        if(!driving) font.draw(batch,"LOCAL TEST: "+models[modelIndex],Gdx.graphics.width*.65f,Gdx.graphics.height*.12f)
+        if(!driving) font.draw(batch,(if(sync==null) "LOCAL TEST: " else "ONLINE: ")+(ownedModel ?: if(sync==null)models[modelIndex] else "WALK"),Gdx.graphics.width*.65f,Gdx.graphics.height*.12f)
         font.draw(batch,if(driving) "EXIT (stop first)" else "ENTER CAR",Gdx.graphics.width*.70f,Gdx.graphics.height*.30f)
         if(driving) font.draw(batch,"BRAKE  |  "+(kotlin.math.abs(speed)*.22f).toInt()+" km/h  "+drive.gearLabel+"  "+drive.rpm.toInt()+" rpm | Fuel "+fuel.toInt()+"%",Gdx.graphics.width*.65f,Gdx.graphics.height*.80f)
         if(entrance!=null && player.position.dst(vehicle.position)>=85f*unit) font.draw(batch,"ENTER "+entrance.venue,Gdx.graphics.width*.60f,Gdx.graphics.height*.12f)
