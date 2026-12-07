@@ -23,7 +23,7 @@ internal object GoldBackgroundDelivery {
     private const val ENABLED="enabled"
     @Volatile var running=false
         internal set
-    fun enabled(ctx:Context)=ctx.getSharedPreferences(PREFS,Context.MODE_PRIVATE).getBoolean(ENABLED,false)
+    fun enabled(ctx:Context)=ctx.getSharedPreferences(PREFS,Context.MODE_PRIVATE).getBoolean(ENABLED,true)
     fun setEnabled(ctx:Context,value:Boolean){
         ctx.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putBoolean(ENABLED,value).apply()
         if(value){
