@@ -139,7 +139,7 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
         val scene=venueScene
         if(scene!=null){
             if(!transition){
-                scene.update(stick.x,stick.y,Gdx.graphics.deltaTime)
+                if(!networkError)scene.update(stick.x,stick.y,Gdx.graphics.deltaTime)
                 previewPosition=scene.position
                 motionElapsed+=Gdx.graphics.deltaTime.coerceIn(0f,.1f)
                 if(motionElapsed>=1f && !action && retryDelay<=0f){
@@ -150,12 +150,12 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
                         previewPosition=scene.position
                     }
                 }
-                if(action && !actionHeld && room.nearExit(previewPosition)){
+                if(!networkError && action && !actionHeld && room.nearExit(previewPosition)){
                     network({scene.leave()}){result->
                         applyCityPosition(result.getJSONObject("self"))
                         previewRoom=null;venueScene=null
                     }
-                }else if(action && !actionHeld && scene.nearby()?.path!=null){
+                }else if(!networkError && action && !actionHeld && scene.nearby()?.path!=null){
                     network({scene.interact()}){result->
                         scene.reconcile(result)
                         previewPosition=scene.position
@@ -335,7 +335,7 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
         val entrance=if(!driving) city.entrances.filter{venues.containsKey(it.venue)}.minByOrNull {
             kotlin.math.hypot(player.position.x/unit-it.x,city.height-player.position.y/unit-it.y)
         }?.takeIf { kotlin.math.hypot(player.position.x/unit-it.x,city.height-player.position.y/unit-it.y)<145f } else null
-        if(previewRoom==null && action && !actionHeld && entrance!=null && player.position.dst(vehicle.position)>=85f*unit){
+        if(!networkError && !transition && previewRoom==null && action && !actionHeld && entrance!=null && player.position.dst(vehicle.position)>=85f*unit){
             val room=venues.getValue(entrance.venue)
             if(sync!=null){
                 val scene=ScmCityVenueScene(room,ScmCityVenueRenderer(shapes),sync)
@@ -349,7 +349,7 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
             actionHeld=true
         }
         previewRoom?.let { renderVenuePreview(it,action,radius);return }
-        if(transition){action=false;selectModel=false;brake=true;direction.setZero();stick.setZero()}
+        if(transition || networkError){action=false;selectModel=false;brake=true;direction.setZero();stick.setZero()}
         if(sync==null && ownedModel == null && selectModel && !modelHeld && !driving && player.position.dst(vehicle.position)<85f*unit) {
             modelIndex=(modelIndex+1)%models.size
             fuel=100f
@@ -383,7 +383,7 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
         if(!driving) player.linearVelocity = direction
         if(transition){player.setLinearVelocity(0f,0f);vehicle.setLinearVelocity(0f,0f)}
         accumulator += Gdx.graphics.deltaTime.coerceIn(0f,0.1f)
-        while (accumulator >= 1f/60f && !transition) {
+        while (accumulator >= 1f/60f && !transition && !networkError) {
             if(driving) {
                 val cap=if(fuel>0f) caps[modelIndex]*(.2f+.8f*serverCondition/100f) else 24f
                 speed=drive.update(models[modelIndex],speed,cap,-stick.y,brake,fuel>0f,1f/60f)
@@ -406,7 +406,7 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
             if (x != p.x || y != p.y) player.setTransform(x,y,0f)
             accumulator -= 1f/60f
         }
-        if(transition)accumulator=0f
+        if(transition || networkError)accumulator=0f
         integrityElapsed += Gdx.graphics.deltaTime.coerceIn(0f,.1f)
         if(integrityElapsed>=.5f) {
             integrityElapsed=0f
@@ -555,7 +555,7 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
     }
 
     private fun persist() {
-        if(integrityBlocked || ownedModel!=null || !::vehicle.isInitialized) return
+        if(integrityBlocked || sync!=null || ownedModel!=null || !::vehicle.isInitialized) return
         runCatching { save?.write(vehicle.position.x/unit,city.height-vehicle.position.y/unit,heading,models[modelIndex],fuel) }
     }
     override fun pause() { persist(); pointer=-1; stick.setZero(); antiCheat.reset() }
