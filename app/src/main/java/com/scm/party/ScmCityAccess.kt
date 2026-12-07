@@ -59,7 +59,7 @@ private suspend fun cityAccess(token: String, mode: String? = null): JSONObject 
         }
     }
     ScmOutline({ scope.launch { load() } }, Modifier.fillMaxWidth(), !busy) { Text("Обновить") }
-    if (manage && current?.optBoolean("can_manage") == true) { ScmCityTesters(token); ScmCityIntegrityPanel(token) }
+    if (manage && current?.optBoolean("can_manage") == true) { ScmCityTesters(token); ScmCityIntegrityPanel(token); ScmCityBlocksPanel(token) }
     if (!manage && current?.optBoolean("allowed") == true) ScmCityGarage(token)
 }
 
@@ -128,5 +128,47 @@ private suspend fun cityAccess(token: String, mode: String? = null): JSONObject 
         Text("ID "+event.optLong("uid")+" · "+date)
         Text(event.optString("code"),style=MaterialTheme.typography.bodySmall)
         HorizontalDivider()
+    }
+}
+
+@Composable private fun ScmCityBlocksPanel(token:String){
+    var uid by remember(token){mutableStateOf("")}
+    var reason by remember(token){mutableStateOf("")}
+    var rows by remember(token){mutableStateOf<List<JSONObject>>(emptyList())}
+    var busy by remember(token){mutableStateOf(false)}
+    var error by remember(token){mutableStateOf("")}
+    var pending by remember(token){mutableStateOf<Boolean?>(null)}
+    val scope=rememberCoroutineScope()
+    suspend fun refresh(blocked:Boolean?=null){
+        busy=true;error=""
+        try{
+            val body=blocked?.let{JSONObject().put("uid",uid.toLong()).put("blocked",it).put("reason",reason.trim())}
+            val data=request("/api/city/blocks",token,blocked!=null,body).getJSONArray("blocks")
+            rows=(0 until data.length()).map{data.getJSONObject(it)}
+            if(blocked!=null)reason=""
+        }catch(e:CancellationException){throw e}
+        catch(e:Exception){error="Не удалось выполнить операцию"}
+        finally{busy=false}
+    }
+    LaunchedEffect(token){refresh()}
+    ScmSection("Блокировки SCM City","Только игровой доступ")
+    OutlinedTextField(uid,{uid=it.filter{c->c.isDigit()}.take(19)},label={Text("ID игрока")},modifier=Modifier.fillMaxWidth())
+    OutlinedTextField(reason,{reason=it.take(300)},label={Text("Причина решения")},modifier=Modifier.fillMaxWidth())
+    val valid=!busy && (uid.toLongOrNull()?:0)>0 && reason.isNotBlank()
+    Row{
+        TextButton(enabled=valid,onClick={pending=true}){Text("Заблокировать")}
+        TextButton(enabled=valid,onClick={pending=false}){Text("Разблокировать")}
+    }
+    pending?.let{blocked->
+        AlertDialog(onDismissRequest={pending=null},title={Text(if(blocked)"Заблокировать игрока?" else "Разблокировать игрока?")},
+            text={Text("ID "+uid+" · "+reason)},confirmButton={TextButton(onClick={pending=null;scope.launch{refresh(blocked)}}){Text("Подтвердить")}},
+            dismissButton={TextButton(onClick={pending=null}){Text("Отмена")}})
+    }
+    if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+    if(error.isNotBlank())ScmBanner(error,true)
+    ScmOutline({scope.launch{refresh()}},Modifier.fillMaxWidth(),!busy){Text("Обновить блокировки")}
+    for(row in rows){
+        Text("ID "+row.optLong("uid")+" · "+row.optString("reason"))
+        TextButton(onClick={uid=row.optLong("uid").toString();reason=""},enabled=!busy){Text("Выбрать")}
     }
 }
