@@ -12,8 +12,22 @@ class ScmCityActivity : AndroidApplication() {
         super.onCreate(savedInstanceState)
         val token = TokenVault(this).read()
         if (token == null) { finish(); return }
+        val status=android.widget.TextView(this).apply {
+            text="SCM Anti-Cheat\nПроверка безопасности..."
+            gravity=android.view.Gravity.CENTER
+            textSize=22f
+            setTextColor(0xffe6c578.toInt())
+            setBackgroundColor(0xff102d25.toInt())
+        }
+        setContentView(status)
         scope.launch {
             try {
+                val findings=withContext(Dispatchers.IO){
+                    cityInstrumentationSignals()+listOfNotNull(
+                        if(android.os.Debug.isDebuggerConnected() || android.os.Debug.waitingForDebugger())
+                            ScmCityAntiCheat.Finding("debugger_present",false) else null)
+                }
+                status.text="SCM Anti-Cheat\nПроверка аккаунта и доступа..."
                 val access = request("/api/city/access", token)
                 if (!access.optBoolean("allowed")) { finish(); return@launch }
                 val catalog = request("/api/city/catalog", token)
@@ -23,6 +37,10 @@ class ScmCityActivity : AndroidApplication() {
                 val snapshot = request("/api/city/state",token)
                 val uid = snapshot.getJSONObject("self").getLong("uid")
                 require(uid>0)
+                val integrity=ScmCityIntegrityLog(applicationContext,uid)
+                withContext(Dispatchers.IO){findings.forEach{integrity.append(it)}}
+                require(findings.none{it.severe})
+                status.text="SCM Anti-Cheat\nЗагрузка игрового мира..."
                 var fuel = 100f
                 if (model != null) {
                     val state = snapshot.getJSONObject("state")
@@ -32,7 +50,7 @@ class ScmCityActivity : AndroidApplication() {
                     fuel = (state.optJSONObject("fuel")?.optDouble(model,100.0) ?: 100.0).toFloat()
                 }
                 if (isFinishing || isDestroyed) return@launch
-                initialize(ScmCityEngine(geometry,model,fuel,ScmCitySave(applicationContext,uid),ScmCityIntegrityLog(applicationContext,uid),venues), AndroidApplicationConfiguration().apply {
+                initialize(ScmCityEngine(geometry,model,fuel,ScmCitySave(applicationContext,uid),integrity,venues), AndroidApplicationConfiguration().apply {
                     useImmersiveMode = true
                     useAccelerometer = false
                     useCompass = false
