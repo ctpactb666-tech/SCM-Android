@@ -44,7 +44,10 @@ private suspend fun cityAccess(token: String, mode: String? = null): JSONObject 
     val current = status
     if (current != null) {
         Text(if (current.optBoolean("allowed")) "Доступ разрешён. Игровой движок ещё не готов." else "В разработке")
-        if (!manage && current.optBoolean("allowed")) ScmCityMapPreview(token)
+        if (!manage && current.optBoolean("allowed")) {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            ScmButton({ context.startActivity(android.content.Intent(context, ScmCityActivity::class.java)) }, Modifier.fillMaxWidth()) { Text("Запустить альфа-тест") }
+        }
         if (manage && current.optBoolean("can_manage")) {
             for ((mode, label) in listOf("off" to "Выключено", "admins" to "Администраторы", "all" to "Все пользователи")) {
                 Row(Modifier.fillMaxWidth().padding(4.dp)) {
