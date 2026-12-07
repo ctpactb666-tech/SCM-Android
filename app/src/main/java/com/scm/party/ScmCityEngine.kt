@@ -25,6 +25,11 @@ internal class ScmCityEngine(private val city: CityGeometry): ApplicationAdapter
     private lateinit var vehicleFrames: Array<Array<TextureRegion>>
     private lateinit var font: com.badlogic.gdx.graphics.g2d.BitmapFont
     private val drive = ScmCityDrive()
+    private val models = listOf("compact","sedan","sport","g_class","gt_r","hyper")
+    private val caps = floatArrayOf(230f,280f,340f,245f,370f,400f)
+    private var modelIndex = 1
+    private var fuel = 100f
+    private var modelHeld = false
     private var driving = false
     private var speed = 0f
     private var heading = 0f
@@ -111,9 +116,15 @@ internal class ScmCityEngine(private val city: CityGeometry): ApplicationAdapter
         }
         var action = false
         var brake = false
+        var selectModel = false
         for (i in 0..9) if (Gdx.input.isTouched(i) && i != pointer && Gdx.input.getX(i)>Gdx.graphics.width*.65f) {
-            if(Gdx.input.getY(i)<Gdx.graphics.height*.55f) action=true else brake=true
+            if(Gdx.input.getY(i)<Gdx.graphics.height*.18f) selectModel=true else if(Gdx.input.getY(i)<Gdx.graphics.height*.55f) action=true else brake=true
         }
+        if(selectModel && !modelHeld && !driving && player.position.dst(vehicle.position)<85f*unit) {
+            modelIndex=(modelIndex+1)%models.size
+            fuel=100f
+        }
+        modelHeld=selectModel
         if(action && !actionHeld) {
             if(!driving && player.position.dst(vehicle.position)<85f*unit) {
                 driving=true
@@ -133,8 +144,10 @@ internal class ScmCityEngine(private val city: CityGeometry): ApplicationAdapter
         accumulator += Gdx.graphics.deltaTime.coerceIn(0f,0.1f)
         while (accumulator >= 1f/60f) {
             if(driving) {
-                speed=drive.update("sedan",speed,220f,-stick.y,brake,true,1f/60f)
-                heading-=stick.x*(speed/220f)*2.2f/60f
+                val cap=if(fuel>0f) caps[modelIndex] else 24f
+                speed=drive.update(models[modelIndex],speed,cap,-stick.y,brake,fuel>0f,1f/60f)
+                if(kotlin.math.abs(speed)>1f) fuel=(fuel-100f/1200f/60f).coerceAtLeast(0f)
+                heading-=stick.x*(speed/cap)*2.2f/60f
                 vehicle.setTransform(vehicle.position,heading)
                 vehicle.setLinearVelocity(kotlin.math.cos(heading)*speed*unit,kotlin.math.sin(heading)*speed*unit)
             }
@@ -173,7 +186,7 @@ internal class ScmCityEngine(private val city: CityGeometry): ApplicationAdapter
         batch.begin()
         val bob = if (direction.len2()>0.001f) kotlin.math.sin(gait*2f)*1.5f*unit else 0f
         if(!driving) batch.draw(frame,player.position.x-width/2,player.position.y-4f*unit+bob,width,height)
-        val carFrame=vehicleFrames[1][((kotlin.math.round(-heading/(kotlin.math.PI.toFloat()/4f)).toInt()%8)+8)%8]
+        val carFrame=vehicleFrames[modelIndex][((kotlin.math.round(-heading/(kotlin.math.PI.toFloat()/4f)).toInt()%8)+8)%8]
         val carWidth=70f*unit
         val carHeight=carWidth*carFrame.regionHeight/carFrame.regionWidth
         batch.draw(carFrame,vehicle.position.x-carWidth/2,vehicle.position.y-carHeight/2,carWidth,carHeight)
@@ -189,8 +202,9 @@ internal class ScmCityEngine(private val city: CityGeometry): ApplicationAdapter
         shapes.end()
         batch.projectionMatrix = hud.combined
         batch.begin()
+        if(!driving) font.draw(batch,"TEST MODEL: "+models[modelIndex],Gdx.graphics.width*.65f,Gdx.graphics.height*.12f)
         font.draw(batch,if(driving) "EXIT (stop first)" else "ENTER CAR",Gdx.graphics.width*.70f,Gdx.graphics.height*.30f)
-        if(driving) font.draw(batch,"BRAKE  |  "+(kotlin.math.abs(speed)*.22f).toInt()+" km/h  "+drive.gearLabel+"  "+drive.rpm.toInt()+" rpm",Gdx.graphics.width*.65f,Gdx.graphics.height*.80f)
+        if(driving) font.draw(batch,"BRAKE  |  "+(kotlin.math.abs(speed)*.22f).toInt()+" km/h  "+drive.gearLabel+"  "+drive.rpm.toInt()+" rpm | Fuel "+fuel.toInt()+"%",Gdx.graphics.width*.65f,Gdx.graphics.height*.80f)
         batch.end()
     }
 
