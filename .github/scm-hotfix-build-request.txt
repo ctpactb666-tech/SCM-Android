@@ -16,3 +16,5 @@ Build 165: direct overlay launch, two-stage close and background delivery defaul
 Build 166: retain enabled background fallback alongside FCM.
 
 Build 167: circular SCM logo floating overlay and full panel collapse.
+
+Build 168: floating logo settings, grouped roster and two-finger resize.
