@@ -54,6 +54,19 @@ class ScmCityActivity : AndroidApplication() {
                 require(uid>0)
                 val integrity=ScmCityIntegrityLog(applicationContext,uid)
                 withContext(Dispatchers.IO){findings.forEach{integrity.append(it)}}
+                scope.launch {
+                    var retryDelay=1000L
+                    while(isActive) {
+                        try {
+                            integrity.upload(token)
+                            retryDelay=15000L
+                        } catch(e:CancellationException) { throw e }
+                        catch(e:Exception) {
+                            retryDelay=(retryDelay*2).coerceIn(2000L,60000L)
+                        }
+                        delay(retryDelay)
+                    }
+                }
                 if(findings.any{it.severe}){
                     status.text="SCM Anti-Cheat\nПроверка безопасности не пройдена"
                     progress.visibility=android.view.View.GONE
