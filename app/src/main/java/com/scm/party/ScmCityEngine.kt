@@ -44,6 +44,10 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
     private val direction = Vector2()
     private var accumulator = 0f
     private var saveElapsed = 0f
+    private val antiCheat = ScmCityAntiCheat()
+    private var integrityElapsed = 0f
+    private var integrityBlocked = false
+    private val reportedFindings = mutableSetOf<String>()
     private val unit = 0.02f
 
     override fun create() {
@@ -102,6 +106,16 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
     override fun resize(width: Int,height: Int) { viewport.update(width,height); hud.setToOrtho(true,width.toFloat(),height.toFloat()); pointer = -1 }
 
     override fun render() {
+        if(integrityBlocked) {
+            Gdx.gl.glClearColor(.12f,.04f,.04f,1f)
+            Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT)
+            Gdx.gl.glViewport(0,0,Gdx.graphics.width,Gdx.graphics.height)
+            batch.projectionMatrix=hud.combined
+            batch.begin()
+            font.draw(batch,"Integrity check failed. Return to SCM Party.",20f,50f)
+            batch.end()
+            return
+        }
         direction.setZero()
         if (pointer >= 0 && !Gdx.input.isTouched(pointer)) pointer = -1
         if (pointer < 0) {
@@ -176,6 +190,23 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
             if (x != p.x || y != p.y) player.setTransform(x,y,0f)
             accumulator -= 1f/60f
         }
+        integrityElapsed += Gdx.graphics.deltaTime.coerceIn(0f,.1f)
+        if(integrityElapsed>=.5f) {
+            integrityElapsed=0f
+            val p=if(driving) vehicle.position else player.position
+            val cap=if(driving) (if(fuel>0f) caps[modelIndex] else 24f) else 55f
+            val findings=antiCheat.inspect(p.x/unit,city.height-p.y/unit,if(driving) speed else 0f,fuel,cap,city.width,city.height)
+            findings.forEach {
+                if(reportedFindings.add(it.code)) Gdx.app.error("SCM-City-Integrity",it.code)
+            }
+            // Bounds violations stop this local session; they are not proof of account abuse.
+            if(findings.any { it.severe }) {
+                integrityBlocked=true
+                player.setLinearVelocity(0f,0f)
+                vehicle.setLinearVelocity(0f,0f)
+                return
+            }
+        }
         saveElapsed += Gdx.graphics.deltaTime.coerceIn(0f,.1f)
         if(saveElapsed>=15f){saveElapsed=0f;persist()}
         gait += previous.dst(player.position)/unit/7f
@@ -222,9 +253,10 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
     }
 
     private fun persist() {
-        if(ownedModel!=null || !::vehicle.isInitialized) return
+        if(integrityBlocked || ownedModel!=null || !::vehicle.isInitialized) return
         runCatching { save?.write(vehicle.position.x/unit,city.height-vehicle.position.y/unit,heading,models[modelIndex],fuel) }
     }
-    override fun pause() { persist(); pointer=-1; stick.setZero() }
+    override fun pause() { persist(); pointer=-1; stick.setZero(); antiCheat.reset() }
+    override fun resume() { antiCheat.reset() }
     override fun dispose() { font.dispose(); vehicleTexture.dispose(); batch.dispose(); character.dispose(); shapes.dispose(); world.dispose() }
 }
