@@ -50,6 +50,26 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
     private val reportedFindings = mutableSetOf<String>()
     private val unit = 0.02f
 
+    private fun loadCityTexture(path:String):Texture {
+        val bitmap=Gdx.files.internal(path).read().use {
+            android.graphics.BitmapFactory.decodeStream(it)
+        } ?: error("Cannot decode City asset: $path")
+        try {
+            val pixels=IntArray(bitmap.width*bitmap.height)
+            bitmap.getPixels(pixels,0,bitmap.width,0,0,bitmap.width,bitmap.height)
+            val pixmap=com.badlogic.gdx.graphics.Pixmap(bitmap.width,bitmap.height,com.badlogic.gdx.graphics.Pixmap.Format.RGBA8888)
+            try {
+                val buffer=pixmap.pixels
+                for(p in pixels){
+                    buffer.put((p shr 16).toByte());buffer.put((p shr 8).toByte())
+                    buffer.put(p.toByte());buffer.put((p ushr 24).toByte())
+                }
+                buffer.rewind()
+                return Texture(pixmap)
+            } finally { pixmap.dispose() }
+        } finally { bitmap.recycle() }
+    }
+
     override fun create() {
         cityInstrumentationSignals().forEach { finding ->
             runCatching { integrityLog?.append(finding) }
@@ -58,7 +78,7 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
         world = World(Vector2.Zero, true)
         shapes = ShapeRenderer()
         batch = SpriteBatch()
-        character = Texture(Gdx.files.internal("city_art/characters-v27.webp"))
+        character = loadCityTexture("city_art/characters-v27.webp")
         character.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear)
         frames = TextureRegion.split(character, character.width/4, character.height/2)
         viewport = FitViewport(24f, 16f, OrthographicCamera())
@@ -81,7 +101,7 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
         circle.radius = 8f*unit
         player.createFixture(circle,1f)
         circle.dispose()
-        vehicleTexture = Texture(Gdx.files.internal("city_art/vehicles-v27.webp"))
+        vehicleTexture = loadCityTexture("city_art/vehicles-v27.webp")
         vehicleTexture.setFilter(Texture.TextureFilter.Linear,Texture.TextureFilter.Linear)
         vehicleFrames = TextureRegion.split(vehicleTexture,vehicleTexture.width/8,vehicleTexture.height/6)
         font = com.badlogic.gdx.graphics.g2d.BitmapFont()
