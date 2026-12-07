@@ -12,7 +12,7 @@ import com.badlogic.gdx.math.Vector2
 import com.badlogic.gdx.physics.box2d.*
 import com.badlogic.gdx.utils.viewport.FitViewport
 
-internal class ScmCityEngine(private val city: CityGeometry): ApplicationAdapter() {
+internal class ScmCityEngine(private val city: CityGeometry, private val ownedModel: String? = null, private val initialFuel: Float = 100f): ApplicationAdapter() {
     private lateinit var world: World
     private lateinit var player: Body
     private lateinit var shapes: ShapeRenderer
@@ -27,8 +27,8 @@ internal class ScmCityEngine(private val city: CityGeometry): ApplicationAdapter
     private val drive = ScmCityDrive()
     private val models = listOf("compact","sedan","sport","g_class","gt_r","hyper")
     private val caps = floatArrayOf(230f,280f,340f,245f,370f,400f)
-    private var modelIndex = 1
-    private var fuel = 100f
+    private var modelIndex = models.indexOf(ownedModel).takeIf { it >= 0 } ?: 1
+    private var fuel = initialFuel.coerceIn(0f,100f)
     private var modelHeld = false
     private var driving = false
     private var speed = 0f
@@ -120,7 +120,7 @@ internal class ScmCityEngine(private val city: CityGeometry): ApplicationAdapter
         for (i in 0..9) if (Gdx.input.isTouched(i) && i != pointer && Gdx.input.getX(i)>Gdx.graphics.width*.65f) {
             if(Gdx.input.getY(i)<Gdx.graphics.height*.18f) selectModel=true else if(Gdx.input.getY(i)<Gdx.graphics.height*.55f) action=true else brake=true
         }
-        if(selectModel && !modelHeld && !driving && player.position.dst(vehicle.position)<85f*unit) {
+        if(ownedModel == null && selectModel && !modelHeld && !driving && player.position.dst(vehicle.position)<85f*unit) {
             modelIndex=(modelIndex+1)%models.size
             fuel=100f
         }
@@ -202,7 +202,7 @@ internal class ScmCityEngine(private val city: CityGeometry): ApplicationAdapter
         shapes.end()
         batch.projectionMatrix = hud.combined
         batch.begin()
-        if(!driving) font.draw(batch,"TEST MODEL: "+models[modelIndex],Gdx.graphics.width*.65f,Gdx.graphics.height*.12f)
+        if(!driving) font.draw(batch,"LOCAL TEST: "+models[modelIndex],Gdx.graphics.width*.65f,Gdx.graphics.height*.12f)
         font.draw(batch,if(driving) "EXIT (stop first)" else "ENTER CAR",Gdx.graphics.width*.70f,Gdx.graphics.height*.30f)
         if(driving) font.draw(batch,"BRAKE  |  "+(kotlin.math.abs(speed)*.22f).toInt()+" km/h  "+drive.gearLabel+"  "+drive.rpm.toInt()+" rpm | Fuel "+fuel.toInt()+"%",Gdx.graphics.width*.65f,Gdx.graphics.height*.80f)
         batch.end()
