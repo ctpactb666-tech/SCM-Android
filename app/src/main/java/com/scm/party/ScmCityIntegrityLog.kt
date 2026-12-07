@@ -55,6 +55,24 @@ internal class ScmCityIntegrityLog(context:Context,private val uid:Long) {
             .put("severe",finding.severe).put("time",System.currentTimeMillis()))
         write(rows)
     }
+    private val uploadLock=kotlinx.coroutines.sync.Mutex()
+    suspend fun upload(token:String) {
+        uploadLock.lock()
+        try {
+            val rows=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){read()}
+            val batch=JSONArray()
+            val sent=mutableSetOf<String>()
+            for(i in 0 until minOf(50,rows.length())){
+                val event=rows.getJSONObject(i)
+                batch.put(event);sent.add(event.getString("id"))
+            }
+            if(sent.isEmpty())return
+            val response=request("/api/city/integrity",token,true,JSONObject().put("events",batch))
+            val ack=response.getJSONArray("ack")
+            val confirmed=(0 until ack.length()).map{ack.getString(it)}.toSet().intersect(sent)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){acknowledge(confirmed)}
+        } finally {uploadLock.unlock()}
+    }
     @Synchronized fun acknowledge(ids:Set<String>){
         val old=read();val rows=JSONArray()
         for(i in 0 until old.length()) if(old.getJSONObject(i).optString("id") !in ids) rows.put(old.getJSONObject(i))
