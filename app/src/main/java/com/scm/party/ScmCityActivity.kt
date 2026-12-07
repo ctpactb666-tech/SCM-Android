@@ -30,7 +30,7 @@ class ScmCityActivity : AndroidApplication() {
                     fuel = (state.optJSONObject("fuel")?.optDouble(model,100.0) ?: 100.0).toFloat()
                 }
                 if (isFinishing || isDestroyed) return@launch
-                initialize(ScmCityEngine(geometry,model,fuel,ScmCitySave(applicationContext,uid)), AndroidApplicationConfiguration().apply {
+                initialize(ScmCityEngine(geometry,model,fuel,ScmCitySave(applicationContext,uid),ScmCityIntegrityLog(applicationContext,uid)), AndroidApplicationConfiguration().apply {
                     useImmersiveMode = true
                     useAccelerometer = false
                     useCompass = false
