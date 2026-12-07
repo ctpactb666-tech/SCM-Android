@@ -453,6 +453,43 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
         viewport.apply()
         shapes.projectionMatrix = viewport.camera.combined
         shapes.begin(ShapeRenderer.ShapeType.Filled)
+        fun groundRect(x:Float,y:Float,w:Float,h:Float) {
+            shapes.rect(x*unit,(city.height-y-h)*unit,w*unit,h*unit)
+        }
+        shapes.setColor(.714f,.741f,.643f,1f)
+        groundRect(0f,0f,city.width,city.height)
+        for(pad in listOf(16f,0f)) {
+            for(r in city.roads) {
+                val horizontal=r.y1==r.y2
+                val half=r.half+pad
+                if(pad>0f) shapes.setColor(.702f,.694f,.635f,1f)
+                else if(r.kind=="driveway") shapes.setColor(.478f,.522f,.506f,1f)
+                else shapes.setColor(.302f,.357f,.376f,1f)
+                groundRect(minOf(r.x1,r.x2)-if(horizontal) 0f else half,
+                    minOf(r.y1,r.y2)-if(horizontal) half else 0f,
+                    if(horizontal) kotlin.math.abs(r.x2-r.x1) else half*2,
+                    if(horizontal) half*2 else kotlin.math.abs(r.y2-r.y1))
+            }
+        }
+        shapes.setColor(.894f,.875f,.776f,1f)
+        for(r in city.roads.filter { it.kind=="street" }) {
+            val horizontal=r.y1==r.y2
+            val lo=if(horizontal) minOf(r.x1,r.x2) else minOf(r.y1,r.y2)
+            val hi=if(horizontal) maxOf(r.x1,r.x2) else maxOf(r.y1,r.y2)
+            var t=kotlin.math.ceil(lo/64f)*64f
+            while(t+30f<hi) {
+                val crossing=city.roads.any { o ->
+                    if(horizontal && o.x1==o.x2) t+30f>=o.x1-o.half-8f && t<=o.x1+o.half+8f && r.y1 in minOf(o.y1,o.y2)..maxOf(o.y1,o.y2)
+                    else if(!horizontal && o.y1==o.y2) t+30f>=o.y1-o.half-8f && t<=o.y1+o.half+8f && r.x1 in minOf(o.x1,o.x2)..maxOf(o.x1,o.x2)
+                    else false
+                }
+                if(!crossing) {
+                    if(horizontal) groundRect(t,r.y1-1f,30f,2f)
+                    else groundRect(r.x1-1f,t,2f,30f)
+                }
+                t+=64f
+            }
+        }
         for (p in city.plots) {
             shapes.setColor(((p.color shr 16) and 255).toFloat()/255f,((p.color shr 8) and 255).toFloat()/255f,(p.color and 255).toFloat()/255f,1f)
             shapes.rect(p.x*unit,(city.height-p.y-p.h)*unit,p.w*unit,p.h*unit)
