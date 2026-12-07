@@ -256,17 +256,15 @@ internal class ScmDynamicOverlay:Service(){
     }
     private fun metrics():Pair<Int,Int>{val b=safeBounds();return b.width().coerceAtLeast(1) to b.height().coerceAtLeast(1)}
     private inner class DockTab:View(this@ScmDynamicOverlay){
-        private val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=gold;textAlign=Paint.Align.CENTER;typeface=Typeface.create("sans-serif-medium",Typeface.BOLD)}
-        private val crown=ContextCompat.getDrawable(this@ScmDynamicOverlay,R.drawable.ic_scm_crown)?.mutate()?.apply{setTint(gold)}
+        private val logo=ContextCompat.getDrawable(this@ScmDynamicOverlay,R.drawable.scm_logo)?.mutate()
         override fun onDraw(canvas:Canvas){
             super.onDraw(canvas)
+            val radius=minOf(width,height)/2f
+            val clip=android.graphics.Path().apply{addCircle(width/2f,height/2f,radius,android.graphics.Path.Direction.CW)}
             canvas.save()
-            canvas.translate(width/2f,height/2f)
-            val crownSize=dp(21)
-            crown?.setBounds(-crownSize/2,-dp(21),crownSize/2,0)
-            crown?.draw(canvas)
-            paint.textSize=dp(13).toFloat();paint.style=Paint.Style.FILL
-            canvas.drawText("SCM",0f,dp(15).toFloat(),paint)
+            canvas.clipPath(clip)
+            logo?.setBounds(0,0,width,height)
+            logo?.draw(canvas)
             canvas.restore()
         }
     }
@@ -328,7 +326,7 @@ internal class ScmDynamicOverlay:Service(){
         if(hiding||!valid()||actor<=0)return
         viewportSignature=safeBounds().toString()+":"+resources.displayMetrics.densityDpi+":"+resources.configuration.fontScale
         if(handle==null){
-            handle=DockTab().apply{background=dockShape();contentDescription="Развернуть или переместить оверлей SCM"}
+            handle=DockTab().apply{alpha=.75f;contentDescription="Развернуть или переместить оверлей SCM"}
             handleParams=layoutParams(dp(52),dp(52));dockHandle();add(handle!!,handleParams!!)
             var sx=0f;var sy=0f;var moving=false
             handle!!.setOnTouchListener{v,e->when(e.actionMasked){
@@ -353,9 +351,9 @@ internal class ScmDynamicOverlay:Service(){
     }
     private fun dockHandle(){
         val p=handleParams?:return;val(w,h)=metrics()
-        val d=dp(52).coerceAtMost(minOf(w,h))
+        val d=dp(48).coerceAtMost(minOf(w,h))
         p.x=(w*bubbleX-d/2).toInt().coerceIn(0,w-d);p.y=(h*bubbleY-d/2).toInt().coerceIn(0,h-d);p.width=d;p.height=d
-        handle?.apply{background=dockShape();invalidate()};place(handle,p)
+        handle?.apply{alpha=if(expanded)1f else .75f;invalidate()};place(handle,p)
     }
     private fun placePtt(){
         val p=pttParams?:return;val(w,h)=metrics()
@@ -417,7 +415,7 @@ internal class ScmDynamicOverlay:Service(){
         if(!valid()||panel!=null)return
         closingPanel?.let{it.animate().cancel();runCatching{wm.removeViewImmediate(it)}};closingPanel=null
         val root=column().apply{background=panelBackground();setPadding(dp(9),dp(9),dp(9),dp(9));clipChildren=true;clipToPadding=true}
-        panelRevision++;panel=root;expanded=true;dockOnly=compactDock&&edge in listOf("top","bottom");removeBadge();handle?.invalidate();panelParams=layoutParams(dp(300),dp(350),staff&&tab=="chat");positionPanel();render();add(root,panelParams!!)
+        panelRevision++;panel=root;expanded=true;dockOnly=false;removeBadge();handle?.invalidate();panelParams=layoutParams(dp(300),dp(350),staff&&tab=="chat");positionPanel();render();add(root,panelParams!!)
         root.translationX=when(edge){"left"->-dp(40).toFloat();"right"->dp(40).toFloat();else->0f};root.translationY=when(edge){"top"->-dp(40).toFloat();"bottom"->dp(40).toFloat();else->0f}
         root.alpha=0f;root.animate().alpha(1f).translationX(0f).translationY(0f).setDuration(180).start()
         if(!dockOnly)scope.launch{loadData(waitForLock=true)}
