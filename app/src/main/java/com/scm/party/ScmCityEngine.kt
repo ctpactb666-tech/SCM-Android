@@ -40,6 +40,7 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
     private var walkingAngle=0.0
     private var drivingSeconds=0.0
     private var serverCondition=100f
+    private val networkObstacles=mutableListOf<Body>()
     private var pointer = -1
     private val anchor = Vector2()
     private val stick = Vector2()
@@ -99,10 +100,29 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
         }
         antiCheat.reset()
     }
+    private fun rebuildNetworkObstacles(){
+        networkObstacles.forEach{world.destroyBody(it)}
+        networkObstacles.clear()
+        if(sync==null)return
+        val hidden=worldState.optJSONArray("hidden_cars") ?: org.json.JSONArray()
+        for(group in listOf(remoteCars,traffic)){
+            for(i in 0 until group.length()){
+                val car=group.optJSONObject(i) ?: continue
+                if((0 until hidden.length()).any{j->val h=hidden.optJSONObject(j);h!=null && h.optLong("owner")==car.optLong("owner") && h.optString("item")==car.optString("item")})continue
+                val x=car.optDouble("x").toFloat();val y=car.optDouble("y").toFloat();val angle=car.optDouble("angle",0.0).toFloat()
+                if(!x.isFinite() || !y.isFinite() || !angle.isFinite() || x !in 0f..city.width || y !in 0f..city.height)continue
+                val body=world.createBody(BodyDef().apply{position.set(x*unit,(city.height-y)*unit);this.angle=-angle})
+                val shape=PolygonShape();shape.setAsBox(28f*unit,14f*unit)
+                body.createFixture(shape,0f);shape.dispose();networkObstacles.add(body)
+            }
+        }
+    }
     private fun reconcileDriving(result:org.json.JSONObject){
         val self=result.getJSONObject("self")
         if(self.optString("scene")!="city")return
         applyCityPosition(self)
+        vehicle.isActive=sync==null || driving
+        rebuildNetworkObstacles()
         if(driving){
             fuel=result.optJSONObject("state")?.optJSONObject("fuel")?.optDouble(models[modelIndex],fuel.toDouble())?.toFloat()?.coerceIn(0f,100f) ?: fuel
         }else speed=0f
@@ -233,6 +253,7 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
         carShape.setAsBox(28f*unit,14f*unit)
         vehicle.createFixture(carShape,2f)
         carShape.dispose()
+        vehicle.isActive=sync==null
         if(sync==null && ownedModel==null) save?.read()?.let { data ->
             val x=data.getDouble("x").toFloat(); val y=data.getDouble("y").toFloat()
             if(x in 40f..(city.width-40f) && y in 40f..(city.height-40f) && city.plots.none { it.solid && x in (it.x-40f)..(it.x+it.w+40f) && y in (it.y-40f)..(it.y+it.h+40f) }) {
