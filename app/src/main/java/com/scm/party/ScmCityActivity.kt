@@ -83,6 +83,20 @@ class ScmCityActivity : AndroidApplication() {
                     fuel = (state.optJSONObject("fuel")?.optDouble(model,100.0) ?: 100.0).toFloat()
                 }
                 if (isFinishing || isDestroyed) return@launch
+                scope.launch {
+                    while(isActive){
+                        delay(15000)
+                        try{
+                            val accessNow=request("/api/city/access",token)
+                            if(!accessNow.optBoolean("allowed")){
+                                Toast.makeText(this@ScmCityActivity,"Доступ к SCM City отозван",Toast.LENGTH_LONG).show()
+                                finish()
+                                break
+                            }
+                        }catch(e:CancellationException){throw e}
+                        catch(e:Exception){ /* transport failure is not a ban */ }
+                    }
+                }
                 progress.progress=100
                 initialize(ScmCityEngine(geometry,model,fuel,ScmCitySave(applicationContext,uid),integrity,venues), AndroidApplicationConfiguration().apply {
                     useImmersiveMode = true
