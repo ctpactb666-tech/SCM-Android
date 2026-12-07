@@ -2,3 +2,5 @@ SCM Android transition build — 2026-12-07
 Build signed APK using permanent certificate.
 Delivery: GitHub Actions artifact only; no Bothost upload or public release.
 Gate: lint, utility tests, APK signature and video checks; manual device verification before publication.
+
+Rebuild versionCode 162 for in-place upgrade from installed 161.
