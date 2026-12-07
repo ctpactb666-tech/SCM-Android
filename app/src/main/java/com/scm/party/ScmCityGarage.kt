@@ -16,6 +16,7 @@ import org.json.JSONObject
     var busy by remember(token) { mutableStateOf(true) }
     var error by remember(token) { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
     suspend fun refresh() {
         busy=true
         error=""
@@ -64,7 +65,12 @@ import org.json.JSONObject
                     if(id in owned) Text("Топливо: "+(fuel?.optDouble(id,100.0) ?: 100.0).toInt()+"%")
                 }
                 if(id !in owned) TextButton(enabled=!busy && price>=0,onClick={selected=item}) { Text("Купить") }
-                else if(id !in garaged) TextButton(enabled=!busy,onClick={store(id)}) { Text("В гараж") }
+                else Column {
+                    TextButton(enabled=!busy,onClick={
+                        context.startActivity(android.content.Intent(context,ScmCityActivity::class.java).putExtra("owned_model",id))
+                    }) { Text("Тест-драйв") }
+                    if(id !in garaged) TextButton(enabled=!busy,onClick={store(id)}) { Text("В гараж") }
+                }
             }
         }
     }
