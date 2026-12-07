@@ -18,7 +18,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 
-@Composable internal fun GoldRoundDashboard(rows:List<JSONObject>,token:String?,role:String?,pending:Int?,open:(Int)->Unit,create:()->Unit,inbox:()->Unit,manage:()->Unit){
+@Composable internal fun GoldRoundDashboard(rows:List<JSONObject>,token:String?,role:String?,pending:Int?,open:(Int)->Unit,create:()->Unit,inbox:()->Unit,manage:()->Unit,events:()->Unit={}){
     val staff=isStaffRole(role)
     val palette=MaterialTheme.colorScheme
     val emerald=LocalScmStyle.current==ScmStyle.EMERALD
@@ -154,7 +154,7 @@ internal fun diamondMinimumLabel(row:JSONObject):String{
     }
     BoxWithConstraints(Modifier.fillMaxWidth()){
         val columns=if(maxWidth>=680.dp&&LocalDensity.current.fontScale<=1.2f)3 else 1
-        val tiles=listOf(Triple("Создать сбор",R.drawable.ic_scm_plus,create),Triple("Заявки на сборы",R.drawable.ic_scm_receipt,inbox),Triple("Управление сборами",R.drawable.ic_scm_settings,manage))
+        val tiles=listOf(Triple("Создать сбор",R.drawable.ic_scm_plus,create),Triple("Мероприятия",R.drawable.ic_scm_gold_calendar,events),Triple("Заявки на сборы",R.drawable.ic_scm_receipt,inbox),Triple("Управление сборами",R.drawable.ic_scm_settings,manage))
         Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
             tiles.chunked(columns).forEachIndexed{r,group->
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -165,7 +165,7 @@ internal fun diamondMinimumLabel(row:JSONObject):String{
                             Row(Modifier.fillMaxWidth().fillMaxHeight().then(if(emerald)Modifier.background(emeraldFill()).scmPanelLight()else Modifier).padding(horizontal=10.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                                 ScmGlyph(icon,Modifier.size(24.dp))
                                 Text(scmTr(title),Modifier.weight(1f),style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.SemiBold)
-                                if(index==1&&count!=null&&count>0)Badge(Modifier.semantics{contentDescription="Новых заявок: $count"},containerColor=Color(0xFFD52B28),contentColor=Color.White){Text(if(count>99)"99+" else "+$count",fontWeight=FontWeight.Bold)}
+                                if(title=="Заявки на сборы"&&count!=null&&count>0)Badge(Modifier.semantics{contentDescription="Новых заявок: $count"},containerColor=Color(0xFFD52B28),contentColor=Color.White){Text(if(count>99)"99+" else "+$count",fontWeight=FontWeight.Bold)}
                                 ScmGlyph(R.drawable.ic_scm_arrow,Modifier.size(16.dp))
                             }
                         }
