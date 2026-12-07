@@ -20,6 +20,15 @@ internal class ScmCityEngine(private val city: CityGeometry): ApplicationAdapter
     private lateinit var batch: SpriteBatch
     private lateinit var character: Texture
     private lateinit var frames: Array<Array<TextureRegion>>
+    private lateinit var vehicle: Body
+    private lateinit var vehicleTexture: Texture
+    private lateinit var vehicleFrames: Array<Array<TextureRegion>>
+    private lateinit var font: com.badlogic.gdx.graphics.g2d.BitmapFont
+    private val drive = ScmCityDrive()
+    private var driving = false
+    private var speed = 0f
+    private var heading = 0f
+    private var actionHeld = false
     private var facing = 0
     private var pointer = -1
     private val anchor = Vector2()
@@ -59,6 +68,19 @@ internal class ScmCityEngine(private val city: CityGeometry): ApplicationAdapter
         circle.radius = 8f*unit
         player.createFixture(circle,1f)
         circle.dispose()
+        vehicleTexture = Texture(Gdx.files.internal("city_art/vehicles-v27.webp"))
+        vehicleTexture.setFilter(Texture.TextureFilter.Linear,Texture.TextureFilter.Linear)
+        vehicleFrames = TextureRegion.split(vehicleTexture,vehicleTexture.width/8,vehicleTexture.height/6)
+        font = com.badlogic.gdx.graphics.g2d.BitmapFont()
+        vehicle = world.createBody(BodyDef().apply {
+            type = BodyDef.BodyType.DynamicBody
+            bullet = true
+            position.set(90f*unit,(city.height-40f)*unit)
+        })
+        val carShape = PolygonShape()
+        carShape.setAsBox(28f*unit,14f*unit)
+        vehicle.createFixture(carShape,2f)
+        carShape.dispose()
     }
 
     override fun resize(width: Int,height: Int) { viewport.update(width,height); hud.setToOrtho(true,width.toFloat(),height.toFloat()); pointer = -1 }
@@ -87,10 +109,43 @@ internal class ScmCityEngine(private val city: CityGeometry): ApplicationAdapter
                 if (direction.x > 0) 2 else 3
             } else if (direction.y > 0) 1 else 0
         }
-        player.linearVelocity = direction
+        var action = false
+        var brake = false
+        for (i in 0..9) if (Gdx.input.isTouched(i) && i != pointer && Gdx.input.getX(i)>Gdx.graphics.width*.65f) {
+            if(Gdx.input.getY(i)<Gdx.graphics.height*.55f) action=true else brake=true
+        }
+        if(action && !actionHeld) {
+            if(!driving && player.position.dst(vehicle.position)<85f*unit) {
+                driving=true
+                player.isActive=false
+            } else if(driving && kotlin.math.abs(speed)<5f) {
+                val exit = Vector2(vehicle.position).add(-kotlin.math.sin(heading)*40f*unit,kotlin.math.cos(heading)*40f*unit)
+                if(exit.x in 8f*unit..(city.width-8f)*unit && exit.y in 8f*unit..(city.height-8f)*unit &&
+                    city.plots.none { it.solid && exit.x/unit in (it.x-8f)..(it.x+it.w+8f) && city.height-exit.y/unit in (it.y-8f)..(it.y+it.h+8f) }) {
+                    driving=false
+                    player.setTransform(exit,0f)
+                    player.isActive=true
+                }
+            }
+        }
+        actionHeld=action
+        if(!driving) player.linearVelocity = direction
         accumulator += Gdx.graphics.deltaTime.coerceIn(0f,0.1f)
         while (accumulator >= 1f/60f) {
+            if(driving) {
+                speed=drive.update("sedan",speed,220f,-stick.y,brake,true,1f/60f)
+                heading-=stick.x*(speed/220f)*2.2f/60f
+                vehicle.setTransform(vehicle.position,heading)
+                vehicle.setLinearVelocity(kotlin.math.cos(heading)*speed*unit,kotlin.math.sin(heading)*speed*unit)
+            }
             world.step(1f/60f,6,2)
+            if(driving) {
+                speed=vehicle.linearVelocity.dot(kotlin.math.cos(heading),kotlin.math.sin(heading))/unit
+                val p=vehicle.position
+                val x=p.x.coerceIn(30f*unit,(city.width-30f)*unit)
+                val y=p.y.coerceIn(30f*unit,(city.height-30f)*unit)
+                if(x!=p.x||y!=p.y){vehicle.setTransform(x,y,heading);speed=0f}
+            }
             val p = player.position
             val x = p.x.coerceIn(8f*unit,(city.width-8f)*unit)
             val y = p.y.coerceIn(8f*unit,(city.height-8f)*unit)
@@ -98,7 +153,8 @@ internal class ScmCityEngine(private val city: CityGeometry): ApplicationAdapter
             accumulator -= 1f/60f
         }
         gait += previous.dst(player.position)/unit/7f
-        viewport.camera.position.set(player.position.x,player.position.y,0f)
+        val focus = if(driving) vehicle.position else player.position
+        viewport.camera.position.set(focus.x,focus.y,0f)
         viewport.camera.update()
         Gdx.gl.glClearColor(0.08f,0.15f,0.13f,1f)
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT)
@@ -116,7 +172,11 @@ internal class ScmCityEngine(private val city: CityGeometry): ApplicationAdapter
         val width = height*frame.regionWidth/frame.regionHeight
         batch.begin()
         val bob = if (direction.len2()>0.001f) kotlin.math.sin(gait*2f)*1.5f*unit else 0f
-        batch.draw(frame,player.position.x-width/2,player.position.y-4f*unit+bob,width,height)
+        if(!driving) batch.draw(frame,player.position.x-width/2,player.position.y-4f*unit+bob,width,height)
+        val carFrame=vehicleFrames[1][((kotlin.math.round(-heading/(kotlin.math.PI.toFloat()/4f)).toInt()%8)+8)%8]
+        val carWidth=70f*unit
+        val carHeight=carWidth*carFrame.regionHeight/carFrame.regionWidth
+        batch.draw(carFrame,vehicle.position.x-carWidth/2,vehicle.position.y-carHeight/2,carWidth,carHeight)
         batch.end()
         Gdx.gl.glViewport(0,0,Gdx.graphics.width,Gdx.graphics.height)
         shapes.projectionMatrix = hud.combined
@@ -127,7 +187,12 @@ internal class ScmCityEngine(private val city: CityGeometry): ApplicationAdapter
         shapes.circle(cx,cy,radius,48)
         shapes.circle(cx+stick.x*radius,cy+stick.y*radius,radius*0.35f,32)
         shapes.end()
+        batch.projectionMatrix = hud.combined
+        batch.begin()
+        font.draw(batch,if(driving) "EXIT (stop first)" else "ENTER CAR",Gdx.graphics.width*.70f,Gdx.graphics.height*.30f)
+        if(driving) font.draw(batch,"BRAKE  |  "+(kotlin.math.abs(speed)*.22f).toInt()+" km/h  "+drive.gearLabel+"  "+drive.rpm.toInt()+" rpm",Gdx.graphics.width*.65f,Gdx.graphics.height*.80f)
+        batch.end()
     }
 
-    override fun dispose() { batch.dispose(); character.dispose(); shapes.dispose(); world.dispose() }
+    override fun dispose() { font.dispose(); vehicleTexture.dispose(); batch.dispose(); character.dispose(); shapes.dispose(); world.dispose() }
 }
