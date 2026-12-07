@@ -1,0 +1,72 @@
+package com.scm.party
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+@Composable internal fun ScmCityGarage(token: String) {
+    var catalog by remember(token) { mutableStateOf<JSONObject?>(null) }
+    var snapshot by remember(token) { mutableStateOf<JSONObject?>(null) }
+    var selected by remember(token) { mutableStateOf<JSONObject?>(null) }
+    var busy by remember(token) { mutableStateOf(true) }
+    var error by remember(token) { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    suspend fun refresh() {
+        busy=true
+        error=""
+        try {
+            catalog=request("/api/city/catalog",token)
+            snapshot=request("/api/city/state",token)
+        } catch(e: CancellationException) { throw e }
+        catch(_: Exception) { snapshot=null; error="Не удалось загрузить гараж" }
+        finally { busy=false }
+    }
+    LaunchedEffect(token) { refresh() }
+    Text("Гараж и автосалон",style=MaterialTheme.typography.titleLarge)
+    if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if(error.isNotBlank()) Text(error,color=MaterialTheme.colorScheme.error)
+    val state=snapshot?.optJSONObject("state")
+    val cars=state?.optJSONArray("cars")
+    val owned=(0 until (cars?.length() ?: 0)).mapNotNull { cars?.optString(it) }.toSet()
+    val items=catalog?.optJSONArray("items")
+    if(state!=null && items!=null) {
+        Text("Баланс: "+snapshot?.optString("balance")+" Е")
+        Text("Мои автомобили: "+owned.size)
+        for(i in 0 until items.length()) {
+            val item=items.optJSONObject(i) ?: continue
+            if(item.optString("kind")!="car") continue
+            val id=item.optString("id")
+            val price=item.optLong("price",-1)
+            Row(Modifier.fillMaxWidth().padding(vertical=4.dp),horizontalArrangement=Arrangement.SpaceBetween) {
+                Column(Modifier.weight(1f)) {
+                    Text(item.optString("name"))
+                    Text(if(id in owned) "В собственности" else "$price Е")
+                }
+                if(id !in owned) TextButton(enabled=!busy && price>=0,onClick={selected=item}) { Text("Купить") }
+            }
+        }
+    }
+    OutlinedButton(enabled=!busy,onClick={scope.launch{refresh()}}) { Text("Обновить гараж") }
+    selected?.let { item ->
+        AlertDialog(onDismissRequest={selected=null},title={Text("Подтверждение покупки")},
+            text={Text(item.optString("name")+" — "+item.optLong("price")+" Е. Покупка списывает реальные игровые Е.")},
+            dismissButton={TextButton(onClick={selected=null}){Text("Отмена")}},
+            confirmButton={TextButton(enabled=!busy,onClick={
+                selected=null
+                busy=true
+                scope.launch {
+                    try {
+                        request("/api/city/action",token,true,JSONObject().put("action","buy").put("item",item.optString("id")).put("expected_price",item.optLong("price")))
+                        refresh()
+                    } catch(e:CancellationException){throw e}
+                    catch(_:Exception){refresh();error="Покупка не подтверждена. Проверьте гараж перед повтором."}
+                    finally{busy=false}
+                }
+            }){Text("Подтвердить")}})
+    }
+}
