@@ -16,7 +16,9 @@ class ScmCityActivity : AndroidApplication() {
             try {
                 val access = request("/api/city/access", token)
                 if (!access.optBoolean("allowed")) { finish(); return@launch }
-                val geometry = parseCityGeometry(request("/api/city/catalog", token))
+                val catalog = request("/api/city/catalog", token)
+                val geometry = parseCityGeometry(catalog)
+                val venues = parseCityVenues(catalog)
                 val model = intent.getStringExtra("owned_model")
                 val snapshot = request("/api/city/state",token)
                 val uid = snapshot.getJSONObject("self").getLong("uid")
@@ -30,7 +32,7 @@ class ScmCityActivity : AndroidApplication() {
                     fuel = (state.optJSONObject("fuel")?.optDouble(model,100.0) ?: 100.0).toFloat()
                 }
                 if (isFinishing || isDestroyed) return@launch
-                initialize(ScmCityEngine(geometry,model,fuel,ScmCitySave(applicationContext,uid),ScmCityIntegrityLog(applicationContext,uid)), AndroidApplicationConfiguration().apply {
+                initialize(ScmCityEngine(geometry,model,fuel,ScmCitySave(applicationContext,uid),ScmCityIntegrityLog(applicationContext,uid),venues), AndroidApplicationConfiguration().apply {
                     useImmersiveMode = true
                     useAccelerometer = false
                     useCompass = false
