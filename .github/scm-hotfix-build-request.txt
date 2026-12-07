@@ -4,3 +4,5 @@ Delivery: GitHub Actions artifact only; no Bothost upload or public release.
 Gate: lint, utility tests, APK signature and video checks; manual device verification before publication.
 
 Rebuild versionCode 162 for in-place upgrade from installed 161.
+
+Build 163: collection artwork crop constraint fix; signed artifact only.
