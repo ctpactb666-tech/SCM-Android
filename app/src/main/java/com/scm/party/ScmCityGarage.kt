@@ -16,6 +16,7 @@ import org.json.JSONObject
     var busy by remember(token) { mutableStateOf(true) }
     var error by remember(token) { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    val sync = remember(token) { ScmCitySync(token) }
     val context = androidx.compose.ui.platform.LocalContext.current
     suspend fun refresh() {
         busy=true
@@ -41,7 +42,7 @@ import org.json.JSONObject
         busy=true
         scope.launch {
             try {
-                request("/api/city/action",token,true,JSONObject().put("action","store_car").put("item",id))
+                sync.action(ScmCitySync.operation("store_car",id))
                 refresh()
             } catch(e:CancellationException){throw e}
             catch(_:Exception){refresh();error="Не удалось убрать автомобиль. Проверьте его состояние."}
@@ -84,7 +85,7 @@ import org.json.JSONObject
                 busy=true
                 scope.launch {
                     try {
-                        request("/api/city/action",token,true,JSONObject().put("action","buy").put("item",item.optString("id")).put("expected_price",item.optLong("price")))
+                        sync.action(ScmCitySync.operation("buy",item.optString("id")).put("expected_price",item.optLong("price")))
                         refresh()
                     } catch(e:CancellationException){throw e}
                     catch(_:Exception){refresh();error="Покупка не подтверждена. Проверьте гараж перед повтором."}
