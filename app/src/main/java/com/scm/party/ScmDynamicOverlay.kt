@@ -69,6 +69,8 @@ internal class ScmDynamicOverlay:Service(){
     private var size=42
     private var alphaPercent=90
     private var panelAlpha=100
+    private var bubbleSize=48
+    private var bubbleAlpha=75
     private var panelWidth=100
     private var panelHeight=100
     private var expectedRound=""
@@ -125,7 +127,7 @@ internal class ScmDynamicOverlay:Service(){
         loadedPositionKey=next
     }
     private fun savePosition(){prefs.edit().putString(positionKey("edge"),edge).putFloat(positionKey("along"),along).putFloat(positionKey("px"),px).putFloat(positionKey("py"),py).putFloat(positionKey("bubble_x"),bubbleX).putFloat(positionKey("bubble_y"),bubbleY).apply()}
-    private fun store(){prefs.edit().putInt("volume_$actor",volume).putInt("size_$actor",size).putInt("alpha_$actor",alphaPercent).putInt("panel_alpha_$actor",panelAlpha).putInt("panel_width_$actor",panelWidth).putInt("panel_height_$actor",panelHeight).apply()}
+    private fun store(){prefs.edit().putInt("volume_$actor",volume).putInt("size_$actor",size).putInt("alpha_$actor",alphaPercent).putInt("bubble_size_$actor",bubbleSize).putInt("bubble_alpha_$actor",bubbleAlpha).putInt("panel_alpha_$actor",panelAlpha).putInt("panel_width_$actor",panelWidth).putInt("panel_height_$actor",panelHeight).apply()}
     override fun onBind(intent:Intent?):IBinder?=null
     override fun onCreate(){super.onCreate();running=true;wm=getSystemService(WindowManager::class.java);val filter=IntentFilter().apply{addAction(Intent.ACTION_SCREEN_OFF);addAction(Intent.ACTION_SCREEN_ON);addAction(Intent.ACTION_USER_PRESENT)}
         displayManager.registerDisplayListener(displayListener,android.os.Handler(android.os.Looper.getMainLooper()))
@@ -226,7 +228,7 @@ internal class ScmDynamicOverlay:Service(){
                     actor=uid;role=nextRole;verified=true
                     if(!staff){chatDraft="";roster=null;applications=null;messages=emptyList();if(tab in listOf("chat","roster","applications"))tab="radio"}
                     if(initial){
-                        volume=prefs.getInt("volume_$actor",75).coerceIn(0,100);size=prefs.getInt("size_$actor",42).coerceIn(32,64);alphaPercent=prefs.getInt("alpha_$actor",90).coerceIn(25,100);panelAlpha=prefs.getInt("panel_alpha_$actor",100).coerceIn(65,100);panelWidth=prefs.getInt("panel_width_$actor",100).coerceIn(70,100);panelHeight=prefs.getInt("panel_height_$actor",100).coerceIn(70,100);loadPosition()
+                        volume=prefs.getInt("volume_$actor",75).coerceIn(0,100);size=prefs.getInt("size_$actor",42).coerceIn(32,64);alphaPercent=prefs.getInt("alpha_$actor",90).coerceIn(25,100);bubbleSize=prefs.getInt("bubble_size_$actor",48).coerceIn(32,80);bubbleAlpha=prefs.getInt("bubble_alpha_$actor",75).coerceIn(25,100);panelAlpha=prefs.getInt("panel_alpha_$actor",100).coerceIn(65,100);panelWidth=prefs.getInt("panel_width_$actor",100).coerceIn(70,100);panelHeight=prefs.getInt("panel_height_$actor",100).coerceIn(70,100);loadPosition()
                         engine=ScmPttEngine(this@ScmDynamicOverlay,token,scope,::radioChanged){stopSelf()}.also{it.volume(volume)}
                         showWindows();engine?.connect();if(openRequested&&!hiding){openRequested=false;openPanel()}
                     }else if(changedRole&&expanded)render()
@@ -351,9 +353,9 @@ internal class ScmDynamicOverlay:Service(){
     }
     private fun dockHandle(){
         val p=handleParams?:return;val(w,h)=metrics()
-        val d=dp(48).coerceAtMost(minOf(w,h))
+        val d=dp(bubbleSize).coerceAtMost(minOf(w,h))
         p.x=(w*bubbleX-d/2).toInt().coerceIn(0,w-d);p.y=(h*bubbleY-d/2).toInt().coerceIn(0,h-d);p.width=d;p.height=d
-        handle?.apply{alpha=if(expanded)1f else .75f;invalidate()};place(handle,p)
+        handle?.apply{alpha=bubbleAlpha/100f;invalidate()};place(handle,p)
     }
     private fun placePtt(){
         val p=pttParams?:return;val(w,h)=metrics()
@@ -629,13 +631,9 @@ internal class ScmDynamicOverlay:Service(){
         slider(area,"Ширина панели (%)",panelWidth-70,30,70,finished={render()}){panelWidth=it+70;positionPanel();store()}
         slider(area,"Высота панели (%)",panelHeight-70,30,70,finished={render()}){panelHeight=it+70;positionPanel();store()}
         slider(area,"Прозрачность панели (%)",panelAlpha-65,35,65){panelAlpha=it+65;positionPanel();store()}
-        area.addView(label("Расположение панели",13f,gold))
-        listOf(listOf("left" to "Слева","right" to "Справа"),listOf("top" to "Сверху","bottom" to "Снизу")).forEach{group->
-            val positions=row()
-            group.forEach{(key,name)->positions.addView(button(if(edge==key)"✓ $name" else name){edge=key;along=.5f;dockOnly=false;savePosition();dockHandle();positionPanel();render()},LinearLayout.LayoutParams(0,dp(40),1f).apply{rightMargin=dp(3)})}
-            area.addView(positions);space(area,3)
-        }
-        area.addView(label("Перетащите выступ SCM к любому краю экрана.",12f,dim))
+        slider(area,"Размер кнопки SCM (32–80 dp)",bubbleSize-32,48,32){bubbleSize=it+32;dockHandle();positionPanel();placePtt();store()}
+        slider(area,"Прозрачность кнопки SCM (%)",bubbleAlpha-25,75,25){bubbleAlpha=it+25;dockHandle();store()}
+        area.addView(label("Зажмите и переместите логотип SCM в любую точку экрана.",12f,dim))
         area.addView(button("Сбросить положение"){edge="top";along=.5f;bubbleX=.5f;bubbleY=.04f;px=.88f;py=.72f;savePosition();dockHandle();placePtt();positionPanel();render()})
     }
     private fun renderApplications(area:LinearLayout){
@@ -686,12 +684,21 @@ internal class ScmDynamicOverlay:Service(){
         if(data==null||data.str("status")!="active"){area.addView(label(if(data==null)"Загрузка списка…" else "Нет активного списка сбора №$slot",12f,dim));return}
         val people=data.rows("participants")
         area.addView(label("Добавлено: "+people.count{it.optBoolean("done")}+" / "+people.size,11f,emerald))
-        for(m in people){
+        var lastRole:String?=null
+        for(m in people.sortedBy{when(it.str("role")){"donat"->0;"ruby"->1;"guest"->2;else->3}}){
+            val role=m.str("role")
+            if(role!=lastRole){
+                lastRole=role
+                val heading=when(role){"donat"->"Дилеры";"ruby"->"Спонсоры";"guest"->"Гости";else->"Участники"}
+                area.addView(label("$heading · "+people.count{it.str("role")==role},13f,gold))
+            }
             val done=m.optBoolean("done")
             val r=row().apply{background=shape(0xFF101D16.toInt(),8,0xFF294737.toInt());setPadding(dp(4),dp(3),dp(4),dp(3));alpha=if(done).48f else 1f}
             r.addView(iconView(if(done)R.drawable.ic_scm_check else R.drawable.ic_scm_profile,19,if(done)emerald else gold))
             val who=column()
             who.addView(label(m.str("nick"),12f,textColor).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
+            val quantity=when(role){"donat"->"Билеты: "+m.optInt("tickets");"ruby"->"Алмазы: "+m.optInt("diamonds");else->""}
+            if(quantity.isNotBlank())who.addView(label(quantity,10f,gold))
             who.addView(label(m.str("tag"),10f,dim).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
             r.addView(who,LinearLayout.LayoutParams(0,-2,1f))
             r.addView(iconView(R.drawable.ic_scm_overlay_copy,32,if(done)dim else gold).apply{
