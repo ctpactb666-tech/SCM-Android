@@ -27,13 +27,19 @@ import androidx.core.content.ContextCompat
         if(goldVault(ctx).read()!=token){close();return}
         if(!Settings.canDrawOverlays(ctx)){error="Разрешите показ поверх других приложений.";return}
         try{
-            ContextCompat.startForegroundService(ctx,Intent(ctx,ScmDynamicOverlay::class.java))
+            ContextCompat.startForegroundService(ctx,Intent(ctx,ScmDynamicOverlay::class.java).setAction("open"))
             ctx.stopService(Intent(ctx,GoldRosterOverlay::class.java))
             close()
         }catch(_:Exception){error="Не удалось запустить оверлей. Откройте SCM Party и попробуйте снова."}
     }
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->if(granted)start()else error="Разрешение микрофона нужно для PTT."}
-    ScmDialog(onDismissRequest=close,title={Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){Icon(painterResource(R.drawable.ic_scm_overlay_launch),null,Modifier.size(28.dp),tint=MaterialTheme.colorScheme.secondary);Column{Text("SCM Party",fontWeight=FontWeight.Bold);Text("Игровой оверлей",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)}}},text={
+    LaunchedEffect(Unit){
+        if(Settings.canDrawOverlays(ctx)){
+            if(ContextCompat.checkSelfPermission(ctx,Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)start()
+            else permission.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+    if(!Settings.canDrawOverlays(ctx)||error.isNotBlank())ScmDialog(onDismissRequest=close,title={Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){Icon(painterResource(R.drawable.ic_scm_overlay_launch),null,Modifier.size(28.dp),tint=MaterialTheme.colorScheme.secondary);Column{Text("SCM Party",fontWeight=FontWeight.Bold);Text("Игровой оверлей",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)}}},text={
         Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
             ScmPill(if(running)"Оверлей запущен" else "Оверлей выключен",running)
             Text("Общий голосовой эфир SCM. Игровая шторка доступна с любой стороны экрана.",style=MaterialTheme.typography.bodyMedium)
@@ -45,8 +51,7 @@ import androidx.core.content.ContextCompat
                     try{ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+ctx.packageName)));error="После выдачи разрешения нажмите «Запустить»."}catch(_:Exception){error="Откройте системные настройки разрешений."}
                 }else if(ContextCompat.checkSelfPermission(ctx,Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)permission.launch(Manifest.permission.RECORD_AUDIO)
                 else start()
-            },Modifier.fillMaxWidth(),!running){Text(if(running)"Оверлей уже запущен" else "Запустить оверлей")}
-            ScmOutline({ctx.stopService(Intent(ctx,ScmDynamicOverlay::class.java));close()},Modifier.fillMaxWidth(),running){Text("Закрыть оверлей")}
+            },Modifier.fillMaxWidth()){Text("Запустить оверлей")}
         }
     },confirmButton={TextButton(onClick=close){Text("Отмена")}})
 }

@@ -59,6 +59,7 @@ internal class ScmDynamicOverlay:Service(){
     private var py=.72f
     private var tab="radio"
     private var expanded=false
+    private var openRequested=false
     private var dockOnly=false
     private var editPosition=false
     private var volume=75
@@ -175,7 +176,7 @@ internal class ScmDynamicOverlay:Service(){
         if(!valid()){stopSelf();return}
         if(!getSystemService(android.os.PowerManager::class.java).isInteractive||getSystemService(KeyguardManager::class.java).isKeyguardLocked)return
         hiding=false;viewportSignature="";loadPosition();showWindows()
-        if(restoreExpanded){restoreExpanded=false;openPanel()}
+        if(restoreExpanded||openRequested){restoreExpanded=false;openRequested=false;openPanel()}
         scheduleViewport()
     }
     private val screen=object:BroadcastReceiver(){
@@ -192,7 +193,9 @@ internal class ScmDynamicOverlay:Service(){
     private fun valid()=token.isNotBlank()&&goldVault(this).read()==token&&Settings.canDrawOverlays(this)
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int{
         if(intent?.action=="stop"){stopSelf();return START_NOT_STICKY}
+        if(intent?.action=="open")openRequested=true
         if(engine!=null||authJob?.isActive==true){
+            if(openRequested&&engine!=null&&!hiding){openRequested=false;if(expanded){dockOnly=false;positionPanel();render()}else openPanel()}
             if(intent?.action=="show_roster"&&staff&&intent.getLongExtra("actor",0)==actor){
                 val requested=intent.getIntExtra("slot",0)
                 if(requested in 1..2){panelRevision++;slot=requested;expectedRound=intent.getStringExtra("round").orEmpty();tab="roster";roster=null;dockOnly=false;if(!hiding){if(expanded){positionPanel();render()}else openPanel();scope.launch{loadData(waitForLock=true)}}}
@@ -220,7 +223,7 @@ internal class ScmDynamicOverlay:Service(){
                     if(initial){
                         volume=prefs.getInt("volume_$actor",75).coerceIn(0,100);size=prefs.getInt("size_$actor",42).coerceIn(32,64);alphaPercent=prefs.getInt("alpha_$actor",90).coerceIn(25,100);panelAlpha=prefs.getInt("panel_alpha_$actor",100).coerceIn(65,100);panelWidth=prefs.getInt("panel_width_$actor",100).coerceIn(70,100);panelHeight=prefs.getInt("panel_height_$actor",100).coerceIn(70,100);loadPosition()
                         engine=ScmPttEngine(this@ScmDynamicOverlay,token,scope,::radioChanged){stopSelf()}.also{it.volume(volume)}
-                        showWindows();engine?.connect()
+                        showWindows();engine?.connect();if(openRequested&&!hiding){openRequested=false;openPanel()}
                     }else if(changedRole&&expanded)render()
                 }catch(e:CancellationException){throw e}catch(e:ApiError){if(e.status==401||e.status==403){stopSelf();return@launch};restrict()}catch(_:Exception){restrict()}
                 delay(30000)
@@ -339,7 +342,7 @@ internal class ScmDynamicOverlay:Service(){
             handle!!.setOnTouchListener{v,e->when(e.actionMasked){
                 MotionEvent.ACTION_DOWN->{sx=e.rawX;sy=e.rawY;moving=false;true}
                 MotionEvent.ACTION_MOVE->{if(abs(e.rawX-sx)+abs(e.rawY-sy)>dp(8))moving=true;if(moving){closePanel();val(w,h)=metrics();val bounds=safeBounds();val x=(e.rawX-bounds.left).coerceIn(0f,w.toFloat());val y=(e.rawY-bounds.top).coerceIn(0f,h.toFloat());val d=listOf(y,w-x,h-y,x);edge=listOf("top","right","bottom","left")[d.indices.minByOrNull{d[it]}?:0];along=if(edge=="top"||edge=="bottom")x/w else y/h;dockHandle()};true}
-                MotionEvent.ACTION_UP->{if(moving)savePosition()else{v.performClick();if(expanded)closePanel(true)else openPanel(compactDock=true)};true}
+                MotionEvent.ACTION_UP->{if(moving)savePosition()else{v.performClick();if(expanded&&dockOnly){dockOnly=false;positionPanel();render();scope.launch{loadData(waitForLock=true)}}else if(expanded)closePanel(true)else openPanel()};true}
                 MotionEvent.ACTION_CANCEL->{savePosition();true}
                 else->false
             }}
@@ -481,7 +484,7 @@ internal class ScmDynamicOverlay:Service(){
         top.addView(iconAction(R.drawable.ic_scm_overlay_minimize,"Свернуть оверлей"){
             if(!dockOnly&&edge in listOf("top","bottom")){chatDraft=messageInput?.text?.toString()?:chatDraft;chatLiveJob?.cancel();chatLiveJob=null;chatSocketActive=false;engine?.cancelTest();panelRevision++;dockOnly=true;positionPanel();render()}else closePanel(true)
         })
-        top.addView(iconAction(R.drawable.ic_scm_overlay_close,"Закрыть оверлей"){stopSelf()})
+        top.addView(iconAction(R.drawable.ic_scm_overlay_close,if(dockOnly)"Закрыть оверлей" else "Свернуть оверлей"){if(dockOnly)stopSelf()else{chatDraft=messageInput?.text?.toString()?:chatDraft;chatLiveJob?.cancel();chatLiveJob=null;chatSocketActive=false;engine?.cancelTest();panelRevision++;dockOnly=true;positionPanel();render()}})
         root.addView(top);divider(root)
         val nav=column()
         val tabs=mutableListOf("radio" to "Рация")
