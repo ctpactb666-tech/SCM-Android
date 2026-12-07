@@ -12,7 +12,7 @@ import com.badlogic.gdx.math.Vector2
 import com.badlogic.gdx.physics.box2d.*
 import com.badlogic.gdx.utils.viewport.FitViewport
 
-internal class ScmCityEngine(private val city: CityGeometry, private val ownedModel: String? = null, private val initialFuel: Float = 100f, private val save: ScmCitySave? = null): ApplicationAdapter() {
+internal class ScmCityEngine(private val city: CityGeometry, private val ownedModel: String? = null, private val initialFuel: Float = 100f, private val save: ScmCitySave? = null, private val integrityLog: ScmCityIntegrityLog? = null): ApplicationAdapter() {
     private lateinit var world: World
     private lateinit var player: Body
     private lateinit var shapes: ShapeRenderer
@@ -51,6 +51,9 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
     private val unit = 0.02f
 
     override fun create() {
+        cityInstrumentationSignals().forEach { finding ->
+            runCatching { integrityLog?.append(finding) }
+        }
         Box2D.init()
         world = World(Vector2.Zero, true)
         shapes = ShapeRenderer()
@@ -197,7 +200,12 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
             val cap=if(driving) (if(fuel>0f) caps[modelIndex] else 24f) else 55f
             val findings=antiCheat.inspect(p.x/unit,city.height-p.y/unit,if(driving) speed else 0f,fuel,cap,city.width,city.height)
             findings.forEach {
-                if(reportedFindings.add(it.code)) Gdx.app.error("SCM-City-Integrity",it.code)
+                if(reportedFindings.add(it.code)) {
+                    Gdx.app.error("SCM-City-Integrity",it.code)
+                    runCatching { integrityLog?.append(it) }.onFailure { error ->
+                        Gdx.app.error("SCM-City-Integrity","Journal write failed",error)
+                    }
+                }
             }
             // Bounds violations stop this local session; they are not proof of account abuse.
             if(findings.any { it.severe }) {
