@@ -24,6 +24,21 @@ internal class ScmCityVenueScene(
         require(p.x.isFinite() && p.y.isFinite())
         position=p
     }
+    suspend fun enter(cityX:Double,cityY:Double,angle:Double):JSONObject {
+        val before=sync.move(cityX,cityY,angle,0.0)
+        require(before.getJSONObject("self").optString("scene")=="city")
+        val result=sync.action(ScmCitySync.operation("venue_enter",room.id))
+        reconcile(result)
+        return result
+    }
+    suspend fun leave():JSONObject? {
+        if(!room.nearExit(position))return null
+        reconcile(sync.move(position.x.toDouble(),position.y.toDouble(),0.0,0.0))
+        if(!room.nearExit(position))return null
+        val result=sync.action(ScmCitySync.operation("exit",""))
+        require(result.getJSONObject("self").optString("scene")=="city")
+        return result
+    }
     fun render(projection:Matrix4)=renderer.draw(room,position,projection)
     fun nearby()=room.nearby(position)
     suspend fun interact():JSONObject?{
