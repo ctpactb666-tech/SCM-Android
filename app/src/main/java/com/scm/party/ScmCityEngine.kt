@@ -3,6 +3,9 @@ package com.scm.party
 import com.badlogic.gdx.ApplicationAdapter
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.graphics.GL20
+import com.badlogic.gdx.graphics.Texture
+import com.badlogic.gdx.graphics.g2d.SpriteBatch
+import com.badlogic.gdx.graphics.g2d.TextureRegion
 import com.badlogic.gdx.graphics.OrthographicCamera
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer
 import com.badlogic.gdx.math.Vector2
@@ -14,6 +17,10 @@ internal class ScmCityEngine(private val city: CityGeometry): ApplicationAdapter
     private lateinit var player: Body
     private lateinit var shapes: ShapeRenderer
     private lateinit var viewport: FitViewport
+    private lateinit var batch: SpriteBatch
+    private lateinit var character: Texture
+    private lateinit var frames: Array<Array<TextureRegion>>
+    private var facing = 0
     private var accumulator = 0f
     private val unit = 0.02f
 
@@ -21,6 +28,10 @@ internal class ScmCityEngine(private val city: CityGeometry): ApplicationAdapter
         Box2D.init()
         world = World(Vector2.Zero, true)
         shapes = ShapeRenderer()
+        batch = SpriteBatch()
+        character = Texture(Gdx.files.internal("city_art/characters-v27.webp"))
+        character.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear)
+        frames = TextureRegion.split(character, character.width/4, character.height/2)
         viewport = FitViewport(24f, 16f, OrthographicCamera())
         city.plots.filter { it.solid }.forEach { p ->
             val body = world.createBody(BodyDef().apply {
@@ -53,6 +64,11 @@ internal class ScmCityEngine(private val city: CityGeometry): ApplicationAdapter
             direction.set(x-0.5f,0.5f-y)
             if (direction.len() > 0.08f) direction.nor().scl(55f*unit) else direction.setZero()
         }
+        if (direction.len2() > 0.001f) {
+            facing = if (kotlin.math.abs(direction.x) > kotlin.math.abs(direction.y)) {
+                if (direction.x > 0) 2 else 3
+            } else if (direction.y > 0) 1 else 0
+        }
         player.linearVelocity = direction
         accumulator += Gdx.graphics.deltaTime.coerceIn(0f,0.1f)
         while (accumulator >= 1f/60f) {
@@ -74,10 +90,15 @@ internal class ScmCityEngine(private val city: CityGeometry): ApplicationAdapter
             shapes.setColor(((p.color shr 16) and 255).toFloat()/255f,((p.color shr 8) and 255).toFloat()/255f,(p.color and 255).toFloat()/255f,1f)
             shapes.rect(p.x*unit,(city.height-p.y-p.h)*unit,p.w*unit,p.h*unit)
         }
-        shapes.setColor(0.9f,0.76f,0.42f,1f)
-        shapes.circle(player.position.x,player.position.y,8f*unit,20)
         shapes.end()
+        batch.projectionMatrix = viewport.camera.combined
+        val frame = frames[0][facing]
+        val height = 48f*unit
+        val width = height*frame.regionWidth/frame.regionHeight
+        batch.begin()
+        batch.draw(frame,player.position.x-width/2,player.position.y-4f*unit,width,height)
+        batch.end()
     }
 
-    override fun dispose() { shapes.dispose(); world.dispose() }
+    override fun dispose() { batch.dispose(); character.dispose(); shapes.dispose(); world.dispose() }
 }
