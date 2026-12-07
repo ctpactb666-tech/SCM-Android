@@ -12,7 +12,7 @@ import com.badlogic.gdx.math.Vector2
 import com.badlogic.gdx.physics.box2d.*
 import com.badlogic.gdx.utils.viewport.FitViewport
 
-internal class ScmCityEngine(private val city: CityGeometry, private val ownedModel: String? = null, private val initialFuel: Float = 100f): ApplicationAdapter() {
+internal class ScmCityEngine(private val city: CityGeometry, private val ownedModel: String? = null, private val initialFuel: Float = 100f, private val save: ScmCitySave? = null): ApplicationAdapter() {
     private lateinit var world: World
     private lateinit var player: Body
     private lateinit var shapes: ShapeRenderer
@@ -43,6 +43,7 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
     private val hud = OrthographicCamera()
     private val direction = Vector2()
     private var accumulator = 0f
+    private var saveElapsed = 0f
     private val unit = 0.02f
 
     override fun create() {
@@ -86,6 +87,16 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
         carShape.setAsBox(28f*unit,14f*unit)
         vehicle.createFixture(carShape,2f)
         carShape.dispose()
+        if(ownedModel==null) save?.read()?.let { data ->
+            val x=data.getDouble("x").toFloat(); val y=data.getDouble("y").toFloat()
+            if(x in 40f..(city.width-40f) && y in 40f..(city.height-40f) && city.plots.none { it.solid && x in (it.x-40f)..(it.x+it.w+40f) && y in (it.y-40f)..(it.y+it.h+40f) }) {
+                modelIndex=models.indexOf(data.getString("model")).coerceAtLeast(0)
+                fuel=data.getDouble("fuel").toFloat()
+                heading=data.getDouble("heading").toFloat()
+                vehicle.setTransform(x*unit,(city.height-y)*unit,heading)
+                player.setTransform((x-38f)*unit,(city.height-y)*unit,0f)
+            }
+        }
     }
 
     override fun resize(width: Int,height: Int) { viewport.update(width,height); hud.setToOrtho(true,width.toFloat(),height.toFloat()); pointer = -1 }
@@ -165,6 +176,8 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
             if (x != p.x || y != p.y) player.setTransform(x,y,0f)
             accumulator -= 1f/60f
         }
+        saveElapsed += Gdx.graphics.deltaTime.coerceIn(0f,.1f)
+        if(saveElapsed>=15f){saveElapsed=0f;persist()}
         gait += previous.dst(player.position)/unit/7f
         val focus = if(driving) vehicle.position else player.position
         viewport.camera.position.set(focus.x,focus.y,0f)
@@ -208,5 +221,10 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
         batch.end()
     }
 
+    private fun persist() {
+        if(ownedModel!=null || !::vehicle.isInitialized) return
+        runCatching { save?.write(vehicle.position.x/unit,city.height-vehicle.position.y/unit,heading,models[modelIndex],fuel) }
+    }
+    override fun pause() { persist(); pointer=-1; stick.setZero() }
     override fun dispose() { font.dispose(); vehicleTexture.dispose(); batch.dispose(); character.dispose(); shapes.dispose(); world.dispose() }
 }
