@@ -47,7 +47,7 @@ private suspend fun cityAccess(token: String, mode: String? = null): JSONObject 
         Text(if (current.optBoolean("allowed")) "Доступ разрешён. Игровой движок ещё не готов." else "В разработке")
         if (!manage && current.optBoolean("allowed")) {
             val context = androidx.compose.ui.platform.LocalContext.current
-            ScmButton({ context.startActivity(android.content.Intent(context, ScmCityActivity::class.java)) }, Modifier.fillMaxWidth()) { Text("Запустить альфа-тест") }
+            ScmButton({ CitySessionHandoff.launch(context,token) }, Modifier.fillMaxWidth()) { Text("Запустить альфа-тест") }
         }
         if (manage && current.optBoolean("can_manage")) {
             for ((mode, label) in listOf("off" to "Выключено", "admins" to "Закрытое тестирование", "all" to "Все пользователи")) {
