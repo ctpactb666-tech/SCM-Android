@@ -18,16 +18,19 @@ class ScmCityActivity : AndroidApplication() {
                 if (!access.optBoolean("allowed")) { finish(); return@launch }
                 val geometry = parseCityGeometry(request("/api/city/catalog", token))
                 val model = intent.getStringExtra("owned_model")
+                val snapshot = request("/api/city/state",token)
+                val uid = snapshot.getJSONObject("self").getLong("uid")
+                require(uid>0)
                 var fuel = 100f
                 if (model != null) {
-                    val state = request("/api/city/state",token).getJSONObject("state")
+                    val state = snapshot.getJSONObject("state")
                     val cars = state.getJSONArray("cars")
                     require((0 until cars.length()).any { cars.optString(it)==model })
                     require(model in setOf("compact","sedan","sport","g_class","gt_r","hyper"))
                     fuel = (state.optJSONObject("fuel")?.optDouble(model,100.0) ?: 100.0).toFloat()
                 }
                 if (isFinishing || isDestroyed) return@launch
-                initialize(ScmCityEngine(geometry,model,fuel), AndroidApplicationConfiguration().apply {
+                initialize(ScmCityEngine(geometry,model,fuel,ScmCitySave(applicationContext,uid)), AndroidApplicationConfiguration().apply {
                     useImmersiveMode = true
                     useAccelerometer = false
                     useCompass = false
