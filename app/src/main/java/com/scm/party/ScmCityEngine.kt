@@ -105,7 +105,13 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
         networkObstacles.clear()
         if(sync==null)return
         val hidden=worldState.optJSONArray("hidden_cars") ?: org.json.JSONArray()
-        for(group in listOf(remoteCars,traffic)){
+        val movingCars=org.json.JSONArray()
+        for(i in 0 until remotePeers.length()){
+            val peer=remotePeers.optJSONObject(i) ?: continue
+            val model=peer.optString("driving")
+            if(model in models)movingCars.put(org.json.JSONObject(peer.toString()).put("owner",peer.optLong("uid")).put("item",model))
+        }
+        for(group in listOf(remoteCars,traffic,movingCars)){
             for(i in 0 until group.length()){
                 val car=group.optJSONObject(i) ?: continue
                 if((0 until hidden.length()).any{j->val h=hidden.optJSONObject(j);h!=null && h.optLong("owner")==car.optLong("owner") && h.optString("item")==car.optString("item")})continue
