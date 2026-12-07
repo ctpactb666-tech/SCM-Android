@@ -49,6 +49,39 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
     private var integrityBlocked = false
     private val reportedFindings = mutableSetOf<String>()
     private val unit = 0.02f
+    private var previewRoom:CityVenue?=null
+    private var previewPosition=VenuePoint(0f,0f)
+    private var previewHeld=false
+    private var previewIndex=0
+    private val roomCamera=OrthographicCamera()
+    private fun renderVenuePreview(room:CityVenue,action:Boolean,radius:Float){
+        previewPosition=room.move(previewPosition,stick.x*3f*Gdx.graphics.deltaTime.coerceIn(0f,.05f),stick.y*3f*Gdx.graphics.deltaTime.coerceIn(0f,.05f))
+        if(action && !actionHeld && room.nearExit(previewPosition))previewRoom=null
+        actionHeld=action
+        Gdx.gl.glViewport(0,0,Gdx.graphics.width,Gdx.graphics.height)
+        Gdx.gl.glClearColor(.08f,.15f,.13f,1f)
+        Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT)
+        val aspect=Gdx.graphics.width.toFloat()/Gdx.graphics.height.coerceAtLeast(1)
+        val w=maxOf(room.width,room.height*aspect)
+        roomCamera.setToOrtho(true,w,w/aspect)
+        roomCamera.position.set(room.width/2,room.height/2,0f)
+        roomCamera.update()
+        ScmCityVenueRenderer(shapes).draw(room,previewPosition,roomCamera.combined)
+        shapes.projectionMatrix=hud.combined
+        shapes.begin(ShapeRenderer.ShapeType.Line)
+        shapes.setColor(.85f,.72f,.45f,1f)
+        val cx=if(pointer>=0)anchor.x else radius*1.6f
+        val cy=if(pointer>=0)anchor.y else Gdx.graphics.height-radius*1.6f
+        shapes.circle(cx,cy,radius,32)
+        shapes.circle(cx+stick.x*radius,cy+stick.y*radius,radius*.35f,24)
+        shapes.end()
+        batch.projectionMatrix=hud.combined
+        batch.begin()
+        font.draw(batch,"LOCAL PREVIEW: "+room.id,20f,40f)
+        font.draw(batch,if(room.nearExit(previewPosition))"EXIT" else room.nearby(previewPosition)?.kind ?: "WALK",Gdx.graphics.width*.7f,Gdx.graphics.height*.3f)
+        batch.end()
+    }
+
 
     private fun loadCityTexture(path:String):Texture {
         val bitmap=Gdx.files.internal(path).read().use {
@@ -168,6 +201,15 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
         for (i in 0..9) if (Gdx.input.isTouched(i) && i != pointer && Gdx.input.getX(i)>Gdx.graphics.width*.65f) {
             if(Gdx.input.getY(i)<Gdx.graphics.height*.18f) selectModel=true else if(Gdx.input.getY(i)<Gdx.graphics.height*.55f) action=true else brake=true
         }
+        val previewTap=selectModel && !previewHeld
+        previewHeld=selectModel
+        if(previewRoom==null && previewTap && !driving && ownedModel==null && venues.isNotEmpty() && player.position.dst(vehicle.position)>=85f*unit){
+            val room=venues.values.sortedBy{it.id}[previewIndex%venues.size]
+            previewIndex++
+            previewRoom=room
+            previewPosition=VenuePoint(room.exit.x,room.exit.y-1f)
+        }
+        previewRoom?.let { renderVenuePreview(it,action,radius);return }
         if(ownedModel == null && selectModel && !modelHeld && !driving && player.position.dst(vehicle.position)<85f*unit) {
             modelIndex=(modelIndex+1)%models.size
             fuel=100f
@@ -277,6 +319,7 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
         if(!driving) font.draw(batch,"LOCAL TEST: "+models[modelIndex],Gdx.graphics.width*.65f,Gdx.graphics.height*.12f)
         font.draw(batch,if(driving) "EXIT (stop first)" else "ENTER CAR",Gdx.graphics.width*.70f,Gdx.graphics.height*.30f)
         if(driving) font.draw(batch,"BRAKE  |  "+(kotlin.math.abs(speed)*.22f).toInt()+" km/h  "+drive.gearLabel+"  "+drive.rpm.toInt()+" rpm | Fuel "+fuel.toInt()+"%",Gdx.graphics.width*.65f,Gdx.graphics.height*.80f)
+        if(!driving && venues.isNotEmpty() && player.position.dst(vehicle.position)>=85f*unit) font.draw(batch,"PREVIEW ROOM (top right)",Gdx.graphics.width*.60f,Gdx.graphics.height*.12f)
         batch.end()
     }
 
