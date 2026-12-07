@@ -68,7 +68,7 @@ import org.json.JSONObject
                 if(id !in owned) TextButton(enabled=!busy && price>=0,onClick={selected=item}) { Text("Купить") }
                 else Column {
                     TextButton(enabled=!busy,onClick={
-                        context.startActivity(android.content.Intent(context,ScmCityActivity::class.java).putExtra("owned_model",id))
+                        CitySessionHandoff.launch(context,token,id)
                     }) { Text("Тест-драйв") }
                     if(id !in garaged) TextButton(enabled=!busy,onClick={store(id)}) { Text("В гараж") }
                 }
