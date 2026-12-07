@@ -17,14 +17,21 @@ internal class ScmCityVenueScene(
         val scale=3f*dt.coerceAtMost(.05f)/length.coerceAtLeast(1f)
         position=room.move(position,dx*scale,dy*scale)
     }
+    fun reconcile(snapshot:JSONObject){
+        val self=snapshot.getJSONObject("self")
+        require(self.optString("scene")=="venue:"+room.id)
+        val p=VenuePoint(self.getDouble("x").toFloat(),self.getDouble("y").toFloat())
+        require(p.x.isFinite() && p.y.isFinite())
+        position=p
+    }
     fun render(projection:Matrix4)=renderer.draw(room,position,projection)
     fun nearby()=room.nearby(position)
     suspend fun interact():JSONObject?{
         val fixture=nearby() ?: return null
         if(fixture.path==null)return null
-        val operation=JSONObject().put("action","venue_app")
-            .put("fixture",fixture.id).put("request_key",java.util.UUID.randomUUID().toString())
-            .put("x",position.x.toDouble()).put("y",position.y.toDouble())
-        return sync.action(operation)
+        val confirmed=sync.move(position.x.toDouble(),position.y.toDouble(),0.0,0.0)
+        reconcile(confirmed)
+        if(nearby()?.id!=fixture.id)return null
+        return sync.action(ScmCitySync.operation("venue_app",fixture.id))
     }
 }
