@@ -56,6 +56,7 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
     private val networkScope=kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob()+kotlinx.coroutines.Dispatchers.IO)
     private var venueScene:ScmCityVenueScene?=null
     private var transition=false
+    private var motionElapsed=0f
     private var closed=false
     private fun network(work:suspend ()->org.json.JSONObject?,done:(org.json.JSONObject)->Unit){
         if(transition)return
@@ -83,6 +84,15 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
             if(!transition){
                 scene.update(stick.x,stick.y,Gdx.graphics.deltaTime)
                 previewPosition=scene.position
+                motionElapsed+=Gdx.graphics.deltaTime.coerceIn(0f,.1f)
+                if(motionElapsed>=1f && !action){
+                    motionElapsed=0f
+                    val p=scene.position
+                    network({sync?.move(p.x.toDouble(),p.y.toDouble(),0.0,0.0)}){result->
+                        scene.reconcile(result)
+                        previewPosition=scene.position
+                    }
+                }
                 if(action && !actionHeld && room.nearExit(previewPosition)){
                     network({scene.leave()}){result->
                         applyCityPosition(result.getJSONObject("self"))
@@ -331,6 +341,18 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
                 player.setLinearVelocity(0f,0f)
                 vehicle.setLinearVelocity(0f,0f)
                 return
+            }
+        }
+        if(sync!=null && !driving && !transition){
+            motionElapsed+=Gdx.graphics.deltaTime.coerceIn(0f,.1f)
+            if(motionElapsed>=1f){
+                motionElapsed=0f
+                val x=(player.position.x/unit).toDouble()
+                val y=(city.height-player.position.y/unit).toDouble()
+                network({sync.move(x,y,0.0,0.0)}){result->
+                    val self=result.getJSONObject("self")
+                    if(self.optString("scene")=="city")applyCityPosition(self)
+                }
             }
         }
         saveElapsed += Gdx.graphics.deltaTime.coerceIn(0f,.1f)
