@@ -59,7 +59,7 @@ private suspend fun cityAccess(token: String, mode: String? = null): JSONObject 
         }
     }
     ScmOutline({ scope.launch { load() } }, Modifier.fillMaxWidth(), !busy) { Text("Обновить") }
-    if (manage && current?.optBoolean("can_manage") == true) ScmCityTesters(token)
+    if (manage && current?.optBoolean("can_manage") == true) { ScmCityTesters(token); ScmCityIntegrityPanel(token) }
     if (!manage && current?.optBoolean("allowed") == true) ScmCityGarage(token)
 }
 
@@ -100,5 +100,33 @@ private suspend fun cityAccess(token: String, mode: String? = null): JSONObject 
                 }
             }
         }
+    }
+}
+
+@Composable private fun ScmCityIntegrityPanel(token:String) {
+    var events by remember(token){mutableStateOf<List<JSONObject>>(emptyList())}
+    var error by remember(token){mutableStateOf("")}
+    var busy by remember(token){mutableStateOf(false)}
+    val scope=rememberCoroutineScope()
+    suspend fun refresh(){
+        busy=true;error=""
+        try {
+            val rows=request("/api/city/integrity",token).getJSONArray("events")
+            events=(0 until rows.length()).map{rows.getJSONObject(it)}.sortedByDescending{it.optDouble("received")}
+        } catch(e:CancellationException){throw e}
+        catch(e:Exception){error="Не удалось загрузить журнал античита"}
+        finally{busy=false}
+    }
+    LaunchedEffect(token){refresh()}
+    ScmSection("SCM Anti-Cheat","Неподтверждённые сигналы безопасности")
+    ScmOutline({scope.launch{refresh()}},Modifier.fillMaxWidth(),!busy){Text("Обновить журнал")}
+    if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if(error.isNotBlank()) ScmBanner(error,true)
+    if(!busy && error.isBlank() && events.isEmpty()) Text("Нет зарегистрированных событий")
+    for(event in events){
+        val date=java.text.DateFormat.getDateTimeInstance().format(java.util.Date((event.optDouble("received",0.0)*1000).toLong()))
+        Text("ID "+event.optLong("uid")+" · "+date)
+        Text(event.optString("code"),style=MaterialTheme.typography.bodySmall)
+        HorizontalDivider()
     }
 }
