@@ -32,6 +32,21 @@ import org.json.JSONObject
     if(error.isNotBlank()) Text(error,color=MaterialTheme.colorScheme.error)
     val state=snapshot?.optJSONObject("state")
     val cars=state?.optJSONArray("cars")
+    val stored=state?.optJSONArray("garaged")
+    val garaged=(0 until (stored?.length() ?: 0)).mapNotNull { stored?.optString(it) }.toSet()
+    val fuel=state?.optJSONObject("fuel")
+    val active=snapshot?.optJSONObject("self")?.optString("driving").orEmpty()
+    fun store(id: String) {
+        busy=true
+        scope.launch {
+            try {
+                request("/api/city/action",token,true,JSONObject().put("action","store_car").put("item",id))
+                refresh()
+            } catch(e:CancellationException){throw e}
+            catch(_:Exception){refresh();error="Не удалось убрать автомобиль. Проверьте его состояние."}
+            finally{busy=false}
+        }
+    }
     val owned=(0 until (cars?.length() ?: 0)).mapNotNull { cars?.optString(it) }.toSet()
     val items=catalog?.optJSONArray("items")
     if(state!=null && items!=null) {
@@ -45,9 +60,11 @@ import org.json.JSONObject
             Row(Modifier.fillMaxWidth().padding(vertical=4.dp),horizontalArrangement=Arrangement.SpaceBetween) {
                 Column(Modifier.weight(1f)) {
                     Text(item.optString("name"))
-                    Text(if(id in owned) "В собственности" else "$price Е")
+                    Text(if(id !in owned) "$price Е" else if(id==active) "За рулём" else if(id in garaged) "В гараже" else "В городе")
+                    if(id in owned) Text("Топливо: "+(fuel?.optDouble(id,100.0) ?: 100.0).toInt()+"%")
                 }
                 if(id !in owned) TextButton(enabled=!busy && price>=0,onClick={selected=item}) { Text("Купить") }
+                else if(id !in garaged) TextButton(enabled=!busy,onClick={store(id)}) { Text("В гараж") }
             }
         }
     }
