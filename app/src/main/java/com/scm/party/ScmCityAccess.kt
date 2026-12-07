@@ -10,7 +10,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 private suspend fun cityAccess(token: String, mode: String? = null): JSONObject =
-    request("/../../city/access", token, mode != null, mode?.let { JSONObject().put("mode", it) })
+    request("/api/city/access", token, mode != null, mode?.let { JSONObject().put("mode", it) })
 
 @Composable internal fun ScmCityHomeCard(token: String, open: () -> Unit) {
     var allowed by remember(token) { mutableStateOf(false) }
