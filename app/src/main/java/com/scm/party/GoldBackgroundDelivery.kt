@@ -40,14 +40,12 @@ internal object GoldBackgroundDelivery {
     }
     fun startIfEnabled(ctx:Context):Boolean {
         if(!enabled(ctx)||goldVault(ctx).read()==null||!ScmNotifications.allowed(ctx))return false
-        if(GoldPush.pushAvailable(ctx)){ctx.stopService(Intent(ctx,GoldBackgroundService::class.java));return true}
         if(running)return true
         // Invoke only from a visible activity or explicit user action, not a boot worker.
         return runCatching{ContextCompat.startForegroundService(ctx,Intent(ctx,GoldBackgroundService::class.java));true}.getOrDefault(false)
     }
     fun status(ctx:Context):String=when{
         !enabled(ctx)->"Резервная доставка при закрытом приложении"
-        GoldPush.pushAvailable(ctx)->"Push активен · без постоянного уведомления"
         running->"Резервная служба активна"
         goldVault(ctx).read()==null->"Запустится после входа в аккаунт"
         !ScmNotifications.allowed(ctx)->"Сначала разрешите уведомления Android"
@@ -88,14 +86,14 @@ class GoldBackgroundService:Service(){
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int{
         if(intent?.action==STOP){GoldBackgroundDelivery.setEnabled(this,false);stopSelf();return START_NOT_STICKY}
         try{promote()}catch(_:Exception){stopSelf();return START_NOT_STICKY}
-        if(GoldPush.pushAvailable(this)||!GoldBackgroundDelivery.enabled(this)||goldVault(this).read()==null||!ScmNotifications.allowed(this)){
+        if(!GoldBackgroundDelivery.enabled(this)||goldVault(this).read()==null||!ScmNotifications.allowed(this)){
             stopSelf();return START_NOT_STICKY
         }
         GoldBackgroundDelivery.running=true
         if(worker?.isActive!=true)worker=scope.launch{
             var cycle=0
             var failures=0
-            while(isActive&&!GoldPush.pushAvailable(this@GoldBackgroundService)&&GoldBackgroundDelivery.enabled(this@GoldBackgroundService)&&goldVault(this@GoldBackgroundService).read()!=null&&ScmNotifications.allowed(this@GoldBackgroundService)){
+            while(isActive&&GoldBackgroundDelivery.enabled(this@GoldBackgroundService)&&goldVault(this@GoldBackgroundService).read()!=null&&ScmNotifications.allowed(this@GoldBackgroundService)){
                 val session=goldVault(this@GoldBackgroundService).read()?:break
                 try{
                     // Check every 15 seconds when connected. Release polling is less frequent.
