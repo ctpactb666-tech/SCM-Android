@@ -18,6 +18,11 @@ internal class ScmCitySync(private val token: String) {
     suspend fun action(operation: JSONObject): JSONObject = lock.withLock {
         require(operation.optString("action") !in setOf("", "move"))
         require(operation.optString("request_key").matches(Regex("[A-Za-z0-9_-]{16,80}")))
+        // Resolve an ambiguous motion response before changing the server scene or vehicle.
+        pendingMotion?.let { pending ->
+            request("/api/city/action",token,true,pending)
+            pendingMotion=null
+        }
         request("/api/city/action",token,true,operation)
     }
 
@@ -31,6 +36,9 @@ internal class ScmCitySync(private val token: String) {
         val result=request("/api/city/action",token,true,body)
         val ack=result.optJSONObject("state")?.optJSONObject("_motion_ack")
             ?: result.optJSONObject("ack")
+        if(ack?.optString("stream")==stream && ack.optLong("seq")>sequence) {
+            sequence=ack.optLong("seq")
+        }
         // A server-side rejection or scene restriction must be reconciled, not replayed forever.
         pendingMotion=null
         result
