@@ -69,6 +69,8 @@ internal class ScmDynamicOverlay:Service(){
     private var size=42
     private var alphaPercent=90
     private var panelAlpha=100
+    private var gestureWidth=0
+    private var gestureHeight=0
     private var bubbleSize=48
     private var bubbleAlpha=75
     private var panelWidth=100
@@ -127,7 +129,7 @@ internal class ScmDynamicOverlay:Service(){
         loadedPositionKey=next
     }
     private fun savePosition(){prefs.edit().putString(positionKey("edge"),edge).putFloat(positionKey("along"),along).putFloat(positionKey("px"),px).putFloat(positionKey("py"),py).putFloat(positionKey("bubble_x"),bubbleX).putFloat(positionKey("bubble_y"),bubbleY).apply()}
-    private fun store(){prefs.edit().putInt("volume_$actor",volume).putInt("size_$actor",size).putInt("alpha_$actor",alphaPercent).putInt("bubble_size_$actor",bubbleSize).putInt("bubble_alpha_$actor",bubbleAlpha).putInt("panel_alpha_$actor",panelAlpha).putInt("panel_width_$actor",panelWidth).putInt("panel_height_$actor",panelHeight).apply()}
+    private fun store(){prefs.edit().putInt("volume_$actor",volume).putInt("size_$actor",size).putInt("alpha_$actor",alphaPercent).putInt("gesture_width_$actor",gestureWidth).putInt("gesture_height_$actor",gestureHeight).putInt("bubble_size_$actor",bubbleSize).putInt("bubble_alpha_$actor",bubbleAlpha).putInt("panel_alpha_$actor",panelAlpha).putInt("panel_width_$actor",panelWidth).putInt("panel_height_$actor",panelHeight).apply()}
     override fun onBind(intent:Intent?):IBinder?=null
     override fun onCreate(){super.onCreate();running=true;wm=getSystemService(WindowManager::class.java);val filter=IntentFilter().apply{addAction(Intent.ACTION_SCREEN_OFF);addAction(Intent.ACTION_SCREEN_ON);addAction(Intent.ACTION_USER_PRESENT)}
         displayManager.registerDisplayListener(displayListener,android.os.Handler(android.os.Looper.getMainLooper()))
@@ -228,7 +230,7 @@ internal class ScmDynamicOverlay:Service(){
                     actor=uid;role=nextRole;verified=true
                     if(!staff){chatDraft="";roster=null;applications=null;messages=emptyList();if(tab in listOf("chat","roster","applications"))tab="radio"}
                     if(initial){
-                        volume=prefs.getInt("volume_$actor",75).coerceIn(0,100);size=prefs.getInt("size_$actor",42).coerceIn(32,64);alphaPercent=prefs.getInt("alpha_$actor",90).coerceIn(25,100);bubbleSize=prefs.getInt("bubble_size_$actor",48).coerceIn(32,80);bubbleAlpha=prefs.getInt("bubble_alpha_$actor",75).coerceIn(25,100);panelAlpha=prefs.getInt("panel_alpha_$actor",100).coerceIn(65,100);panelWidth=prefs.getInt("panel_width_$actor",100).coerceIn(70,100);panelHeight=prefs.getInt("panel_height_$actor",100).coerceIn(70,100);loadPosition()
+                        volume=prefs.getInt("volume_$actor",75).coerceIn(0,100);size=prefs.getInt("size_$actor",42).coerceIn(32,64);alphaPercent=prefs.getInt("alpha_$actor",90).coerceIn(25,100);gestureWidth=prefs.getInt("gesture_width_$actor",0).coerceIn(0,100);gestureHeight=prefs.getInt("gesture_height_$actor",0).coerceIn(0,95);bubbleSize=prefs.getInt("bubble_size_$actor",48).coerceIn(32,80);bubbleAlpha=prefs.getInt("bubble_alpha_$actor",75).coerceIn(25,100);panelAlpha=prefs.getInt("panel_alpha_$actor",100).coerceIn(65,100);panelWidth=prefs.getInt("panel_width_$actor",100).coerceIn(70,100);panelHeight=prefs.getInt("panel_height_$actor",100).coerceIn(70,100);loadPosition()
                         engine=ScmPttEngine(this@ScmDynamicOverlay,token,scope,::radioChanged){stopSelf()}.also{it.volume(volume)}
                         showWindows();engine?.connect();if(openRequested&&!hiding){openRequested=false;openPanel()}
                     }else if(changedRole&&expanded)render()
@@ -413,10 +415,45 @@ internal class ScmDynamicOverlay:Service(){
         val key=listOf(e?.connected,e?.status,e?.active,e?.speakerId,e?.mic,e?.sound,e?.testMode,e?.testStatus,memberKey).joinToString("|")
         if(expanded&&!dockOnly&&tab=="radio"&&key!=renderedRadioKey){renderedRadioKey=key;if(adjustingVolume)deferredRadioRender=true else render()}
     }
+    private inner class ResizePanel:LinearLayout(this@ScmDynamicOverlay){
+        private var resizing=false
+        private var startX=0f
+        private var startY=0f
+        private var startW=0
+        private var startH=0
+        override fun dispatchTouchEvent(event:MotionEvent):Boolean{
+            if(event.actionMasked==MotionEvent.ACTION_POINTER_DOWN&&event.pointerCount==2&&!resizing){
+                val cancel=MotionEvent.obtain(event)
+                cancel.action=MotionEvent.ACTION_CANCEL
+                super.dispatchTouchEvent(cancel);cancel.recycle()
+                resizing=true
+                startX=abs(event.getX(0)-event.getX(1))
+                startY=abs(event.getY(0)-event.getY(1))
+                startW=panelParams?.width?:width
+                startH=panelParams?.height?:height
+                return true
+            }
+            if(resizing){
+                if(event.actionMasked==MotionEvent.ACTION_MOVE&&event.pointerCount==2){
+                    val(w,h)=metrics()
+                    val dx=abs(event.getX(0)-event.getX(1))-startX
+                    val dy=abs(event.getY(0)-event.getY(1))-startY
+                    gestureWidth=((startW+dx)/w*100).toInt().coerceIn(35,100)
+                    gestureHeight=((startH+dy)/h*100).toInt().coerceIn(25,95)
+                    positionPanel()
+                }
+                if(event.actionMasked==MotionEvent.ACTION_UP||event.actionMasked==MotionEvent.ACTION_CANCEL){
+                    resizing=false;store();render()
+                }
+                return true
+            }
+            return super.dispatchTouchEvent(event)
+        }
+    }
     private fun openPanel(compactDock:Boolean=false){
         if(!valid()||panel!=null)return
         closingPanel?.let{it.animate().cancel();runCatching{wm.removeViewImmediate(it)}};closingPanel=null
-        val root=column().apply{background=panelBackground();setPadding(dp(9),dp(9),dp(9),dp(9));clipChildren=true;clipToPadding=true}
+        val root=ResizePanel().apply{orientation=LinearLayout.VERTICAL;background=panelBackground();setPadding(dp(9),dp(9),dp(9),dp(9));clipChildren=true;clipToPadding=true}
         panelRevision++;panel=root;expanded=true;dockOnly=false;removeBadge();handle?.invalidate();panelParams=layoutParams(dp(300),dp(350),staff&&tab=="chat");positionPanel();render();add(root,panelParams!!)
         root.translationX=when(edge){"left"->-dp(40).toFloat();"right"->dp(40).toFloat();else->0f};root.translationY=when(edge){"top"->-dp(40).toFloat();"bottom"->dp(40).toFloat();else->0f}
         root.alpha=0f;root.animate().alpha(1f).translationX(0f).translationY(0f).setDuration(180).start()
@@ -427,12 +464,12 @@ internal class ScmDynamicOverlay:Service(){
         val b=handleParams?:return
         val gap=dp(7)
         val compact=w/resources.displayMetrics.density<600f&&h>=w
-        val pw=(dp(if(compact)365 else 560)*panelWidth/100).coerceIn(1,w)
-        val desired=(minOf(dp(420),(h*.67f).toInt())*panelHeight/100).coerceAtLeast(1)
+        val pw=(if(gestureWidth>0)w*gestureWidth/100 else dp(if(compact)365 else 560)*panelWidth/100).coerceIn(1,w)
+        val desired=(if(gestureHeight>0)h*gestureHeight/100 else minOf(dp(420),(h*.67f).toInt())*panelHeight/100).coerceAtLeast(1)
         val above=(b.y-gap).coerceAtLeast(0)
         val below=(h-b.y-b.height-gap).coerceAtLeast(0)
         val down=below>=above
-        val ph=desired.coerceAtMost(maxOf(above,below).coerceAtLeast(1))
+        val ph=desired.coerceAtMost(if(gestureHeight>0)h else maxOf(above,below).coerceAtLeast(1))
         p.width=pw;p.height=ph;p.x=(b.x+b.width/2-pw/2).coerceIn(0,w-pw)
         p.y=(if(down)b.y+b.height+gap else b.y-gap-ph).coerceIn(0,h-ph)
         panel?.background=panelBackground()
@@ -628,8 +665,8 @@ internal class ScmDynamicOverlay:Service(){
         slider(area,"Размер микрофона (32–64 dp)",size-32,32,32){size=it+32;placePtt();store()}
         slider(area,"Прозрачность микрофона (%)",alphaPercent-25,75,25){alphaPercent=it+25;placePtt();store()}
         area.addView(button(if(engine?.noise==true)"Шумоподавление ✓" else "Шумоподавление ×"){engine?.let{it.noise=!it.noise};render()})
-        slider(area,"Ширина панели (%)",panelWidth-70,30,70,finished={render()}){panelWidth=it+70;positionPanel();store()}
-        slider(area,"Высота панели (%)",panelHeight-70,30,70,finished={render()}){panelHeight=it+70;positionPanel();store()}
+        slider(area,"Ширина панели (%)",panelWidth-70,30,70,finished={render()}){gestureWidth=0;panelWidth=it+70;positionPanel();store()}
+        slider(area,"Высота панели (%)",panelHeight-70,30,70,finished={render()}){gestureHeight=0;panelHeight=it+70;positionPanel();store()}
         slider(area,"Прозрачность панели (%)",panelAlpha-65,35,65){panelAlpha=it+65;positionPanel();store()}
         slider(area,"Размер кнопки SCM (32–80 dp)",bubbleSize-32,48,32){bubbleSize=it+32;dockHandle();positionPanel();placePtt();store()}
         slider(area,"Прозрачность кнопки SCM (%)",bubbleAlpha-25,75,25){bubbleAlpha=it+25;dockHandle();store()}
