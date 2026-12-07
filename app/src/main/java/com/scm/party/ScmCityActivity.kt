@@ -10,8 +10,6 @@ class ScmCityActivity : android.app.Activity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val token = TokenVault(this).read()
-        if (token == null) { finish(); return }
         val status=android.widget.TextView(this).apply {
             text="SCM Anti-Cheat\nПроверка безопасности..."
             gravity=android.view.Gravity.CENTER
@@ -33,8 +31,14 @@ class ScmCityActivity : android.app.Activity() {
             addView(progress,android.widget.LinearLayout.LayoutParams(-1,24).apply{topMargin=24})
         }
         setContentView(panel)
+        val back=android.widget.Button(this).apply { text="Назад"; setOnClickListener { finish() } }
+        panel.addView(back)
+        var phase="session"
         scope.launch {
             try {
+                delay(250)
+                val token=TokenVault(this@ScmCityActivity).read() ?: error("No session")
+                phase="integrity"
                 val findings=withContext(Dispatchers.IO){
                     cityInstrumentationSignals()+listOfNotNull(
                         if(android.os.Debug.isDebuggerConnected() || android.os.Debug.waitingForDebugger())
@@ -42,16 +46,20 @@ class ScmCityActivity : android.app.Activity() {
                 }
                 status.text="SCM Anti-Cheat\nПроверка аккаунта и доступа..."
                 progress.progress=30
+                phase="access"
                 val access = request("/api/city/access", token)
-                if (!access.optBoolean("allowed")) { finish(); return@launch }
+                if (!access.optBoolean("allowed")) { status.text="SCM City: доступ запрещён"; progress.visibility=android.view.View.GONE; return@launch }
                 progress.progress=50
+                phase="catalog"
                 val catalog = request("/api/city/catalog", token)
                 val geometry = parseCityGeometry(catalog)
                 val venues = parseCityVenues(catalog)
                 val model = intent.getStringExtra("owned_model")
+                phase="state"
                 val snapshot = request("/api/city/state",token)
                 val uid = snapshot.getJSONObject("self").getLong("uid")
                 require(uid>0)
+                phase="integrity_log"
                 val integrity=ScmCityIntegrityLog(applicationContext,uid)
                 withContext(Dispatchers.IO){findings.forEach{integrity.append(it)}}
                 scope.launch {
@@ -84,13 +92,16 @@ class ScmCityActivity : android.app.Activity() {
                 }
                 if (isFinishing || isDestroyed) return@launch
                 progress.progress=100
+                phase="engine_launch"
                 CityLaunch.pending=CityLaunch.Data(token,geometry,model,fuel,uid,venues,snapshot.getJSONObject("self"),snapshot)
                 startActivity(android.content.Intent(this@ScmCityActivity,ScmCityEngineActivity::class.java))
                 finish()
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) {
-                Toast.makeText(this@ScmCityActivity,"SCM City недоступен",Toast.LENGTH_SHORT).show()
-                finish()
+            catch (e: Exception) {
+                CityLaunch.pending=null
+                android.util.Log.e("SCM_CITY_START", "Failed phase=$phase type=${e.javaClass.simpleName}")
+                status.text="SCM City: ошибка запуска\nЭтап: $phase\nТип: ${e.javaClass.simpleName}"
+                progress.visibility=android.view.View.GONE
             }
         }
     }
