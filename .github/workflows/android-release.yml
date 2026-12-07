@@ -1,6 +1,11 @@
 name: SCM Party Android signed release
 on:
   workflow_dispatch:
+    inputs:
+      publish_draft:
+        description: Create a private draft GitHub release for manual approval
+        type: boolean
+        default: false
   # One-off signed hotfix requests. Ordinary feature branch pushes never build.
   push:
     branches:
@@ -22,7 +27,7 @@ on:
       SCM_FIREBASE_CONFIG_BASE64:
         required: false
 permissions:
-  contents: read
+  contents: write
 jobs:
   release:
     if: github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/feature/scm-159-device-fixes' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push'))
@@ -90,3 +95,15 @@ jobs:
           name: SCM-Party-Android-signed-release
           path: dist/
           if-no-files-found: error
+      - name: Create draft GitHub release
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          metadata="$(find dist -maxdepth 1 -name '*.json' -print -quit)"
+          code="$(jq -er '.version_code' "$metadata")"
+          version="$(jq -er '.version_name' "$metadata")"
+          apk="dist/$(jq -er '.file' "$metadata")"
+          test -f "$apk"
+          gh release create "scm-$code" "$apk" "$metadata" --draft --target "$GITHUB_SHA" --title "$version" --notes "Signed SCM Android build. Publish only after device testing."
