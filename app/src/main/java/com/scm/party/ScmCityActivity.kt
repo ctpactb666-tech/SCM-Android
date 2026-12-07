@@ -6,7 +6,7 @@ import com.badlogic.gdx.backends.android.AndroidApplication
 import com.badlogic.gdx.backends.android.AndroidApplicationConfiguration
 import kotlinx.coroutines.*
 
-class ScmCityActivity : AndroidApplication() {
+class ScmCityActivity : android.app.Activity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -83,27 +83,10 @@ class ScmCityActivity : AndroidApplication() {
                     fuel = (state.optJSONObject("fuel")?.optDouble(model,100.0) ?: 100.0).toFloat()
                 }
                 if (isFinishing || isDestroyed) return@launch
-                scope.launch {
-                    while(isActive){
-                        delay(15000)
-                        try{
-                            val accessNow=request("/api/city/access",token)
-                            if(!accessNow.optBoolean("allowed")){
-                                Toast.makeText(this@ScmCityActivity,"Доступ к SCM City отозван",Toast.LENGTH_LONG).show()
-                                finish()
-                                break
-                            }
-                        }catch(e:CancellationException){throw e}
-                        catch(e:Exception){ /* transport failure is not a ban */ }
-                    }
-                }
                 progress.progress=100
-                initialize(ScmCityEngine(geometry,model,fuel,ScmCitySave(applicationContext,uid),integrity,venues), AndroidApplicationConfiguration().apply {
-                    useImmersiveMode = true
-                    useAccelerometer = false
-                    useCompass = false
-                    useGyroscope = false
-                })
+                CityLaunch.pending=CityLaunch.Data(token,geometry,model,fuel,uid,venues)
+                startActivity(android.content.Intent(this@ScmCityActivity,ScmCityEngineActivity::class.java))
+                finish()
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) {
                 Toast.makeText(this@ScmCityActivity,"SCM City недоступен",Toast.LENGTH_SHORT).show()
@@ -112,4 +95,44 @@ class ScmCityActivity : AndroidApplication() {
         }
     }
     override fun onDestroy() { scope.cancel(); super.onDestroy() }
+}
+
+private object CityLaunch {
+    data class Data(val token:String,val geometry:CityGeometry,val model:String?,val fuel:Float,val uid:Long,val venues:Map<String,CityVenue>)
+    var pending:Data?=null
+}
+class ScmCityEngineActivity : AndroidApplication() {
+    private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main)
+    override fun onCreate(savedInstanceState:Bundle?){
+        super.onCreate(savedInstanceState)
+        val data=CityLaunch.pending
+        CityLaunch.pending=null
+        if(data==null || TokenVault(this).read()!=data.token){
+            initialize(object:com.badlogic.gdx.ApplicationAdapter(){},AndroidApplicationConfiguration())
+            finish()
+            return
+        }
+        val integrity=ScmCityIntegrityLog(applicationContext,data.uid)
+        initialize(ScmCityEngine(data.geometry,data.model,data.fuel,ScmCitySave(applicationContext,data.uid),integrity,data.venues),AndroidApplicationConfiguration().apply{
+            useImmersiveMode=true;useAccelerometer=false;useCompass=false;useGyroscope=false
+        })
+        scope.launch {
+            var wait=1000L
+            while(isActive){
+                try{integrity.upload(data.token);wait=15000L}
+                catch(e:CancellationException){throw e}
+                catch(e:Exception){wait=(wait*2).coerceIn(2000L,60000L)}
+                delay(wait)
+            }
+        }
+        scope.launch {
+            while(isActive){
+                delay(15000)
+                try{
+                    if(!request("/api/city/access",data.token).optBoolean("allowed")){finish();break}
+                }catch(e:CancellationException){throw e}catch(e:Exception){}
+            }
+        }
+    }
+    override fun onDestroy(){scope.cancel();super.onDestroy()}
 }
