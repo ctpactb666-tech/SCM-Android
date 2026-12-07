@@ -1,5 +1,7 @@
 package com.scm.party
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancel
 import com.badlogic.gdx.ApplicationAdapter
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.graphics.GL20
@@ -12,7 +14,7 @@ import com.badlogic.gdx.math.Vector2
 import com.badlogic.gdx.physics.box2d.*
 import com.badlogic.gdx.utils.viewport.FitViewport
 
-internal class ScmCityEngine(private val city: CityGeometry, private val ownedModel: String? = null, private val initialFuel: Float = 100f, private val save: ScmCitySave? = null, private val integrityLog: ScmCityIntegrityLog? = null, private val venues: Map<String,CityVenue> = emptyMap()): ApplicationAdapter() {
+internal class ScmCityEngine(private val city: CityGeometry, private val ownedModel: String? = null, private val initialFuel: Float = 100f, private val save: ScmCitySave? = null, private val integrityLog: ScmCityIntegrityLog? = null, private val venues: Map<String,CityVenue> = emptyMap(), private val sync:ScmCitySync?=null, private val initialSelf:org.json.JSONObject?=null): ApplicationAdapter() {
     private lateinit var world: World
     private lateinit var player: Body
     private lateinit var shapes: ShapeRenderer
@@ -51,10 +53,48 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
     private val unit = 0.02f
     private var previewRoom:CityVenue?=null
     private var previewPosition=VenuePoint(0f,0f)
+    private val networkScope=kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob()+kotlinx.coroutines.Dispatchers.IO)
+    private var venueScene:ScmCityVenueScene?=null
+    private var transition=false
+    private var closed=false
+    private fun network(work:suspend ()->org.json.JSONObject?,done:(org.json.JSONObject)->Unit){
+        if(transition)return
+        transition=true
+        networkScope.launch {
+            try{
+                val result=work()
+                Gdx.app.postRunnable { if(!closed){transition=false;if(result!=null)done(result)} }
+            }catch(e:kotlinx.coroutines.CancellationException){throw e}
+            catch(e:Exception){Gdx.app.postRunnable{if(!closed)transition=false}}
+        }
+    }
+    private fun applyCityPosition(self:org.json.JSONObject){
+        val x=self.getDouble("x").toFloat();val y=self.getDouble("y").toFloat()
+        require(x.isFinite() && y.isFinite())
+        player.setTransform(x*unit,(city.height-y)*unit,0f)
+        player.setLinearVelocity(0f,0f)
+        antiCheat.reset()
+    }
     private val roomCamera=OrthographicCamera()
     private fun renderVenuePreview(room:CityVenue,action:Boolean,radius:Float){
-        previewPosition=room.move(previewPosition,stick.x*3f*Gdx.graphics.deltaTime.coerceIn(0f,.05f),stick.y*3f*Gdx.graphics.deltaTime.coerceIn(0f,.05f))
-        if(action && !actionHeld && room.nearExit(previewPosition))previewRoom=null
+        if(venueScene==null)previewPosition=room.move(previewPosition,stick.x*3f*Gdx.graphics.deltaTime.coerceIn(0f,.05f),stick.y*3f*Gdx.graphics.deltaTime.coerceIn(0f,.05f))
+        val scene=venueScene
+        if(scene!=null){
+            if(!transition){
+                scene.update(stick.x,stick.y,Gdx.graphics.deltaTime)
+                previewPosition=scene.position
+                if(action && !actionHeld && room.nearExit(previewPosition)){
+                    network({scene.leave()}){result->
+                        applyCityPosition(result.getJSONObject("self"))
+                        previewRoom=null;venueScene=null
+                    }
+                }
+            }
+        }else if(action && !actionHeld && room.nearExit(previewPosition))previewRoom=null
+        if(!room.free(previewPosition)){
+            integrityBlocked=true
+            runCatching{integrityLog?.append(ScmCityAntiCheat.Finding("venue_position_invalid",true))}
+        }
         actionHeld=action
         Gdx.gl.glViewport(0,0,Gdx.graphics.width,Gdx.graphics.height)
         Gdx.gl.glClearColor(.08f,.15f,.13f,1f)
@@ -145,7 +185,7 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
         carShape.setAsBox(28f*unit,14f*unit)
         vehicle.createFixture(carShape,2f)
         carShape.dispose()
-        if(ownedModel==null) save?.read()?.let { data ->
+        if(sync==null && ownedModel==null) save?.read()?.let { data ->
             val x=data.getDouble("x").toFloat(); val y=data.getDouble("y").toFloat()
             if(x in 40f..(city.width-40f) && y in 40f..(city.height-40f) && city.plots.none { it.solid && x in (it.x-40f)..(it.x+it.w+40f) && y in (it.y-40f)..(it.y+it.h+40f) }) {
                 modelIndex=models.indexOf(data.getString("model")).coerceAtLeast(0)
@@ -153,6 +193,15 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
                 heading=data.getDouble("heading").toFloat()
                 vehicle.setTransform(x*unit,(city.height-y)*unit,heading)
                 player.setTransform((x-38f)*unit,(city.height-y)*unit,0f)
+            }
+        }
+        initialSelf?.let { self ->
+            val room=venues[self.optString("scene").removePrefix("venue:")]
+            if(self.optString("scene")=="city")applyCityPosition(self)
+            else if(room!=null && sync!=null){
+                val scene=ScmCityVenueScene(room,ScmCityVenueRenderer(shapes),sync)
+                scene.reconcile(org.json.JSONObject().put("self",self))
+                venueScene=scene;previewRoom=room;previewPosition=scene.position
             }
         }
     }
@@ -204,11 +253,19 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
         }?.takeIf { kotlin.math.hypot(player.position.x/unit-it.x,city.height-player.position.y/unit-it.y)<145f } else null
         if(previewRoom==null && action && !actionHeld && entrance!=null && player.position.dst(vehicle.position)>=85f*unit){
             val room=venues.getValue(entrance.venue)
-            previewRoom=room
-            previewPosition=VenuePoint(room.exit.x,room.exit.y-1f)
+            if(sync!=null){
+                val scene=ScmCityVenueScene(room,ScmCityVenueRenderer(shapes),sync)
+                val x=(player.position.x/unit).toDouble()
+                val y=(city.height-player.position.y/unit).toDouble()
+                network({scene.enter(x,y,0.0)}){venueScene=scene;previewRoom=room;previewPosition=scene.position}
+            }else{
+                previewRoom=room
+                previewPosition=VenuePoint(room.exit.x,room.exit.y-1f)
+            }
             actionHeld=true
         }
         previewRoom?.let { renderVenuePreview(it,action,radius);return }
+        if(transition){actionHeld=action;return}
         if(ownedModel == null && selectModel && !modelHeld && !driving && player.position.dst(vehicle.position)<85f*unit) {
             modelIndex=(modelIndex+1)%models.size
             fuel=100f
@@ -328,5 +385,5 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
     }
     override fun pause() { persist(); pointer=-1; stick.setZero(); antiCheat.reset() }
     override fun resume() { antiCheat.reset() }
-    override fun dispose() { font.dispose(); vehicleTexture.dispose(); batch.dispose(); character.dispose(); shapes.dispose(); world.dispose() }
+    override fun dispose() { closed=true;networkScope.cancel();font.dispose(); vehicleTexture.dispose(); batch.dispose(); character.dispose(); shapes.dispose(); world.dispose() }
 }
