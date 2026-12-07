@@ -51,8 +51,6 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
     private val unit = 0.02f
     private var previewRoom:CityVenue?=null
     private var previewPosition=VenuePoint(0f,0f)
-    private var previewHeld=false
-    private var previewIndex=0
     private val roomCamera=OrthographicCamera()
     private fun renderVenuePreview(room:CityVenue,action:Boolean,radius:Float){
         previewPosition=room.move(previewPosition,stick.x*3f*Gdx.graphics.deltaTime.coerceIn(0f,.05f),stick.y*3f*Gdx.graphics.deltaTime.coerceIn(0f,.05f))
@@ -201,13 +199,14 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
         for (i in 0..9) if (Gdx.input.isTouched(i) && i != pointer && Gdx.input.getX(i)>Gdx.graphics.width*.65f) {
             if(Gdx.input.getY(i)<Gdx.graphics.height*.18f) selectModel=true else if(Gdx.input.getY(i)<Gdx.graphics.height*.55f) action=true else brake=true
         }
-        val previewTap=selectModel && !previewHeld
-        previewHeld=selectModel
-        if(previewRoom==null && previewTap && !driving && ownedModel==null && venues.isNotEmpty() && player.position.dst(vehicle.position)>=85f*unit){
-            val room=venues.values.sortedBy{it.id}[previewIndex%venues.size]
-            previewIndex++
+        val entrance=if(!driving) city.entrances.filter{venues.containsKey(it.venue)}.minByOrNull {
+            kotlin.math.hypot(player.position.x/unit-it.x,city.height-player.position.y/unit-it.y)
+        }?.takeIf { kotlin.math.hypot(player.position.x/unit-it.x,city.height-player.position.y/unit-it.y)<145f } else null
+        if(previewRoom==null && action && !actionHeld && entrance!=null && player.position.dst(vehicle.position)>=85f*unit){
+            val room=venues.getValue(entrance.venue)
             previewRoom=room
             previewPosition=VenuePoint(room.exit.x,room.exit.y-1f)
+            actionHeld=true
         }
         previewRoom?.let { renderVenuePreview(it,action,radius);return }
         if(ownedModel == null && selectModel && !modelHeld && !driving && player.position.dst(vehicle.position)<85f*unit) {
@@ -319,7 +318,7 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
         if(!driving) font.draw(batch,"LOCAL TEST: "+models[modelIndex],Gdx.graphics.width*.65f,Gdx.graphics.height*.12f)
         font.draw(batch,if(driving) "EXIT (stop first)" else "ENTER CAR",Gdx.graphics.width*.70f,Gdx.graphics.height*.30f)
         if(driving) font.draw(batch,"BRAKE  |  "+(kotlin.math.abs(speed)*.22f).toInt()+" km/h  "+drive.gearLabel+"  "+drive.rpm.toInt()+" rpm | Fuel "+fuel.toInt()+"%",Gdx.graphics.width*.65f,Gdx.graphics.height*.80f)
-        if(!driving && venues.isNotEmpty() && player.position.dst(vehicle.position)>=85f*unit) font.draw(batch,"PREVIEW ROOM (top right)",Gdx.graphics.width*.60f,Gdx.graphics.height*.12f)
+        if(entrance!=null && player.position.dst(vehicle.position)>=85f*unit) font.draw(batch,"ENTER "+entrance.venue,Gdx.graphics.width*.60f,Gdx.graphics.height*.12f)
         batch.end()
     }
 
