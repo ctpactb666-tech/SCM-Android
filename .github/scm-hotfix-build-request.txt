@@ -6,3 +6,5 @@ Gate: lint, utility tests, APK signature and video checks; manual device verific
 Rebuild versionCode 162 for in-place upgrade from installed 161.
 
 Build 163: collection artwork crop constraint fix; signed artifact only.
+
+Build 164: move event management to staff collection quick actions; signed artifact only.
