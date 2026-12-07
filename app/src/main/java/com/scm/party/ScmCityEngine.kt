@@ -65,6 +65,8 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
     private var networkError=false
     private var remotePeers=org.json.JSONArray()
     private var remoteCars=org.json.JSONArray()
+    private var traffic=org.json.JSONArray()
+    private var worldState=org.json.JSONObject()
     private val remotePositions=mutableMapOf<Long,Vector2>()
     private var retryDelay=0f
     private var failures=0
@@ -74,7 +76,7 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
         networkScope.launch {
             try{
                 val result=work()
-                Gdx.app.postRunnable { if(!closed){transition=false;networkError=false;failures=0;retryDelay=0f;if(result!=null){remotePeers=result.optJSONArray("peers") ?: org.json.JSONArray();remoteCars=result.optJSONArray("vehicles") ?: org.json.JSONArray();runCatching{done(result)}.onFailure{networkError=true}}} }
+                Gdx.app.postRunnable { if(!closed){transition=false;networkError=false;failures=0;retryDelay=0f;if(result!=null){remotePeers=result.optJSONArray("peers") ?: org.json.JSONArray();remoteCars=result.optJSONArray("vehicles") ?: org.json.JSONArray();traffic=result.optJSONArray("traffic") ?: org.json.JSONArray();worldState=result.optJSONObject("world") ?: org.json.JSONObject();runCatching{done(result)}.onFailure{networkError=true}}} }
             }catch(e:kotlinx.coroutines.CancellationException){throw e}
             catch(e:Exception){Gdx.app.postRunnable{if(!closed){transition=false;networkError=true;failures=(failures+1).coerceAtMost(5);retryDelay=(1 shl failures).toFloat().coerceAtMost(30f)}}}
         }
@@ -433,9 +435,25 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
         val carHeight=carWidth*carFrame.regionHeight/carFrame.regionWidth
         if(sync==null || driving)batch.draw(carFrame,vehicle.position.x-carWidth/2,vehicle.position.y-carHeight/2,carWidth,carHeight)
         if(sync!=null){
-            for(i in 0 until remoteCars.length()){
+            val hidden=worldState.optJSONArray("hidden_cars") ?: org.json.JSONArray()
+            fun isHidden(car:org.json.JSONObject):Boolean=(0 until hidden.length()).any{ i->
+                val h=hidden.optJSONObject(i)
+                h!=null && h.optLong("owner")==car.optLong("owner") && h.optString("item")==car.optString("item")
+            }
+            for(i in 0 until traffic.length()){
+                val car=traffic.optJSONObject(i) ?: continue
+                if(!isHidden(car))drawRemoteCar(car,car.optString("model"))
+            }
+            for(group in listOf("npcs","police")){
+                val people=worldState.optJSONArray(group) ?: continue
+                for(i in 0 until people.length()){
+                    val npc=people.optJSONObject(i) ?: continue
+                    drawWorldPerson(npc)
+                }
+            }
+            for(i in 0 until remoteCars.length()){ 
                 val car=remoteCars.optJSONObject(i) ?: continue
-                drawRemoteCar(car,car.optString("item"))
+                if(!isHidden(car))drawRemoteCar(car,car.optString("item"))
             }
             val activePeers=mutableSetOf<Long>()
             for(i in 0 until remotePeers.length()){ 
@@ -479,6 +497,16 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
         if(driving) font.draw(batch,"BRAKE  |  "+(kotlin.math.abs(speed)*.22f).toInt()+" km/h  "+drive.gearLabel+"  "+drive.rpm.toInt()+" rpm | Fuel "+fuel.toInt()+"%",Gdx.graphics.width*.65f,Gdx.graphics.height*.80f)
         if(entrance!=null && player.position.dst(vehicle.position)>=85f*unit) font.draw(batch,"ENTER "+entrance.venue,Gdx.graphics.width*.60f,Gdx.graphics.height*.12f)
         batch.end()
+    }
+
+    private fun drawWorldPerson(person:org.json.JSONObject){
+        val x=person.optDouble("x").toFloat();val y=person.optDouble("y").toFloat();val a=person.optDouble("angle",0.0)
+        if(!x.isFinite() || !y.isFinite() || !a.isFinite() || x !in 0f..city.width || y !in 0f..city.height)return
+        if(person.optDouble("health",100.0)<=0)return
+        val f=if(kotlin.math.abs(kotlin.math.cos(a))>.72) if(kotlin.math.cos(a)>0)2 else 3 else if(kotlin.math.sin(a)<0)1 else 0
+        val sprite=frames[if(person.optJSONObject("appearance")?.optString("gender")=="female")1 else 0][f]
+        val h=48f*unit;val w=h*sprite.regionWidth/sprite.regionHeight
+        batch.draw(sprite,x*unit-w/2,(city.height-y)*unit-4f*unit,w,h)
     }
 
     private fun drawRemoteCar(car:org.json.JSONObject,model:String){
