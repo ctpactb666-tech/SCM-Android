@@ -14,12 +14,13 @@ private suspend fun cityAccess(token: String, mode: String? = null): JSONObject 
 
 @Composable internal fun ScmCityHomeCard(token: String, open: () -> Unit) {
     var allowed by remember(token) { mutableStateOf(false) }
+    var tester by remember(token) { mutableStateOf(false) }
     LaunchedEffect(token) {
-        try { allowed = cityAccess(token).optBoolean("allowed") }
+        try { val result = cityAccess(token); allowed = result.optBoolean("allowed"); tester = result.optBoolean("tester") }
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { allowed = false }
     }
-    ScmActionTile("SCM City", if (allowed) "Альфа-тест · подготовка игры" else "В разработке", R.drawable.ic_scm_settings) {
+    ScmActionTile("SCM City", if (allowed && tester) "Тестовый запуск" else if (allowed) "Альфа-тест · подготовка игры" else "В разработке", R.drawable.ic_scm_settings) {
         if (allowed) open()
     }
 }
@@ -49,7 +50,7 @@ private suspend fun cityAccess(token: String, mode: String? = null): JSONObject 
             ScmButton({ context.startActivity(android.content.Intent(context, ScmCityActivity::class.java)) }, Modifier.fillMaxWidth()) { Text("Запустить альфа-тест") }
         }
         if (manage && current.optBoolean("can_manage")) {
-            for ((mode, label) in listOf("off" to "Выключено", "admins" to "Администраторы", "all" to "Все пользователи")) {
+            for ((mode, label) in listOf("off" to "Выключено", "admins" to "Закрытое тестирование", "all" to "Все пользователи")) {
                 Row(Modifier.fillMaxWidth().padding(4.dp)) {
                     RadioButton(selected = current.optString("mode") == mode, enabled = !busy, onClick = { scope.launch { load(mode) } })
                     Text(label)
@@ -58,4 +59,45 @@ private suspend fun cityAccess(token: String, mode: String? = null): JSONObject 
         }
     }
     ScmOutline({ scope.launch { load() } }, Modifier.fillMaxWidth(), !busy) { Text("Обновить") }
+    if (manage && current?.optBoolean("can_manage") == true) ScmCityTesters(token)
+}
+
+
+@Composable private fun ScmCityTesters(token: String) {
+    var query by remember(token) { mutableStateOf("") }
+    var data by remember(token) { mutableStateOf<JSONObject?>(null) }
+    var busy by remember(token) { mutableStateOf(false) }
+    var error by remember(token) { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    suspend fun refresh(uid: Long? = null, enabled: Boolean = false) {
+        busy = true
+        error = ""
+        try {
+            val path = "/api/city/testers?q=" + java.net.URLEncoder.encode(query.trim(), "UTF-8")
+            data = request(path, token, uid != null, uid?.let { JSONObject().put("uid",it).put("enabled",enabled) })
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { error = "Не удалось обновить список тестировщиков" }
+        finally { busy = false }
+    }
+    LaunchedEffect(token) { refresh() }
+    ScmSection("Тестировщики", "Персональный доступ к SCM City")
+    OutlinedTextField(query, { query = it.take(80) }, label = { Text("Ник или ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    ScmOutline({ scope.launch { refresh() } }, Modifier.fillMaxWidth(), !busy) { Text("Найти") }
+    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if (error.isNotBlank()) ScmBanner(error,true)
+    for ((key,title) in listOf("testers" to "Назначенные тестировщики", "players" to "Результаты поиска")) {
+        Text(title)
+        val rows = data?.optJSONArray(key)
+        for (i in 0 until (rows?.length() ?: 0)) {
+            val row = rows?.optJSONObject(i) ?: continue
+            val uid = row.optLong("uid")
+            val assigned = row.optBoolean("tester")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(row.optString("nick")+" · "+uid, Modifier.weight(1f))
+                TextButton(enabled = !busy && uid > 0, onClick = { scope.launch { refresh(uid,!assigned) } }) {
+                    Text(if (assigned) "Отозвать" else "Назначить")
+                }
+            }
+        }
+    }
 }
