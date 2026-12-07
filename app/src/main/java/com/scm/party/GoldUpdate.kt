@@ -56,6 +56,7 @@ private fun verifiedApk(ctx:Context,file:File,expected:Long?=null):PackageInfo {
 }
 internal data class Release(val code:Long,val name:String,val sha:String,val size:Long,val notes:String,val url:String="")
 internal suspend fun latestRelease(token:String):Release? = withContext(Dispatchers.IO){
+    val gate=goldAction(token,"chat","update_gate",json())
     val conn=URL("https://api.github.com/repos/ctpactb666-tech/SCM-Android/releases/latest").openConnection() as HttpsURLConnection
     try {
         conn.instanceFollowRedirects=false;conn.connectTimeout=15000;conn.readTimeout=30000
@@ -65,7 +66,7 @@ internal suspend fun latestRelease(token:String):Release? = withContext(Dispatch
         val r=JSONObject(conn.inputStream.use{it.goldRead(1024*1024)}.toString(Charsets.UTF_8))
         if(r.optBoolean("draft")||r.optBoolean("prerelease"))return@withContext null
         val code=r.optString("tag_name").removePrefix("scm-").toLongOrNull()?:return@withContext null
-        if(code<=BuildConfig.VERSION_CODE)return@withContext null
+        if(code<=BuildConfig.VERSION_CODE||(!gate.optBoolean("tester")&&code>gate.optLong("published")))return@withContext null
         val assets=r.getJSONArray("assets")
         val apk=(0 until assets.length()).map{assets.getJSONObject(it)}.singleOrNull{it.optString("name").endsWith("-release.apk")}?:error("APK отсутствует")
         val sha=apk.optString("digest").removePrefix("sha256:")
@@ -118,6 +119,10 @@ private suspend fun downloadReleaseFile(ctx:Context,token:String,r:Release,progr
         catch(e:Exception){message=goldError(e)}
         finally{busy=false}
     }},Modifier.fillMaxWidth(),!busy){Text("Проверить обновления")}
+    if(role=="superadmin")ScmOutline({scope.launch{
+        busy=true;message=""
+        try{goldAction(token,"chat","update_publish",json("version_code" to BuildConfig.VERSION_CODE));message="Версия выпущена всем"}catch(e:CancellationException){throw e}catch(e:Exception){message=goldError(e)}finally{busy=false}
+    }},Modifier.fillMaxWidth(),!busy){Text("Выпустить всем установленную версию")}
     if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
     if(message.isNotBlank())ScmBanner(message)
     release?.let{GoldReleasePrompt(token,it,role,true){release=null}}
