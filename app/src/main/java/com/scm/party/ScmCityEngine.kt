@@ -57,6 +57,7 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
     private var venueScene:ScmCityVenueScene?=null
     private var transition=false
     private var motionElapsed=0f
+    private var venueMessage=""
     private var closed=false
     private fun network(work:suspend ()->org.json.JSONObject?,done:(org.json.JSONObject)->Unit){
         if(transition)return
@@ -98,6 +99,12 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
                         applyCityPosition(result.getJSONObject("self"))
                         previewRoom=null;venueScene=null
                     }
+                }else if(action && !actionHeld && scene.nearby()?.path!=null){
+                    network({scene.interact()}){result->
+                        scene.reconcile(result)
+                        previewPosition=scene.position
+                        venueMessage="Interaction confirmed"
+                    }
                 }
             }
         }else if(action && !actionHeld && room.nearExit(previewPosition))previewRoom=null
@@ -125,7 +132,8 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
         shapes.end()
         batch.projectionMatrix=hud.combined
         batch.begin()
-        font.draw(batch,"LOCAL PREVIEW: "+room.id,20f,40f)
+        font.draw(batch,(if(venueScene!=null) "ONLINE: " else "LOCAL PREVIEW: ")+room.id,20f,40f)
+        if(venueMessage.isNotEmpty())font.draw(batch,venueMessage,20f,70f)
         font.draw(batch,if(room.nearExit(previewPosition))"EXIT" else room.nearby(previewPosition)?.kind ?: "WALK",Gdx.graphics.width*.7f,Gdx.graphics.height*.3f)
         batch.end()
     }
@@ -267,7 +275,7 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
                 val scene=ScmCityVenueScene(room,ScmCityVenueRenderer(shapes),sync)
                 val x=(player.position.x/unit).toDouble()
                 val y=(city.height-player.position.y/unit).toDouble()
-                network({scene.enter(x,y,0.0)}){venueScene=scene;previewRoom=room;previewPosition=scene.position}
+                network({scene.enter(x,y,0.0)}){venueScene=scene;previewRoom=room;previewPosition=scene.position;venueMessage=""}
             }else{
                 previewRoom=room
                 previewPosition=VenuePoint(room.exit.x,room.exit.y-1f)
