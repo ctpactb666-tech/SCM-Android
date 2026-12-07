@@ -249,7 +249,7 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
         vehicleTexture = loadCityTexture("city_art/vehicles-v27.webp")
         vehicleTexture.setFilter(Texture.TextureFilter.Linear,Texture.TextureFilter.Linear)
         vehicleFrames = TextureRegion.split(vehicleTexture,vehicleTexture.width/8,vehicleTexture.height/6)
-        font = com.badlogic.gdx.graphics.g2d.BitmapFont()
+        font = com.badlogic.gdx.graphics.g2d.BitmapFont(true)
         vehicle = world.createBody(BodyDef().apply {
             type = BodyDef.BodyType.DynamicBody
             bullet = true
