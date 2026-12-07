@@ -118,7 +118,8 @@ internal object ScmUpdates {
 }
 class ScmUpdateWorker(ctx:Context,params:WorkerParameters):Worker(ctx,params){
     override fun doWork():Result=try{
-        val release=runBlocking{latestRelease("")}
+        val token=goldVault(applicationContext).read()
+        val release=if(token==null)null else runBlocking{latestRelease(token)}
         if(release!=null)ScmUpdates.notify(applicationContext,JSONObject().put("code",release.code).put("version",release.name))
         else NotificationManagerCompat.from(applicationContext).cancel(702)
         Result.success()

@@ -132,11 +132,10 @@ internal object GoldPush {
         p.edit().putLong("cutoff",cutoff).apply()
         // Release discovery is independent of the notification feed expiry/cutoff.
         if(scmShouldCheckRelease(event,android.os.SystemClock.elapsedRealtime(),lastReleaseCheck)&&settings.optBoolean("updates",true)&&!BuildConfig.DEBUG){
-            val r=goldAction(token,"chat","release_latest",json("version_code" to BuildConfig.VERSION_CODE)).optJSONObject("release")
             lastReleaseCheck=android.os.SystemClock.elapsedRealtime()
-            val code=r?.optLong("version_code")?:0L
-            if(goldVault(ctx).read()==token&&code>BuildConfig.VERSION_CODE&&code>p.getLong("notified_release",0L)){
-                if(show(ctx,"update:$code",0,ScmTranslation.text(ctx,"Обновление SCM Party"),ScmTranslation.format(ctx,"Доступна версия %1\$s",r?.str("version_name").orEmpty()),settings.optBoolean("sound",true),settings.optBoolean("lockscreen_preview"),"update"))p.edit().putLong("notified_release",code).apply()
+            val release=try{latestRelease(token)}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){null}
+            if(goldVault(ctx).read()==token&&release!=null){
+                ScmUpdates.notify(ctx,JSONObject().put("code",release.code).put("version",release.name))
             }
         }
         true
