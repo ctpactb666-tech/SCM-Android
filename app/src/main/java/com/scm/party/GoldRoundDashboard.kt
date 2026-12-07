@@ -44,7 +44,7 @@ import org.json.JSONObject
                 rounds.forEach{row->GoldRoundDashboardCard(row,token,staff){open(row.optInt("slot"))}}
             }
         }
-        if(staff)GoldRoundQuickActions(pending,create,inbox,manage)
+        if(staff)GoldRoundQuickActions(pending,create,inbox,manage,events)
     }
 }
 
@@ -144,7 +144,7 @@ internal fun diamondMinimumLabel(row:JSONObject):String{
     else ScmOutline(open,modifier){Text(if(full)"Информация и участники" else "Информация",fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelLarge)}
 }
 
-@Composable internal fun GoldRoundQuickActions(count:Int?,create:()->Unit,inbox:()->Unit,manage:()->Unit){
+@Composable internal fun GoldRoundQuickActions(count:Int?,create:()->Unit,inbox:()->Unit,manage:()->Unit,events:()->Unit={}){
     val palette=MaterialTheme.colorScheme
     val emerald=LocalScmStyle.current==ScmStyle.EMERALD
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){

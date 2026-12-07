@@ -699,12 +699,12 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
     val passes=data?.optJSONArray("passes")?.length()?.toString()?:if(failure.isBlank())"Загрузка…" else "Недоступно"
     BoxWithConstraints(Modifier.fillMaxWidth()){
         val compact=stacked||maxWidth<280.dp||LocalDensity.current.fontScale>1.3f
-        if(compact)Column(verticalArrangement=Arrangement.spacedBy(8.dp)){GoldMetric("Ебалы",balance,R.drawable.ic_scm_coins,Modifier.fillMaxWidth());GoldMetric("Пропуска",passes,R.drawable.ic_scm_ticket,Modifier.fillMaxWidth())}
-        else Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){GoldMetric("Ебалы",balance,R.drawable.ic_scm_coins,Modifier.weight(1f));GoldMetric("Пропуска",passes,R.drawable.ic_scm_ticket,Modifier.weight(1f))}
+        if(compact)Column(verticalArrangement=Arrangement.spacedBy(8.dp)){GoldMetric("Баллы",balance,R.drawable.ic_scm_coins,Modifier.fillMaxWidth());GoldMetric("Пропуска",passes,R.drawable.ic_scm_ticket,Modifier.fillMaxWidth())}
+        else Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){GoldMetric("Баллы",balance,R.drawable.ic_scm_coins,Modifier.weight(1f));GoldMetric("Пропуска",passes,R.drawable.ic_scm_ticket,Modifier.weight(1f))}
     }
     if(failure.isNotBlank())ScmBanner(if(data!=null)"Последние полученные данные. Обновление временно недоступно." else failure,true)
 }
-@Composable private fun GoldMetric(label:String,value:String,icon:Int,modifier:Modifier){ScmCard(modifier){Row(Modifier.padding(10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){ScmGlyph(icon,Modifier.size(27.dp));Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){Text(scmTr(label),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant);Text(value,style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.onSurface,fontWeight=FontWeight.Bold)}}}}
+@Composable private fun GoldMetric(label:String,value:String,icon:Int,modifier:Modifier){ScmCard(modifier){Row(Modifier.padding(10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){if(label=="Баллы")Text("E",color=MaterialTheme.colorScheme.secondary,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)else ScmGlyph(icon,Modifier.size(27.dp));Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){Text(scmTr(label),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant);Text(value,style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.onSurface,fontWeight=FontWeight.Bold)}}}}
 internal fun roundRecruitmentFull(row:JSONObject):Boolean {
     if(!row.optBoolean("open"))return false
     val roles=row.optJSONArray("available_roles")
