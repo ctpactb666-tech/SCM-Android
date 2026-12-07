@@ -84,7 +84,7 @@ class ScmCityActivity : android.app.Activity() {
                 }
                 if (isFinishing || isDestroyed) return@launch
                 progress.progress=100
-                CityLaunch.pending=CityLaunch.Data(token,geometry,model,fuel,uid,venues,snapshot.getJSONObject("self"))
+                CityLaunch.pending=CityLaunch.Data(token,geometry,model,fuel,uid,venues,snapshot.getJSONObject("self"),snapshot)
                 startActivity(android.content.Intent(this@ScmCityActivity,ScmCityEngineActivity::class.java))
                 finish()
             } catch (e: CancellationException) { throw e }
@@ -98,7 +98,7 @@ class ScmCityActivity : android.app.Activity() {
 }
 
 private object CityLaunch {
-    data class Data(val token:String,val geometry:CityGeometry,val model:String?,val fuel:Float,val uid:Long,val venues:Map<String,CityVenue>,val self:org.json.JSONObject)
+    data class Data(val token:String,val geometry:CityGeometry,val model:String?,val fuel:Float,val uid:Long,val venues:Map<String,CityVenue>,val self:org.json.JSONObject,val snapshot:org.json.JSONObject)
     var pending:Data?=null
 }
 class ScmCityEngineActivity : AndroidApplication() {
@@ -113,7 +113,7 @@ class ScmCityEngineActivity : AndroidApplication() {
             return
         }
         val integrity=ScmCityIntegrityLog(applicationContext,data.uid)
-        initialize(ScmCityEngine(data.geometry,data.model,data.fuel,ScmCitySave(applicationContext,data.uid),integrity,data.venues,ScmCitySync(data.token),data.self),AndroidApplicationConfiguration().apply{
+        initialize(ScmCityEngine(data.geometry,data.model,data.fuel,ScmCitySave(applicationContext,data.uid),integrity,data.venues,ScmCitySync(data.token),data.self,data.snapshot),AndroidApplicationConfiguration().apply{
             useImmersiveMode=true;useAccelerometer=false;useCompass=false;useGyroscope=false
         })
         scope.launch {
