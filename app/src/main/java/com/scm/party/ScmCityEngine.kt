@@ -14,7 +14,7 @@ import com.badlogic.gdx.math.Vector2
 import com.badlogic.gdx.physics.box2d.*
 import com.badlogic.gdx.utils.viewport.FitViewport
 
-internal class ScmCityEngine(private val city: CityGeometry, private val ownedModel: String? = null, private val initialFuel: Float = 100f, private val save: ScmCitySave? = null, private val integrityLog: ScmCityIntegrityLog? = null, private val venues: Map<String,CityVenue> = emptyMap(), private val sync:ScmCitySync?=null, private val initialSelf:org.json.JSONObject?=null): ApplicationAdapter() {
+internal class ScmCityEngine(private val city: CityGeometry, private val ownedModel: String? = null, private val initialFuel: Float = 100f, private val save: ScmCitySave? = null, private val integrityLog: ScmCityIntegrityLog? = null, private val venues: Map<String,CityVenue> = emptyMap(), private val sync:ScmCitySync?=null, private val initialSelf:org.json.JSONObject?=null, private val initialSnapshot:org.json.JSONObject?=null): ApplicationAdapter() {
     private lateinit var world: World
     private lateinit var player: Body
     private lateinit var shapes: ShapeRenderer
@@ -243,9 +243,17 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
                 player.setTransform((x-38f)*unit,(city.height-y)*unit,0f)
             }
         }
+        initialSnapshot?.let { snapshot ->
+            remotePeers=snapshot.optJSONArray("peers") ?: org.json.JSONArray()
+            remoteCars=snapshot.optJSONArray("vehicles") ?: org.json.JSONArray()
+            traffic=snapshot.optJSONArray("traffic") ?: org.json.JSONArray()
+            worldState=snapshot.optJSONObject("world") ?: org.json.JSONObject()
+        }
         initialSelf?.let { self ->
             val room=venues[self.optString("scene").removePrefix("venue:")]
-            if(self.optString("scene")=="city")applyCityPosition(self)
+            if(self.optString("scene")=="city"){
+                if(initialSnapshot!=null)reconcileDriving(initialSnapshot) else applyCityPosition(self)
+            }
             else if(room!=null && sync!=null){
                 val scene=ScmCityVenueScene(room,ScmCityVenueRenderer(shapes),sync)
                 scene.reconcile(org.json.JSONObject().put("self",self))
@@ -376,7 +384,7 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
         if(integrityElapsed>=.5f) {
             integrityElapsed=0f
             val p=if(driving) vehicle.position else player.position
-            val cap=if(driving) (if(fuel>0f) caps[modelIndex] else 24f) else 55f
+            val cap=if(driving) (if(fuel>0f) caps[modelIndex]*(.2f+.8f*serverCondition/100f) else 24f) else 55f
             val findings=antiCheat.inspect(p.x/unit,city.height-p.y/unit,if(driving) speed else 0f,fuel,cap,city.width,city.height)
             findings.forEach {
                 if(reportedFindings.add(it.code)) {
@@ -494,6 +502,7 @@ internal class ScmCityEngine(private val city: CityGeometry, private val ownedMo
         if(networkError)font.draw(batch,"Connection interrupted",20f,70f)
         if(!driving) font.draw(batch,(if(sync==null) "LOCAL TEST: " else "ONLINE: ")+(ownedModel ?: if(sync==null)models[modelIndex] else "WALK"),Gdx.graphics.width*.65f,Gdx.graphics.height*.12f)
         font.draw(batch,if(driving) "EXIT (stop first)" else "ENTER CAR",Gdx.graphics.width*.70f,Gdx.graphics.height*.30f)
+        if(driving) font.draw(batch,"Condition "+serverCondition.toInt()+"%",20f,100f)
         if(driving) font.draw(batch,"BRAKE  |  "+(kotlin.math.abs(speed)*.22f).toInt()+" km/h  "+drive.gearLabel+"  "+drive.rpm.toInt()+" rpm | Fuel "+fuel.toInt()+"%",Gdx.graphics.width*.65f,Gdx.graphics.height*.80f)
         if(entrance!=null && player.position.dst(vehicle.position)>=85f*unit) font.draw(batch,"ENTER "+entrance.venue,Gdx.graphics.width*.60f,Gdx.graphics.height*.12f)
         batch.end()
