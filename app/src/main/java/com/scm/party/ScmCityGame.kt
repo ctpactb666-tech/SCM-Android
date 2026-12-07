@@ -15,7 +15,8 @@ import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
 internal data class CityPlot(val x: Float, val y: Float, val w: Float, val h: Float, val color: Long, val solid: Boolean = true)
-internal data class CityGeometry(val width: Float, val height: Float, val plots: List<CityPlot>)
+internal data class CityEntrance(val venue:String,val x:Float,val y:Float)
+internal data class CityGeometry(val width: Float, val height: Float, val plots: List<CityPlot>, val entrances:List<CityEntrance> = emptyList())
 
 internal fun parseCityGeometry(catalog: JSONObject): CityGeometry {
     val map = catalog.getJSONObject("map")
@@ -39,7 +40,25 @@ internal fun parseCityGeometry(catalog: JSONObject): CityGeometry {
         val color = runCatching { android.graphics.Color.parseColor(b.optString("color")) }.getOrDefault(0xff53665d.toInt())
         CityPlot(x,y,w,h,color.toLong() and 0xffffffffL,b.optString("kind") != "park")
     }
-    return CityGeometry(width,height,plots)
+    val entrances=(0 until buildings.length()).mapNotNull { i ->
+        val b=buildings.getJSONObject(i)
+        val kind=b.optString("kind")
+        val name=b.optString("name")
+        val venue=when {
+            kind=="casino" -> "casino"
+            kind=="bank" && name.contains("Е-БАНК") -> "ebank"
+            kind in setOf("church","cinema","police","repair") -> kind
+            kind in setOf("pharmacy","hospital") -> "medicine"
+            b.optString("architecture")=="showroom" -> "car"
+            name.contains("МЕБЕЛЬ") -> "furniture"
+            else -> mapOf("clothing" to "clothes","weapons" to "weapon","grocery" to "food","realty" to "home")[kind]
+        } ?: return@mapNotNull null
+        val door=b.optJSONArray("door")
+        val x=(door?.optDouble(0) ?: (b.getDouble("x")+b.getDouble("w")/2)).toFloat()
+        val y=(door?.optDouble(1) ?: (b.getDouble("y")+b.getDouble("h")+45)).toFloat()
+        if(x.isFinite() && y.isFinite()) CityEntrance(venue,x,y) else null
+    }
+    return CityGeometry(width,height,plots,entrances)
 }
 
 internal fun CityGeometry.movePlayer(from: Offset, delta: Offset): Offset {
