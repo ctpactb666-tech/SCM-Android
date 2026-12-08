@@ -57,4 +57,38 @@ internal object ScmCityArchitecture {
         }) })
         return m.faces
     }
+
+    data class Bridge(val x:Double,val y:Double,val w:Double,val h:Double)
+    fun bridges(map:org.json.JSONObject):List<Bridge> {
+        val rows=map.optJSONArray("buildings") ?: return emptyList()
+        return (0 until rows.length()).mapNotNull { i ->
+            val r=rows.optJSONObject(i)?.optJSONObject("bridge") ?: return@mapNotNull null
+            val b=Bridge(r.optDouble("x"),r.optDouble("y"),r.optDouble("w"),r.optDouble("h"))
+            b.takeIf { listOf(it.x,it.y,it.w,it.h).all { n->n.isFinite() } && it.w>0 && it.h>0 }
+        }
+    }
+    fun groundAt(bridges:List<Bridge>,x:Double,y:Double):Double =
+        if(bridges.any { x>=it.x && x<=it.x+it.w && y>=it.y && y<=it.y+it.h }) 1.9 else 0.0
+
+    fun bridge(r:Bridge):List<ScmCityPerspectiveRenderer.Command> {
+        val m=Builder()
+        m.box(r.x,r.y,.25,r.w,r.h,1.2,0x796648)
+        var x=r.x
+        while(x<r.x+r.w){
+            m.box(x,r.y,1.45,5.6,r.h,.45,if(floor(x/6).toInt()%2!=0)0xb79b6c else 0xa58b61)
+            x+=6
+        }
+        for(y in listOf(r.y+1.8,r.y+r.h-1.8)){
+            x=r.x+2
+            while(x<=r.x+r.w-2){
+                m.box(x-1,y-1,1.0,2.0,2.0,15.0,0x66563d)
+                m.box(x-1.3,y-1.3,16.0,2.6,2.6,.8,0xb69d6e)
+                x+=24
+            }
+            m.box(r.x,y-.7,15.0,r.w,1.4,1.0,0x9d8256)
+            m.box(r.x,y-.4,8.0,r.w,.8,.8,0x8e7754)
+        }
+        for(a in listOf(r.x,r.x+r.w-6))m.box(a,r.y-1,0.0,6.0,r.h+2,.9,0x9faaa0)
+        return m.faces
+    }
 }
