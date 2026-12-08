@@ -17,7 +17,7 @@ import org.json.JSONObject
 internal data class CityPlot(val x: Float, val y: Float, val w: Float, val h: Float, val color: Long, val solid: Boolean = true)
 internal data class CityEntrance(val venue:String,val x:Float,val y:Float)
 internal data class CityRoad(val x1:Float,val y1:Float,val x2:Float,val y2:Float,val half:Float,val kind:String)
-internal data class CityGeometry(val width: Float, val height: Float, val plots: List<CityPlot>, val entrances:List<CityEntrance> = emptyList(), val roads:List<CityRoad> = emptyList())
+internal data class CityGeometry(val width: Float, val height: Float, val plots: List<CityPlot>, val entrances:List<CityEntrance> = emptyList(), val roads:List<CityRoad> = emptyList(), val originalMap:JSONObject = JSONObject())
 
 internal fun parseCityGeometry(catalog: JSONObject): CityGeometry {
     val map = catalog.getJSONObject("map")
@@ -68,7 +68,7 @@ internal fun parseCityGeometry(catalog: JSONObject): CityGeometry {
         if(listOf(a,b,c,d,half).all { it.isFinite() } && half>0 && ((a==c) != (b==d)))
             CityRoad(a,b,c,d,half,r.optString("kind")) else null
     }
-    return CityGeometry(width,height,plots,entrances,roads)
+    return CityGeometry(width,height,plots,entrances,roads,JSONObject(map.toString()))
 }
 
 internal fun CityGeometry.movePlayer(from: Offset, delta: Offset): Offset {
