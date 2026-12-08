@@ -63,18 +63,18 @@ internal data class Release(val code:Long,val name:String,val sha:String,val siz
         fun fromGithub(r:JSONObject):Release {
             require(!r.optBoolean("draft")&&!r.optBoolean("prerelease")){"Выпуск ещё не опубликован"}
             val tag=r.str("tag_name")
-            require(tag.matches(Regex("android-v[1-9][0-9]{0,9}"))){"Неверный тег выпуска"}
-            val code=tag.removePrefix("android-v").toLong()
+            require(tag.matches(Regex("(android-v|scm-)[1-9][0-9]{0,9}"))){"Неверный тег выпуска"}
+            val code=tag.removePrefix("android-v").removePrefix("scm-").toLong()
             val assets=r.optJSONArray("assets")?:error("Выпуск без APK")
             val candidates=(0 until assets.length()).mapNotNull{assets.optJSONObject(it)}
-                .filter{it.str("name")==RELEASE_ASSET&&it.str("state")=="uploaded"}
+                .filter{(it.str("name")==RELEASE_ASSET||it.str("name").endsWith("-release.apk"))&&it.str("state")=="uploaded"}
             require(candidates.size==1){"Неверный состав выпуска"}
             val asset=candidates.single()
             val size=asset.optLong("size")
             val digest=asset.str("digest")
             require(digest.matches(Regex("sha256:[a-f0-9]{64}"))&&size in 1..APK_LIMIT){"Нет проверенной контрольной суммы"}
             val url=asset.str("browser_download_url")
-            require(url=="https://github.com/ctpactb666-tech/SCM-Android/releases/download/$tag/$RELEASE_ASSET"){"Неверный адрес APK"}
+            require(url=="https://github.com/ctpactb666-tech/SCM-Android/releases/download/$tag/${asset.str("name")}"){"Неверный адрес APK"}
             val name=r.str("name").ifBlank{tag}.take(80)
             return Release(code,name,digest.removePrefix("sha256:"),size,r.str("body").take(4000),url)
         }
@@ -98,8 +98,10 @@ private suspend fun githubRelease():Release?=withContext(Dispatchers.IO){
     }finally{conn.disconnect()}
 }
 
-internal suspend fun latestRelease(token:String):Release? =
-    githubRelease()?.takeIf{it.code>BuildConfig.VERSION_CODE}
+internal suspend fun latestRelease(token:String):Release? {
+    val gate=goldAction(token,"chat","update_gate",json())
+    return githubRelease()?.takeIf{it.code>BuildConfig.VERSION_CODE && (gate.optBoolean("tester") || it.code<=gate.optLong("published",0))}
+}
 
 private fun updatesDir(ctx:Context)=File(ctx.cacheDir,"updates").apply{mkdirs()}
 private fun cachedApk(ctx:Context,r:Release)=File(updatesDir(ctx),r.sha+".apk")
@@ -228,7 +230,8 @@ private suspend fun downloadReleaseFile(ctx:Context,token:String,r:Release,progr
     }
     if(role=="superadmin"){
         ScmSection("Выпуск обновлений","Только владелец подтверждает публикацию")
-        Text("Сборку для личного теста получайте в GitHub Actions. Проверенный подписанный APK публикуется вручную через GitHub Releases, без передачи на Bothost.")
+        Text("Тестовые обновления доступны по разрешению сервера. APK скачивается напрямую с GitHub.")
+        ScmOutline({scope.launch{task{goldAction(token,"chat","update_publish",json("version_code" to BuildConfig.VERSION_CODE));success="Версия выпущена всем"}}},Modifier.fillMaxWidth(),!busy){Text("Выпустить всем установленную версию")}
         ScmOutline({
             ctx.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(RELEASE_PAGE)))
         },Modifier.fillMaxWidth()){Text("Открыть выпуски GitHub")}
