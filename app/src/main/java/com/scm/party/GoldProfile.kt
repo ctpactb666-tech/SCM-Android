@@ -103,31 +103,62 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
     }}
     if(confirmRemove)ScmDialog(onDismissRequest={confirmRemove=false},title={Text(scmTr("Удалить аватарку?"))},text={Text(scmTr("Вместо фотографии будет показан стандартный значок SCM."))},confirmButton={TextButton(onClick={confirmRemove=false;scope.launch{save(null)}}){Text(scmTr("Удалить"))}},dismissButton={TextButton(onClick={confirmRemove=false}){Text(scmTr("Отмена"))}})
 }
+internal fun scmRatingMilestones(category:String,item:JSONObject):Int {
+    val (value,thresholds)=when(category){
+        "donat"->item.optLong("tickets") to listOf(50,100,200,700,1200,1700,2200,2700)
+        "ruby"->item.optLong("diamonds") to listOf(2000,10000,100000,300000,500000,700000,900000,1100000)
+        "guest"->item.optLong("guest") to listOf(10,50,200,700,1200,1700,2200,2700)
+        else->item.optLong("total",item.optLong("donat")+item.optLong("ruby")+item.optLong("guest")) to listOf(10,50,100,300,500,700,900,1100)
+    }
+    return thresholds.count{value>=it}
+}
+
+@Composable private fun GoldRatingStats(category:String,item:JSONObject){
+    when(category){
+        "guest"->Text("🎮 ${item.optInt("guest")}")
+        "donat"->Text("🎮 ${item.optInt("donat")}  ·  🎫 ${item.optLong("tickets")}")
+        "ruby"->Text("🎮 ${item.optInt("ruby")}  ·  💎 ${item.optLong("diamonds")}")
+        else->{
+            Text("${item.optInt("total",item.optInt("donat")+item.optInt("ruby")+item.optInt("guest"))} сб")
+            Text("💰 ${item.optInt("donat")}  ·  💎 ${item.optInt("ruby")}  ·  🎲 ${item.optInt("guest")}",style=MaterialTheme.typography.bodySmall)
+        }
+    }
+    val filled=scmRatingMilestones(category,item)
+    val color=when(item.optInt("rank")){1->Color(0xFFEAC65A);2->Color(0xFFCED3DC);3->Color(0xFFC78949);else->Color(0xFF5598DB)}
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(3.dp)){
+        repeat(8){index->Box(Modifier.weight(1f).height(7.dp).clip(MaterialTheme.shapes.small).background(if(index<filled)color else MaterialTheme.colorScheme.onSurface.copy(alpha=.14f)))}
+    }
+}
 @Composable internal fun GoldRating(token:String){
     var result by remember(token){mutableStateOf<JSONObject?>(null)}
     var category by remember{mutableStateOf("all")}
     var error by remember{mutableStateOf("")}
     var query by remember{mutableStateOf("")}
     var reload by remember{mutableIntStateOf(0)}
-    val categories=listOf("all" to "Общий","donat" to "Дилеры","ruby" to "Спонсоры","guest" to "Гости")
-    LaunchedEffect(token,category,reload){result=null;error="";try{result=goldAction(token,"reports","rating",json("category" to category,"limit" to 50))}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}}
+    val categories=listOf("all" to "Общий","donat" to "Донатеры","ruby" to "Спонсоры","guest" to "Гости")
+    LaunchedEffect(token,category,reload){result=null;error="";try{result=goldAction(token,"reports","rating",json("category" to category,"limit" to 15))}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}}
     ScmSection("Рейтинг игроков","Успешно завершённые сборы · текущий период")
     ScmTabStrip(categories.map{it.second},categories.indexOfFirst{it.first==category}.coerceAtLeast(0)){category=categories[it].first}
+    result?.str("reset_date")?.takeIf{it.isNotBlank()}?.let{Text("Обнулится: $it",color=GoldLight)}
     OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),label={Text(scmTr("Поиск среди лидеров"))},singleLine=true)
     ScmOutline({reload++},Modifier.fillMaxWidth()){Text(scmTr("Обновить рейтинг"))}
     if(error.isNotBlank())ScmBanner(error,true)
     if(result==null&&error.isBlank())LinearProgressIndicator(Modifier.fillMaxWidth())
-    result?.optJSONObject("mine")?.let{mine->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){Text(scmTr("Ваше место: ")+mine.optInt("rank").takeIf{it>0}.let{it?.toString()?:"—"},color=GoldLight,style=MaterialTheme.typography.titleLarge);Text("Дилер: ${mine.optInt("donat")} · Спонсор: ${mine.optInt("ruby")} · Гость: ${mine.optInt("guest")}")}}}
+    val mine=result?.optJSONObject("mine")
     val rows=result?.rows("rows").orEmpty().filter{it.str("name").contains(query.trim(),ignoreCase=true)}
-    rows.forEach{item->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+    rows.forEach{item->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-            ScmGoldMedallion(if(item.optInt("rank")<=3)R.drawable.ic_scm_crown else R.drawable.ic_scm_ranking,diameter=36)
-            Text("#${item.optInt("rank")}",color=GoldLight,style=MaterialTheme.typography.titleLarge);Column(Modifier.weight(1f)){ScmCopyText(item.str("name"),"Имя");Text(scmTr("Участий: ")+"${item.optInt("total",item.optInt("donat")+item.optInt("ruby")+item.optInt("guest"))}")}
+            val rank=item.optInt("rank")
+            Text(when(rank){1->"🥇";2->"🥈";3->"🥉";else->"#$rank"},color=GoldLight,style=MaterialTheme.typography.titleLarge)
+            Column(Modifier.weight(1f)){ScmCopyText(item.str("name"),"Имя");if(mine!=null&&rank>0&&rank==mine.optInt("rank"))Text("Это вы",color=GoldLight,style=MaterialTheme.typography.labelSmall)}
         }
-        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf("donat" to "Дилер","ruby" to "Спонсор","guest" to "Гость").forEach{(key,label)->Column(Modifier.weight(1f)){Text(label,style=MaterialTheme.typography.labelSmall);Text(item.optInt(key).toString(),color=GoldLight,style=MaterialTheme.typography.titleMedium)}}}
-        Text(scmTr("Билеты: ")+"${item.optInt("tickets")} · Алмазы: ${item.optInt("diamonds")}",style=MaterialTheme.typography.bodySmall)
+        GoldRatingStats(category,item)
     }}}
     if(result!=null&&rows.isEmpty())Text(scmTr("Нет участников в выбранном рейтинге"))
+    mine?.let{ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+        Text(scmTr("Ваше место: ")+it.optInt("rank").takeIf{rank->rank>0}.let{rank->rank?.toString()?:"—"},color=GoldLight,style=MaterialTheme.typography.titleLarge)
+        GoldRatingStats(category,it)
+    }}}
 }
 
 internal fun ownPaymentState(row:JSONObject):String{

@@ -1,0 +1,22 @@
+SCM Android transition build — 2026-12-07
+Build signed APK using permanent certificate.
+Delivery: GitHub Actions artifact only; no Bothost upload or public release.
+Gate: lint, utility tests, APK signature and video checks; manual device verification before publication.
+
+Rebuild versionCode 162 for in-place upgrade from installed 161.
+
+Build 163: collection artwork crop constraint fix; signed artifact only.
+
+Build 164: move event management to staff collection quick actions; signed artifact only.
+
+Retry 164: fix event callback compilation and update home labels.
+
+Build 165: direct overlay launch, two-stage close and background delivery defaults.
+
+Build 166: retain enabled background fallback alongside FCM.
+
+Build 167: circular SCM logo floating overlay and full panel collapse.
+
+Build 168: floating logo settings, grouped roster and two-finger resize.
+
+169 signed transition build: gated GitHub updates

@@ -94,9 +94,10 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
         GoldStaffMenu(role, false, {open(it)}, back)
     }else if(section=="super"&&role=="superadmin"){
         GoldStaffMenu(role,true,{open(it)},{open("")})
-    }else if(section=="events_admin"&&role=="superadmin"){
-        GoldEventAdmin(token){section="artwork";onSectionChanged("artwork")}
-        ScmOutline({open("super")},Modifier.fillMaxWidth()){Text(scmTr("Назад"))}
+        ScmCityAccessPanel(token, true)
+    }else if(section=="events_admin"&&isStaffRole(role)){
+        GoldEventAdmin(token){if(role=="superadmin"){section="artwork";onSectionChanged("artwork")}}
+        ScmOutline(back,Modifier.fillMaxWidth()){Text(scmTr("Назад"))}
     }else if(section=="create"){
         ScmSection("Создание сбора");ScmButton({createRound=true},Modifier.fillMaxWidth()){Text(scmTr("Открыть мастер создания"))};ScmOutline(back,Modifier.fillMaxWidth()){Text(scmTr("Назад к сборам"))}
     }else if(section=="rounds"){
@@ -206,6 +207,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             }}
         }}
         "users","security"->{OutlinedTextField(query,{query=it.take(80)},label={Text(scmTr("Ник / тег / ID"))},modifier=Modifier.fillMaxWidth());ScmSettingSwitch("Без регистрации","Внешние профили",noRegistration){noRegistration=it;page=0};ScmButton({page=0;scope.launch{task{load()}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Найти"))};data?.rows("rows")?.forEach{u->ScmActionTile(u.str("nick").ifBlank{u.str("name")},"${u.str("tag")} · ${staffRoleLabel(u.str("role"))}${if(u.optBoolean("blocked"))" · Заблокирован" else ""}",R.drawable.ic_scm_profile){chosenUser=u;reason=""}};Row{TextButton(enabled=page>0&&!busy,onClick={page--}){Text(scmTr("Назад"))};TextButton(enabled=page+1<(data?.optInt("pages")?:0)&&!busy,onClick={page++}){Text(scmTr("Далее"))}}}
+        "recovery_admin"->{if(role=="superadmin")GoldRecoveryAdmin(token)}
         "artwork"->{if(role=="superadmin")GoldArtworkAdmin(token,artworkSelection,onArtworkConsumed,pickArtwork)}
         "archive"->{if(role=="superadmin")ScmOutline({open("reports")},Modifier.fillMaxWidth()){Text(scmTr("Отчёты"))};data?.rows("receipts")?.forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp)){GoldReceiptSummary(r,r.optInt("slot"),true);if(!r.optBoolean("has_receipt"))Text(scmTr("Файл чека не сохранён"),style=MaterialTheme.typography.bodySmall);if(r.optBoolean("has_receipt"))ScmOutline({scope.launch{task{val res=goldHttp("/receipts/archive_media",token,json("id" to r.optLong("id")),max=20*1024*1024);report="Архивный чек" to res}}},enabled=!busy){Text(scmTr("Открыть чек"))}}}}}
         "discipline"->{data?.rows("approvals")?.forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp)){Text(scmTr("Одобрение №")+"${r.optLong("id")} · администратор ${r.optLong("admin")}");Text(scmTr("Уровень: ")+"${r.optInt("level")}");ScmOutline({command=StaffCommand("receipts","warn",json("approval_id" to r.optLong("id"),"confirm" to true),"Вынести выговор? Третье взыскание снимает должность и аннулирует Е.")},enabled=!busy){Text(scmTr("Выговор"))}}}}}
@@ -304,11 +306,11 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     if(advanced){
         ScmTileGrid(listOf(
             ScmTileSpec("Пользователи и права","Блокировки, назначения",R.drawable.ic_scm_lock){open("security")},
+            ScmTileSpec("SCM Security","Заявки на восстановление",R.drawable.ic_scm_lock){open("recovery_admin")},
             ScmTileSpec("Архив чеков","Документы",R.drawable.ic_scm_folder){open("archive")},
             ScmTileSpec("Отчёты","PDF и реестры",R.drawable.ic_scm_ranking){open("reports")},
             ScmTileSpec("Дисциплина","Выговоры",R.drawable.ic_scm_warning){open("discipline")},
             ScmTileSpec("Оформление сборов","Фото и видео",R.drawable.ic_scm_palette){open("artwork")},
-            ScmTileSpec("Мероприятия","Розыгрыш · Мегапати",R.drawable.ic_scm_gold_calendar){open("events_admin")},
             ScmTileSpec("Релизы приложения","Закрытые APK",R.drawable.ic_scm_download){open("releases")},
             ScmTileSpec("Журнал действий","История операций",R.drawable.ic_scm_log){open("audit")}
         ),dense=true)
@@ -333,6 +335,6 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
 internal fun staffParentSection(section:String,role:String?):String=when{
     section in listOf("roster","settings","live","shortlists")->"rounds"
     section in listOf("receipts","current_receipts","topup","inbox")->"proofs"
-    role=="superadmin"&&section in listOf("reports","discipline","artwork","releases","audit","archive","security","events_admin")->"super"
+    role=="superadmin"&&section in listOf("reports","discipline","artwork","releases","audit","archive","security","recovery_admin")->"super"
     else->""
 }

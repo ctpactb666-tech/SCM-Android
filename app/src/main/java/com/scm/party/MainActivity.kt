@@ -57,7 +57,7 @@ private val gold: Color @Composable get() = MaterialTheme.colorScheme.secondary
 
 internal class ApiError(val status: Int, val detail: String = "", val phase:String="", val trace:String="") : Exception("HTTP $status")
 internal suspend fun request(path: String, token: String? = null, post: Boolean = false, body: JSONObject? = null): JSONObject = withContext(Dispatchers.IO) {
-    val connection = URL(SERVER + path).openConnection() as HttpsURLConnection
+    val connection = URL(if (path.substringBefore("?") in setOf("/api/city/access", "/api/city/catalog", "/api/city/state", "/api/city/action", "/api/city/testers", "/api/city/integrity", "/api/city/blocks")) SERVER.substringBefore("/api/android/v1") + path else SERVER + path).openConnection() as HttpsURLConnection
     try {
         connection.instanceFollowRedirects = false
         connection.useCaches = false

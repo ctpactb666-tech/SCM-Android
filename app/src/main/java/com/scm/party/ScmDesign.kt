@@ -194,7 +194,7 @@ internal fun scmStackHeaderActions(widthDp:Int,fontScale:Float,hasOverlay:Boolea
 
 @Composable internal fun ScmHeaderActions(onTelegram:()->Unit,onNotifications:()->Unit,onOverlay:(()->Unit)?=null){
     val tint=MaterialTheme.colorScheme.secondary
-    if(onOverlay!=null)IconButton(onClick=onOverlay,modifier=Modifier.size(44.dp)){Icon(painterResource(R.drawable.ic_scm_overlay_launch),scmTr("Игровой оверлей и рация"),Modifier.size(24.dp),tint=tint)}
+    if(onOverlay!=null)OutlinedButton(onClick=onOverlay,contentPadding=PaddingValues(horizontal=8.dp,vertical=4.dp)){Text("Overplay",color=tint,maxLines=1)}
     IconButton(onClick=onTelegram,modifier=Modifier.size(44.dp)){
         Icon(painterResource(R.drawable.ic_scm_telegram),"Основной чат SCM в Telegram",Modifier.size(24.dp),tint=tint)
     }

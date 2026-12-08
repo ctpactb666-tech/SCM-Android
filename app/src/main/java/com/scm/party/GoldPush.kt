@@ -89,7 +89,7 @@ internal object GoldPush {
         val manager=ctx.getSystemService(NotificationManager::class.java)
         manager.activeNotifications.filter{n->n.tag?.takeIf{it.startsWith("update:")}?.removePrefix("update:")?.toLongOrNull()?.let{it<=BuildConfig.VERSION_CODE}==true}.forEach{manager.cancel(it.tag,it.id)}
     }
-    fun clear(ctx:Context){GoldGameInvites.clear();GoldOverlayAuto.cancel(ctx);ScmAvatarCache.clear(ctx);GoldBackgroundDelivery.setEnabled(ctx,false);WorkManager.getInstance(ctx).cancelAllWorkByTag(PUSH_TAG);WorkManager.getInstance(ctx).cancelUniqueWork("gold_register");WorkManager.getInstance(ctx).cancelUniqueWork("gold_sync");WorkManager.getInstance(ctx).cancelUniqueWork("gold_periodic");NotificationManagerCompat.from(ctx).cancelAll();prefs(ctx).edit().clear().apply()}
+    fun clear(ctx:Context){GoldGameInvites.clear();GoldOverlayAuto.cancel(ctx);ScmAvatarCache.clear(ctx);ctx.stopService(Intent(ctx,GoldBackgroundService::class.java));WorkManager.getInstance(ctx).cancelAllWorkByTag(PUSH_TAG);WorkManager.getInstance(ctx).cancelUniqueWork("gold_register");WorkManager.getInstance(ctx).cancelUniqueWork("gold_sync");WorkManager.getInstance(ctx).cancelUniqueWork("gold_periodic");NotificationManagerCompat.from(ctx).cancelAll();prefs(ctx).edit().clear().apply()}
     fun test(ctx:Context,kind:String="",sound:Boolean=true,preview:Boolean=true){if(ScmNotifications.allowed(ctx))show(ctx,"test:$kind",0,ScmTranslation.text(ctx,"Проверка уведомлений"),ScmTranslation.text(ctx,categories[kind]?:"SCM Party")+" · "+ScmTranslation.text(ctx,"Мелодия, вибрация и показ"),sound,preview,kind)}
     private fun show(ctx:Context,id:String,slot:Int,title:String,text:String,sound:Boolean,preview:Boolean,kind:String="",targetUid:Long=0,topupId:Long=0,room:String=""):Boolean{if(kind in listOf("chat","support")&&GoldChatPresence.visible(room))return true;if(!ScmNotifications.allowed(ctx))return false;if(Build.VERSION.SDK_INT>=33&&ContextCompat.checkSelfPermission(ctx,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)return false;channels(ctx);val intent=Intent(ctx,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("scm_notice_kind",kind).putExtra("scm_notice_event",id).putExtra("scm_notice_room",room).putExtra(ScmNotifications.EXTRA_SLOT,slot).putExtra("scm_open_updates",id.startsWith("update:")).putExtra("scm_staff_receipt",kind=="staff_receipt"&&targetUid!=0L).putExtra("scm_target_uid",targetUid).putExtra("scm_topup_id",topupId).putExtra("scm_staff_event",if(kind=="staff_receipt")id else "");val pi=PendingIntent.getActivity(ctx,id.hashCode(),intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE);val activeChannel=ctx.getSystemService(NotificationManager::class.java).getNotificationChannel(if(sound)categoryChannel(kind) else SILENT);if(activeChannel==null||activeChannel.importance==NotificationManager.IMPORTANCE_NONE)return false;val public=NotificationCompat.Builder(ctx,if(sound)categoryChannel(kind) else SILENT).setSmallIcon(R.drawable.ic_scm_notification).setContentTitle("SCM Party").setContentText(ScmTranslation.text(ctx,"Новое уведомление")).build();val n=NotificationCompat.Builder(ctx,if(sound)categoryChannel(kind) else SILENT).setSmallIcon(R.drawable.ic_scm_notification).setLargeIcon(android.graphics.BitmapFactory.decodeResource(ctx.resources,R.drawable.scm_logo)).setColor(0xFFC6A344.toInt()).setContentTitle(if(kind in listOf("chat","support"))title else ScmTranslation.text(ctx,title)).setContentText(if(kind in listOf("chat","support"))text else ScmTranslation.text(ctx,text)).setContentIntent(pi).setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_EVENT).setStyle(NotificationCompat.BigTextStyle().bigText(if(kind in listOf("chat","support"))text else ScmTranslation.text(ctx,text))).setAutoCancel(kind!="staff_receipt").setVisibility(if(preview)NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(public).build();return try { NotificationManagerCompat.from(ctx).notify(id,id.hashCode(),n);true } catch (_:SecurityException) { false }}
     suspend fun register(ctx:Context){
@@ -106,7 +106,7 @@ internal object GoldPush {
             if(goldVault(ctx).read()==token)p.edit().putString("registered",marker).putLong("registered_at",now).apply()
         }
         val configured=gold("/health").optBoolean("push_configured")
-        if(goldVault(ctx).read()==token){p.edit().putBoolean("server_push",configured).putInt("registered_version",BuildConfig.VERSION_CODE).apply();if(pushAvailable(ctx))ctx.stopService(Intent(ctx,GoldBackgroundService::class.java))}
+        if(goldVault(ctx).read()==token){p.edit().putBoolean("server_push",configured).putInt("registered_version",BuildConfig.VERSION_CODE).apply()}
     }
     private var lastReleaseCheck=-1L
     private var releaseSession:String?=null
@@ -132,11 +132,10 @@ internal object GoldPush {
         p.edit().putLong("cutoff",cutoff).apply()
         // Release discovery is independent of the notification feed expiry/cutoff.
         if(scmShouldCheckRelease(event,android.os.SystemClock.elapsedRealtime(),lastReleaseCheck)&&settings.optBoolean("updates",true)&&!BuildConfig.DEBUG){
-            val r=goldAction(token,"chat","release_latest",json("version_code" to BuildConfig.VERSION_CODE)).optJSONObject("release")
             lastReleaseCheck=android.os.SystemClock.elapsedRealtime()
-            val code=r?.optLong("version_code")?:0L
-            if(goldVault(ctx).read()==token&&code>BuildConfig.VERSION_CODE&&code>p.getLong("notified_release",0L)){
-                if(show(ctx,"update:$code",0,ScmTranslation.text(ctx,"Обновление SCM Party"),ScmTranslation.format(ctx,"Доступна версия %1\$s",r?.str("version_name").orEmpty()),settings.optBoolean("sound",true),settings.optBoolean("lockscreen_preview"),"update"))p.edit().putLong("notified_release",code).apply()
+            val release=try{latestRelease(token)}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){null}
+            if(goldVault(ctx).read()==token&&release!=null){
+                ScmUpdates.notify(ctx,JSONObject().put("code",release.code).put("version",release.name))
             }
         }
         true
