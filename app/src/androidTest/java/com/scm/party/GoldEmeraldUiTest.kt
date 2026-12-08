@@ -293,16 +293,16 @@ class GoldEmeraldUiTest {
         rule.runOnIdle{assertEquals("2",target)}
         rule.onNodeWithTag("round_quick_0").assertDoesNotExist()
         rule.runOnIdle{role="admin"}
-        rule.onNodeWithTag("round_quick_0").performScrollTo().performClick()
+        rule.onNodeWithText("Создать сбор").performScrollTo().performClick()
         rule.runOnIdle{assertEquals("create",target)}
         rule.onNodeWithText("+4").assertExists()
-        rule.onNodeWithTag("round_quick_1").performScrollTo().performClick()
+        rule.onNodeWithText("Заявки на сборы").performScrollTo().performClick()
         rule.runOnIdle{assertEquals("inbox",target);count=0;role="superadmin"}
         rule.onNodeWithText("+4").assertDoesNotExist()
         rule.onNodeWithText("Роль: Суперадмин").assertExists()
-        rule.onNodeWithTag("round_quick_2").performScrollTo()
+        rule.onNodeWithText("Управление сборами").performScrollTo()
         shot("16-collection-dashboard")
-        rule.onNodeWithTag("round_quick_2").performClick()
+        rule.onNodeWithText("Управление сборами").performClick()
         rule.runOnIdle{assertEquals("manage",target)}
     }
 
