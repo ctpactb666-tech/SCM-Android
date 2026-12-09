@@ -157,7 +157,7 @@ class GoldPushWorker(ctx:Context,params:WorkerParameters):CoroutineWorker(ctx,pa
         }catch(_:Exception){Result.retry()}
     }
 }
-class GoldFirebaseService:FirebaseMessagingService(){override fun onNewToken(token:String){GoldPush.enqueueRegistration(this);GoldPush.enqueue(this)};override fun onMessageReceived(message:RemoteMessage){if(message.data["type"]=="refresh")GoldPush.enqueue(this,message.data["event"].orEmpty(),urgent=true)}}
+class GoldFirebaseService:FirebaseMessagingService(){override fun onNewToken(token:String){GoldPush.schedule(this)};override fun onMessageReceived(message:RemoteMessage){if(message.data["type"]=="refresh"){GoldPush.enqueue(this,message.data["event"].orEmpty(),urgent=true);GoldPush.enqueueRegistration(this)}}}
 class GoldBootReceiver:android.content.BroadcastReceiver(){override fun onReceive(context:Context,intent:Intent){GoldPush.schedule(context)}}
 
 /** Explicit update events bypass the cooldown; normal polling does not. */
