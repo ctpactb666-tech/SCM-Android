@@ -48,6 +48,12 @@ import org.json.JSONObject
     }
 }
 
+internal fun roundRoleEnabled(row:JSONObject,role:String):Boolean{
+    if(role=="guest"&&row.str("guest_mode")=="none")return false
+    val capacity=row.optJSONObject("capacity")?.optJSONObject(role)
+    return capacity==null||!capacity.has("limit")||capacity.isNull("limit")||capacity.optInt("limit")>0
+}
+
 internal fun diamondOnlyRound(row:JSONObject):Boolean{
     if(!row.optBoolean("open"))return false
     if(row.has("diamonds_only"))return row.optBoolean("diamonds_only")
@@ -68,7 +74,7 @@ internal fun diamondMinimumLabel(row:JSONObject):String{
     val full=roundRecruitmentFull(row)
     val slot=row.optInt("slot")
     val diamondsOnly=diamondOnlyRound(row)
-    val roles=listOf(Triple("dealer","Дилеры",R.drawable.ic_scm_crown),Triple("sponsor","Спонсоры",R.drawable.ic_scm_diamond),Triple("guest","Гости",R.drawable.ic_scm_guests)).filter{!diamondsOnly||it.first=="sponsor"}
+    val roles=listOf(Triple("dealer","Дилеры",R.drawable.ic_scm_crown),Triple("sponsor","Спонсоры",R.drawable.ic_scm_diamond),Triple("guest","Гости",R.drawable.ic_scm_guests)).filter{roundRoleEnabled(row,it.first)}
     val counters=roles.mapNotNull{cap?.optJSONObject(it.first)}
     val count=if(counters.size==roles.size&&counters.all{it.has("occupied")&&it.has("limit")}) "${counters.sumOf{it.optInt("occupied")}} / ${counters.sumOf{it.optInt("limit")}}" else "—"
     val breakdown=counters.size==roles.size&&counters.all{it.has("confirmed")&&!it.isNull("confirmed")&&it.has("pending")&&!it.isNull("pending")}
