@@ -151,23 +151,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
         if(actorId<=0||value&&!staffBiometric)return
         if(securityPrefs.edit().putBoolean("${actorId}_biometric",value).commit())biometricEnabled=value
     }
-    var passwordStatus by remember(token){mutableStateOf<JSONObject?>(null)}
-    var passwordStatusError by remember(token){mutableStateOf("")}
-    var passwordStatusRevision by remember(token){mutableIntStateOf(0)}
-    var passwordApiMissing by remember(token){mutableStateOf(false)}
-    var newPermanentLogin by remember(token){mutableStateOf("")}
-    var firstLoginExpanded by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(token,ready,passwordStatusRevision){
-        val current=token?:return@LaunchedEffect
-        if(!ready)return@LaunchedEffect
-        try{
-            passwordStatus=gold("/auth/password/status",current)
-            passwordStatusError="";passwordApiMissing=false
-        }catch(e:CancellationException){throw e}catch(e:Exception){
-            passwordApiMissing=e is ApiError&&e.isMissingApi()
-            passwordStatusError=passwordError(e)
-        }
-    }
+    var firstLoginExpanded by rememberSaveable { mutableStateOf(true) }
     val priorityReceipt=notice?.kind=="staff_receipt"||pendingStaffNotice!=null
     fun clear(){homeCache.clear(token);cachedHome=null;runCatching{GoldArtworkCache(ctx).clearAll()};if(actorId>0){val old=actorId;GoldChatOutbox.clear(ctx,old);runCatching{GoldChatCache(ctx).use{it.clear(old)}}};notice?.let{consumeNotice(it.sequence)};chatFocus=null;ctx.stopService(Intent(ctx,GoldRosterOverlay::class.java));ctx.stopService(Intent(ctx,ScmDynamicOverlay::class.java));artworkRequest=null;artworkSelection=null;lockStaff();actorId=0;unreadChats=0;vault.clear();ScmAvatarCache.clear(ctx);GoldPush.clear(ctx);token=null;home=null;verified=false;challenge=null;page=ScmPage.HOME;sub="";slot=0;error=""}
     suspend fun logout(){val current=token;busy=true;logoutNotice="";clear();try{if(current!=null)gold("/auth/logout",current,JSONObject())}catch(e:CancellationException){throw e}catch(e:Exception){logoutNotice="Вы вышли на этом устройстве. Сервер не подтвердил завершение сеанса."}finally{busy=false}}
@@ -312,9 +296,9 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
             else->{openPage(ScmPage.SETTINGS);sub="notifications"}
         }
     }
-    LaunchedEffect(notice,token,home!=null,actorId,role,configured,verified,appUnlocked,passwordStatus,passwordApiMissing,newPermanentLogin){
+    LaunchedEffect(notice,token,home!=null,actorId,role,configured,verified,appUnlocked){
         val target=notice?:return@LaunchedEffect
-        if(!configured||token==null||home==null||actorId<=0||verified||!appUnlocked||scmPasswordSetupRequired(passwordStatus?.optBoolean("configured"),passwordApiMissing,newPermanentLogin.isNotBlank(),verified))return@LaunchedEffect
+        if(!configured||token==null||home==null||actorId<=0||verified||!appUnlocked)return@LaunchedEffect
         openNotice(target);consumeNotice(target.sequence)
     }
     LaunchedEffect(token,foreground,ready,role){
@@ -367,7 +351,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
         GoldEntryFrame("unlock"){
             ScmBrandHeader("Защита приложения")
             GoldStaffUnlock(unlockIdentity,staffAccess.pending!=null,staffAuthMessage,hasStaffPin(unlockIdentity.userId),staffBiometric&&biometricEnabled,staffDeviceSecure,foreground,submitStaffPin,pinEnabled,authenticate)
-            ScmOutline({firstLoginExpanded=false;scope.launch{logout()}},Modifier.fillMaxWidth(),!busy){Text("Войти заново по логину и паролю")}
+            ScmOutline({firstLoginExpanded=true;scope.launch{logout()}},Modifier.fillMaxWidth(),!busy){Text("Войти заново через Telegram")}
         }
         return
     }
@@ -394,35 +378,6 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
         return
     }
     if(configured&&token!=null&&!ready&&error.isBlank()&&!connectionLost){ScmStartup(foreground,connecting=true);return}
-    // Unknown server state is not a request to create or enter a password.
-    if(ready&&appUnlocked&&!passwordApiMissing&&passwordStatus==null&&newPermanentLogin.isBlank()&&verified){
-        if(passwordStatusError.isBlank()){ScmStartup(foreground,connecting=true);return}
-        GoldEntryFrame("account_status_retry"){
-            ScmBrandHeader("Подключение")
-            ScmBanner(passwordStatusError,true)
-            ScmButton({passwordStatusError="";passwordStatusRevision++},Modifier.fillMaxWidth()){Text("Повторить")}
-            ScmOutline({scope.launch{logout()}},Modifier.fillMaxWidth(),!busy){Text("Выйти из аккаунта")}
-        }
-        return
-    }
-    if(ready&&appUnlocked&&scmPasswordSetupRequired(passwordStatus?.optBoolean("configured"),passwordApiMissing,newPermanentLogin.isNotBlank(),verified)){
-        GoldEntryFrame("password_setup"){
-            ScmBrandHeader("Защита аккаунта")
-            val state=passwordStatus
-            if(newPermanentLogin.isNotBlank()){
-                GoldPermanentLogin(newPermanentLogin)
-                ScmBanner("Сохраните логин. Он позволит войти без Telegram.")
-                ScmButton({newPermanentLogin=""},Modifier.fillMaxWidth()){Text("Продолжить")}
-            }else if(state!=null){
-                GoldPasswordSettings(token!!,state){result->passwordStatus=result;newPermanentLogin=result.str("login")}
-            }else if(passwordStatusError.isNotBlank()){
-                ScmBanner(passwordStatusError,true)
-                ScmButton({passwordStatusRevision++},Modifier.fillMaxWidth()){Text("Повторить")}
-            }else LinearProgressIndicator(Modifier.fillMaxWidth())
-            ScmOutline({scope.launch{logout()}},Modifier.fillMaxWidth(),!busy){Text("Выйти из аккаунта")}
-        }
-        return
-    }
     if(!ready || verified){GoldEntryFrame(if(verified && home!=null) "verified" else if(token!=null) "connecting" else "auth") {
         ScmBrandHeader(if(verified && home!=null) "Авторизация" else if(token!=null) "Подключение" else "Авторизация")
         if(error.isNotEmpty()&&token!=null)ScmBanner(error,true)
@@ -457,45 +412,14 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                 },onReset={deviceApproval=null;error=""})
                 if(error.isNotBlank())ScmBanner(error,true)
             }else{
-                GoldPasswordLogin(busy){login,password->
-                    challenge=null
-                    firstLoginExpanded=false
-                    scope.launch{
-                        busy=true;error=""
-                        try{
-                            val result=if(deviceSecurityRequired){
-                                val key=ScmTrustedDeviceKey.publicKey()
-                                val proof=gold("/auth/device/start",data=json(
-                                    "login" to login,"password" to password,"public_key" to key))
-                                val sig=ScmTrustedDeviceKey.sign(
-                                    proof.getLong("uid"),proof.str("generation"),proof.str("purpose"),
-                                    proof.str("request_id"),proof.str("nonce"))
-                                if(proof.optBoolean("trusted")){
-                                    gold("/auth/device/complete",data=json(
-                                        "request_id" to proof.str("request_id"),"public_key" to key,"signature" to sig))
-                                }else{
-                                    val pending=gold("/auth/security/request",data=json(
-                                        "request_id" to proof.str("request_id"),"public_key" to key,"signature" to sig))
-                                    deviceApproval=pending
-                                    null
-                                }
-                            }else{
-                                gold("/auth/password/login",data=json("login" to login,"password" to password))
-                            }
-                            if(result!=null){
-                                val next=result.getString("access_token")
-                                vault.save(next);token=next;verified=true;logoutNotice=""
-                            }
-                        }catch(e:CancellationException){throw e}catch(e:Exception){error=passwordError(e)}finally{busy=false}
-                    }
-                }
+                // Personal password login temporarily disabled; Telegram remains available.
             }
             ScmOutline({showTelegramRecovery=true;error=""},Modifier.fillMaxWidth(),!busy){
                 Text("Потерял доступ к старому Telegram")
             }
             }
             if(!showTelegramRecovery&&deviceApproval==null&&error.isNotBlank()&&!firstLoginExpanded&&challenge==null)ScmBanner(error,true)
-            if(!showTelegramRecovery&&deviceApproval==null)ScmOutline({firstLoginExpanded=!firstLoginExpanded;error=""},Modifier.fillMaxWidth(),!busy&&challenge==null){Text(if(firstLoginExpanded)"Скрыть первый вход" else "Первый вход")}
+            if(!showTelegramRecovery&&deviceApproval==null)ScmOutline({firstLoginExpanded=!firstLoginExpanded;error=""},Modifier.fillMaxWidth(),!busy&&challenge==null){Text(if(firstLoginExpanded)"Скрыть вход через Telegram" else "Войти через Telegram")}
             if(!showTelegramRecovery&&deviceApproval==null&&(firstLoginExpanded||challenge!=null)){
                 if(authHealth!=null&&error.isBlank())Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){if(authHealth==true){ScmReadyMark();Spacer(Modifier.width(6.dp));Text(scmTr("Сервер готов к авторизации"),color=Color(0xFF81E7A8),style=MaterialTheme.typography.labelSmall)}else{ScmGlyph(R.drawable.ic_scm_warning,Modifier.size(16.dp));Spacer(Modifier.width(6.dp));Text(scmTr("Android API пока недоступен"),color=GoldLight,style=MaterialTheme.typography.labelSmall)}};GoldAuthContent(busy,error,challenge?.str("verification_code"),onEnter={
             scope.launch{busy=true;error="";logoutNotice="";try{val c=challenge?:gold("/auth/begin",data=JSONObject()).also{challenge=it;authHealth=true};val u=Uri.parse(c.str("telegram_url"));require(u.scheme=="https"&&u.host=="t.me"&&u.userInfo==null&&u.port==-1&&u.fragment==null&&u.pathSegments.size==1);ctx.startActivity(Intent(Intent.ACTION_VIEW,u))}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
@@ -582,18 +506,6 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                                 if(!pinEnabled&&biometricEnabled&&!staffBiometric)ScmBanner("Используйте системную защиту устройства или повторный вход.",true)
                             }
                         }
-                        val ps=passwordStatus
-                        ScmCard(Modifier.fillMaxWidth()){
-                            Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                                if(ps!=null)GoldPasswordSettings(t,ps){passwordStatus=it}
-                                else{
-                                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGlyph(R.drawable.ic_scm_lock);Text("Логин и пароль",fontWeight=FontWeight.Bold)}
-                                    Text(if(passwordApiMissing)"Вход по паролю пока недоступен." else passwordStatusError.ifBlank{"Загрузка настроек аккаунта…"},style=MaterialTheme.typography.bodySmall)
-                                    if(passwordApiMissing||passwordStatusError.isNotBlank())ScmOutline({passwordStatusRevision++},Modifier.fillMaxWidth()){Text("Повторить")}
-                                    else LinearProgressIndicator(Modifier.fillMaxWidth())
-                                }
-                            }
-                        }
                         GoldTrustedDeviceSettings(t)
                     }
                     "notifications"->GoldNoticeSettings(t,isStaffRole(role),openNotice={target->openNotice(target)}){target->openApplication(target)}
@@ -608,7 +520,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                     "updates"->GoldUpdatePanel(t,role)
                     "permissions"->{ScmSection("Разрешения приложения");GoldPermissionRows();if(isStaffRole(role))GoldOverlayPermission(actorId)}
                     "about"->GoldAbout(t){openPage(ScmPage.CHAT);sub="support"}
-                    else->{ScmSection("Настройки приложения","Управление этим устройством");ScmActionTile("Уведомления","Звук, вибрация, напоминания",R.drawable.ic_scm_notification){sub="notifications"};ScmActionTile("Вход и безопасность","Логин, пароль, PIN и доверенные устройства",R.drawable.ic_scm_lock){sub="security"};ScmActionTile("Разрешения приложения","Системные доступы и работа в фоне",R.drawable.ic_scm_lock){sub="permissions"};ScmActionTile("Оформление","Темы, видеофоны и анимации",R.drawable.ic_scm_palette){sub="appearance"};ScmActionTile("Язык",LocalScmLanguage.current.title,R.drawable.ic_scm_language){sub="language"};ScmActionTile("Обновления приложения",if(availableVersion.isNotBlank())"Доступна $availableVersion" else "Версия ${BuildConfig.VERSION_NAME}",R.drawable.ic_scm_download){sub="updates"};ScmActionTile("О приложении","Информация, команда и поддержка",R.drawable.ic_scm_info){sub="about"}}
+                    else->{ScmSection("Настройки приложения","Управление этим устройством");ScmActionTile("Уведомления","Звук, вибрация, напоминания",R.drawable.ic_scm_notification){sub="notifications"};ScmActionTile("Вход и безопасность","PIN, биометрия и доверенные устройства",R.drawable.ic_scm_lock){sub="security"};ScmActionTile("Разрешения приложения","Системные доступы и работа в фоне",R.drawable.ic_scm_lock){sub="permissions"};ScmActionTile("Оформление","Темы, видеофоны и анимации",R.drawable.ic_scm_palette){sub="appearance"};ScmActionTile("Язык",LocalScmLanguage.current.title,R.drawable.ic_scm_language){sub="language"};ScmActionTile("Обновления приложения",if(availableVersion.isNotBlank())"Доступна $availableVersion" else "Версия ${BuildConfig.VERSION_NAME}",R.drawable.ic_scm_download){sub="updates"};ScmActionTile("О приложении","Информация, команда и поддержка",R.drawable.ic_scm_info){sub="about"}}
                 }
             }
             ScmPage.PROFILE->{when(sub){
