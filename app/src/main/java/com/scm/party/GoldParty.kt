@@ -731,7 +731,7 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
     val cap=row.optJSONObject("capacity")
     val active=row.optBoolean("open")
     val diamondsOnly=diamondOnlyRound(row)
-    val roles=listOf(Triple("dealer","Дилеры",R.drawable.ic_scm_crown),Triple("sponsor","Спонсоры",R.drawable.ic_scm_diamond),Triple("guest","Гости",R.drawable.ic_scm_guests)).filter{!diamondsOnly||it.first=="sponsor"}
+    val roles=listOf(Triple("dealer","Дилеры",R.drawable.ic_scm_crown),Triple("sponsor","Спонсоры",R.drawable.ic_scm_diamond),Triple("guest","Гости",R.drawable.ic_scm_guests)).filter{roundRoleEnabled(row,it.first)}
     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
         ScmGoldMedallion(R.drawable.ic_scm_calendar,diameter=40)
         Column(Modifier.weight(1f)){Text(scmTr("Сбор №")+"${row.optInt("slot")}",fontWeight=FontWeight.Bold,color=GoldLight,style=MaterialTheme.typography.titleMedium);Text(scmTr(if(row.optInt("slot")==1)"Дневной" else "Вечерний"),style=MaterialTheme.typography.bodySmall)}
