@@ -328,13 +328,15 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             ScmTileSpec("Журнал действий","История операций",R.drawable.ic_scm_log){open("audit")}
         ),dense=true)
     }else{
+        ScmSection("Быстрые действия")
+        ScmActionTile("Создать сбор","Мастер подготовки",R.drawable.ic_scm_calendar){open("create")}
+        ScmActionTile("Мероприятия, розыгрыши и мегапати","Управление мероприятиями SCM",R.drawable.ic_scm_gold_calendar){open("events_admin")}
         ScmTileGrid(listOf(
             ScmTileSpec("Управление сборами","Создание и запуск",R.drawable.ic_scm_calendar){open("rounds")},
             ScmTileSpec("Заявки на сборы","Проверка и докупки",R.drawable.ic_scm_receipt){open("inbox")},
             ScmTileSpec("Пользователи","Поиск и контакты",R.drawable.ic_scm_guests){open("users")},
             ScmTileSpec("Модерация чата","Сообщения SCM CHAT",R.drawable.ic_scm_moderation){open("moderation")},
-            ScmTileSpec("Уведомления","Заявки и настройки",R.drawable.ic_scm_notification){open("notifications")},
-            ScmTileSpec("Настройки панели","Игровой оверлей",R.drawable.ic_scm_settings){open("staff_settings")}
+            ScmTileSpec("Уведомления","Заявки и настройки",R.drawable.ic_scm_notification){open("notifications")}
         ),dense=true)
         if(!root){
             ScmActionTile("Архив чеков","Сохранённые документы",R.drawable.ic_scm_folder){open("archive")}
