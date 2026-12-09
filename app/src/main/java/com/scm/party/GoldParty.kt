@@ -273,7 +273,10 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
         var retryDelay=20000L
         while(true){
             try{
-                val count=goldAction(t,"chat","rooms").rows("rooms").firstOrNull{it.str("id")=="scm"}?.optInt("unread")?.coerceIn(0,999)?:0
+                val count=try{goldAction(t,"chat","sync",json("room" to "scm")).optInt("unread").coerceIn(0,999)}catch(e:ApiError){
+                    if(e.status !in listOf(400,404,405))throw e
+                    goldAction(t,"chat","rooms").rows("rooms").firstOrNull{it.str("id")=="scm"}?.optInt("unread")?.coerceIn(0,999)?:0
+                }
                 if(token==t)unreadChats=count
                 retryDelay=20000L
             }catch(e:CancellationException){throw e}catch(_:Exception){retryDelay=(retryDelay*2).coerceAtMost(60000L)}
