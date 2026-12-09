@@ -253,13 +253,14 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
                 if(error.isNotBlank())ScmBanner(error,true)
                 if(preview!=null){
                     Text(scmTr("Настройки проверены сервером"),color=GoldLight)
-                    Text(scmTr("Сбор №")+"$slot · ${if(mode=="manual")"Ручной" else "Автоматический"}")
+                    Text(scmTr("Сбор №")+"$slot · ${when(mode){"manual"->"Ручной";"test"->"Тестовый";else->"Автоматический"}}")
                     names.filter{fieldEnabled(it.first)&&it.first!="payment_phone"&&it.first!="payment_comment"}.forEach{(k,label)->val value=fields[k].orEmpty();if(value.isNotBlank())Text("$label: $value")}
                     Text(if(slot==1)scmTr("Будет опубликован анонс") else scmTr("Будет сохранён черновик"))
                 }else{
                     if(step==0){
                         ScmTabStrip(listOf("Дневной №1","Вечерний №2"),slot-1){slot=it+1}
-                        ScmTabStrip(listOf("Ручной","Авто"),if(mode=="manual")0 else 1){mode=if(it==0)"manual" else "auto"}
+                        ScmTabStrip(listOf("Ручной","Авто","Тестовый"),listOf("manual","auto","test").indexOf(mode)){mode=listOf("manual","auto","test")[it]}
+                        if(mode=="test")ScmBanner("Предварительная запись без оплаты и чеков. После перевода в реальный сбор потребуется подтверждение оплаты.")
                         if(mode=="manual"){
                             Text("Тип сбора",color=GoldLight)
                             listOf("donat" to "Только дилеры","ruby" to "Только спонсоры","both" to "Дилеры и спонсоры").forEach{(key,label)->Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){RadioButton(category==key,{category=key;if(key=="ruby"&&guest=="random")guest="none"});Text(label)}}
