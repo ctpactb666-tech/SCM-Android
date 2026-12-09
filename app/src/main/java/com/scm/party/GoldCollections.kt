@@ -281,12 +281,14 @@ internal fun participationAmountLabel(data:JSONObject):String {
         val full=roundRecruitmentFull(currentRound)
         if(full)ScmBanner("Все места заняты. Новые заявки недоступны. Ранее созданные заявки остаются доступны по своему статусу.")
         if(isNew&&!full){
-        if(!diamondsOnly){ScmSection("Дилер","Билеты")
+        if(roundRoleEnabled(currentRound,"dealer")){ScmSection("Дилер","Билеты")
         ScmActionTile("Купить билеты",if(isNew&&state?.optBoolean("can_dealer")==true)"Выбрать количество билетов" else if(isNew)"Места или билеты недоступны" else "Недоступно при текущей заявке",R.drawable.ic_scm_receipt,canAct&&isNew&&state?.optBoolean("can_dealer")==true){paid="donat" to false;quantity=""}
         }
+        if(roundRoleEnabled(currentRound,"sponsor")){
         ScmSection("Спонсор",if(diamondsOnly)diamondMinimumLabel(currentRound) else "Алмазы")
         ScmActionTile("Участвовать за алмазы",if(isNew&&state?.optBoolean("can_sponsor")==true)"Выбрать количество алмазов" else if(isNew)"Места недоступны" else "Недоступно при текущей заявке",R.drawable.ic_scm_diamond,canAct&&isNew&&state?.optBoolean("can_sponsor")==true){paid="ruby" to false;quantity=""}
-        if(!diamondsOnly){ScmSection("Гость","Е-баллы или пропуск")
+        }
+        if(roundRoleEnabled(currentRound,"guest")){ScmSection("Гость","Е-баллы или пропуск")
         if(o!=null){
             val available=isNew&&o.optInt("available")>0&&o.str("wait_message").isBlank()&&o.str("round").isNotBlank()
             if(isNew&&o.str("wait_message").isNotBlank())ScmBanner(o.str("wait_message"))
