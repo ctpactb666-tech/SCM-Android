@@ -780,7 +780,7 @@ class MainActivity : FragmentActivity() {
                 }
                 val data = dashboard
                 if(data == null) ScmActionTile("Обновления приложения", "Проверить доступную версию APK", R.drawable.ic_scm_download) { updateSettings=true }
-                if(updateSettings) ScmDialog(onDismissRequest={updateSettings=false},title={Text("Обновления GitHub")},text={if(token!=null) GoldUpdatePanel(token!!,role) else Text("Войдите в аккаунт для проверки обновлений.")},confirmButton={TextButton(onClick={updateSettings=false}){Text("Закрыть")}})
+                if(updateSettings) ScmDialog(onDismissRequest={updateSettings=false},title={Text("Обновления GitHub")},text={if(token!=null) GoldUpdatePanel(token!!,dashboard?.optString("role")) else Text("Войдите в аккаунт для проверки обновлений.")},confirmButton={TextButton(onClick={updateSettings=false}){Text("Закрыть")}})
                 if (data == null) {
                     Image(painterResource(R.drawable.scm_logo), "SCM Party", Modifier.size(128.dp).align(Alignment.CenterHorizontally))
                     if (token == null) {
@@ -834,7 +834,7 @@ class MainActivity : FragmentActivity() {
                                 ReportDialog(this@MainActivity,token!!,bankAllowed) { reportPanel=false }
                             }
                         }
-                        if(staffView && releasePanel && token!=null) ScmDialog(onDismissRequest={releasePanel=false},title={Text("Выпуски GitHub")},text={GoldUpdatePanel(token!!,role)},confirmButton={TextButton(onClick={releasePanel=false}){Text("Закрыть")}})
+                        if(staffView && releasePanel && token!=null) ScmDialog(onDismissRequest={releasePanel=false},title={Text("Выпуски GitHub")},text={GoldUpdatePanel(token!!,dashboard?.optString("role"))},confirmButton={TextButton(onClick={releasePanel=false}){Text("Закрыть")}})
                     }
                     if(page == ScmPage.HOME) {
                         ScmSection("Привет, ${data.optString("nickname").ifBlank { "игрок" }}!", "Sunday City Mafia · личный кабинет")
