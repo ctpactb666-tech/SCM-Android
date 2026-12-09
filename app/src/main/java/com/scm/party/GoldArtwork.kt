@@ -139,7 +139,7 @@ private data class ArtworkBytes(val bytes:ByteArray,val mime:String)
                     }
                 }
             }
-        }else bitmap?.let{Image(it.asImageBitmap(),"Фото или видео анонса",Modifier.fillMaxSize(),contentScale=ContentScale.Crop)}
+        }else Box(Modifier.fillMaxSize().clipToBounds().background(Color(0xFF07150F)),contentAlignment=Alignment.Center){bitmap?.let{Image(it.asImageBitmap(),"Фото или видео анонса",Modifier.fillMaxSize(),contentScale=ContentScale.Crop)}}
     }
 }
 
