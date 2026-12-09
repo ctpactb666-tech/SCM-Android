@@ -258,7 +258,7 @@ internal fun participationAmountLabel(data:JSONObject):String {
         GoldRoundSummary(currentRound)
         HorizontalDivider(color=GoldMid.copy(alpha=.35f))
         GoldRoundTerms(currentRound)
-        if(!diamondsOnly)GoldDetailLine(R.drawable.ic_scm_info,"Правила","За ебалы или пропуск — не чаще одного раза в 14 суток")
+        if(roundRoleEnabled(currentRound,"guest"))GoldDetailLine(R.drawable.ic_scm_info,"Правила","За ебалы или пропуск — не чаще одного раза в 14 суток")
     }}
     if(currentRound.optBoolean("open")){
         ScmSection("Участие")
@@ -344,7 +344,7 @@ internal fun participationAmountLabel(data:JSONObject):String {
         Text("В списке только подтверждённые участники. Места по чекам на проверке учитываются отдельно.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         if(rosterError.isNotBlank())ScmBanner(if(roster!=null)"Не удалось обновить список. Показаны последние полученные данные." else rosterError,true)
         ScmOutline({scope.launch{operation{load()}}},Modifier.fillMaxWidth(),!busy){ScmGlyph(R.drawable.ic_scm_refresh);Spacer(Modifier.width(6.dp));Text(scmTr("Обновить список"))}
-        (if(diamondsOnly)listOf("ruby") else listOf("donat","ruby","guest")).forEach{kind->
+        listOf("donat","ruby","guest").filter{roundRoleEnabled(currentRound,when(it){"donat"->"dealer";"ruby"->"sponsor";else->"guest"})}.forEach{kind->
             val group=roster.orEmpty().filter{it.str("role")==kind}
             if(group.isNotEmpty()){
                 ScmSection(when(kind){"donat"->"Дилеры";"ruby"->"Спонсоры";else->"Гости"},"Участников: ${group.size}")
@@ -383,10 +383,10 @@ internal fun participationAmountLabel(data:JSONObject):String {
     val terms=row.optJSONObject("terms")
     val mode=row.str("guest_mode")
     if(diamondOnlyRound(row))return // Minimum is already displayed prominently in GoldRoundSummary.
-    GoldDetailLine(R.drawable.ic_scm_ticket,"Минимум для дилера",terms?.optInt("min_tickets",0)?.takeIf{it>0}?.let{"$it бил."}?:"Уточняется")
-    GoldDetailLine(R.drawable.ic_scm_coins,"Цена одного билета",terms?.optLong("ticket_price",0)?.takeIf{it>0}?.let{"$it ₽"}?:"Не указана")
-    GoldDetailLine(R.drawable.ic_scm_diamond,"Минимум для спонсора",terms?.optInt("min_diamonds",0)?.takeIf{it>0}?.let{"$it алмазов"}?:"Уточняется")
-    GoldDetailLine(R.drawable.ic_scm_coins,"Стоимость гостевого участия",when(mode){"none"->"Гости отключены";"random"->"Рандомайзер";"e","legacy"->row.optLong("guest_cost_e",0).takeIf{it>0}?.let{"$it Е"}?:"Не указана";else->"Уточняется"})
+    if(roundRoleEnabled(row,"dealer"))GoldDetailLine(R.drawable.ic_scm_ticket,"Минимум для дилера",terms?.optInt("min_tickets",0)?.takeIf{it>0}?.let{"$it бил."}?:"Уточняется")
+    if(roundRoleEnabled(row,"dealer"))GoldDetailLine(R.drawable.ic_scm_coins,"Цена одного билета",terms?.optLong("ticket_price",0)?.takeIf{it>0}?.let{"$it ₽"}?:"Не указана")
+    if(roundRoleEnabled(row,"sponsor"))GoldDetailLine(R.drawable.ic_scm_diamond,"Минимум для спонсора",terms?.optInt("min_diamonds",0)?.takeIf{it>0}?.let{"$it алмазов"}?:"Уточняется")
+    if(roundRoleEnabled(row,"guest"))GoldDetailLine(R.drawable.ic_scm_coins,"Стоимость гостевого участия",when(mode){"none"->"Гости отключены";"random"->"Рандомайзер";"e","legacy"->row.optLong("guest_cost_e",0).takeIf{it>0}?.let{"$it Е"}?:"Не указана";else->"Уточняется"})
 }
 
 @Composable internal fun GoldRosterProfile(r:JSONObject,staff:Boolean,token:String,onClose:()->Unit){
