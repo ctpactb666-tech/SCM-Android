@@ -114,3 +114,40 @@ jobs:
             exit 1
           fi
           echo "Android CI passed; real device, production database and deployment approval remain external."
+
+  publish-test-candidate:
+    needs: release-gate
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: SCM-Party-Android-signed-release
+          path: candidate
+      - name: Publish verified candidate for application update gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib,json,pathlib,os
+          files=list(pathlib.Path('candidate').rglob('*.json'))
+          assert len(files)==1
+          info=json.loads(files[0].read_text())
+          apk=files[0].parent/pathlib.Path(info['file']).name
+          data=apk.read_bytes()
+          assert hashlib.sha256(data).hexdigest()==info['sha256']
+          assert len(data)==info['size'] and info['package']=='com.scm.party'
+          assert info['debuggable'] is False
+          pathlib.Path('SCM-Party-Android.apk').write_bytes(data)
+          with open(os.environ['GITHUB_ENV'],'a') as out:
+              out.write('SCM_TAG=android-v'+str(int(info['version_code']))+'\n')
+          PY
+          if gh release view "$SCM_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite"
+            exit 1
+          fi
+          gh release create "$SCM_TAG" SCM-Party-Android.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "SCM Android $SCM_TAG" --notes "Verified candidate. In-app availability controlled by SCM update gate." --prerelease
