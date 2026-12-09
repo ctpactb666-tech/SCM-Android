@@ -91,7 +91,7 @@ private suspend fun githubRelease(tester:Boolean,published:Long):Release?=withCo
         conn.setRequestProperty("X-GitHub-Api-Version","2022-11-28")
         conn.setRequestProperty("User-Agent","SCM-Party-Android")
         when(conn.responseCode){
-            200->{val rows=org.json.JSONArray(conn.inputStream.use{it.goldRead(512*1024)}.toString(Charsets.UTF_8)); (0 until rows.length()).mapNotNull{ i->runCatching{Release.fromGithub(rows.getJSONObject(i))}.getOrNull() }.filter{tester||it.code<=published}.maxByOrNull{it.code}}
+            200->{val rows=org.json.JSONArray(conn.inputStream.use{it.goldRead(512*1024)}.toString(Charsets.UTF_8)); (0 until rows.length()).mapNotNull{ i->val row=rows.getJSONObject(i); val tag=row.str("tag_name"); val code=tag.removePrefix("android-v").removePrefix("scm-").toLongOrNull(); if(row.optBoolean("draft")||code==null||code<=BuildConfig.VERSION_CODE||(!tester&&code>published))null else Release.fromGithub(row) }.maxByOrNull{it.code}}
             404->null
             else->throw IllegalStateException("GitHub Releases: HTTP ${conn.responseCode}")
         }
@@ -172,7 +172,10 @@ private suspend fun downloadReleaseFile(ctx:Context,token:String,r:Release,progr
     var error by remember{mutableStateOf("")}
     var success by remember{mutableStateOf("")}
     suspend fun refresh(){
-        release=latestRelease(token)
+        release=null;downloaded=null;checked=false
+        val gate=goldAction(token,"chat","update_gate",json())
+        if(role=="superadmin"&&!gate.optBoolean("tester"))error("Сервер не подтвердил доступ суперадминистратора к тестовым обновлениям")
+        release=githubRelease(gate.optBoolean("tester"),gate.optLong("published",0))
         downloaded=release?.let{r->withContext(Dispatchers.IO){cachedApk(ctx,r).takeIf{validFile(ctx,it,r)}}}
         checked=true
     }
