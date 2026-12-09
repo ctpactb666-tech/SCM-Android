@@ -233,9 +233,13 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     var slot by remember{mutableIntStateOf(initial)};var mode by remember{mutableStateOf("manual")};var category by remember{mutableStateOf("both")};var guest by remember{mutableStateOf("none")};var auto by remember{mutableStateOf(false)};val fields=remember{mutableStateMapOf<String,String>()};var preview by remember{mutableStateOf<JSONObject?>(null)};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};val scope=rememberCoroutineScope()
     val names=listOf("start_time" to "Время ЧЧ:ММ","announcement_text" to "Анонс","collector_nick" to "Ник собирателя","collector_tag" to "Тег собирателя","max_donat" to "Места дилеров","max_ruby" to "Места спонсоров","max_guest" to "Места гостей","min_tickets" to "Минимум билетов","min_ruby" to "Минимум алмазов","max_tickets" to "Всего билетов","payment_method" to "Способ оплаты (sbp/ip/self_employed)","payment_phone" to "Телефон / счёт","payment_bank" to "Банк","payment_comment" to "Комментарий","ticket_price" to "Цена билета","party_count" to "Номер вечеринки","guest_e_cost" to "Цена гостя Е")
     val numeric=setOf("max_donat","max_ruby","max_guest","min_tickets","min_ruby","max_tickets","ticket_price","party_count","guest_e_cost")
-    val dealerFields=setOf("max_donat","min_tickets","max_tickets","ticket_price")
+    val dealerFields=setOf("max_donat","min_tickets","max_tickets","ticket_price","payment_method","payment_phone","payment_bank","payment_comment")
     val sponsorFields=setOf("max_ruby","min_ruby")
-    fun fieldEnabled(k:String)=mode!="manual"||((category!="ruby"||k !in dealerFields)&&(category!="donat"||k !in sponsorFields))
+    fun fieldEnabled(k:String):Boolean{
+        if(k=="max_guest"&&guest=="none")return false
+        if(k=="guest_e_cost"&&guest!="e")return false
+        return mode!="manual"||((category!="ruby"||k !in dealerFields)&&(category!="donat"||k !in sponsorFields))
+    }
     fun payload():JSONObject{val s=json("mode" to mode,"guest_admission_mode" to guest,"auto_randomizer_enabled" to (guest=="random"&&auto));names.forEach{(k,_)->val v=if(fieldEnabled(k))fields[k].orEmpty() else "";s.put(k,if(k in numeric)v.toIntOrNull()?:0 else v)};return json("slot" to slot,"settings" to s)}
     var step by remember{mutableIntStateOf(0)}
     val groups=listOf("Расписание и организатор","Места и условия","Оплата и гости")
@@ -258,10 +262,10 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
                         ScmTabStrip(listOf("Ручной","Авто"),if(mode=="manual")0 else 1){mode=if(it==0)"manual" else "auto"}
                         if(mode=="manual"){
                             Text("Тип сбора",color=GoldLight)
-                            listOf("donat" to "Только дилеры","ruby" to "Только спонсоры","both" to "Дилеры и спонсоры").forEach{(key,label)->Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){RadioButton(category==key,{category=key});Text(label)}}
+                            listOf("donat" to "Только дилеры","ruby" to "Только спонсоры","both" to "Дилеры и спонсоры").forEach{(key,label)->Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){RadioButton(category==key,{category=key;if(key=="ruby"&&guest=="random")guest="none"});Text(label)}}
                         }
                     }
-                    val selected=when(step){0->names.take(4);1->names.subList(4,10);else->names.drop(10)}
+                    val selected=when(step){0->names.take(4);1->names.subList(4,10).filter{it.first!="max_guest"};else->names.drop(10)}
                     selected.filter{fieldEnabled(it.first)}.forEach{(k,label)->
                         if(k=="payment_method"){
                             Text(scmTr("Способ оплаты"),color=GoldLight)
@@ -272,7 +276,8 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
                     }
                     if(step==2){
                         Text(scmTr("Режим гостей"),color=GoldLight)
-                        listOf("none" to "Без гостей","e" to "За ебалы","random" to "Рандомайзер").forEach{(k,label)->Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){RadioButton(guest==k,{guest=k});Text(label)}}
+                        listOf("none" to "Без гостей","e" to "За ебалы","random" to "Рандомайзер").filter{it.first!="random"||mode!="manual"||category!="ruby"}.forEach{(k,label)->Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){RadioButton(guest==k,{guest=k});Text(label)}}
+                        if(guest!="none")OutlinedTextField(fields["max_guest"].orEmpty(),{fields["max_guest"]=it.filter(Char::isDigit).take(4)},label={Text("Места гостей")},modifier=Modifier.fillMaxWidth())
                         if(guest=="random")ScmSettingSwitch("Авторандомайзер","",auto){auto=it}
                     }
                 }
