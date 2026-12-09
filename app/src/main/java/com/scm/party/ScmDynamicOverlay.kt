@@ -150,6 +150,10 @@ internal class ScmDynamicOverlay:Service(){
             delay(250)
             restoreWindows()
             relayoutViewport()
+            // Some foldable display transitions settle after the initial callbacks.
+            delay(650)
+            restoreWindows()
+            relayoutViewport()
         }
     }
     private fun relayoutViewport(){
@@ -186,7 +190,6 @@ internal class ScmDynamicOverlay:Service(){
         if(!getSystemService(android.os.PowerManager::class.java).isInteractive||getSystemService(KeyguardManager::class.java).isKeyguardLocked)return
         hiding=false;viewportSignature="";loadPosition();showWindows()
         if(restoreExpanded||openRequested){restoreExpanded=false;openRequested=false;openPanel()}
-        scheduleViewport()
     }
     private val screen=object:BroadcastReceiver(){
         override fun onReceive(context:Context?,intent:Intent?){
