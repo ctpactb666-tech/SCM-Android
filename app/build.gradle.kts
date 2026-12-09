@@ -15,7 +15,7 @@ android {
         minSdk = 26
         targetSdk = 35
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 178
+        versionCode = 179
         versionName = "0.178.0-alpha"
         val apiBase = providers.gradleProperty("scmPartyApiBase").orElse("https://bot-1787818964-2094-ivan-amen.bothost.tech/api/party/android").get()
         require(apiBase.matches(Regex("https://[A-Za-z0-9.-]+/api/party/android/?")))
