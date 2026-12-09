@@ -215,7 +215,7 @@ class ScmBootReceiver: BroadcastReceiver() {
 class ScmFirebaseService: FirebaseMessagingService() {
     override fun onNewToken(token: String) { ScmNotifications.periodic(this);ScmNotifications.enqueue(this) }
     override fun onMessageReceived(message: RemoteMessage) {
-        if(message.data["kind"] in listOf("reminder","invite")) { ScmNotifications.periodic(this);ScmNotifications.enqueue(this,true) }
+        if(message.data["kind"] in listOf("reminder","invite") || message.data["type"]=="refresh") { ScmNotifications.periodic(this);ScmNotifications.enqueue(this,true) }
         if(message.data["kind"]=="update") ScmUpdates.enqueue(this)
     }
 }
