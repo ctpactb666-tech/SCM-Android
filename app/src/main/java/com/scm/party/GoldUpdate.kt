@@ -56,7 +56,7 @@ private fun verifiedApk(ctx:Context,file:File,expected:Long?=null):PackageInfo {
 }
 private const val GITHUB_RELEASE_API = "https://api.github.com/repos/ctpactb666-tech/SCM-Android/releases?per_page=30"
 private const val RELEASE_ASSET = "SCM-Party-Android.apk"
-private const val RELEASE_PAGE = "https://github.com/ctpactb666-tech/SCM-Android/releases/latest"
+private const val RELEASE_PAGE = "https://github.com/ctpactb666-tech/SCM-Android/releases"
 
 internal data class Release(val code:Long,val name:String,val sha:String,val size:Long,val notes:String,val url:String){
     companion object{
@@ -91,7 +91,7 @@ private suspend fun githubRelease(tester:Boolean,published:Long):Release?=withCo
         conn.setRequestProperty("X-GitHub-Api-Version","2022-11-28")
         conn.setRequestProperty("User-Agent","SCM-Party-Android")
         when(conn.responseCode){
-            200->{val rows=org.json.JSONArray(conn.inputStream.use{it.goldRead(512*1024)}.toString(Charsets.UTF_8)); (0 until rows.length()).mapNotNull{ i->val row=rows.getJSONObject(i); val tag=row.str("tag_name"); val code=tag.removePrefix("android-v").removePrefix("scm-").toLongOrNull(); if(row.optBoolean("draft")||code==null||code<=BuildConfig.VERSION_CODE||(!tester&&code>published))null else Release.fromGithub(row) }.maxByOrNull{it.code}}
+            200->{val rows=org.json.JSONArray(conn.inputStream.use{it.goldRead(512*1024)}.toString(Charsets.UTF_8)); (0 until rows.length()).mapNotNull{ i->val row=rows.getJSONObject(i); val tag=row.str("tag_name"); val code=tag.takeIf{it.matches(Regex("(android-v|scm-)[1-9][0-9]{0,9}"))}?.removePrefix("android-v")?.removePrefix("scm-")?.toLongOrNull(); if(row.optBoolean("draft")||code==null||code<=BuildConfig.VERSION_CODE||(!tester&&code>published))null else Release.fromGithub(row) }.maxByOrNull{it.code}}
             404->null
             else->throw IllegalStateException("GitHub Releases: HTTP ${conn.responseCode}")
         }
