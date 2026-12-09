@@ -271,7 +271,7 @@ internal fun participationAmountLabel(data:JSONObject):String {
         if(state!=null&&!isNew){
             ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
                 Text(scmTr("Ваше участие · ")+"${roleLabel(currentRole)}",color=GoldLight,style=MaterialTheme.typography.titleMedium)
-                Text(when(phase){"confirmed"->"Участие подтверждено";"review"->"Чек отправлен. Ожидайте решения администратора";"rejected"->"Чек отклонён. Отправьте исправленный документ";"draft"->"Заявка создана. Ожидается чек";"expired"->"Срок отправки истёк. Если уже оплатили, обратитесь к администрации";else->"Статус участия обновляется"})
+                Text(when(phase){"test_registered"->"Предварительная запись. Оплата и чек после перевода в реальный сбор";"confirmed"->"Участие подтверждено";"review"->"Чек отправлен. Ожидайте решения администратора";"rejected"->"Чек отклонён. Отправьте исправленный документ";"draft"->"Заявка создана. Ожидается чек";"expired"->"Срок отправки истёк. Если уже оплатили, обратитесь к администрации";else->"Статус участия обновляется"})
                 if(state.optInt("tickets")>0)Text(scmTr("Билеты: ")+"${state.optInt("tickets")}")
                 if(state.optInt("diamonds")>0)Text(scmTr("Алмазы: ")+"${state.optInt("diamonds")}")
                 if(state.optLong("price")>0)Text(scmTr("Сумма: ")+"${state.optLong("price")} ₽")
