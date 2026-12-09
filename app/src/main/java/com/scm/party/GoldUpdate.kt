@@ -206,9 +206,9 @@ private suspend fun downloadReleaseFile(ctx:Context,token:String,r:Release,progr
             }
             if(downloaded==null)ScmButton(
                 enabled=!busy&&!BuildConfig.DEBUG,
-                onClick={scope.launch{task{progress=0;downloaded=downloadRelease(ctx,token,r){progress=it}}}},
+                onClick={scope.launch{task{progress=0;val file=downloadRelease(ctx,token,r){progress=it};downloaded=file;require(latestRelease(token)==r){"Выпуск изменился"};if(!ScmUpdates.permission(ctx)){ScmUpdates.openPermission(ctx);success="Разрешите установку и нажмите «Установить обновление»."}else{val uri=FileProvider.getUriForFile(ctx,"${ctx.packageName}.files",file);ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))}}}},
                 modifier=Modifier.fillMaxWidth()
-            ){Text("Скачать и проверить APK")}
+            ){Text("Обновить")}
             else {
                 ScmPill("APK проверен",true)
                 ScmButton(enabled=!busy,onClick={scope.launch{task{
@@ -231,7 +231,7 @@ private suspend fun downloadReleaseFile(ctx:Context,token:String,r:Release,progr
     if(role=="superadmin"){
         ScmSection("Выпуск обновлений","Только владелец подтверждает публикацию")
         Text("Тестовые обновления доступны по разрешению сервера. APK скачивается напрямую с GitHub.")
-        ScmOutline({scope.launch{task{goldAction(token,"chat","update_publish",json("version_code" to BuildConfig.VERSION_CODE));success="Версия выпущена всем"}}},Modifier.fillMaxWidth(),!busy){Text("Выпустить всем установленную версию")}
+        ScmOutline({scope.launch{task{goldAction(token,"chat","update_publish",json("version_code" to BuildConfig.VERSION_CODE));success="Версия выпущена всем"}}},Modifier.fillMaxWidth(),!busy){Text("В массы")}
         ScmOutline({
             ctx.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(RELEASE_PAGE)))
         },Modifier.fillMaxWidth()){Text("Открыть выпуски GitHub")}

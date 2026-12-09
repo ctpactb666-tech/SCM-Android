@@ -327,7 +327,6 @@ class MainActivity : FragmentActivity() {
         var updateSettings by remember { mutableStateOf(false) }
         var releasePanel by remember { mutableStateOf(false) }
         var reportPanel by remember { mutableStateOf(false) }
-        var availableUpdate by remember { mutableStateOf<JSONObject?>(null) }
         var token by remember { mutableStateOf(vault.read()) }
         var pair by remember { mutableStateOf<JSONObject?>(null) }
         var dashboard by remember { mutableStateOf<JSONObject?>(null) }
@@ -704,8 +703,6 @@ class MainActivity : FragmentActivity() {
             refresh()
             delay((2200 - (android.os.SystemClock.elapsedRealtime() - start)).coerceAtLeast(0))
             splash = false
-            availableUpdate = runCatching { ScmUpdates.latest(this@MainActivity) }.getOrNull()
-            if(availableUpdate != null) updateSettings=true
         }
         // Refresh only while visible. The manual refresh and mutation-result
         // reconciliation share the same mutex; the polling loop never submits POSTs.
@@ -783,7 +780,7 @@ class MainActivity : FragmentActivity() {
                 }
                 val data = dashboard
                 if(data == null) ScmActionTile("Обновления приложения", "Проверить доступную версию APK", R.drawable.ic_scm_download) { updateSettings=true }
-                if(updateSettings) UpdateDialog(this@MainActivity,availableUpdate) { updateSettings=false;availableUpdate=null }
+                if(updateSettings) ScmDialog(onDismissRequest={updateSettings=false},title={Text("Обновления GitHub")},text={if(token!=null) GoldUpdatePanel(token!!,role) else Text("Войдите в аккаунт для проверки обновлений.")},confirmButton={TextButton(onClick={updateSettings=false}){Text("Закрыть")}})
                 if (data == null) {
                     Image(painterResource(R.drawable.scm_logo), "SCM Party", Modifier.size(128.dp).align(Alignment.CenterHorizontally))
                     if (token == null) {
@@ -837,7 +834,7 @@ class MainActivity : FragmentActivity() {
                                 ReportDialog(this@MainActivity,token!!,bankAllowed) { reportPanel=false }
                             }
                         }
-                        if(staffView && releasePanel && token!=null) ReleaseAdminDialog(this@MainActivity,token!!) { releasePanel=false }
+                        if(staffView && releasePanel && token!=null) ScmDialog(onDismissRequest={releasePanel=false},title={Text("Выпуски GitHub")},text={GoldUpdatePanel(token!!,role)},confirmButton={TextButton(onClick={releasePanel=false}){Text("Закрыть")}})
                     }
                     if(page == ScmPage.HOME) {
                         ScmSection("Привет, ${data.optString("nickname").ifBlank { "игрок" }}!", "Sunday City Mafia · личный кабинет")
