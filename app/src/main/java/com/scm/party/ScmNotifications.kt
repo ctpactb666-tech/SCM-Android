@@ -209,13 +209,13 @@ class ScmReminderReceiver: BroadcastReceiver() {
 }
 class ScmBootReceiver: BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if(TokenVault(context).read()!=null) { ScmNotifications.periodic(context);ScmNotifications.enqueue(context,true) }
+        if(TokenVault(context).read()!=null) { ScmNotifications.periodic(context);ScmNotifications.enqueue(context) }
     }
 }
 class ScmFirebaseService: FirebaseMessagingService() {
-    override fun onNewToken(token: String) { ScmNotifications.enqueue(this) }
+    override fun onNewToken(token: String) { ScmNotifications.periodic(this);ScmNotifications.enqueue(this) }
     override fun onMessageReceived(message: RemoteMessage) {
-        if(message.data["kind"] in listOf("reminder","invite")) ScmNotifications.enqueue(this,true)
+        if(message.data["kind"] in listOf("reminder","invite")) { ScmNotifications.periodic(this);ScmNotifications.enqueue(this,true) }
         if(message.data["kind"]=="update") ScmUpdates.enqueue(this)
     }
 }
