@@ -140,8 +140,8 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
     val localActor=if(actorId>0)actorId else cachedHome?.optLong("uid")?:0L
     val unlockIdentity=appIdentity(localActor,token)
     val securityPrefs=remember{ctx.getSharedPreferences("scm_app_unlock_v1",Context.MODE_PRIVATE)}
-    var pinEnabled by remember(localActor){mutableStateOf(securityPrefs.getBoolean("${localActor}_pin",true))}
-    var biometricEnabled by remember(localActor){mutableStateOf(securityPrefs.getBoolean("${localActor}_biometric",staffBiometric))}
+    var pinEnabled by remember(localActor){mutableStateOf(securityPrefs.getBoolean("${localActor}_pin",false))}
+    var biometricEnabled by remember(localActor){mutableStateOf(securityPrefs.getBoolean("${localActor}_biometric",false))}
     val appUnlocked=(!pinEnabled&&!biometricEnabled)||staffAccess.allows(unlockIdentity)
     fun setPinEnabled(value:Boolean){
         if(actorId<=0)return
