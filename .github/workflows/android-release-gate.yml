@@ -146,6 +146,7 @@ jobs:
           with open(os.environ['GITHUB_ENV'],'a') as out:
               out.write('SCM_TAG=android-v'+str(int(info['version_code']))+'\n')
           PY
+          source "$GITHUB_ENV"
           if gh release view "$SCM_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release already exists; refusing to overwrite"
             exit 1
