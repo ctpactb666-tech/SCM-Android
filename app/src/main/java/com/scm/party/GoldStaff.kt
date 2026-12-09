@@ -230,10 +230,13 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     ScmDialog(onDismissRequest=close,title={Text(scmTr("Настройки сбора №")+"$slot")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){when(type){"threshold"->OutlinedTextField(value,{value=it.filter(Char::isDigit)},label={Text(e.str("label"))});"guest"->{listOf("e" to "За ебалы","random" to "Рандомайзер","none" to "Без гостей").forEach{(k,label)->Row{RadioButton(mode==k,{mode=k});Text(label)}};OutlinedTextField(limit,{limit=it.filter(Char::isDigit)},label={Text(scmTr("Мест"))});OutlinedTextField(cost,{cost=it.filter(Char::isDigit)},label={Text(scmTr("Стоимость Е"))});ScmSettingSwitch("Авторандомайзер","",auto){auto=it}};"announcement"->{OutlinedTextField(time,{time=it},label={Text(scmTr("ЧЧ:ММ"))});OutlinedTextField(text,{text=it.take(2400)},label={Text(scmTr("Анонс"))})};"payment"->{Text(scmTr("Текущие реквизиты: ")+"${e.str("details")}");OutlinedTextField(method,{method=it},label={Text(scmTr("Способ оплаты"))});OutlinedTextField(phone,{phone=it},label={Text(scmTr("Телефон / счёт"))});OutlinedTextField(bank,{bank=it},label={Text(scmTr("Банк"))});OutlinedTextField(comment,{comment=it},label={Text(scmTr("Комментарий"))})}}}},confirmButton={ScmButton(enabled=when(type){"threshold"->value.toIntOrNull()!=null;"guest"->mode=="none"||(limit.toIntOrNull()!=null&&cost.toIntOrNull()!=null);"announcement"->time.matches(Regex("[0-2][0-9]:[0-5][0-9]"))&&text.isNotBlank();else->phone.isNotBlank()&&bank.isNotBlank()},onClick={val p=json("slot" to slot,"round" to e.str("round"),"confirm" to true);val a=when(type){"threshold"->{p.put("code",e.str("code")).put("previous",e.optInt("previous")).put("value",value.toInt());"threshold"};"guest"->{p.put("previous",old).put("value",json("mode" to mode,"limit" to if(mode=="none")0 else limit.toInt(),"cost" to if(mode=="e")cost.toInt() else 0,"auto" to (mode=="random"&&auto)));"guest_config"};"announcement"->{p.put("revision",e.str("revision")).put("time",time).put("announcement",text);"live_announcement"};else->{p.put("revision",e.str("revision")).put("method",method).put("phone",phone).put("bank",bank).put("comment",comment);"live_payment"}};submit(StaffCommand("collections",a,p,"Сохранить настройки?"))}){Text(scmTr("Сохранить"))}},dismissButton={TextButton(onClick=close){Text(scmTr("Отмена"))}})
 }
 @Composable private fun GoldWizard(token:String,initial:Int,close:()->Unit,submit:(StaffCommand)->Unit){
-    var slot by remember{mutableIntStateOf(initial)};var mode by remember{mutableStateOf("manual")};var guest by remember{mutableStateOf("none")};var auto by remember{mutableStateOf(false)};val fields=remember{mutableStateMapOf<String,String>()};var preview by remember{mutableStateOf<JSONObject?>(null)};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};val scope=rememberCoroutineScope()
+    var slot by remember{mutableIntStateOf(initial)};var mode by remember{mutableStateOf("manual")};var category by remember{mutableStateOf("both")};var guest by remember{mutableStateOf("none")};var auto by remember{mutableStateOf(false)};val fields=remember{mutableStateMapOf<String,String>()};var preview by remember{mutableStateOf<JSONObject?>(null)};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};val scope=rememberCoroutineScope()
     val names=listOf("start_time" to "Время ЧЧ:ММ","announcement_text" to "Анонс","collector_nick" to "Ник собирателя","collector_tag" to "Тег собирателя","max_donat" to "Места дилеров","max_ruby" to "Места спонсоров","max_guest" to "Места гостей","min_tickets" to "Минимум билетов","min_ruby" to "Минимум алмазов","max_tickets" to "Всего билетов","payment_method" to "Способ оплаты (sbp/ip/self_employed)","payment_phone" to "Телефон / счёт","payment_bank" to "Банк","payment_comment" to "Комментарий","ticket_price" to "Цена билета","party_count" to "Номер вечеринки","guest_e_cost" to "Цена гостя Е")
     val numeric=setOf("max_donat","max_ruby","max_guest","min_tickets","min_ruby","max_tickets","ticket_price","party_count","guest_e_cost")
-    fun payload():JSONObject{val s=json("mode" to mode,"guest_admission_mode" to guest,"auto_randomizer_enabled" to (guest=="random"&&auto));names.forEach{(k,_)->val v=fields[k].orEmpty();s.put(k,if(k in numeric)v.toIntOrNull()?:0 else v)};return json("slot" to slot,"settings" to s)}
+    val dealerFields=setOf("max_donat","min_tickets","max_tickets","ticket_price")
+    val sponsorFields=setOf("max_ruby","min_ruby")
+    fun fieldEnabled(k:String)=mode!="manual"||((category!="ruby"||k !in dealerFields)&&(category!="donat"||k !in sponsorFields))
+    fun payload():JSONObject{val s=json("mode" to mode,"guest_admission_mode" to guest,"auto_randomizer_enabled" to (guest=="random"&&auto));names.forEach{(k,_)->val v=if(fieldEnabled(k))fields[k].orEmpty() else "";s.put(k,if(k in numeric)v.toIntOrNull()?:0 else v)};return json("slot" to slot,"settings" to s)}
     var step by remember{mutableIntStateOf(0)}
     val groups=listOf("Расписание и организатор","Места и условия","Оплата и гости")
     val scroll=rememberScrollState()
@@ -247,15 +250,19 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
                 if(preview!=null){
                     Text(scmTr("Настройки проверены сервером"),color=GoldLight)
                     Text(scmTr("Сбор №")+"$slot · ${if(mode=="manual")"Ручной" else "Автоматический"}")
-                    names.filter{it.first!="payment_phone"&&it.first!="payment_comment"}.forEach{(k,label)->val value=fields[k].orEmpty();if(value.isNotBlank())Text("$label: $value")}
+                    names.filter{fieldEnabled(it.first)&&it.first!="payment_phone"&&it.first!="payment_comment"}.forEach{(k,label)->val value=fields[k].orEmpty();if(value.isNotBlank())Text("$label: $value")}
                     Text(if(slot==1)scmTr("Будет опубликован анонс") else scmTr("Будет сохранён черновик"))
                 }else{
                     if(step==0){
                         ScmTabStrip(listOf("Дневной №1","Вечерний №2"),slot-1){slot=it+1}
                         ScmTabStrip(listOf("Ручной","Авто"),if(mode=="manual")0 else 1){mode=if(it==0)"manual" else "auto"}
+                        if(mode=="manual"){
+                            Text("Тип сбора",color=GoldLight)
+                            listOf("donat" to "Только дилеры","ruby" to "Только спонсоры","both" to "Дилеры и спонсоры").forEach{(key,label)->Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){RadioButton(category==key,{category=key});Text(label)}}
+                        }
                     }
                     val selected=when(step){0->names.take(4);1->names.subList(4,10);else->names.drop(10)}
-                    selected.forEach{(k,label)->
+                    selected.filter{fieldEnabled(it.first)}.forEach{(k,label)->
                         if(k=="payment_method"){
                             Text(scmTr("Способ оплаты"),color=GoldLight)
                             listOf("sbp" to "СБП","ip" to "ИП","self_employed" to "Самозанятый").forEach{(key,name)->Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){RadioButton(fields[k]==key,{fields[k]=key});Text(name)}}
