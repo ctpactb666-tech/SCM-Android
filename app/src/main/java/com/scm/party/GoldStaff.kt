@@ -94,7 +94,6 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
         GoldStaffMenu(role, false, {open(it)}, back)
     }else if(section=="super"&&role=="superadmin"){
         GoldStaffMenu(role,true,{open(it)},{open("")})
-        ScmCityAccessPanel(token, true)
     }else if(section=="events_admin"&&isStaffRole(role)){
         GoldEventAdmin(token){if(role=="superadmin"){section="artwork";onSectionChanged("artwork")}}
         ScmOutline(back,Modifier.fillMaxWidth()){Text(scmTr("Назад"))}
