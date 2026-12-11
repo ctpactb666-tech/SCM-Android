@@ -24,7 +24,7 @@ class ScmLiveIcon : AppWidgetProvider() {
         fun reconcile(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, ScmLiveIcon::class.java))
-            ScmLiveIcon().setLauncherVisible(context, ids.isEmpty())
+            ScmLiveIcon().setLauncherVisible(context, true)
             refreshBadge(context)
             android.util.Log.i("ScmLiveIcon", diagnostics(context))
         }
@@ -75,7 +75,7 @@ class ScmLiveIcon : AppWidgetProvider() {
     }
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         render(context, manager, ids)
-        setLauncherVisible(context, manager.getAppWidgetIds(ComponentName(context, ScmLiveIcon::class.java)).isEmpty())
+        setLauncherVisible(context, true)
     }
     private fun render(context: Context, manager: AppWidgetManager, ids: IntArray) {
         for (id in ids) {
