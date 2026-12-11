@@ -15,11 +15,18 @@ class ScmLiveIcon : AppWidgetProvider() {
     companion object {
         private const val DISMISSED = "com.scm.party.WIDGET_NOTICE_DISMISSED"
         fun dismissalIntent(context: Context, id: Int): PendingIntent = PendingIntent.getBroadcast(context, id, Intent(context, ScmLiveIcon::class.java).setAction(DISMISSED), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        fun diagnostics(context: Context): String {
+            val ids = AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, ScmLiveIcon::class.java))
+            val state = context.packageManager.getComponentEnabledSetting(ComponentName(context, "${context.packageName}.ScmLauncher"))
+            val count = context.getSystemService(NotificationManager::class.java).activeNotifications.size
+            return "widgets=${ids.size}, launcherState=$state, activeNotifications=$count"
+        }
         fun reconcile(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, ScmLiveIcon::class.java))
             ScmLiveIcon().setLauncherVisible(context, ids.isEmpty())
             refreshBadge(context)
+            android.util.Log.i("ScmLiveIcon", diagnostics(context))
         }
         fun refreshBadge(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
@@ -68,7 +75,7 @@ class ScmLiveIcon : AppWidgetProvider() {
     }
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         render(context, manager, ids)
-        if (ids.isNotEmpty()) setLauncherVisible(context, false)
+        setLauncherVisible(context, manager.getAppWidgetIds(ComponentName(context, ScmLiveIcon::class.java)).isEmpty())
     }
     private fun render(context: Context, manager: AppWidgetManager, ids: IntArray) {
         for (id in ids) {
