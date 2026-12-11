@@ -37,6 +37,17 @@ class ScmRoundWidget : AppWidgetProvider() {
                 val label = if(slot == 1) R.id.round_widget_one else R.id.round_widget_two
                 val button = if(slot == 1) R.id.round_widget_open_one else R.id.round_widget_open_two
                 views.setTextViewText(label, summary(row, slot))
+                val bars = if(slot==1) R.id.round_1_bars else R.id.round_2_bars
+                views.setViewVisibility(bars, if(row?.optBoolean("open")==true) android.view.View.VISIBLE else android.view.View.GONE)
+                val labels = if(slot==1) intArrayOf(R.id.round_1_dealer_label,R.id.round_1_sponsor_label,R.id.round_1_guest_label) else intArrayOf(R.id.round_2_dealer_label,R.id.round_2_sponsor_label,R.id.round_2_guest_label)
+                val progress = if(slot==1) intArrayOf(R.id.round_1_dealer_bar,R.id.round_1_sponsor_bar,R.id.round_1_guest_bar) else intArrayOf(R.id.round_2_dealer_bar,R.id.round_2_sponsor_bar,R.id.round_2_guest_bar)
+                listOf("dealer","sponsor","guest").forEachIndexed { index, role ->
+                    val entry = row?.optJSONObject("capacity")?.optJSONObject(role)
+                    val limit = entry?.optInt("limit") ?: 0
+                    val free = entry?.takeIf { it.has("free") }?.optInt("free")
+                    views.setTextViewText(labels[index], if(free==null || limit<=0) "—" else "$free / $limit")
+                    views.setProgressBar(progress[index], limit.coerceAtLeast(1), if(free==null) 0 else (limit-free).coerceIn(0,limit.coerceAtLeast(0)), false)
+                }
                 views.setTextViewText(button, if(row?.optBoolean("open") == true) "Участвовать №$slot" else "Информация №$slot")
                 val intent = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra(ScmNotifications.EXTRA_SLOT, slot)
                 views.setOnClickPendingIntent(button, PendingIntent.getActivity(context, id * 2 + slot, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
