@@ -149,11 +149,17 @@ class GoldPushWorker(ctx:Context,params:WorkerParameters):CoroutineWorker(ctx,pa
         val session=goldVault(applicationContext).read()?:return Result.success()
         return try{
             GoldPush.sync(applicationContext,inputData.getString("event").orEmpty(),session)
+            if(ScmRoundWidget.hasWidgets(applicationContext) && goldVault(applicationContext).read()==session){
+                try {
+                    val home=goldHttp("/home",session,connectMs=7000,readMs=15000).json()
+                    if(goldVault(applicationContext).read()==session) GoldHomeCache(applicationContext).save(session,home)
+                } catch(e:kotlinx.coroutines.CancellationException){throw e} catch(_:Exception){ScmRoundWidget.refresh(applicationContext)}
+            }
             Result.success()
         }catch(e:kotlinx.coroutines.CancellationException){throw e}
         catch(e:ApiError){
             if(e.status==401||(e.status==403&&e.detail=="access_denied")){
-                if(goldVault(applicationContext).read()==session){goldVault(applicationContext).clear();GoldPush.clear(applicationContext)}
+                if(goldVault(applicationContext).read()==session){goldVault(applicationContext).clear();GoldHomeCache(applicationContext).clear(session);GoldPush.clear(applicationContext)}
                 Result.success()
             }else Result.retry()
         }catch(_:Exception){Result.retry()}
