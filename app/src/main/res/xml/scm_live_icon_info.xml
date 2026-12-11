@@ -1,4 +1,4 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:minWidth="40dp" android:minHeight="40dp" android:targetCellWidth="1" android:targetCellHeight="1"
     android:updatePeriodMillis="0" android:initialLayout="@layout/scm_live_icon" android:previewImage="@drawable/scm_logo"
-    android:widgetCategory="home_screen" android:resizeMode="none"/>
+    android:widgetCategory="home_screen" android:resizeMode="horizontal|vertical" android:minResizeWidth="40dp" android:minResizeHeight="40dp"/>
