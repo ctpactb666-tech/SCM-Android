@@ -30,6 +30,16 @@ class ScmLiveIcon : AppWidgetProvider() {
             views.setViewVisibility(R.id.live_icon_badge, if (count > 0) View.VISIBLE else View.GONE)
         }
     }
+    private fun setLauncherVisible(context: Context, visible: Boolean) {
+        val component = ComponentName(context, "${context.packageName}.ScmLauncher")
+        val pm = context.packageManager
+        val state = if (visible) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+        if (pm.getComponentEnabledSetting(component) != state) pm.setComponentEnabledSetting(component, state, android.content.pm.PackageManager.DONT_KILL_APP)
+    }
+    override fun onDisabled(context: Context) {
+        setLauncherVisible(context, true)
+        super.onDisabled(context)
+    }
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         for (id in ids) {
             val launch = Intent(context, MainActivity::class.java).apply {
@@ -45,5 +55,6 @@ class ScmLiveIcon : AppWidgetProvider() {
             bindBadge(context, views)
             manager.updateAppWidget(id, views)
         }
+        if (ids.isNotEmpty()) setLauncherVisible(context, false)
     }
 }
