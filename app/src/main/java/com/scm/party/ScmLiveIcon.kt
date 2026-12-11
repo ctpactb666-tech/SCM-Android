@@ -23,13 +23,15 @@ class ScmLiveIcon : AppWidgetProvider() {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, ScmLiveIcon::class.java))
             if (ids.isEmpty()) return
-            val views = RemoteViews(context.packageName, R.layout.scm_live_icon)
-            bindBadge(context, views)
-            manager.partiallyUpdateAppWidget(ids, views)
+            val app = context.applicationContext
+            ScmLiveIcon().render(app, manager, ids)
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                val current = manager.getAppWidgetIds(ComponentName(app, ScmLiveIcon::class.java))
+                if (current.isNotEmpty()) ScmLiveIcon().render(app, manager, current)
+            }, 750L)
         }
         private fun bindBadge(context: Context, views: RemoteViews) {
             val count = context.getSystemService(NotificationManager::class.java).activeNotifications.count {
-                it.notification.flags and android.app.Notification.FLAG_ONGOING_EVENT == 0 &&
                 it.notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY == 0
             }
             views.setTextViewText(R.id.live_icon_badge, if (count > 99) "99+" else count.toString())
@@ -59,6 +61,10 @@ class ScmLiveIcon : AppWidgetProvider() {
         super.onDisabled(context)
     }
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        render(context, manager, ids)
+        if (ids.isNotEmpty()) setLauncherVisible(context, false)
+    }
+    private fun render(context: Context, manager: AppWidgetManager, ids: IntArray) {
         for (id in ids) {
             val launch = Intent(context, MainActivity::class.java).apply {
                 action = Intent.ACTION_MAIN
@@ -73,6 +79,5 @@ class ScmLiveIcon : AppWidgetProvider() {
             bindBadge(context, views)
             manager.updateAppWidget(id, views)
         }
-        if (ids.isNotEmpty()) setLauncherVisible(context, false)
     }
 }
