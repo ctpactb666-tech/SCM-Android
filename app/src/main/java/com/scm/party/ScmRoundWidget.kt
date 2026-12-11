@@ -25,13 +25,17 @@ class ScmRoundWidget : AppWidgetProvider() {
             return "Сбор №$slot • Открыт • $time\nДилеры: ${free("dealer")} · Спонсоры: ${free("sponsor")}\nГости: ${free("guest")} · Билеты: ${free("ticket")}"
         }
     }
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, appWidgetId: Int, newOptions: android.os.Bundle) {
+        super.onAppWidgetOptionsChanged(context, manager, appWidgetId, newOptions)
+        onUpdate(context, manager, intArrayOf(appWidgetId))
+    }
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         val token = goldVault(context).read()
         val snapshot = token?.let { GoldHomeCache(context).load(it) }
         val rows = snapshot?.rows("collections").orEmpty()
         for(id in ids) {
             val views = RemoteViews(context.packageName, R.layout.scm_round_widget)
-            views.setTextViewText(R.id.round_widget_status, if(snapshot == null) "Откройте приложение для обновления" else "Кэш · " + android.text.format.DateFormat.format("dd.MM HH:mm", snapshot.optLong("saved_at")))
+            views.setTextViewText(R.id.round_widget_status, if(snapshot == null) "Откройте приложение для обновления" else  "Обновлено: " + android.text.format.DateFormat.format("dd.MM HH:mm", snapshot.optLong("saved_at")))
             for(slot in 1..2) {
                 val row = rows.firstOrNull { it.optInt("slot") == slot }
                 val label = if(slot == 1) R.id.round_widget_one else R.id.round_widget_two
@@ -44,11 +48,12 @@ class ScmRoundWidget : AppWidgetProvider() {
                 listOf("dealer","sponsor","guest").forEachIndexed { index, role ->
                     val entry = row?.optJSONObject("capacity")?.optJSONObject(role)
                     val limit = entry?.optInt("limit") ?: 0
+                    val name = listOf("Дилеры","Спонсоры","Гости")[index]
                     val free = entry?.takeIf { it.has("free") }?.optInt("free")
-                    views.setTextViewText(labels[index], if(free==null || limit<=0) "—" else "$free / $limit")
+                    views.setTextViewText(labels[index], if(free==null || limit<=0) "$name: —" else "$name: $free / $limit")
                     views.setProgressBar(progress[index], limit.coerceAtLeast(1), if(free==null) 0 else (limit-free).coerceIn(0,limit.coerceAtLeast(0)), false)
                 }
-                views.setTextViewText(button, if(row?.optBoolean("open") == true) "Участвовать №$slot" else "Информация №$slot")
+                views.setTextViewText(button, if(row?.optBoolean("open") == true && !roundRecruitmentFull(row)) "Участвовать №$slot" else if(row?.optBoolean("open")==true) "Мест нет · Информация №$slot" else "Информация №$slot")
                 val intent = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra(ScmNotifications.EXTRA_SLOT, slot)
                 views.setOnClickPendingIntent(button, PendingIntent.getActivity(context, id * 2 + slot, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             }
