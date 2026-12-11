@@ -7,6 +7,7 @@ import java.security.MessageDigest
 
 /** Read-only snapshot. Never supplies role/permissions or enables transactions. */
 internal class GoldHomeCache(ctx:Context){
+    private val appContext=ctx.applicationContext
     private val prefs=ctx.getSharedPreferences("scm_home_cache_v1",Context.MODE_PRIVATE)
     private val invalidated=mutableSetOf<String>()
     private fun scope(token:String)="home-v1:"+MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).joinToString(""){"%02x".format(it)}
@@ -30,6 +31,7 @@ internal class GoldHomeCache(ctx:Context){
         val snapshot=json("uid" to uid,"nickname" to profile.str("nickname"),"tag" to profile.str("tag"),"collections" to rounds,"saved_at" to System.currentTimeMillis())
         val encoded=ScmCacheCipher.seal(snapshot.toString(),scope(token))
         prefs.edit().putString("snapshot",encoded).commit()
+        ScmRoundWidget.refresh(appContext)
     }
     @Synchronized fun load(token:String):JSONObject?=runCatching{
         if(scope(token) in invalidated)return null
@@ -41,6 +43,7 @@ internal class GoldHomeCache(ctx:Context){
     @Synchronized fun clear(token:String?=null){
         token?.let{invalidated.add(scope(it))}
         prefs.edit().remove("snapshot").commit()
+        ScmRoundWidget.refresh(appContext)
     }
 }
 
