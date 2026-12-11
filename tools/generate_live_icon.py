@@ -4,6 +4,9 @@ drawable = output / "drawable-nodpi"
 layout = output / "layout"
 drawable.mkdir(parents=True, exist_ok=True)
 layout.mkdir(parents=True, exist_ok=True)
+shapes = output / "drawable"
+shapes.mkdir(parents=True, exist_ok=True)
+(shapes / "scm_live_label.xml").write_text('<shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="#E6092018"/><corners android:radius="8dp"/><stroke android:width="1dp" android:color="#A6C6A344"/></shape>', encoding="utf-8")
 with zipfile.ZipFile(archive) as z:
     names = {pathlib.PurePosixPath(n).name: n for n in z.namelist() if n.endswith(".webp")}
     for i in range(1, 101):
@@ -19,7 +22,7 @@ frames = "\n".join(f'<ImageView android:layout_width="match_parent" android:layo
  android:layout_weight="1" android:autoStart="true" android:flipInterval="100">
  ''' + frames + '''
  </ViewFlipper>
- <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center"
- android:text="SCM Party" android:textColor="#FFFFFF" android:textSize="13sp" android:textStyle="bold" android:fontFamily="sans-serif-condensed" android:singleLine="true" android:background="#E600100C" android:paddingTop="2dp" android:paddingBottom="2dp"
+ <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center_horizontal" android:gravity="center"
+ android:text="SCM Party" android:textColor="#FFF1CE" android:textSize="12sp" android:fontFamily="sans-serif-medium" android:singleLine="true" android:ellipsize="end" android:background="@drawable/scm_live_label" android:paddingStart="6dp" android:paddingEnd="6dp" android:paddingTop="2dp" android:paddingBottom="2dp"
  android:shadowColor="#FF000000" android:shadowRadius="2" android:shadowDy="1"/>
 </LinearLayout>''', encoding="utf-8")
