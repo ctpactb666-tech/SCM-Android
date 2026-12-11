@@ -1,8 +1,8 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="#FF092018" android:padding="10dp">
 <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="SCM Party • Сборы" android:textColor="#FFE1C36D" android:textStyle="bold" android:textSize="16sp"/>
 <TextView android:id="@+id/round_widget_status" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#FFDDDDDD" android:textSize="11sp"/>
-<TextView android:id="@+id/round_widget_one" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:textColor="#FFFFF1CE" android:textSize="14sp" android:gravity="center_vertical"/>
-<Button android:id="@+id/round_widget_open_one" android:layout_width="match_parent" android:layout_height="40dp" android:text="Сбор №1" android:textColor="#FFE1C36D" android:backgroundTint="#FF174B38"/>
-<TextView android:id="@+id/round_widget_two" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:textColor="#FFFFF1CE" android:textSize="14sp" android:gravity="center_vertical"/>
-<Button android:id="@+id/round_widget_open_two" android:layout_width="match_parent" android:layout_height="40dp" android:text="Сбор №2" android:textColor="#FFE1C36D" android:backgroundTint="#FF174B38"/>
+<TextView android:id="@+id/round_widget_one" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp" android:paddingTop="8dp" android:paddingBottom="6dp" android:textColor="#FFFFF1CE" android:textSize="14sp" android:gravity="top"/>
+<Button android:id="@+id/round_widget_open_one" android:layout_width="match_parent" android:layout_height="36dp" android:text="Сбор №1" android:textColor="#FFE1C36D" android:backgroundTint="#FF174B38"/>
+<TextView android:id="@+id/round_widget_two" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp" android:paddingTop="8dp" android:paddingBottom="6dp" android:textColor="#FFFFF1CE" android:textSize="14sp" android:gravity="top"/>
+<Button android:id="@+id/round_widget_open_two" android:layout_width="match_parent" android:layout_height="36dp" android:text="Сбор №2" android:textColor="#FFE1C36D" android:backgroundTint="#FF174B38"/>
 </LinearLayout>
