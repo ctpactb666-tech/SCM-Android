@@ -15,8 +15,8 @@ android {
         minSdk = 26
         targetSdk = 35
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 181
-        versionName = "0.181.0-alpha"
+        versionCode = 182
+        versionName = "0.182.0-alpha"
         val apiBase = providers.gradleProperty("scmPartyApiBase").orElse("https://bot-1787818964-2094-ivan-amen.bothost.tech/api/party/android").get()
         require(apiBase.matches(Regex("https://[A-Za-z0-9.-]+/api/party/android/?")))
         buildConfigField("String", "PARTY_API_BASE", "\"$apiBase\"")
@@ -33,7 +33,7 @@ android {
         }
         buildTypes.getByName("release").signingConfig = signingConfigs.getByName("scmRelease")
     }
-    androidResources { noCompress += "mp4" }
+    androidResources { noCompress += "mp4"; ignoreAssetsPattern = "live_icon.zip" }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
@@ -93,3 +93,18 @@ tasks.configureEach {
     if (name.startsWith("merge") && name.endsWith("Assets")) dependsOn(generateScmCityPhotos)
 }
 
+
+val liveIconRes = layout.buildDirectory.dir("generated/liveIconRes")
+val generateLiveIcon = tasks.register<Exec>("generateLiveIcon") {
+    val generator = rootProject.file("tools/generate_live_icon.py")
+    val archive = file("src/main/assets/live_icon.zip")
+    inputs.files(generator, archive)
+    outputs.dir(liveIconRes)
+    val python = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) "python" else "python3"
+    commandLine(python, generator.absolutePath, archive.absolutePath, liveIconRes.get().asFile.absolutePath)
+}
+android.sourceSets.getByName("main").res.srcDir(liveIconRes)
+tasks.named("preBuild").configure { dependsOn(generateLiveIcon) }
+tasks.configureEach {
+    if ((name.startsWith("merge") || name.startsWith("package")) && name.endsWith("Resources")) dependsOn(generateLiveIcon)
+}

@@ -19,6 +19,7 @@ class ScmLiveIcon : AppWidgetProvider() {
             val click = PendingIntent.getActivity(context, id, launch,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val views = RemoteViews(context.packageName, R.layout.scm_live_icon)
+            views.setOnClickPendingIntent(R.id.live_icon_root, click)
             views.setOnClickPendingIntent(R.id.live_icon_flipper, click)
             manager.updateAppWidget(id, views)
         }
