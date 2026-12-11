@@ -26,6 +26,10 @@ class ScmRoundWidget : AppWidgetProvider() {
             return "Сбор №$slot • Открыт • $time\nДилеры: ${free("dealer")} · Спонсоры: ${free("sponsor")}\nГости: ${free("guest")} · Билеты: ${free("ticket")}"
         }
     }
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context,intent)
+        if(intent.action=="com.scm.party.ROUND_WIDGET_REFRESH" && hasWidgets(context)) GoldPush.enqueue(context,"widget_refresh",urgent=true)
+    }
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, appWidgetId: Int, newOptions: android.os.Bundle) {
         super.onAppWidgetOptionsChanged(context, manager, appWidgetId, newOptions)
         onUpdate(context, manager, intArrayOf(appWidgetId))
@@ -37,6 +41,8 @@ class ScmRoundWidget : AppWidgetProvider() {
         for(id in ids) {
             val views = RemoteViews(context.packageName, R.layout.scm_round_widget)
             views.setTextViewText(R.id.round_widget_status, if(snapshot == null) "Откройте приложение для обновления" else  "Обновлено: " + android.text.format.DateFormat.format("dd.MM HH:mm", snapshot.optLong("saved_at")))
+            val refreshIntent=Intent(context,ScmRoundWidget::class.java).setAction("com.scm.party.ROUND_WIDGET_REFRESH")
+            views.setOnClickPendingIntent(R.id.round_widget_refresh,PendingIntent.getBroadcast(context,id,refreshIntent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             for(slot in 1..2) {
                 val row = rows.firstOrNull { it.optInt("slot") == slot }
                 val label = if(slot == 1) R.id.round_widget_one else R.id.round_widget_two
