@@ -326,6 +326,10 @@ class MainActivity : FragmentActivity() {
     @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
     @Composable private fun Party(vault: TokenVault, light: Boolean, onTheme: (Boolean) -> Unit) {
         var updateSettings by remember { mutableStateOf(false) }
+        var iconConfirm by remember { mutableStateOf(false) }
+        var iconHint by remember { mutableStateOf("") }
+        if(iconConfirm) AlertDialog(onDismissRequest={iconConfirm=false}, title={Text("Заменить иконку SCM Party?")}, text={Text("Добавьте видеоиконку через системное подтверждение. После добавления уберите старый ярлык с рабочего стола, не удаляя приложение.")}, confirmButton={TextButton(onClick={iconConfirm=false; val manager=android.appwidget.AppWidgetManager.getInstance(this@MainActivity); val supported=android.os.Build.VERSION.SDK_INT>=26 && manager.isRequestPinAppWidgetSupported; val requested=if(supported) runCatching { manager.requestPinAppWidget(android.content.ComponentName(this@MainActivity,ScmLiveIcon::class.java),null,null) }.getOrDefault(false) else false; iconHint=if(requested) "Подтвердите добавление виджета. Затем уберите старый ярлык вручную." else "Добавьте SCM Live Icon через меню виджетов рабочего стола."}){Text("Да")}}, dismissButton={TextButton(onClick={iconConfirm=false}){Text("Нет")}})
+        if(iconHint.isNotEmpty()) AlertDialog(onDismissRequest={iconHint=""},title={Text("Видеоиконка SCM Party")},text={Text(iconHint)},confirmButton={TextButton(onClick={iconHint=""}){Text("Понятно")}})
         var releasePanel by remember { mutableStateOf(false) }
         var reportPanel by remember { mutableStateOf(false) }
         var token by remember { mutableStateOf(vault.read()) }
@@ -823,6 +827,7 @@ class MainActivity : FragmentActivity() {
                         token?.let { current -> key(current) { AvatarSettings(current, data.avatarRef()) { refresh() } } }
                         ScmBalance(data)
                         ScmPersonalVideoSettings()
+                        ScmActionTile("Видеоиконка SCM Party", "Заменить ярлык на анимированный виджет", R.drawable.ic_scm_settings) { iconConfirm=true }
                         ScmSettingSwitch("Светлая тема", "Чёрно-изумрудный стиль используется по умолчанию", light, onTheme)
                         ScmActionTile("Уведомления и разрешения", "Звук, напоминания и фон", R.drawable.ic_scm_notification) { lockStaff(); page=ScmPage.NOTIFICATIONS }
                         ScmActionTile("Обновления приложения", "Проверить доступную версию APK", R.drawable.ic_scm_download) { updateSettings=true }
