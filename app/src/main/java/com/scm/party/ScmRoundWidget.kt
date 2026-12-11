@@ -26,7 +26,7 @@ class ScmRoundWidget : AppWidgetProvider() {
         }
     }
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        val token = TokenVault(context).read()
+        val token = goldVault(context).read()
         val snapshot = token?.let { GoldHomeCache(context).load(it) }
         val rows = snapshot?.rows("collections").orEmpty()
         for(id in ids) {
@@ -37,7 +37,7 @@ class ScmRoundWidget : AppWidgetProvider() {
                 val label = if(slot == 1) R.id.round_widget_one else R.id.round_widget_two
                 val button = if(slot == 1) R.id.round_widget_open_one else R.id.round_widget_open_two
                 views.setTextViewText(label, summary(row, slot))
-                views.setTextViewText(button, if(row?.optBoolean("open") == true) "Участвовать №$slot" else "Открыть сбор №$slot")
+                views.setTextViewText(button, if(row?.optBoolean("open") == true) "Участвовать №$slot" else "Информация №$slot")
                 val intent = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra(ScmNotifications.EXTRA_SLOT, slot)
                 views.setOnClickPendingIntent(button, PendingIntent.getActivity(context, id * 2 + slot, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             }
