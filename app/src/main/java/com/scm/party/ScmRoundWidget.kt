@@ -11,6 +11,7 @@ import org.json.JSONObject
 
 class ScmRoundWidget : AppWidgetProvider() {
     companion object {
+        fun hasWidgets(context: Context): Boolean = AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, ScmRoundWidget::class.java)).isNotEmpty()
         fun refresh(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, ScmRoundWidget::class.java))
