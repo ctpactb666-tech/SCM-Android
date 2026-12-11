@@ -13,6 +13,12 @@ import android.widget.RemoteViews
 /** Experimental launcher-hosted animation; no background service or periodic updates. */
 class ScmLiveIcon : AppWidgetProvider() {
     companion object {
+        fun reconcile(context: Context) {
+            val manager = AppWidgetManager.getInstance(context)
+            val ids = manager.getAppWidgetIds(ComponentName(context, ScmLiveIcon::class.java))
+            ScmLiveIcon().setLauncherVisible(context, ids.isEmpty())
+            refreshBadge(context)
+        }
         fun refreshBadge(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, ScmLiveIcon::class.java))
@@ -35,6 +41,18 @@ class ScmLiveIcon : AppWidgetProvider() {
         val pm = context.packageManager
         val state = if (visible) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
         if (pm.getComponentEnabledSetting(component) != state) pm.setComponentEnabledSetting(component, state, android.content.pm.PackageManager.DONT_KILL_APP)
+    }
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        reconcile(context)
+    }
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        reconcile(context)
+    }
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, appWidgetId: Int, newOptions: android.os.Bundle) {
+        super.onAppWidgetOptionsChanged(context, manager, appWidgetId, newOptions)
+        onUpdate(context, manager, intArrayOf(appWidgetId))
     }
     override fun onDisabled(context: Context) {
         setLauncherVisible(context, true)
