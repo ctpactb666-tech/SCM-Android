@@ -171,6 +171,7 @@ class MainActivity : FragmentActivity() {
     private var foreground by mutableStateOf(false)
     override fun onStart() {
         super.onStart()
+        ScmLiveIcon.reconcile(this)
         foreground = true
     }
     override fun onStop() {
