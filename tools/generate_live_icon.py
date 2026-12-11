@@ -20,6 +20,6 @@ frames = "\n".join(f'<ImageView android:layout_width="match_parent" android:layo
  ''' + frames + '''
  </ViewFlipper>
  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center"
- android:text="SCM Party" android:textColor="#FFFFFF" android:textSize="11sp" android:singleLine="true"
- android:shadowColor="#AA000000" android:shadowRadius="2" android:shadowDy="1"/>
+ android:text="SCM Party" android:textColor="#FFFFFF" android:textSize="13sp" android:textStyle="bold" android:fontFamily="sans-serif-condensed" android:singleLine="true" android:background="#E600100C" android:paddingTop="2dp" android:paddingBottom="2dp"
+ android:shadowColor="#FF000000" android:shadowRadius="2" android:shadowDy="1"/>
 </LinearLayout>''', encoding="utf-8")
