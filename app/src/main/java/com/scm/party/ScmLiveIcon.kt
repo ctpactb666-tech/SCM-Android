@@ -1,6 +1,9 @@
 package com.scm.party
 
 import android.app.PendingIntent
+import android.app.NotificationManager
+import android.content.ComponentName
+import android.view.View
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
@@ -9,6 +12,24 @@ import android.widget.RemoteViews
 
 /** Experimental launcher-hosted animation; no background service or periodic updates. */
 class ScmLiveIcon : AppWidgetProvider() {
+    companion object {
+        fun refreshBadge(context: Context) {
+            val manager = AppWidgetManager.getInstance(context)
+            val ids = manager.getAppWidgetIds(ComponentName(context, ScmLiveIcon::class.java))
+            if (ids.isEmpty()) return
+            val views = RemoteViews(context.packageName, R.layout.scm_live_icon)
+            bindBadge(context, views)
+            manager.partiallyUpdateAppWidget(ids, views)
+        }
+        private fun bindBadge(context: Context, views: RemoteViews) {
+            val count = context.getSystemService(NotificationManager::class.java).activeNotifications.count {
+                it.notification.flags and android.app.Notification.FLAG_ONGOING_EVENT == 0 &&
+                it.notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY == 0
+            }
+            views.setTextViewText(R.id.live_icon_badge, if (count > 99) "99+" else count.toString())
+            views.setViewVisibility(R.id.live_icon_badge, if (count > 0) View.VISIBLE else View.GONE)
+        }
+    }
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         for (id in ids) {
             val launch = Intent(context, MainActivity::class.java).apply {
@@ -21,6 +42,7 @@ class ScmLiveIcon : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, R.layout.scm_live_icon)
             views.setOnClickPendingIntent(R.id.live_icon_root, click)
             views.setOnClickPendingIntent(R.id.live_icon_flipper, click)
+            bindBadge(context, views)
             manager.updateAppWidget(id, views)
         }
     }
