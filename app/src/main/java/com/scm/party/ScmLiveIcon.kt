@@ -13,6 +13,8 @@ import android.widget.RemoteViews
 /** Experimental launcher-hosted animation; no background service or periodic updates. */
 class ScmLiveIcon : AppWidgetProvider() {
     companion object {
+        private const val DISMISSED = "com.scm.party.WIDGET_NOTICE_DISMISSED"
+        fun dismissalIntent(context: Context, id: Int): PendingIntent = PendingIntent.getBroadcast(context, id, Intent(context, ScmLiveIcon::class.java).setAction(DISMISSED), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         fun reconcile(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, ScmLiveIcon::class.java))
@@ -43,6 +45,10 @@ class ScmLiveIcon : AppWidgetProvider() {
         val pm = context.packageManager
         val state = if (visible) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
         if (pm.getComponentEnabledSetting(component) != state) pm.setComponentEnabledSetting(component, state, android.content.pm.PackageManager.DONT_KILL_APP)
+    }
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        if (intent.action == DISMISSED) refreshBadge(context)
     }
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
