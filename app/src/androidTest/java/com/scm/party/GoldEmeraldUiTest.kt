@@ -336,6 +336,7 @@ class GoldEmeraldUiTest {
             }
         }}}
         rule.onNodeWithText("Игрок 1").assertExists()
+        shot("rating-podium")
         rule.onNodeWithText("Игрок 4").performScrollTo().assertExists()
         rule.onNodeWithText("Это вы").assertExists()
         assertEquals(800L,ratingCount("ruby",rows[3]));assertEquals(40L,ratingCount("donat",rows[3]))
@@ -792,6 +793,8 @@ class GoldEmeraldUiTest {
         rule.onNodeWithText("Уведомления").assertExists()
         rule.onNodeWithText("Релизы приложения").assertDoesNotExist()
         rule.onNodeWithText("Режим суперадминистратора").performScrollTo().performClick()
+        rule.onNodeWithText("Статистика гостей").performScrollTo().performClick()
+        rule.runOnIdle{assertEquals("guest_stats",selected)}
         rule.onNodeWithText("Релизы приложения").performScrollTo()
         shot("10-staff-modes")
         rule.onNodeWithText("Релизы приложения").performClick()
