@@ -737,6 +737,10 @@ class GoldEmeraldUiTest {
         check(validStaffTime("00:00") && validStaffTime("23:59") && !validStaffTime("29:00") && !validStaffTime("24:00"))
         check(validGuestEditor("random","5","") && !validGuestEditor("random","0",""))
         check(validGuestEditor("e","5","200") && !validGuestEditor("e","5","0"))
+        check(staffWizardFieldEnabled("test","ruby","none","max_ruby"))
+        check(!staffWizardFieldEnabled("test","ruby","none","max_donat"))
+        check(!staffWizardFieldEnabled("test","donat","none","max_ruby"))
+        check(staffWizardFieldEnabled("test","both","e","max_ruby"))
         var selected=""
         rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
             var advanced by remember{mutableStateOf(false)}

@@ -26,6 +26,14 @@ internal fun validGuestEditor(mode:String,limit:String,cost:String):Boolean = wh
     else->false
 }
 
+internal fun staffWizardFieldEnabled(mode:String,category:String,guest:String,key:String):Boolean {
+    if(key=="max_guest"&&guest=="none")return false
+    if(key=="guest_e_cost"&&guest!="e")return false
+    val dealerFields=setOf("max_donat","min_tickets","max_tickets","ticket_price","payment_method","payment_phone","payment_bank","payment_comment")
+    val sponsorFields=setOf("max_ruby","min_ruby")
+    return mode=="auto"||((category!="ruby"||key !in dealerFields)&&(category!="donat"||key !in sponsorFields))
+}
+
 private data class StaffCommand(val group:String,val action:String,val body:JSONObject,val title:String)
 @Composable internal fun GoldStaff(token:String,role:String,actorId:Long=0,notice:StaffNoticeTarget?=null,initialSection:String="",initialSlot:Int=1,collectionOnly:Boolean=false,onReceiptTask:(StaffNoticeTarget)->Unit={},onSectionChanged:(String)->Unit={},artworkSelection:Pair<Int,android.net.Uri>?=null,onArtworkConsumed:()->Unit={},pickArtwork:(Int)->Unit={},back:()->Unit,moderation:()->Unit,notifications:()->Unit,onReviewed:()->Unit={},changed:()->Unit){
     if(collectionOnly&&!collectionWorkAllowed(role,initialSection)){ScmBanner("Доступ запрещён",true);return}
@@ -243,13 +251,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     var slot by remember{mutableIntStateOf(initial)};var mode by remember{mutableStateOf("manual")};var category by remember{mutableStateOf("both")};var guest by remember{mutableStateOf("none")};var auto by remember{mutableStateOf(false)};val fields=remember{mutableStateMapOf<String,String>()};var preview by remember{mutableStateOf<JSONObject?>(null)};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};val scope=rememberCoroutineScope()
     val names=listOf("start_time" to "Время ЧЧ:ММ","announcement_text" to "Анонс","collector_nick" to "Ник собирателя","collector_tag" to "Тег собирателя","max_donat" to "Места дилеров","max_ruby" to "Места спонсоров","max_guest" to "Места гостей","min_tickets" to "Минимум билетов","min_ruby" to "Минимум алмазов","max_tickets" to "Всего билетов","payment_method" to "Способ оплаты (sbp/ip/self_employed)","payment_phone" to "Телефон / счёт","payment_bank" to "Банк","payment_comment" to "Комментарий","ticket_price" to "Цена билета","party_count" to "Номер вечеринки","guest_e_cost" to "Цена гостя Е")
     val numeric=setOf("max_donat","max_ruby","max_guest","min_tickets","min_ruby","max_tickets","ticket_price","party_count","guest_e_cost")
-    val dealerFields=setOf("max_donat","min_tickets","max_tickets","ticket_price","payment_method","payment_phone","payment_bank","payment_comment")
-    val sponsorFields=setOf("max_ruby","min_ruby")
-    fun fieldEnabled(k:String):Boolean{
-        if(k=="max_guest"&&guest=="none")return false
-        if(k=="guest_e_cost"&&guest!="e")return false
-        return mode=="auto"||((category!="ruby"||k !in dealerFields)&&(category!="donat"||k !in sponsorFields))
-    }
+    fun fieldEnabled(k:String)=staffWizardFieldEnabled(mode,category,guest,k)
     fun payload():JSONObject{val s=json("mode" to mode,"guest_admission_mode" to guest,"auto_randomizer_enabled" to (guest=="random"&&auto));names.forEach{(k,_)->val v=if(fieldEnabled(k))fields[k].orEmpty() else "";s.put(k,if(k in numeric)v.toIntOrNull()?:0 else v)};return json("slot" to slot,"settings" to s)}
     var step by remember{mutableIntStateOf(0)}
     val groups=listOf("Расписание и организатор","Места и условия","Оплата и гости")
