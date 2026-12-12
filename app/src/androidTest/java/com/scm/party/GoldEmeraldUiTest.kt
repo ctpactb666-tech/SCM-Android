@@ -348,6 +348,21 @@ class GoldEmeraldUiTest {
         shot("rating-leaderboard")
     }
 
+    @Test fun ratingNarrowPodiumFits(){
+        val rows=(1..3).map{rank->json("rank" to rank,"name" to "Игрок $rank","total" to 100-rank)}
+        rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
+            GoldEntryFrame("rating-narrow"){
+                Column(Modifier.width(310.dp)){GoldRatingLeaderboard("all",rows,null,"")}
+            }
+        }}}
+        val second=rule.onNodeWithText("Игрок 2").fetchSemanticsNode().boundsInRoot
+        val first=rule.onNodeWithText("Игрок 1").fetchSemanticsNode().boundsInRoot
+        val third=rule.onNodeWithText("Игрок 3").fetchSemanticsNode().boundsInRoot
+        assertTrue(second.right<=first.left && first.right<=third.left)
+        android.os.SystemClock.sleep(1000)
+        shot("rating-narrow")
+    }
+
     @Test fun mainTilesAndSettings(){
         assertEquals("Август 2026",SCM_FOUNDATION)
         assertEquals("https://t.me/walt",SCM_WALT_LINK)

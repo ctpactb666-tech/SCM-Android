@@ -8,6 +8,7 @@ case "$2" in
   chatMessageGesturesAndMenu) screenshot=17-chat-message-menu.png ;;
   mainTilesAndSettings) screenshot=04-main-tiles.png ;;
   ratingPodiumAndSearchUseRealRows) screenshot=rating-leaderboard.png ;;
+  ratingNarrowPodiumFits) screenshot=rating-narrow.png ;;
   staffUnlockSeparateChoices) screenshot=05-staff-unlock.png ;;
   verifiedProfileFourRows) screenshot=06-verified-profile.png ;;
   profileScreenRowsStayUsable) screenshot=profile-screen.png ;;
