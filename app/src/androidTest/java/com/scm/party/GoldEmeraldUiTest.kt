@@ -354,7 +354,7 @@ class GoldEmeraldUiTest {
         var target=""
         rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
             GoldEntryFrame("tiles"){
-                Row{ScmHeaderActions({target="telegram"},{target="notifications"})}
+                Row{ScmHeaderActions({target="telegram"},{target="notifications"},{target="overlay"})}
                 ScmServerStatus(true)
                 ScmServerStatus(false)
                 ScmBrandHeader("Главная")
@@ -366,6 +366,8 @@ class GoldEmeraldUiTest {
         rule.onNodeWithText("Отключён").assertDoesNotExist()
         rule.onNodeWithContentDescription("Сервер подключён").assertExists()
         rule.onNodeWithContentDescription("Сервер отключён").assertExists()
+        rule.onNodeWithContentDescription("Оверлей").performScrollTo().performClick()
+        rule.runOnIdle{assertEquals("overlay",target)}
         rule.onNodeWithContentDescription("Основной чат SCM в Telegram").performScrollTo().performClick()
         rule.runOnIdle{assertEquals("telegram",target)}
         rule.onNodeWithContentDescription("Уведомления и разрешения").performClick()

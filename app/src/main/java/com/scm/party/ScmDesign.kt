@@ -221,25 +221,30 @@ internal fun scmStackHeaderActions(widthDp:Int,fontScale:Float,hasOverlay:Boolea
     return widthDp < reserved+ (160*fontScale.coerceAtLeast(1f)).toInt()
 }
 
+@Composable
+private fun ScmHeaderButton(onClick:()->Unit, description:String, icon:Int, framed:Boolean = true){
+    val shape=RoundedCornerShape(11.dp)
+    IconButton(onClick=onClick,modifier=Modifier.size(48.dp)){
+        Box(Modifier.size(36.dp).then(if(framed) Modifier.clip(shape)
+            .background(Brush.verticalGradient(listOf(Color(0xFF075239),Color(0xFF031C12))))
+            .border(1.dp,metalEdge(),shape) else Modifier),contentAlignment=Alignment.Center){
+            Icon(painterResource(icon),description,Modifier.size(24.dp),tint=MaterialTheme.colorScheme.secondary)
+        }
+    }
+}
+
 @Composable internal fun ScmHeaderActions(onTelegram:()->Unit,onNotifications:()->Unit,onOverlay:(()->Unit)?=null){
-    val tint=MaterialTheme.colorScheme.secondary
-    if(onOverlay!=null)OutlinedButton(onClick=onOverlay,contentPadding=PaddingValues(horizontal=8.dp,vertical=4.dp)){Text("Overplay",color=tint,maxLines=1)}
-    IconButton(onClick=onTelegram,modifier=Modifier.size(44.dp)){
-        Icon(painterResource(R.drawable.ic_scm_telegram),"Основной чат SCM в Telegram",Modifier.size(24.dp),tint=tint)
-    }
-    IconButton(onClick=onNotifications,modifier=Modifier.size(44.dp)){
-        Icon(painterResource(R.drawable.ic_scm_notification),"Уведомления и разрешения",Modifier.size(24.dp),tint=tint)
-    }
+    if(onOverlay!=null)ScmHeaderButton(onOverlay,"Оверлей",R.drawable.ic_scm_header_overlay,framed=false)
+    ScmHeaderButton(onTelegram,"Основной чат SCM в Telegram",R.drawable.ic_scm_telegram)
+    ScmHeaderButton(onNotifications,"Уведомления и разрешения",R.drawable.ic_scm_notification)
 }
 
 @Composable
 internal fun ScmServerStatus(online:Boolean){
-    val color=if(online)Color(0xFF35D477) else Color(0xFFFF595E)
-    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
-        Text(scmTr("Сервер"),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
-        Box(Modifier.size(8.dp).background(color,CircleShape).semantics {
-            contentDescription=if(online)"Сервер подключён" else "Сервер отключён"
-        })
+    val glow=if(online)Color(0xFF35D477) else Color(0xFFFF595E)
+    Box(Modifier.size(62.dp).background(Brush.radialGradient(listOf(glow.copy(alpha=.45f),Color.Transparent)),CircleShape)
+        .semantics { contentDescription=if(online)"Сервер подключён" else "Сервер отключён" },contentAlignment=Alignment.Center){
+        Image(painterResource(R.drawable.scm_logo),null,Modifier.size(48.dp).clip(CircleShape).border(1.dp,glow,CircleShape))
     }
 }
 
@@ -250,7 +255,7 @@ private fun ScmBurgerMenu(page:ScmPage,role:String?,busy:Boolean,canRefresh:Bool
     Box {
         IconButton(onClick={menuOpen=true}){
             BadgedBox(badge={if(unreadChats>0)Badge(containerColor=GoldMid,contentColor=Color(0xFF211600)){Text(if(unreadChats>99)"99+" else unreadChats.toString())}}){
-                Icon(painterResource(R.drawable.ic_scm_menu),"Меню",tint=colors.secondary)
+                Icon(painterResource(R.drawable.ic_scm_header_menu),"Меню",Modifier.size(28.dp),tint=colors.secondary)
             }
         }
         DropdownMenu(expanded=menuOpen,onDismissRequest={menuOpen=false},containerColor=colors.surface){
@@ -298,7 +303,6 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
     val ctx=LocalContext.current
     val configuration = LocalConfiguration.current
     val wide = useSideNavigation(configuration.screenWidthDp, configuration.screenHeightDp)
-    val narrowHeader=configuration.screenWidthDp<380
     val chatKeyboard = page==ScmPage.CHAT && WindowInsets.ime.getBottom(LocalDensity.current)>0
     val compactChat = connected && page==ScmPage.CHAT && (chatKeyboard || (wide && configuration.screenHeightDp<480))
     Box(Modifier.fillMaxSize()) {
@@ -312,13 +316,13 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
         if(!compactChat) Surface(color = Color.Transparent,contentColor=colors.onSurface) {
             BoxWithConstraints(Modifier.fillMaxWidth().background(if(LocalScmLight.current)Brush.verticalGradient(listOf(colors.surface.copy(alpha=.97f),colors.surface.copy(alpha=.93f))) else Brush.verticalGradient(listOf(Color(0xF010291D),Color(0xE606150D))))){
-            val stackActions=connected&&screenTitle==null&&scmStackHeaderActions(maxWidth.value.toInt(),LocalDensity.current.fontScale,onOverlay!=null)
+            val stackActions=connected&&screenTitle==null&&maxWidth.value<240
             Column(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=4.dp)){
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if(onBack!=null)IconButton(onClick=onBack,modifier=Modifier.size(44.dp)){Icon(painterResource(R.drawable.ic_scm_back),"Назад",tint=colors.secondary)}
-                else if(connected&&isStaffRole(role))ScmBurgerMenu(page,role,busy,canRefresh,unreadChats,onPage,onRefresh,onStaffMode) else ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(36.dp))
+                else if(connected&&isStaffRole(role))ScmBurgerMenu(page,role,busy,canRefresh,unreadChats,onPage,onRefresh,onStaffMode) else Spacer(Modifier.size(44.dp))
                 Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                    if(screenTitle!=null){Text(scmTr(screenTitle),Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=colors.onSurface,textAlign=TextAlign.Center,softWrap=true)}else{Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){if(!narrowHeader)ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(22.dp));Text("SCM Party", style = if(narrowHeader)MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, fontFamily=FontFamily.Serif,fontWeight = FontWeight.Bold, color = colors.secondary,maxLines=1,overflow=TextOverflow.Ellipsis)};ScmServerStatus(serverOnline)}
+                    if(screenTitle!=null){Text(scmTr(screenTitle),Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=colors.onSurface,textAlign=TextAlign.Center,softWrap=true)}else{Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){ScmServerStatus(serverOnline)}}
                 }
                 if (connected && isStaffRole(role) && screenTitle!=null && onBack!=null)ScmBurgerMenu(page,role,busy,canRefresh,unreadChats,onPage,onRefresh,onStaffMode)
                 if (connected && screenTitle==null && !stackActions) ScmHeaderActions({openScmMainTopic(ctx)},onNotifications,onOverlay)
