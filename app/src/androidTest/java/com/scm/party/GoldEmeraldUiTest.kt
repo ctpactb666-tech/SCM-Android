@@ -340,7 +340,7 @@ class GoldEmeraldUiTest {
         rule.onNodeWithText("Это вы").assertExists()
         assertEquals(4L,ratingCount("ruby",rows[3]))
         rule.runOnIdle{query="Игрок 5"}
-        rule.onNodeWithText("Игрок 5").performScrollTo().assertExists()
+        rule.onAllNodesWithText("Игрок 5").assertCountEquals(2)
         rule.onNodeWithText("Игрок 1").assertDoesNotExist()
         shot("rating-leaderboard")
     }
@@ -734,6 +734,9 @@ class GoldEmeraldUiTest {
         rule.runOnIdle{assertEquals(1,opened)}
     }
     @Test fun staffModesSeparate(){
+        check(validStaffTime("00:00") && validStaffTime("23:59") && !validStaffTime("29:00") && !validStaffTime("24:00"))
+        check(validGuestEditor("random","5","") && !validGuestEditor("random","0",""))
+        check(validGuestEditor("e","5","200") && !validGuestEditor("e","5","0"))
         var selected=""
         rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
             var advanced by remember{mutableStateOf(false)}

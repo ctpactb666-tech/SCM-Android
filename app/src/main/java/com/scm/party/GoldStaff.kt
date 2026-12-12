@@ -18,6 +18,14 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 
+internal fun validStaffTime(value:String):Boolean = value.matches(Regex("(?:[01][0-9]|2[0-3]):[0-5][0-9]"))
+internal fun validGuestEditor(mode:String,limit:String,cost:String):Boolean = when(mode){
+    "none"->true
+    "random"->limit.toIntOrNull()?.let{it in 1..1000}==true
+    "e"->limit.toIntOrNull()?.let{it in 1..1000}==true && cost.toLongOrNull()?.let{it in 1..1_000_000_000L}==true
+    else->false
+}
+
 private data class StaffCommand(val group:String,val action:String,val body:JSONObject,val title:String)
 @Composable internal fun GoldStaff(token:String,role:String,actorId:Long=0,notice:StaffNoticeTarget?=null,initialSection:String="",initialSlot:Int=1,collectionOnly:Boolean=false,onReceiptTask:(StaffNoticeTarget)->Unit={},onSectionChanged:(String)->Unit={},artworkSelection:Pair<Int,android.net.Uri>?=null,onArtworkConsumed:()->Unit={},pickArtwork:(Int)->Unit={},back:()->Unit,moderation:()->Unit,notifications:()->Unit,onReviewed:()->Unit={},changed:()->Unit){
     if(collectionOnly&&!collectionWorkAllowed(role,initialSection)){ScmBanner("Доступ запрещён",true);return}
@@ -226,7 +234,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
 }
 @Composable private fun GoldStaffEditor(e:JSONObject,slot:Int,close:()->Unit,submit:(StaffCommand)->Unit){
     val type=e.str("type");val old=e.optJSONObject("previous")?:JSONObject();var value by remember{mutableStateOf(e.optInt("previous").toString())};var mode by remember{mutableStateOf(old.str("mode").ifBlank{"none"})};var limit by remember{mutableStateOf(old.optInt("limit").toString())};var cost by remember{mutableStateOf(old.optInt("cost").toString())};var auto by remember{mutableStateOf(old.optBoolean("auto"))};var time by remember{mutableStateOf(e.str("time"))};var text by remember{mutableStateOf(e.str("announcement"))};var method by remember{mutableStateOf(e.str("method").ifBlank{"sbp"})};var phone by remember{mutableStateOf("")};var bank by remember{mutableStateOf("")};var comment by remember{mutableStateOf("")}
-    ScmDialog(onDismissRequest=close,title={Text(scmTr("Настройки сбора №")+"$slot")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){when(type){"threshold"->OutlinedTextField(value,{value=it.filter(Char::isDigit)},label={Text(e.str("label"))});"guest"->{listOf("e" to "За ебалы","random" to "Рандомайзер","none" to "Без гостей").forEach{(k,label)->Row{RadioButton(mode==k,{mode=k});Text(label)}};OutlinedTextField(limit,{limit=it.filter(Char::isDigit)},label={Text(scmTr("Мест"))});OutlinedTextField(cost,{cost=it.filter(Char::isDigit)},label={Text(scmTr("Стоимость Е"))});ScmSettingSwitch("Авторандомайзер","",auto){auto=it}};"announcement"->{OutlinedTextField(time,{time=it},label={Text(scmTr("ЧЧ:ММ"))});OutlinedTextField(text,{text=it.take(2400)},label={Text(scmTr("Анонс"))})};"payment"->{Text(scmTr("Текущие реквизиты: ")+"${e.str("details")}");OutlinedTextField(method,{method=it},label={Text(scmTr("Способ оплаты"))});OutlinedTextField(phone,{phone=it},label={Text(scmTr("Телефон / счёт"))});OutlinedTextField(bank,{bank=it},label={Text(scmTr("Банк"))});OutlinedTextField(comment,{comment=it},label={Text(scmTr("Комментарий"))})}}}},confirmButton={ScmButton(enabled=when(type){"threshold"->value.toIntOrNull()!=null;"guest"->mode=="none"||(limit.toIntOrNull()!=null&&cost.toIntOrNull()!=null);"announcement"->time.matches(Regex("[0-2][0-9]:[0-5][0-9]"))&&text.isNotBlank();else->phone.isNotBlank()&&bank.isNotBlank()},onClick={val p=json("slot" to slot,"round" to e.str("round"),"confirm" to true);val a=when(type){"threshold"->{p.put("code",e.str("code")).put("previous",e.optInt("previous")).put("value",value.toInt());"threshold"};"guest"->{p.put("previous",old).put("value",json("mode" to mode,"limit" to if(mode=="none")0 else limit.toInt(),"cost" to if(mode=="e")cost.toInt() else 0,"auto" to (mode=="random"&&auto)));"guest_config"};"announcement"->{p.put("revision",e.str("revision")).put("time",time).put("announcement",text);"live_announcement"};else->{p.put("revision",e.str("revision")).put("method",method).put("phone",phone).put("bank",bank).put("comment",comment);"live_payment"}};submit(StaffCommand("collections",a,p,"Сохранить настройки?"))}){Text(scmTr("Сохранить"))}},dismissButton={TextButton(onClick=close){Text(scmTr("Отмена"))}})
+    ScmDialog(onDismissRequest=close,title={Text(scmTr("Настройки сбора №")+"$slot")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){when(type){"threshold"->OutlinedTextField(value,{value=it.filter(Char::isDigit)},label={Text(e.str("label"))});"guest"->{listOf("e" to "За ебалы","random" to "Рандомайзер","none" to "Без гостей").forEach{(k,label)->Row{RadioButton(mode==k,{mode=k});Text(label)}};if(mode!="none")OutlinedTextField(limit,{limit=it.filter(Char::isDigit).take(4)},label={Text(scmTr("Мест"))});if(mode=="e")OutlinedTextField(cost,{cost=it.filter(Char::isDigit).take(10)},label={Text(scmTr("Стоимость Е"))});if(mode=="random")ScmSettingSwitch("Авторандомайзер","",auto){auto=it}};"announcement"->{OutlinedTextField(time,{time=it},label={Text(scmTr("ЧЧ:ММ"))});OutlinedTextField(text,{text=it.take(2400)},label={Text(scmTr("Анонс"))})};"payment"->{Text(scmTr("Текущие реквизиты: ")+"${e.str("details")}");OutlinedTextField(method,{method=it},label={Text(scmTr("Способ оплаты"))});OutlinedTextField(phone,{phone=it},label={Text(scmTr("Телефон / счёт"))});OutlinedTextField(bank,{bank=it},label={Text(scmTr("Банк"))});OutlinedTextField(comment,{comment=it},label={Text(scmTr("Комментарий"))})}}}},confirmButton={ScmButton(enabled=when(type){"threshold"->value.toIntOrNull()!=null;"guest"->validGuestEditor(mode,limit,cost);"announcement"->validStaffTime(time)&&text.isNotBlank();else->phone.isNotBlank()&&bank.isNotBlank()},onClick={val p=json("slot" to slot,"round" to e.str("round"),"confirm" to true);val a=when(type){"threshold"->{p.put("code",e.str("code")).put("previous",e.optInt("previous")).put("value",value.toInt());"threshold"};"guest"->{p.put("previous",old).put("value",json("mode" to mode,"limit" to if(mode=="none")0 else limit.toInt(),"cost" to if(mode=="e")cost.toInt() else 0,"auto" to (mode=="random"&&auto)));"guest_config"};"announcement"->{p.put("revision",e.str("revision")).put("time",time).put("announcement",text);"live_announcement"};else->{p.put("revision",e.str("revision")).put("method",method).put("phone",phone).put("bank",bank).put("comment",comment);"live_payment"}};submit(StaffCommand("collections",a,p,"Сохранить настройки?"))}){Text(scmTr("Сохранить"))}},dismissButton={TextButton(onClick=close){Text(scmTr("Отмена"))}})
 }
 @Composable private fun GoldWizard(token:String,initial:Int,close:()->Unit,submit:(StaffCommand)->Unit){
     var slot by remember{mutableIntStateOf(initial)};var mode by remember{mutableStateOf("manual")};var category by remember{mutableStateOf("both")};var guest by remember{mutableStateOf("none")};var auto by remember{mutableStateOf(false)};val fields=remember{mutableStateMapOf<String,String>()};var preview by remember{mutableStateOf<JSONObject?>(null)};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};val scope=rememberCoroutineScope()
@@ -237,7 +245,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     fun fieldEnabled(k:String):Boolean{
         if(k=="max_guest"&&guest=="none")return false
         if(k=="guest_e_cost"&&guest!="e")return false
-        return mode!="manual"||((category!="ruby"||k !in dealerFields)&&(category!="donat"||k !in sponsorFields))
+        return mode=="auto"||((category!="ruby"||k !in dealerFields)&&(category!="donat"||k !in sponsorFields))
     }
     fun payload():JSONObject{val s=json("mode" to mode,"guest_admission_mode" to guest,"auto_randomizer_enabled" to (guest=="random"&&auto));names.forEach{(k,_)->val v=if(fieldEnabled(k))fields[k].orEmpty() else "";s.put(k,if(k in numeric)v.toIntOrNull()?:0 else v)};return json("slot" to slot,"settings" to s)}
     var step by remember{mutableIntStateOf(0)}
@@ -258,9 +266,9 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
                 }else{
                     if(step==0){
                         ScmTabStrip(listOf("Дневной №1","Вечерний №2"),slot-1){slot=it+1}
-                        ScmTabStrip(listOf("Ручной","Авто","Тестовый"),listOf("manual","auto","test").indexOf(mode)){mode=listOf("manual","auto","test")[it]}
+                        ScmTabStrip(listOf("Ручной","Авто","Тестовый"),listOf("manual","auto","test").indexOf(mode)){mode=listOf("manual","auto","test")[it];if(mode!="auto"&&category=="ruby"&&guest=="random")guest="none"}
                         if(mode=="test")ScmBanner("Предварительная запись без оплаты и чеков. После перевода в реальный сбор потребуется подтверждение оплаты.")
-                        if(mode=="manual"){
+                        if(mode!="auto"){
                             Text("Тип сбора",color=GoldLight)
                             listOf("donat" to "Только дилеры","ruby" to "Только спонсоры","both" to "Дилеры и спонсоры").forEach{(key,label)->Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){RadioButton(category==key,{category=key;if(key=="ruby"&&guest=="random")guest="none"});Text(label)}}
                         }
@@ -276,7 +284,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
                     }
                     if(step==2){
                         Text(scmTr("Режим гостей"),color=GoldLight)
-                        listOf("none" to "Без гостей","e" to "За ебалы","random" to "Рандомайзер").filter{it.first!="random"||mode!="manual"||category!="ruby"}.forEach{(k,label)->Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){RadioButton(guest==k,{guest=k});Text(label)}}
+                        listOf("none" to "Без гостей","e" to "За ебалы","random" to "Рандомайзер").filter{it.first!="random"||mode=="auto"||category!="ruby"}.forEach{(k,label)->Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){RadioButton(guest==k,{guest=k});Text(label)}}
                         if(guest!="none")OutlinedTextField(fields["max_guest"].orEmpty(),{fields["max_guest"]=it.filter(Char::isDigit).take(4)},label={Text("Места гостей")},modifier=Modifier.fillMaxWidth())
                         if(guest=="random")ScmSettingSwitch("Авторандомайзер","",auto){auto=it}
                     }
