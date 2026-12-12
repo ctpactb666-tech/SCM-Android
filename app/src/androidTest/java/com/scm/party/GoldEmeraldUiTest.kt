@@ -339,9 +339,7 @@ class GoldEmeraldUiTest {
                 ScmServerStatus(true)
                 ScmServerStatus(false)
                 ScmBrandHeader("Главная")
-                ScmActionTile("Мероприятия","Анонсы SCM Party",R.drawable.ic_scm_gold_calendar){target="events"}
-                ScmActionTile("Рейтинг","Лидеры и статистика игроков",R.drawable.ic_scm_ranking){target="people"}
-                ScmActionTile("Мой профиль","Мои данные и игровые аккаунты",R.drawable.ic_scm_gold_profile){target="profile"}
+                GoldHomeActions(onEvents={target="events"},onRating={target="people"},onProfile={target="profile"})
                 ScmActionTile("Оформление","Gold Emerald",R.drawable.ic_scm_settings){target="appearance"}
             }
         }}}

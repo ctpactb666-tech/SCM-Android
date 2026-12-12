@@ -332,7 +332,7 @@ internal fun ownPaymentState(row:JSONObject):String{
     }}else if(error.isBlank())Text(scmTr("Статистика пока недоступна"),color=MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-@Composable private fun GoldRoleBadge(role:String){
+@Composable internal fun GoldRoleBadge(role:String){
     val shape=androidx.compose.foundation.shape.RoundedCornerShape(50)
     Surface(shape=shape,color=GoldMid,contentColor=Color(0xFF211600)){
         Row(Modifier.padding(horizontal=8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){

@@ -169,7 +169,15 @@ private fun pageIcon(page: ScmPage) = when (page) {
 @Composable
 private fun ScmNavIcon(page:ScmPage,unreadChats:Int,selected:Boolean){
     BadgedBox(badge={if(page==ScmPage.CHAT&&unreadChats>0)Badge(containerColor=GoldMid,contentColor=Color(0xFF211600)){Text(if(unreadChats>99)"99+" else unreadChats.toString())}}){
-        Icon(painterResource(pageIcon(page)),null,Modifier.size(23.dp).then(scmSelectedIcon(selected)).then(if(selected&&!LocalScmLight.current) Modifier.scmMetalIcon() else Modifier))
+        val cityIcon=when(page){
+            ScmPage.HOME->R.drawable.scm_city_home
+            ScmPage.COLLECTIONS->R.drawable.scm_city_collections
+            ScmPage.CHAT->R.drawable.scm_city_chat
+            ScmPage.SETTINGS->R.drawable.scm_city_settings
+            else->null
+        }
+        if(cityIcon!=null)ScmCityIcon(cityIcon,Modifier.size(27.dp).then(scmSelectedIcon(selected)))
+        else Icon(painterResource(pageIcon(page)),null,Modifier.size(23.dp))
     }
 }
 
