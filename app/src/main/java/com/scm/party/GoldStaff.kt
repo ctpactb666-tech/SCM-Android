@@ -143,7 +143,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
         val parent=staffParentSection(section,role)
         ScmOutline({if(collectionOnly){if(section in listOf("receipts","topup")||notice!=null)open("inbox") else back()}else open(parent)},Modifier.fillMaxWidth()){ScmGlyph(R.drawable.ic_scm_back);Spacer(Modifier.width(6.dp));Text(scmTr(if(collectionOnly&&(section in listOf("receipts","topup")||notice!=null))"Назад к заявкам" else "Назад в раздел"))}
         if((!collectionOnly||notice==null)&&section in listOf("roster","settings","live","receipts","current_receipts","reports"))ScmTabStrip(listOf("Сбор №1","Сбор №2"),slot-1,!busy){slot=it+1}
-        if(section !in listOf("artwork","releases","shortlists","staff_settings"))ScmOutline({scope.launch{task{snapshots?.invalidate();load()}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Обновить"))}
+        if(section !in listOf("artwork","releases","shortlists","staff_settings","guest_stats","points"))ScmOutline({scope.launch{task{snapshots?.invalidate();load()}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Обновить"))}
     }
     Column(Modifier.fillMaxWidth().then(scmReveal(section,6f)),verticalArrangement=Arrangement.spacedBy(9.dp)){
     when(section){

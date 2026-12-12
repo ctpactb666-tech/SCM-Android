@@ -20,6 +20,7 @@ import org.json.JSONObject
     var page by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf("") }
     var searched by remember { mutableStateOf("") }
+    var refresh by remember { mutableIntStateOf(0) }
     var data by remember { mutableStateOf<JSONObject?>(null) }
     var history by remember { mutableStateOf<JSONObject?>(null) }
     var selected by remember { mutableStateOf<JSONObject?>(null) }
@@ -28,7 +29,7 @@ import org.json.JSONObject
     var busy by remember { mutableStateOf(false) }
     val scope=rememberCoroutineScope()
     fun request()=json("days" to days,"offset" to periodOffset,"slot" to slot,"method" to method,"page" to page,"query" to searched)
-    LaunchedEffect(token,days,periodOffset,slot,method,page,searched){
+    LaunchedEffect(token,days,periodOffset,slot,method,page,searched,refresh){
         data=null;error="";busy=true
         try{data=goldAction(token,"reports","guest_usage",request())}
         catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}
@@ -46,6 +47,7 @@ import org.json.JSONObject
         java.time.Instant.parse(value).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))
     }catch(_:Exception){value}
     ScmSection("Статистика гостей","Участие за выбранный период")
+    ScmOutline({refresh++},Modifier.fillMaxWidth(),!busy){Text("Обновить")}
     ScmTabStrip(listOf("7 дней","14 дней","30 дней"),listOf(7,14,30).indexOf(days),!busy){days=listOf(7,14,30)[it];periodOffset=0;page=0}
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
         TextButton(onClick={periodOffset++;page=0},enabled=periodOffset<12&&!busy){Text("Предыдущий период")}
@@ -54,7 +56,7 @@ import org.json.JSONObject
     ScmTabStrip(listOf("Оба сбора","Сбор №1","Сбор №2"),slot,!busy){slot=it;page=0}
     ScmTabStrip(listOf("Все","За Е","Пропуск"),method,!busy){method=it;page=0}
     OutlinedTextField(query,{query=it.take(80)},Modifier.fillMaxWidth(),label={Text("Ник, тег или ID")},singleLine=true)
-    ScmButton({page=0;searched=query.trim()},Modifier.fillMaxWidth(),!busy){Text("Найти")}
+    ScmButton({page=0;searched=query.trim();refresh++},Modifier.fillMaxWidth(),!busy){Text("Найти")}
     if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
     if(error.isNotBlank())ScmBanner(error,true)
     data?.let{d->
