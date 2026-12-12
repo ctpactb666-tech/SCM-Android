@@ -126,7 +126,10 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             ScmTileSpec("Участники","Перенос, завершение",R.drawable.ic_scm_guests){open("roster")},
             ScmTileSpec("Короткие списки","Теги, игровой оверлей",R.drawable.ic_scm_log){open("shortlists")},
             ScmTileSpec("Места и режимы","Лимиты, билеты и гости",R.drawable.ic_scm_settings){open("settings")},
-            ScmTileSpec("Время и реквизиты","Текущий сбор",R.drawable.ic_scm_ticket){open("live")}
+            ScmTileSpec("Время и реквизиты","Текущий сбор",R.drawable.ic_scm_ticket){open("live")},
+            ScmTileSpec("Чеки и заявки","Проверка и докупки",R.drawable.ic_scm_receipt){open("proofs")},
+            ScmTileSpec("Пользователи","Поиск и контакты",R.drawable.ic_scm_profile){open("users")},
+            ScmTileSpec("Архив чеков","Сохранённые документы",R.drawable.ic_scm_folder){open("archive")}
         ))
         ScmOutline({open("")},Modifier.fillMaxWidth()){Text(scmTr("Назад в панель"))}
     }else if(section=="proofs"){
