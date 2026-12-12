@@ -14,9 +14,9 @@ import org.json.JSONObject
 
 @Composable internal fun GoldProfileRow(title:String,subtitle:String,icon:Int,enabled:Boolean=true,onClick:()->Unit){
     Row(Modifier.fillMaxWidth().heightIn(min=56.dp).clickable(enabled=enabled,onClick=onClick).padding(horizontal=10.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-        ScmGlyph(icon,Modifier.size(28.dp))
+        ScmCityIcon(icon,Modifier.size(32.dp))
         Column(Modifier.weight(1f)){Text(scmTr(title),style=MaterialTheme.typography.titleSmall,color=if(enabled)MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant);if(subtitle.isNotBlank())Text(scmTr(subtitle),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
-        Icon(painterResource(R.drawable.ic_scm_arrow),null,Modifier.size(18.dp),tint=MaterialTheme.colorScheme.secondary)
+        if(enabled)Icon(painterResource(R.drawable.ic_scm_arrow),null,Modifier.size(18.dp),tint=MaterialTheme.colorScheme.secondary)
     }
 }
 
@@ -51,7 +51,7 @@ import org.json.JSONObject
         d.rows("profiles").forEach{r->
             val slot=r.optInt("slot")
             GoldProfileRow((if(slot==1)"Основной" else "Второй")+" · "+r.str("nickname"),
-                r.str("tag")+(if(slot==active)" · Активен" else " · Переключиться"),R.drawable.ic_scm_profile,!busy&&slot!=active){
+                r.str("tag")+(if(slot==active)" · Активен" else " · Переключиться"),R.drawable.scm_city_profile,!busy&&slot!=active){
                 scope.launch{action("game_profile_switch",json("slot" to slot))}
             }
         }

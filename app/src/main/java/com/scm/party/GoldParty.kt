@@ -532,8 +532,8 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                         Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha=.88f),RoundedCornerShape(topStart=32.dp,topEnd=22.dp,bottomEnd=32.dp,bottomStart=22.dp)).padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                             GoldGameProfiles(t){result->val selected=result.rows("profiles").firstOrNull{it.optInt("slot")==result.optInt("active")};if(selected!=null){home=JSONObject(h.toString()).apply{put("profile",JSONObject(h.optJSONObject("profile")!!.toString()).put("nickname",selected.str("nickname")).put("tag",selected.str("tag")))}};scope.launch{refresh()}}
                             HorizontalDivider(color=MaterialTheme.colorScheme.onSurface.copy(alpha=.12f))
-                            GoldProfileRow("Мои участия и история","Текущие заявки и статистика",R.drawable.ic_scm_calendar){sub="participation"}
-                            GoldProfileRow("Мои чеки","Статусы подтверждений",R.drawable.ic_scm_receipt){sub="receipts"}
+                            GoldProfileRow("Мои участия и история","Текущие заявки и статистика",R.drawable.scm_city_calendar){sub="participation"}
+                            GoldProfileRow("Мои чеки","Статусы подтверждений",R.drawable.scm_city_receipt){sub="receipts"}
                         }
                         TextButton(onClick={scope.launch{logout()}},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=!busy,colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text(scmTr("Выйти из аккаунта"))}
                     }
