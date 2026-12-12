@@ -41,7 +41,7 @@ import java.util.Locale
         Column(modifier.padding(horizontal=8.dp,vertical=8.dp)) {
             Text(scmTr(label),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-                if(prefix=="ticket") ScmGlyph(R.drawable.ic_scm_ticket,Modifier.size(24.dp))
+                if(prefix=="ticket") ScmCityIcon(R.drawable.scm_city_ticket,Modifier.size(24.dp))
                 else Text(prefix,color=MaterialTheme.colorScheme.secondary,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
                 Text(value,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold,maxLines=2)
             }
@@ -59,7 +59,7 @@ import java.util.Locale
 }
 
 @Composable internal fun GoldHomeActions(onEvents:()->Unit,onRating:()->Unit,onProfile:()->Unit) {
-    val actions=listOf(Triple("Мероприятия",R.drawable.scm_city_collections,onEvents),Triple("Рейтинг",R.drawable.scm_city_ranking,onRating),Triple("Мой профиль",R.drawable.scm_city_profile,onProfile))
+    val actions=listOf(Triple("Мероприятия",R.drawable.scm_city_calendar,onEvents),Triple("Рейтинг",R.drawable.scm_city_ranking,onRating),Triple("Мой профиль",R.drawable.scm_city_profile,onProfile))
     val shape=RoundedCornerShape(topStart=48.dp,topEnd=28.dp,bottomEnd=48.dp,bottomStart=28.dp)
     BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical=10.dp).border(1.dp,MaterialTheme.colorScheme.secondary.copy(alpha=.48f),shape).background(MaterialTheme.colorScheme.surface.copy(alpha=.88f),shape).padding(horizontal=4.dp,vertical=10.dp)) {
         if(maxWidth<300.dp||LocalDensity.current.fontScale>1.3f) {

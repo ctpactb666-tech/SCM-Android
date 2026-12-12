@@ -133,7 +133,23 @@ internal fun ScmOutline(onClick: () -> Unit, modifier: Modifier = Modifier, enab
 
 @Composable
 internal fun ScmGlyph(icon: Int, modifier: Modifier = Modifier) {
-    Icon(painterResource(icon), null, modifier.then(Modifier.size(22.dp)).then(if(LocalScmLight.current) Modifier else Modifier.scmMetalIcon()), tint = if(LocalScmLight.current) MaterialTheme.colorScheme.secondary else Color.White)
+    val cityIcon=when(icon){
+        R.drawable.ic_scm_crown->R.drawable.scm_city_crown
+        R.drawable.ic_scm_receipt->R.drawable.scm_city_receipt
+        R.drawable.ic_scm_notification->R.drawable.scm_city_notification
+        R.drawable.ic_scm_calendar, R.drawable.ic_scm_gold_calendar->R.drawable.scm_city_calendar
+        R.drawable.ic_scm_diamond->R.drawable.scm_city_diamond
+        R.drawable.ic_scm_guests->R.drawable.scm_city_guests
+        R.drawable.ic_scm_ticket->R.drawable.scm_city_ticket
+        R.drawable.ic_scm_lock->R.drawable.scm_city_lock
+        R.drawable.ic_scm_chat->R.drawable.scm_city_chat
+        R.drawable.ic_scm_settings->R.drawable.scm_city_settings
+        R.drawable.ic_scm_ranking->R.drawable.scm_city_ranking
+        R.drawable.ic_scm_profile, R.drawable.ic_scm_gold_profile->R.drawable.scm_city_profile
+        else->null
+    }
+    if(cityIcon!=null)ScmCityIcon(cityIcon,modifier.then(Modifier.size(22.dp)))
+    else Icon(painterResource(icon), null, modifier.then(Modifier.size(22.dp)).then(if(LocalScmLight.current) Modifier else Modifier.scmMetalIcon()), tint = if(LocalScmLight.current) MaterialTheme.colorScheme.secondary else Color.White)
 }
 
 @Composable
