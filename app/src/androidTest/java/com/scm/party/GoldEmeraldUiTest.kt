@@ -513,8 +513,8 @@ class GoldEmeraldUiTest {
             GoldEntryFrame("profile-screen"){
                 GoldIdentity("test-token",home,json("uid" to 123),editable=true)
                 GoldHomeBalance(json("balance" to 1200,"passes" to org.json.JSONArray()),"")
-                GoldProfileRow("Мои участия и история","Текущие заявки",R.drawable.ic_scm_calendar){selected="history"}
-                GoldProfileRow("Мои чеки","Статусы подтверждений",R.drawable.ic_scm_receipt){selected="receipts"}
+                GoldProfileRow("Мои участия и история","Текущие заявки",R.drawable.scm_city_calendar){selected="history"}
+                GoldProfileRow("Мои чеки","Статусы подтверждений",R.drawable.scm_city_receipt){selected="receipts"}
             }
         }}}
         rule.onNodeWithText("Выбрать аватарку").assertExists()

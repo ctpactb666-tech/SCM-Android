@@ -82,8 +82,8 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
         }
     }
     val profile=home.optJSONObject("profile")?:JSONObject()
-    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha=.78f),androidx.compose.foundation.shape.RoundedCornerShape(24.dp)).padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
-        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+    @Composable fun identityDetails(modifier:Modifier=Modifier){
+        Row(modifier,verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
             GoldAvatar(token,user?.str("avatar_version").orEmpty(),size=68.dp)
             Column(Modifier.weight(1f)){
                 ScmName(profile.str("nickname"),profile.str("role"))
@@ -93,15 +93,36 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
                 GoldRoleBadge(profile.str("role"))
             }
         }
-        if(editable){
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                TextButton(onClick={picker.launch("image/*")},modifier=Modifier.weight(1f).heightIn(min=48.dp),enabled=!busy,contentPadding=PaddingValues(horizontal=4.dp,vertical=4.dp)){
-                    Text(scmTr(if(user?.str("avatar_version").isNullOrBlank())"Выбрать аватарку" else "Заменить аватарку"),maxLines=2,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+    }
+    @Composable fun avatarAction(remove:Boolean,modifier:Modifier=Modifier){
+        TextButton(onClick={if(remove)confirmRemove=true else picker.launch("image/*")},modifier=modifier.heightIn(min=48.dp),enabled=!busy,contentPadding=PaddingValues(horizontal=4.dp,vertical=4.dp)){
+            Icon(painterResource(if(remove)R.drawable.ic_scm_delete else R.drawable.ic_scm_edit),null,Modifier.size(18.dp))
+            Spacer(Modifier.width(5.dp))
+            Text(scmTr(if(remove)"Удалить аватарку" else if(user?.str("avatar_version").isNullOrBlank())"Выбрать аватарку" else "Заменить аватарку"),style=MaterialTheme.typography.labelMedium,maxLines=2)
+        }
+    }
+    Column(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+        BoxWithConstraints(Modifier.fillMaxWidth()){
+            val sideActions=editable&&maxWidth>=360.dp&&androidx.compose.ui.platform.LocalDensity.current.fontScale<=1.2f
+            if(sideActions){
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    identityDetails(Modifier.weight(1f))
+                    Column(Modifier.width(122.dp),horizontalAlignment=Alignment.Start){
+                        avatarAction(false,Modifier.fillMaxWidth())
+                        if(!user?.str("avatar_version").isNullOrBlank())avatarAction(true,Modifier.fillMaxWidth())
+                    }
                 }
-                if(!user?.str("avatar_version").isNullOrBlank())TextButton(onClick={confirmRemove=true},modifier=Modifier.weight(1f).heightIn(min=48.dp),enabled=!busy,contentPadding=PaddingValues(horizontal=4.dp,vertical=4.dp)){
-                    Text(scmTr("Удалить аватарку"),maxLines=2,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+            }else{
+                Column(Modifier.fillMaxWidth()){
+                    identityDetails(Modifier.fillMaxWidth())
+                    if(editable)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                        avatarAction(false,Modifier.weight(1f))
+                        if(!user?.str("avatar_version").isNullOrBlank())avatarAction(true,Modifier.weight(1f))
+                    }
                 }
             }
+        }
+        if(editable){
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(status.isNotBlank())ScmBanner(status)
         }
