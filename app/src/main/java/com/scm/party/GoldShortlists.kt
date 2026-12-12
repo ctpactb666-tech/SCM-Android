@@ -166,11 +166,15 @@ internal object GoldOverlayPreference {
             ScmOutline({export=shortlistText(d);save.launch("SCM-slot-$slot-list.txt")},Modifier.fillMaxWidth(),!busy){Text(scmTr("Скачать список TXT"))}
             if(d.str("status")=="active"&&d.str("round").isNotBlank()){
                 ScmOutline({scope.launch{task{
-                    exportBytes=goldHttp("/reports/final_export",token,json("slot" to slot,"round" to d.str("round"),"format" to "json"),max=50*1024*1024).bytes
+                    val result=goldHttp("/reports/final_export",token,json("slot" to slot,"round" to d.str("round"),"format" to "json"),max=50*1024*1024)
+                    require(result.mime=="application/json"&&runCatching{JSONObject(result.bytes.toString(Charsets.UTF_8))}.isSuccess){"Сервер вернул некорректный JSON"}
+                    exportBytes=result.bytes
                     saveJson.launch("SCM-slot-$slot-list.json")
                 }}},Modifier.fillMaxWidth(),!busy){Text("Экспорт JSON")}
                 ScmOutline({scope.launch{task{
-                    exportBytes=goldHttp("/reports/final_export",token,json("slot" to slot,"round" to d.str("round"),"format" to "xlsx"),max=50*1024*1024).bytes
+                    val result=goldHttp("/reports/final_export",token,json("slot" to slot,"round" to d.str("round"),"format" to "xlsx"),max=50*1024*1024)
+                    require(result.mime=="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"&&result.bytes.size>=4&&result.bytes[0]==0x50.toByte()&&result.bytes[1]==0x4b.toByte()){ "Сервер вернул некорректный Excel" }
+                    exportBytes=result.bytes
                     saveExcel.launch("SCM-slot-$slot-list.xlsx")
                 }}},Modifier.fillMaxWidth(),!busy){Text("Экспорт Excel")}
             }
