@@ -2,6 +2,8 @@ name: SCM Party Android debug
 on:
   workflow_dispatch:
   workflow_call:
+  push:
+    branches: [feature/android-guest-statistics]
 permissions:
   contents: read
 concurrency:
