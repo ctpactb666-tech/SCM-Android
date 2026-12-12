@@ -201,12 +201,13 @@ internal fun ratingMetricLabel(category:String)=when(category){"donat"->"Бил�
     val colors=listOf(Color(0xFFEAC65A),Color(0xFFCED3DC),Color(0xFFC78949))
     if(top.isNotEmpty()&&section!=2){
         BoxWithConstraints(Modifier.fillMaxWidth()){
+            val compactPodium=maxWidth<360.dp
             @Composable fun Podium(rank:Int,modifier:Modifier=Modifier){
                 val item=top[rank]
                 val color=colors[rank-1]
                 Column(modifier.padding(horizontal=2.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Bottom){
                     if(item!=null){
-                        Box(Modifier.size(if(rank==1)114.dp else 92.dp),contentAlignment=Alignment.Center){
+                        Box(Modifier.size(if(rank==1){if(compactPodium)100.dp else 114.dp}else{if(compactPodium)82.dp else 92.dp}),contentAlignment=Alignment.Center){
                             Canvas(Modifier.fillMaxSize()){
                                 val w=size.width;val h=size.height
                                 for(side in listOf(-1f,1f)){
@@ -222,7 +223,7 @@ internal fun ratingMetricLabel(category:String)=when(category){"donat"->"Бил�
                                     }
                                 }
                             }
-                            Box(Modifier.size(if(rank==1)92.dp else 72.dp).clip(CircleShape)
+                            Box(Modifier.size(if(rank==1){if(compactPodium)80.dp else 92.dp}else{if(compactPodium)64.dp else 72.dp}).clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.surface.copy(alpha=.94f)).border(2.dp,color,CircleShape),contentAlignment=Alignment.Center){
                                 GoldRatingAvatar(token,item.str("avatar_version"),Modifier.fillMaxSize())
                             }

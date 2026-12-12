@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   compile-ui:
-    # Validate production screens, including the updated rating podium.
+    # Validate production screens and adaptive rating podium.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
