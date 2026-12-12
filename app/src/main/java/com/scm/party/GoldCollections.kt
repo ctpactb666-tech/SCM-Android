@@ -45,7 +45,7 @@ internal fun participationAmountLabel(data:JSONObject):String {
 }
 
 @Composable internal fun GoldCollection(token:String,row:JSONObject,role:String?,onStaffReceipts:(Int)->Unit={},autoResume:Boolean=false,changed:()->Unit){
-    val slot=row.optInt("slot");val ctx=LocalContext.current;val scope=rememberCoroutineScope();var offer by remember(slot){mutableStateOf<JSONObject?>(null)};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var confirm by remember{mutableStateOf<Pair<String,JSONObject>?>(null)};var paid by remember{mutableStateOf<Pair<String,Boolean>?>(null)};var draft by rememberSaveable(token,slot,stateSaver=Saver<JSONObject?,String>(save={it?.toString().orEmpty()},restore={it.takeIf(String::isNotEmpty)?.let(::JSONObject)})){mutableStateOf<JSONObject?>(null)};var quote by remember{mutableStateOf<JSONObject?>(null)};var quantity by rememberSaveable{mutableStateOf("")};var remaining by remember{mutableLongStateOf(0)};var roster by remember(token,slot){mutableStateOf<List<JSONObject>?>(null)};var topups by remember{mutableStateOf<List<JSONObject>?>(null)};var tab by rememberSaveable(slot){mutableIntStateOf(0)};var participation by remember(token,slot){mutableStateOf<JSONObject?>(null)};var ownProof by remember(token,slot){mutableStateOf<ReceiptBytes?>(null)}
+    val slot=row.optInt("slot");val ctx=LocalContext.current;val scope=rememberCoroutineScope();var offer by remember(token,slot){mutableStateOf<JSONObject?>(null)};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var confirm by remember{mutableStateOf<Pair<String,JSONObject>?>(null)};var paid by remember{mutableStateOf<Pair<String,Boolean>?>(null)};var draft by rememberSaveable(token,slot,stateSaver=Saver<JSONObject?,String>(save={it?.toString().orEmpty()},restore={it.takeIf(String::isNotEmpty)?.let(::JSONObject)})){mutableStateOf<JSONObject?>(null)};var quote by remember{mutableStateOf<JSONObject?>(null)};var quantity by rememberSaveable{mutableStateOf("")};var remaining by remember{mutableLongStateOf(0)};var roster by remember(token,slot){mutableStateOf<List<JSONObject>?>(null)};var topups by remember{mutableStateOf<List<JSONObject>?>(null)};var tab by rememberSaveable(slot){mutableIntStateOf(0)};var participation by remember(token,slot){mutableStateOf<JSONObject?>(null)};var ownProof by remember(token,slot){mutableStateOf<ReceiptBytes?>(null)}
     var liveRound by remember(token,slot){mutableStateOf<JSONObject?>(null)}
     var selectedParticipant by remember(token,slot){mutableStateOf<JSONObject?>(null)}
     val currentRound=liveRound?:row
@@ -54,6 +54,7 @@ internal fun participationAmountLabel(data:JSONObject):String {
     var loadGeneration by remember{mutableLongStateOf(0L)}
     var receiptRefresh by remember(token,slot){mutableLongStateOf(0L)}
     var rosterError by remember(token,slot){mutableStateOf("")}
+    var refreshError by remember(token,slot){mutableStateOf("")}
     suspend fun load(background:Boolean=false)=coroutineScope{
         val epoch=loadGeneration
         fun current()=epoch==loadGeneration&&(!background||(!busy&&draft==null))
@@ -224,7 +225,7 @@ internal fun participationAmountLabel(data:JSONObject):String {
         while(true){
             snapshotFlow{!sending&&!checkingProof&&!preparing&&!busy&&draft==null&&quote==null&&paid==null&&confirm==null&&ownProof==null}.first{it}
             val seen=liveChanges.value
-            try{load(background=true);error=""}catch(e:CancellationException){throw e}catch(e:Exception){if(offer==null)error=goldError(e)}
+            try{load(background=true);refreshError=""}catch(e:CancellationException){throw e}catch(e:Exception){refreshError=if(offer==null)goldError(e) else "Не удалось обновить сбор. Показаны последние полученные данные."}
             scmAwaitCollectionChange(liveChanges,seen,20000)
         }
     }
@@ -248,7 +249,7 @@ internal fun participationAmountLabel(data:JSONObject):String {
         }
     }
     LaunchedEffect(draft){while(draft!=null){remaining=(draft!!.optDouble("deadline",Double.NaN).let{if(it.isNaN())Long.MAX_VALUE else (it.toLong()-System.currentTimeMillis()/1000).coerceAtLeast(0)});delay(1000)}}
-    ScmSection("Сбор №$slot (${if(slot==1)"Дневной" else "Вечерний"})");if(tab==0)ScmRoundArtwork(slot,token=token);if(error.isNotBlank())ScmBanner(error,true);if(compatibility.isNotBlank())ScmBanner(compatibility)
+    ScmSection("Сбор №$slot (${if(slot==1)"Дневной" else "Вечерний"})");if(tab==0)ScmRoundArtwork(slot,token=token);if(error.isNotBlank())ScmBanner(error,true);if(refreshError.isNotBlank())ScmBanner(refreshError,true);if(compatibility.isNotBlank())ScmBanner(compatibility)
     if(busy)LinearProgressIndicator(Modifier.fillMaxWidth(),color=GoldMid)
     ScmTabStrip(listOf("Информация",roster?.let{"Участники (${it.size})"}?:"Участники","Чеки"),tab,!busy){tab=it}
     Column(Modifier.fillMaxWidth().then(scmReveal(tab,6f)),verticalArrangement=Arrangement.spacedBy(9.dp)){

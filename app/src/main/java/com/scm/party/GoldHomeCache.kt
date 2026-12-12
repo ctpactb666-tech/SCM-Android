@@ -26,7 +26,14 @@ internal class GoldHomeCache(ctx:Context){
                 for(field in listOf("free","limit","occupied","confirmed","pending")) if(entry.has(field)&&!entry.isNull(field)) safe.put(field,entry.optInt(field))
                 capacity.put(role,safe)
             }
-            rounds.put(json("slot" to it.optInt("slot"),"open" to it.optBoolean("open"),"time" to it.str("time"),"capacity" to capacity,"guest_mode" to it.str("guest_mode")))
+            val round=json("slot" to it.optInt("slot"),"open" to it.optBoolean("open"),"time" to it.str("time"),"capacity" to capacity,"guest_mode" to it.str("guest_mode"))
+            // Preserve the server's admission decision, including an empty list for a full round.
+            it.optJSONArray("available_roles")?.let { roles ->
+                val safeRoles=JSONArray()
+                for(index in 0 until roles.length()) roles.optString(index).takeIf { role -> role in listOf("dealer","sponsor","guest") }?.let { safeRoles.put(it) }
+                round.put("available_roles",safeRoles)
+            }
+            rounds.put(round)
         }
         val snapshot=json("uid" to uid,"nickname" to profile.str("nickname"),"tag" to profile.str("tag"),"collections" to rounds,"saved_at" to System.currentTimeMillis())
         val encoded=ScmCacheCipher.seal(snapshot.toString(),scope(token))

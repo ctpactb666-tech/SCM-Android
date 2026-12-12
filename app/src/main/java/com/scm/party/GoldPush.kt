@@ -148,12 +148,17 @@ class GoldPushWorker(ctx:Context,params:WorkerParameters):CoroutineWorker(ctx,pa
     override suspend fun doWork():Result{
         val session=goldVault(applicationContext).read()?:return Result.success()
         return try{
-            GoldPush.sync(applicationContext,inputData.getString("event").orEmpty(),session)
+            val event=inputData.getString("event").orEmpty()
+            // A manual widget refresh must not depend on the notifications endpoint.
+            if(event!="widget_refresh") GoldPush.sync(applicationContext,event,session)
             if(ScmRoundWidget.hasWidgets(applicationContext) && goldVault(applicationContext).read()==session){
                 try {
                     val home=goldHttp("/home",session,connectMs=7000,readMs=15000).json()
                     if(goldVault(applicationContext).read()==session) GoldHomeCache(applicationContext).save(session,home)
-                } catch(e:kotlinx.coroutines.CancellationException){throw e} catch(_:Exception){ScmRoundWidget.refresh(applicationContext)}
+                } catch(e:kotlinx.coroutines.CancellationException){throw e} catch(e:Exception){
+                    ScmRoundWidget.refresh(applicationContext)
+                    if(event=="widget_refresh") throw e
+                }
             }
             Result.success()
         }catch(e:kotlinx.coroutines.CancellationException){throw e}
