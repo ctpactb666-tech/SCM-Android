@@ -47,6 +47,10 @@ class ScmRoundWidget : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.round_widget_refresh,PendingIntent.getBroadcast(context,id,refreshIntent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             for(slot in 1..2) {
                 val row = rows.firstOrNull { it.optInt("slot") == slot }
+                val artId=if(slot==1) R.id.round_art_1 else R.id.round_art_2
+                val art=token?.let{ScmWidgetArtwork.load(context,it,slot)}
+                views.setViewVisibility(artId,if(art!=null) android.view.View.VISIBLE else android.view.View.GONE)
+                if(art!=null)views.setImageViewBitmap(artId,art)
                 val label = if(slot == 1) R.id.round_widget_one else R.id.round_widget_two
                 val button = if(slot == 1) R.id.round_widget_open_one else R.id.round_widget_open_two
                 views.setTextViewText(label, summary(row, slot))
