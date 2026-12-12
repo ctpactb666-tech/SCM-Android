@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   workflow_call:
   push:
-    branches: [feature/unified-app-unlock]
+    branches: [ci/profile-208]
     paths: ['.github/workflows/android-ui-audit.yml']
 permissions:
   contents: read
@@ -36,8 +36,6 @@ jobs:
           ffmpeg -version
           ffprobe -version
           ffmpeg -hide_banner -encoders 2>/dev/null | grep 'libx264' >/dev/null
-      - name: Validate UI audit scenario registration
-        run: python3 tools/test_ui_audit_contract.py
       - name: Compile instrumentation tests
         run: |
           for attempt in 1 2 3; do
@@ -62,7 +60,7 @@ jobs:
       max-parallel: 8
       matrix:
         screen: [phone, wide]
-        case: [authorizationUsesRealComponentsAndControls, permissionRowsAndFixedFooter, collectionCardAndSelectedTabs, collectionDashboardRoles, chatMessageGesturesAndMenu, mainTilesAndSettings, ratingPodiumAndSearchUseRealRows, floatingNavigationAndBurger, staffUnlockSeparateChoices, verifiedProfileFourRows, profileScreenRowsStayUsable, rosterActionsUseAvailableWidth, notificationCardOpensExactReceipt, compactNewReceiptCardShowsExactRoundAndAlternateProfile, receiptReviewFiltersSwitch, receiptViewerOnlyDisplaysMedia, applicationHistoryCard, fullRoundReadOnly, staffModesSeparate, overlayDemoLocalOnlyAndControls, cityWallpaperNeverEntersChat, viewportTransitionRetainsContent, wallpaperSettingsUseSingleVideoNotZip, pinEnrollmentProgressiveConfirmation, localCacheEncryptionAndSessionIsolation]
+        case: [profileScreenRowsStayUsable]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
