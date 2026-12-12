@@ -22,6 +22,7 @@ import org.json.JSONObject
     var data by remember { mutableStateOf<JSONObject?>(null) }
     var history by remember { mutableStateOf<JSONObject?>(null) }
     var selected by remember { mutableStateOf<JSONObject?>(null) }
+    var historyPage by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val scope=rememberCoroutineScope()
@@ -30,6 +31,15 @@ import org.json.JSONObject
         data=null;error="";busy=true
         try{data=goldAction(token,"reports","guest_usage",request())}
         catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}
+    }
+    fun loadHistory(row:JSONObject,targetPage:Int){
+        scope.launch{
+            busy=true
+            try{
+                val result=goldAction(token,"reports","guest_history",request().put("uid",row.optLong("uid")).put("page",targetPage))
+                if(selected?.optLong("uid")==row.optLong("uid")){history=result;historyPage=targetPage}
+            }catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e);selected=null}finally{busy=false}
+        }
     }
     ScmSection("Статистика гостей","Участие за выбранный период")
     ScmTabStrip(listOf("7 дней","14 дней","30 дней"),listOf(7,14,30).indexOf(days),!busy){days=listOf(7,14,30)[it];page=0}
@@ -45,12 +55,7 @@ import org.json.JSONObject
         if(d.rows("rows").isEmpty())Text("Нет записей за выбранный период")
         d.rows("rows").forEach{row->
             ScmActionTile(row.str("name"),"${row.str("tag")} · За Е: ${row.optInt("e")} · Пропуск: ${row.optInt("pass")} · Возврат: ${row.optInt("returned")}",R.drawable.ic_scm_guests,!busy){
-                selected=row;history=null;error=""
-                scope.launch{
-                    busy=true
-                    try{history=goldAction(token,"reports","guest_history",request().put("uid",row.optLong("uid")).put("page",0))}
-                    catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e);selected=null}finally{busy=false}
-                }
+                selected=row;history=null;historyPage=0;error="";loadHistory(row,0)
             }
         }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
@@ -65,6 +70,10 @@ import org.json.JSONObject
                 history?.rows("rows")?.forEach{row->
                     Text("${row.str("at")} · Сбор №${row.optInt("slot")} · ${if(row.str("kind")=="pass")"Пропуск" else "За Е"}${if(row.optBoolean("returned"))" · Возврат" else ""}")
                 }
+                history?.let{h->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                    TextButton(onClick={loadHistory(user,historyPage-1)},enabled=historyPage>0&&!busy){Text("Назад")}
+                    TextButton(onClick={loadHistory(user,historyPage+1)},enabled=h.has("next_page")&&!h.isNull("next_page")&&!busy){Text("Далее")}
+                }}
             }
         },confirmButton={TextButton(onClick={selected=null}){Text("Закрыть")}})
     }

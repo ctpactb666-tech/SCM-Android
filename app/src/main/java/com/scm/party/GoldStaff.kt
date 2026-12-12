@@ -368,6 +368,6 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
 internal fun staffParentSection(section:String,role:String?):String=when{
     section in listOf("roster","settings","live","shortlists")->"rounds"
     section in listOf("receipts","current_receipts","topup","inbox")->"proofs"
-    role=="superadmin"&&section in listOf("reports","discipline","artwork","releases","audit","archive","security","recovery_admin")->"super"
+    role=="superadmin"&&section in listOf("reports","discipline","artwork","releases","audit","archive","security","recovery_admin","guest_stats")->"super"
     else->""
 }
