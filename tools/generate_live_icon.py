@@ -26,7 +26,7 @@ frames = "\n".join(f'<ImageView android:layout_width="match_parent" android:layo
  </ViewFlipper>
  <TextView android:id="@+id/live_icon_badge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="top|end" android:layout_marginEnd="5dp" android:layout_marginTop="3dp" android:minWidth="22dp" android:minHeight="22dp" android:gravity="center" android:paddingStart="4dp" android:paddingEnd="4dp" android:includeFontPadding="false" android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold" android:background="@drawable/scm_live_badge" android:visibility="gone"/>
  </FrameLayout>
- <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center_horizontal" android:gravity="center"
- android:text="SCM Party" android:textColor="#FFF1CE" android:textSize="12sp" android:fontFamily="sans-serif-medium" android:singleLine="true" android:ellipsize="end" android:background="@drawable/scm_live_label" android:paddingStart="6dp" android:paddingEnd="6dp" android:paddingTop="2dp" android:paddingBottom="2dp"
+ <TextView android:id="@+id/live_icon_caption" android:layout_width="match_parent" android:layout_height="24dp" android:layout_gravity="center_horizontal" android:gravity="center"
+ android:text="SCM Party" android:contentDescription="SCM Party" android:textColor="#FFF1CE" android:textSize="11sp" android:fontFamily="sans-serif-medium" android:maxLines="2" android:ellipsize="none" android:includeFontPadding="false" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="7sp" android:autoSizeMaxTextSize="11sp" android:autoSizeStepGranularity="1sp" android:background="@drawable/scm_live_label" android:paddingStart="2dp" android:paddingEnd="2dp" android:paddingTop="1dp" android:paddingBottom="1dp"
  android:shadowColor="#FF000000" android:shadowRadius="2" android:shadowDy="1"/>
 </LinearLayout>''', encoding="utf-8")

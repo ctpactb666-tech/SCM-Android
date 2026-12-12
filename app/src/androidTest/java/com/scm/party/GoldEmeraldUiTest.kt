@@ -408,7 +408,23 @@ class GoldEmeraldUiTest {
     }
 
     @Test fun localCacheEncryptionAndSessionIsolation(){
+        assertEquals("SCM\nParty",scmLiveIconCaption(40,1f))
+        assertEquals("SCM Party",scmLiveIconCaption(100,1f))
+        assertEquals("SCM\nParty",scmLiveIconCaption(100,1.3f))
+        assertEquals("SCM\nParty",scmLiveIconCaption(0,1f))
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val remote=android.widget.RemoteViews(ctx.packageName,R.layout.scm_live_icon)
+            remote.setTextViewText(R.id.live_icon_caption,scmLiveIconCaption(40,1f))
+            val view=remote.apply(ctx,android.widget.FrameLayout(ctx))
+            val density=ctx.resources.displayMetrics.density
+            val width=(40*density).toInt();val height=(64*density).toInt()
+            view.measure(android.view.View.MeasureSpec.makeMeasureSpec(width,android.view.View.MeasureSpec.EXACTLY),android.view.View.MeasureSpec.makeMeasureSpec(height,android.view.View.MeasureSpec.EXACTLY))
+            view.layout(0,0,width,height)
+            val caption=view.findViewById<android.widget.TextView>(R.id.live_icon_caption)
+            assertEquals("SCM\nParty",caption.text.toString())
+            check(caption.lineCount<=2 && (0 until caption.lineCount).all{caption.layout.getEllipsisCount(it)==0})
+        }
         val encrypted=ScmCacheCipher.seal("private message","test:1")
         check(!encrypted.contains("private message"))
         assertEquals("private message",ScmCacheCipher.open(encrypted,"test:1"))

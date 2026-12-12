@@ -10,6 +10,10 @@ import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
 
+/** Compact launchers need a two-line caption; unknown sizes use the safe layout. */
+internal fun scmLiveIconCaption(widthDp:Int,fontScale:Float):String =
+    if(widthDp<=0||widthDp<72||fontScale>=1.25f) "SCM\nParty" else "SCM Party"
+
 /** Experimental launcher-hosted animation; no background service or periodic updates. */
 class ScmLiveIcon : AppWidgetProvider() {
     companion object {
@@ -87,6 +91,8 @@ class ScmLiveIcon : AppWidgetProvider() {
             val click = PendingIntent.getActivity(context, id, launch,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val views = RemoteViews(context.packageName, R.layout.scm_live_icon)
+            val widthDp = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+            views.setTextViewText(R.id.live_icon_caption, scmLiveIconCaption(widthDp, context.resources.configuration.fontScale))
             views.setOnClickPendingIntent(R.id.live_icon_root, click)
             views.setOnClickPendingIntent(R.id.live_icon_flipper, click)
             bindBadge(context, views)
