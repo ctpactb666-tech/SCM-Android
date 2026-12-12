@@ -15,6 +15,7 @@ import org.json.JSONObject
 @Composable internal fun GoldGuestStats(token:String){
     var days by remember { mutableIntStateOf(14) }
     var slot by remember { mutableIntStateOf(0) }
+    var periodOffset by remember { mutableIntStateOf(0) }
     var method by remember { mutableIntStateOf(0) }
     var page by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf("") }
@@ -26,8 +27,8 @@ import org.json.JSONObject
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val scope=rememberCoroutineScope()
-    fun request()=json("days" to days,"slot" to slot,"method" to method,"page" to page,"query" to searched)
-    LaunchedEffect(token,days,slot,method,page,searched){
+    fun request()=json("days" to days,"offset" to periodOffset,"slot" to slot,"method" to method,"page" to page,"query" to searched)
+    LaunchedEffect(token,days,periodOffset,slot,method,page,searched){
         data=null;error="";busy=true
         try{data=goldAction(token,"reports","guest_usage",request())}
         catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}
@@ -41,8 +42,15 @@ import org.json.JSONObject
             }catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e);selected=null}finally{busy=false}
         }
     }
+    fun localDateTime(value:String):String=try{
+        java.time.Instant.parse(value).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))
+    }catch(_:Exception){value}
     ScmSection("Статистика гостей","Участие за выбранный период")
-    ScmTabStrip(listOf("7 дней","14 дней","30 дней"),listOf(7,14,30).indexOf(days),!busy){days=listOf(7,14,30)[it];page=0}
+    ScmTabStrip(listOf("7 дней","14 дней","30 дней"),listOf(7,14,30).indexOf(days),!busy){days=listOf(7,14,30)[it];periodOffset=0;page=0}
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+        TextButton(onClick={periodOffset++;page=0},enabled=periodOffset<12&&!busy){Text("Предыдущий период")}
+        TextButton(onClick={periodOffset--;page=0},enabled=periodOffset>0&&!busy){Text("Следующий период")}
+    }
     ScmTabStrip(listOf("Оба сбора","Сбор №1","Сбор №2"),slot,!busy){slot=it;page=0}
     ScmTabStrip(listOf("Все","За Е","Пропуск"),method,!busy){method=it;page=0}
     OutlinedTextField(query,{query=it.take(80)},Modifier.fillMaxWidth(),label={Text("Ник, тег или ID")},singleLine=true)
@@ -51,6 +59,7 @@ import org.json.JSONObject
     if(error.isNotBlank())ScmBanner(error,true)
     data?.let{d->
         val totals=d.optJSONObject("totals")
+        Text("Период: ${localDateTime(d.str("start"))} — ${localDateTime(d.str("end"))}",style=MaterialTheme.typography.bodySmall)
         Text("Участников: ${d.optInt("total")} · За Е: ${totals?.optInt("e")?:0} · Пропуски: ${totals?.optInt("pass")?:0} · Возвраты: ${totals?.optInt("returned")?:0}")
         if(d.rows("rows").isEmpty())Text("Нет записей за выбранный период")
         d.rows("rows").forEach{row->
@@ -68,7 +77,7 @@ import org.json.JSONObject
             Column(Modifier.heightIn(max=400.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 if(history==null)LinearProgressIndicator(Modifier.fillMaxWidth())
                 history?.rows("rows")?.forEach{row->
-                    Text("${row.str("at")} · Сбор №${row.optInt("slot")} · ${if(row.str("kind")=="pass")"Пропуск" else "За Е"}${if(row.optBoolean("returned"))" · Возврат" else ""}")
+                    Text("${localDateTime(row.str("at"))} · Сбор №${row.optInt("slot")} · ${if(row.str("kind")=="pass")"Пропуск" else "За Е: ${row.optLong("amount")} Е"}${if(row.optBoolean("returned"))" · Возврат" else ""}")
                 }
                 history?.let{h->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
                     TextButton(onClick={loadHistory(user,historyPage-1)},enabled=historyPage>0&&!busy){Text("Назад")}
