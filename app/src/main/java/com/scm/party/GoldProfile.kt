@@ -103,7 +103,7 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
     }
     Column(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
         BoxWithConstraints(Modifier.fillMaxWidth()){
-            val sideActions=editable&&maxWidth>=360.dp&&androidx.compose.ui.platform.LocalDensity.current.fontScale<=1.2f
+            val sideActions=editable&&maxWidth>=320.dp&&androidx.compose.ui.platform.LocalDensity.current.fontScale<=1.2f
             if(sideActions){
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     identityDetails(Modifier.weight(1f))
