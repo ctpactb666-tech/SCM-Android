@@ -27,6 +27,7 @@ internal class GoldHomeCache(ctx:Context){
                 capacity.put(role,safe)
             }
             val round=json("slot" to it.optInt("slot"),"open" to it.optBoolean("open"),"time" to it.str("time"),"capacity" to capacity,"guest_mode" to it.str("guest_mode"))
+            if(it.has("diamonds_only") && !it.isNull("diamonds_only")) round.put("diamonds_only",it.optBoolean("diamonds_only"))
             // Preserve the server's admission decision, including an empty list for a full round.
             it.optJSONArray("available_roles")?.let { roles ->
                 val safeRoles=JSONArray()
