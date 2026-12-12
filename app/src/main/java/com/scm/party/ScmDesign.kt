@@ -142,6 +142,11 @@ internal fun ScmGlyph(icon: Int, modifier: Modifier = Modifier) {
         R.drawable.ic_scm_guests->R.drawable.scm_city_guests
         R.drawable.ic_scm_ticket->R.drawable.scm_city_ticket
         R.drawable.ic_scm_lock->R.drawable.scm_city_lock
+        R.drawable.scm_city_permissions->R.drawable.scm_city_permissions
+        R.drawable.ic_scm_palette->R.drawable.scm_city_appearance
+        R.drawable.ic_scm_language->R.drawable.scm_city_language
+        R.drawable.ic_scm_download->R.drawable.scm_city_updates
+        R.drawable.ic_scm_info->R.drawable.scm_city_about
         R.drawable.ic_scm_chat->R.drawable.scm_city_chat
         R.drawable.ic_scm_settings->R.drawable.scm_city_settings
         R.drawable.ic_scm_ranking->R.drawable.scm_city_ranking
