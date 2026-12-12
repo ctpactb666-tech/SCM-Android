@@ -488,6 +488,25 @@ class GoldEmeraldUiTest {
 
     }
 
+    @Test fun profileScreenRowsStayUsable(){
+        var selected=""
+        val home=json("profile" to json("uid" to 123,"nickname" to "Игрок","tag" to "ABC","role" to "user"))
+        rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
+            GoldEntryFrame("profile-screen"){
+                GoldIdentity("test-token",home,json("uid" to 123),editable=true)
+                GoldHomeBalance(json("balance" to 1200,"passes" to org.json.JSONArray()),"")
+                GoldProfileRow("Мои участия и история","Текущие заявки",R.drawable.ic_scm_calendar){selected="history"}
+                GoldProfileRow("Мои чеки","Статусы подтверждений",R.drawable.ic_scm_receipt){selected="receipts"}
+            }
+        }}}
+        rule.onNodeWithText("Выбрать аватарку").assertExists()
+        rule.onNodeWithText("Мои участия и история").performScrollTo().performClick()
+        rule.runOnIdle{assertEquals("history",selected)}
+        rule.onNodeWithText("Мои чеки").performScrollTo().performClick()
+        rule.runOnIdle{assertEquals("receipts",selected)}
+        shot("profile-screen")
+    }
+
     @Test fun verifiedProfileFourRows(){
         var entered=0
         rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){

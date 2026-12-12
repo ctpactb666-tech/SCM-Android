@@ -10,6 +10,7 @@ case "$2" in
   ratingPodiumAndSearchUseRealRows) screenshot=rating-leaderboard.png ;;
   staffUnlockSeparateChoices) screenshot=05-staff-unlock.png ;;
   verifiedProfileFourRows) screenshot=06-verified-profile.png ;;
+  profileScreenRowsStayUsable) screenshot=profile-screen.png ;;
   rosterActionsUseAvailableWidth) screenshot=07-roster-actions.png ;;
   notificationCardOpensExactReceipt) screenshot=08-notifications.png ;;
   applicationHistoryCard) screenshot=18-application-history.png ;;

@@ -82,25 +82,31 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
         }
     }
     val profile=home.optJSONObject("profile")?:JSONObject()
-    ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha=.78f),androidx.compose.foundation.shape.RoundedCornerShape(24.dp)).padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-            GoldAvatar(token,user?.str("avatar_version").orEmpty(),size=if(editable)68.dp else 58.dp)
+            GoldAvatar(token,user?.str("avatar_version").orEmpty(),size=68.dp)
             Column(Modifier.weight(1f)){
                 ScmName(profile.str("nickname"),profile.str("role"))
                 ScmCopyText(profile.str("tag"),"Игровой тег")
-                user?.optLong("uid")?.takeIf{it>0}?.let{Text("ID: $it",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+                (user?.optLong("uid")?.takeIf{it>0}?:profile.optLong("uid").takeIf{it>0})?.let{Text("ID: $it",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
                 if(user!=null)Text(scmTr("● Онлайн"),color=Color(0xFF71E9A1),style=MaterialTheme.typography.labelSmall)
                 GoldRoleBadge(profile.str("role"))
             }
         }
         if(editable){
-            ScmOutline({picker.launch("image/*")},Modifier.fillMaxWidth(),!busy){Text(scmTr(if(user?.str("avatar_version").isNullOrBlank())"Выбрать аватарку" else "Заменить аватарку"))}
-            if(!user?.str("avatar_version").isNullOrBlank())ScmOutline({confirmRemove=true},Modifier.fillMaxWidth(),!busy){Text(scmTr("Удалить аватарку"))}
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                TextButton(onClick={picker.launch("image/*")},modifier=Modifier.weight(1f).heightIn(min=48.dp),enabled=!busy,contentPadding=PaddingValues(horizontal=4.dp,vertical=4.dp)){
+                    Text(scmTr(if(user?.str("avatar_version").isNullOrBlank())"Выбрать аватарку" else "Заменить аватарку"),maxLines=2,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                }
+                if(!user?.str("avatar_version").isNullOrBlank())TextButton(onClick={confirmRemove=true},modifier=Modifier.weight(1f).heightIn(min=48.dp),enabled=!busy,contentPadding=PaddingValues(horizontal=4.dp,vertical=4.dp)){
+                    Text(scmTr("Удалить аватарку"),maxLines=2,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                }
+            }
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(status.isNotBlank())ScmBanner(status)
         }
         if(error.isNotBlank())ScmBanner(error,true)
-    }}
+    }
     if(confirmRemove)ScmDialog(onDismissRequest={confirmRemove=false},title={Text(scmTr("Удалить аватарку?"))},text={Text(scmTr("Вместо фотографии будет показан стандартный значок SCM."))},confirmButton={TextButton(onClick={confirmRemove=false;scope.launch{save(null)}}){Text(scmTr("Удалить"))}},dismissButton={TextButton(onClick={confirmRemove=false}){Text(scmTr("Отмена"))}})
 }
 internal fun scmRatingMilestones(category:String,item:JSONObject):Int {
