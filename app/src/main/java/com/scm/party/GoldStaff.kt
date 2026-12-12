@@ -209,7 +209,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
         "settings"->{data?.let{d->val v=d.optJSONObject("values")?:JSONObject();listOf("max_donat" to "Места дилеров","max_ruby" to "Места спонсоров","max_guest" to "Места гостей","max_tickets" to "Всего билетов","min_tickets" to "Минимум билетов","min_ruby" to "Минимум алмазов","price_per_ticket" to "Цена билета").forEach{(k,label)->ScmActionTile(label,v.optInt(k).toString(),R.drawable.ic_scm_calendar,!busy){editor=json("type" to "threshold","code" to k,"label" to label,"previous" to v.optInt(k),"round" to d.str("round"))}};d.optJSONObject("guest_config")?.let{g->ScmActionTile("Режим гостей",g.str("mode"),R.drawable.ic_scm_guests,!busy){editor=json("type" to "guest","previous" to g,"round" to d.str("round"))}}}}
         "live"->{data?.let{d->
             ScmSection("Время и реквизиты","Сбор №$slot")
-            ScmOutline({scope.launch{task{editor=goldAction(token,"collections","collector_get",base()).put("type","collector")}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Изменить собирателя"))}
+            ScmOutline({scope.launch{task{editor=goldAction(token,"collections","collector_get",base()).put("type","collector")}}},Modifier.fillMaxWidth(),!busy&&d.optBoolean("can_edit_announcement",true)){Text(scmTr("Изменить собирателя"))}
             val locked=d.str("locked_reason")
             val paymentLocked=d.str("payment_locked_reason")
             if(locked.isNotBlank())ScmBanner("$locked. Доступен просмотр сохранённых настроек.")
