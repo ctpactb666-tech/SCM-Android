@@ -54,6 +54,7 @@ class ScmRoundWidget : AppWidgetProvider() {
                 val label = if(slot == 1) R.id.round_widget_one else R.id.round_widget_two
                 val button = if(slot == 1) R.id.round_widget_open_one else R.id.round_widget_open_two
                 views.setTextViewText(label, summary(row, slot))
+                views.setTextColor(label, when { row==null -> 0xFFFFF1CE.toInt(); !row.optBoolean("open") -> 0xFFFFAB91.toInt(); roundRecruitmentFull(row) -> 0xFFE1C36D.toInt(); else -> 0xFF9CE5B4.toInt() })
                 val bars = if(slot==1) R.id.round_1_bars else R.id.round_2_bars
                 views.setViewVisibility(bars, if(row?.optBoolean("open")==true) android.view.View.VISIBLE else android.view.View.GONE)
                 val labels = if(slot==1) intArrayOf(R.id.round_1_dealer_label,R.id.round_1_sponsor_label,R.id.round_1_guest_label) else intArrayOf(R.id.round_2_dealer_label,R.id.round_2_sponsor_label,R.id.round_2_guest_label)
