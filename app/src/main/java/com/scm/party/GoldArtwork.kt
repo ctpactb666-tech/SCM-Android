@@ -44,7 +44,7 @@ private data class ArtworkBytes(val bytes:ByteArray,val mime:String)
                 val next=info?.str("revision").orEmpty()
                 val key=if(next.isBlank())"" else "native:"+next
                 if(key!=revision||(key.isBlank()&&!draft)){
-                    if(next.isBlank()){media=null;revision="";if(!draft)withContext(Dispatchers.IO){cache.clear(slot)}}
+                    if(next.isBlank()){media=null;revision="";if(!draft)withContext(Dispatchers.IO){cache.clear(slot);if(slot in 1..2)ScmWidgetArtwork.clear(ctx,slot)}}
                     else{
                         val expectedMime=info?.str("mime").orEmpty()
                         suspend fun fetchMedia():ArtworkBytes{
@@ -61,6 +61,7 @@ private data class ArtworkBytes(val bytes:ByteArray,val mime:String)
                         }
                         val loaded=if(draft)fetchMedia()else activeArtworkLocks[slot].withLock{fetchMedia()}
                         media=loaded;revision=key
+                        if(!draft && slot in 1..2) withContext(Dispatchers.IO){ScmWidgetArtwork.save(ctx,token,slot,loaded.bytes,loaded.mime)}
                     }
                 }
             }catch(e:CancellationException){throw e}catch(e:Exception){
