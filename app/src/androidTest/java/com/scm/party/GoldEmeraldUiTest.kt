@@ -326,6 +326,25 @@ class GoldEmeraldUiTest {
         rule.runOnIdle{assertEquals(1,tapped)}
     }
 
+    @Test fun ratingPodiumAndSearchUseRealRows(){
+        val rows=(1..5).map{rank->json("rank" to rank,"name" to "Игрок $rank","total" to (100-rank),"ruby" to rank)}
+        var query by mutableStateOf("")
+        rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
+            GoldEntryFrame("rating-test"){
+                androidx.compose.material3.OutlinedTextField(query,{query=it},label={Text("Поиск")})
+                GoldRatingLeaderboard("all",rows,json("rank" to 4),query)
+            }
+        }}}
+        rule.onNodeWithText("Игрок 1").assertExists()
+        rule.onNodeWithText("Игрок 4").performScrollTo().assertExists()
+        rule.onNodeWithText("Это вы").assertExists()
+        assertEquals(4L,ratingCount("ruby",rows[3]))
+        rule.runOnIdle{query="Игрок 5"}
+        rule.onNodeWithText("Игрок 5").performScrollTo().assertExists()
+        rule.onNodeWithText("Игрок 1").assertDoesNotExist()
+        shot("rating-leaderboard")
+    }
+
     @Test fun mainTilesAndSettings(){
         assertEquals("Август 2026",SCM_FOUNDATION)
         assertEquals("https://t.me/walt",SCM_WALT_LINK)

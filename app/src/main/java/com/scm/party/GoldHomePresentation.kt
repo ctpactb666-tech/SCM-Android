@@ -61,7 +61,7 @@ import java.util.Locale
 @Composable internal fun GoldHomeActions(onEvents:()->Unit,onRating:()->Unit,onProfile:()->Unit) {
     val actions=listOf(Triple("Мероприятия",R.drawable.scm_city_calendar,onEvents),Triple("Рейтинг",R.drawable.scm_city_ranking,onRating),Triple("Мой профиль",R.drawable.scm_city_profile,onProfile))
     val shape=RoundedCornerShape(topStart=48.dp,topEnd=28.dp,bottomEnd=48.dp,bottomStart=28.dp)
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical=10.dp).border(1.dp,MaterialTheme.colorScheme.secondary.copy(alpha=.48f),shape).background(MaterialTheme.colorScheme.surface.copy(alpha=.88f),shape).padding(horizontal=4.dp,vertical=10.dp)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical=10.dp).background(MaterialTheme.colorScheme.surface.copy(alpha=.88f),shape).padding(horizontal=4.dp,vertical=10.dp)) {
         if(maxWidth<300.dp||LocalDensity.current.fontScale>1.3f) {
             Column { actions.forEach { (label,icon,click) ->
                 Row(Modifier.fillMaxWidth().heightIn(min=52.dp).clickable(onClick=click).padding(horizontal=16.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {

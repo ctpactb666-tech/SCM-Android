@@ -270,7 +270,7 @@ internal fun ScmFloatingNavigation(page:ScmPage,busy:Boolean,unreadChats:Int,onP
     Box(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=4.dp),contentAlignment=Alignment.Center){
         Row(Modifier.widthIn(max=480.dp).fillMaxWidth().testTag("scm_floating_navigation")
             .clip(shape).background(Brush.verticalGradient(if(light)listOf(colors.surface.copy(alpha=.88f),colors.surfaceVariant.copy(alpha=.78f)) else listOf(Color(0xE0123021),Color(0xD0081B11))))
-            .border(1.dp,colors.secondary.copy(alpha=.62f),shape).padding(horizontal=4.dp,vertical=3.dp).selectableGroup(),
+            .padding(horizontal=4.dp,vertical=3.dp).selectableGroup(),
             horizontalArrangement=Arrangement.spacedBy(3.dp),verticalAlignment=Alignment.CenterVertically){
             mainNavigation().forEach{item->
                 val selected=page==item||(page==ScmPage.NOTIFICATIONS&&item==ScmPage.SETTINGS)
@@ -332,7 +332,6 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
             }
             }
         }
-        if(!compactChat) HorizontalDivider(color = colors.secondary.copy(alpha = .45f))
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.secondary)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             Row(Modifier.fillMaxSize()) {
@@ -346,7 +345,6 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
         }
         if (connected && !chatKeyboard) ScmFloatingNavigation(page,busy,unreadChats,onPage)
     }
-    if(!LocalScmLight.current&&!chatKeyboard)ScmWindowEdge(Modifier.matchParentSize())
     }
 }
 

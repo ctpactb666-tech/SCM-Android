@@ -7,6 +7,7 @@ case "$2" in
   collectionDashboardRoles) screenshot=16-collection-dashboard.png ;;
   chatMessageGesturesAndMenu) screenshot=17-chat-message-menu.png ;;
   mainTilesAndSettings) screenshot=04-main-tiles.png ;;
+  ratingPodiumAndSearchUseRealRows) screenshot=rating-leaderboard.png ;;
   staffUnlockSeparateChoices) screenshot=05-staff-unlock.png ;;
   verifiedProfileFourRows) screenshot=06-verified-profile.png ;;
   rosterActionsUseAvailableWidth) screenshot=07-roster-actions.png ;;
