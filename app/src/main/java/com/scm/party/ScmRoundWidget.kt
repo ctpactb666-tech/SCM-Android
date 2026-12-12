@@ -39,7 +39,9 @@ class ScmRoundWidget : AppWidgetProvider() {
         val snapshot = token?.let { GoldHomeCache(context).load(it) }
         val rows = snapshot?.rows("collections").orEmpty()
         for(id in ids) {
-            val views = RemoteViews(context.packageName, R.layout.scm_round_widget)
+            val options = manager.getAppWidgetOptions(id)
+            val wide = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,0)>=420
+            val views = RemoteViews(context.packageName, if(wide) R.layout.scm_round_widget_wide else R.layout.scm_round_widget)
             views.setTextViewText(R.id.round_widget_status, if(snapshot == null) "Откройте приложение для обновления" else  "Обновлено: " + android.text.format.DateFormat.format("dd.MM HH:mm", snapshot.optLong("saved_at")))
             val refreshIntent=Intent(context,ScmRoundWidget::class.java).setAction("com.scm.party.ROUND_WIDGET_REFRESH")
             views.setOnClickPendingIntent(R.id.round_widget_refresh,PendingIntent.getBroadcast(context,id,refreshIntent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
