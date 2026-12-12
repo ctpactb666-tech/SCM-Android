@@ -316,23 +316,23 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
         if(!compactChat) Surface(color = Color.Transparent,contentColor=colors.onSurface) {
             BoxWithConstraints(Modifier.fillMaxWidth().background(if(LocalScmLight.current)Brush.verticalGradient(listOf(colors.surface.copy(alpha=.97f),colors.surface.copy(alpha=.93f))) else Brush.verticalGradient(listOf(Color(0xF010291D),Color(0xE606150D))))){
-            val stackActions=connected&&screenTitle==null&&maxWidth.value<240
+            val staffMenu=connected&&isStaffRole(role)
+            val stackActions=connected&&maxWidth.value < if(onBack!=null&&staffMenu) 330 else 280
             Column(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=4.dp)){
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if(onBack!=null)IconButton(onClick=onBack,modifier=Modifier.size(44.dp)){Icon(painterResource(R.drawable.ic_scm_back),"Назад",tint=colors.secondary)}
-                else if(connected&&isStaffRole(role))ScmBurgerMenu(page,role,busy,canRefresh,unreadChats,onPage,onRefresh,onStaffMode) else Spacer(Modifier.size(44.dp))
-                Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                    if(screenTitle!=null){Text(scmTr(screenTitle),Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=colors.onSurface,textAlign=TextAlign.Center,softWrap=true)}else{Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){ScmServerStatus(serverOnline)}}
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    if(onBack!=null)IconButton(onClick=onBack,modifier=Modifier.size(44.dp)){Icon(painterResource(R.drawable.ic_scm_back),"Назад",tint=colors.secondary)}
+                    else if(staffMenu)ScmBurgerMenu(page,role,busy,canRefresh,unreadChats,onPage,onRefresh,onStaffMode) else Spacer(Modifier.size(44.dp))
+                    Box(Modifier.weight(1f),contentAlignment=Alignment.Center){ScmServerStatus(serverOnline)}
+                    if(connected && !stackActions)ScmHeaderActions({openScmMainTopic(ctx)},onNotifications,onOverlay)
+                    if(staffMenu&&onBack!=null)ScmBurgerMenu(page,role,busy,canRefresh,unreadChats,onPage,onRefresh,onStaffMode)
+                    if(!connected)IconButton(enabled = !busy && canRefresh, onClick = onRefresh) {
+                        Icon(painterResource(R.drawable.ic_scm_refresh), "Обновить данные", tint = if (!busy && canRefresh) colors.secondary else colors.onSurface.copy(alpha = .38f))
+                    }
                 }
-                if (connected && isStaffRole(role) && screenTitle!=null && onBack!=null)ScmBurgerMenu(page,role,busy,canRefresh,unreadChats,onPage,onRefresh,onStaffMode)
-                if (connected && screenTitle==null && !stackActions) ScmHeaderActions({openScmMainTopic(ctx)},onNotifications,onOverlay)
-                if(!connected)IconButton(enabled = !busy && canRefresh, onClick = onRefresh) {
-                    Icon(painterResource(R.drawable.ic_scm_refresh), "Обновить данные", tint = if (!busy && canRefresh) colors.secondary else colors.onSurface.copy(alpha = .38f))
+                if(stackActions) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,verticalAlignment=Alignment.CenterVertically){
+                    ScmHeaderActions({openScmMainTopic(ctx)},onNotifications,onOverlay)
                 }
-            }
-            if(stackActions) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,verticalAlignment=Alignment.CenterVertically){
-                ScmHeaderActions({openScmMainTopic(ctx)},onNotifications,onOverlay)
-            }
+                if(screenTitle!=null)Text(scmTr(screenTitle),Modifier.fillMaxWidth().padding(bottom=4.dp),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=colors.onSurface,textAlign=TextAlign.Center,maxLines=2)
             }
             }
         }

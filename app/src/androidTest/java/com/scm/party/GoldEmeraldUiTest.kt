@@ -390,8 +390,12 @@ class GoldEmeraldUiTest {
         var selected by mutableStateOf(ScmPage.COLLECTIONS)
         var refreshed=false
         rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
-            ScmShell(selected,"superadmin",true,false,true,true,{selected=it},{refreshed=true},{},unreadChats=3,onBack={},screenTitle=selected.label){Text("SCM test content")}
+            ScmShell(selected,"superadmin",true,false,true,true,{selected=it},{refreshed=true},{},unreadChats=3,onBack={},screenTitle=selected.label,onOverlay={}){Text("SCM test content")}
         }}}
+        rule.onNodeWithContentDescription("Сервер подключён").assertExists()
+        rule.onNodeWithContentDescription("Оверлей").assertExists()
+        rule.onNodeWithContentDescription("Основной чат SCM в Telegram").assertExists()
+        rule.onNodeWithContentDescription("Уведомления и разрешения").assertExists()
         rule.onNodeWithTag("scm_floating_navigation").assertExists()
         rule.onNodeWithTag("scm_nav_COLLECTIONS").assertIsSelected()
         rule.onNodeWithTag("scm_nav_CHAT").performClick()

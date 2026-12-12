@@ -9,6 +9,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -165,30 +172,40 @@ internal fun ratingCount(category:String,item:JSONObject):Long = when(category){
 
 internal fun ratingMetricLabel(category:String)=when(category){"donat"->"Билеты";"ruby"->"Алмазы";else->"Сборы"}
 
-@Composable internal fun GoldRatingLeaderboard(category:String,items:List<JSONObject>,mine:JSONObject?,query:String){
+@Composable internal fun GoldRatingLeaderboard(category:String,items:List<JSONObject>,mine:JSONObject?,query:String,section:Int=0){
     val needle=query.trim()
     val rows=items.filter{item->listOf("name","nickname","tag").any{item.str(it).contains(needle,ignoreCase=true)}}
     val top=if(needle.isBlank())rows.filter{it.optInt("rank") in 1..3}.associateBy{it.optInt("rank")} else emptyMap()
     val rest=if(needle.isBlank())rows.filter{it.optInt("rank") !in 1..3} else rows
     val colors=listOf(Color(0xFFEAC65A),Color(0xFFCED3DC),Color(0xFFC78949))
-    if(top.isNotEmpty()){
+    if(top.isNotEmpty()&&section!=2){
         BoxWithConstraints(Modifier.fillMaxWidth()){
             @Composable fun Podium(rank:Int,modifier:Modifier=Modifier){
                 val item=top[rank]
                 val color=colors[rank-1]
-                Column(modifier.padding(3.dp).background(MaterialTheme.colorScheme.surface.copy(alpha=.90f),androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).border(1.dp,color.copy(alpha=.7f),androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).padding(horizontal=5.dp,vertical=10.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)){
-                    Text("#$rank",color=color,style=MaterialTheme.typography.titleLarge)
-                    ScmCityIcon(R.drawable.scm_city_profile,Modifier.size(if(rank==1)52.dp else 42.dp))
-                    Text(item?.let{it.str("nickname").ifBlank{it.str("name")}.ifBlank{"—"}}?:"—",style=MaterialTheme.typography.titleSmall,maxLines=2,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
-                    if(item!=null){Text(ratingCount(category,item).toString(),color=color,style=MaterialTheme.typography.titleLarge);Text(scmTr(ratingMetricLabel(category)),style=MaterialTheme.typography.labelSmall)}
+                Column(modifier.padding(horizontal=2.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Bottom){
+                    Box(Modifier.size(if(rank==1)66.dp else 54.dp).clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha=.94f)).border(2.dp,color,CircleShape),contentAlignment=Alignment.Center){
+                        ScmCityIcon(R.drawable.scm_city_profile,Modifier.size(if(rank==1)52.dp else 42.dp))
+                    }
+                    Box(Modifier.size(27.dp).clip(CircleShape).background(color),contentAlignment=Alignment.Center){
+                        Text("$rank",color=Color(0xFF112018),style=MaterialTheme.typography.labelLarge)
+                    }
+                    Column(Modifier.fillMaxWidth().heightIn(min=if(rank==1)132.dp else 115.dp)
+                        .background(Brush.verticalGradient(listOf(color.copy(alpha=.30f),MaterialTheme.colorScheme.surface.copy(alpha=.92f))),RoundedCornerShape(topStart=12.dp,topEnd=12.dp))
+                        .border(1.dp,color.copy(alpha=.65f),RoundedCornerShape(topStart=12.dp,topEnd=12.dp)).padding(horizontal=5.dp,vertical=8.dp),
+                        horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
+                        Text(item?.let{it.str("nickname").ifBlank{it.str("name")}.ifBlank{"—"}}?:"—",style=MaterialTheme.typography.titleSmall,maxLines=2,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                        if(item!=null){Text(scmTr(ratingMetricLabel(category)),style=MaterialTheme.typography.labelSmall);Text(ratingCount(category,item).toString(),color=color,style=MaterialTheme.typography.titleLarge)}
+                    }
                 }
             }
             if(maxWidth<300.dp||androidx.compose.ui.platform.LocalDensity.current.fontScale>1.3f)Column(Modifier.fillMaxWidth()){listOf(1,2,3).filter{top.containsKey(it)}.forEach{Podium(it,Modifier.fillMaxWidth())}}
             else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Bottom){listOf(2,1,3).forEach{Podium(it,Modifier.weight(1f))}}
         }
     }
-    if(rest.isNotEmpty())Text(scmTr(if(needle.isBlank())"Остальные участники" else "Результаты поиска"),style=MaterialTheme.typography.titleMedium,color=GoldLight)
-    rest.forEach{item->
+    if(section!=1&&rest.isNotEmpty())Text(scmTr(if(needle.isBlank())"Все участники" else "Результаты поиска"),style=MaterialTheme.typography.titleMedium,color=GoldLight)
+    if(section!=1)rest.forEach{item->
         val rank=item.optInt("rank")
         val isMine=mine!=null&&rank>0&&rank==mine.optInt("rank")
         Row(Modifier.fillMaxWidth().background(if(isMine)MaterialTheme.colorScheme.secondary.copy(alpha=.16f) else MaterialTheme.colorScheme.surface.copy(alpha=.72f),androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).padding(horizontal=12.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
@@ -197,7 +214,24 @@ internal fun ratingMetricLabel(category:String)=when(category){"donat"->"Бил�
             Column(horizontalAlignment=Alignment.End){Text(ratingCount(category,item).toString(),style=MaterialTheme.typography.titleMedium);Text(scmTr(ratingMetricLabel(category)),style=MaterialTheme.typography.labelSmall)}
         }
     }
-    if(items.isNotEmpty()&&rows.isEmpty())Text(scmTr("Никого не найдено среди показанных участников"))
+    if(section!=1&&items.isNotEmpty()&&rows.isEmpty())Text(scmTr("Никого не найдено среди показанных участников"))
+}
+
+@Composable private fun GoldRatingTabs(categories:List<Pair<String,String>>,selected:String,onSelect:(String)->Unit){
+    BoxWithConstraints(Modifier.fillMaxWidth()){
+        val scroll=maxWidth<310.dp||androidx.compose.ui.platform.LocalDensity.current.fontScale>1.3f
+        Row(Modifier.fillMaxWidth().then(if(scroll)Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()) else Modifier).selectableGroup(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
+            categories.forEach{(key,title)->
+                val active=key==selected
+                Box((if(scroll)Modifier.widthIn(min=88.dp) else Modifier.weight(1f)).heightIn(min=44.dp)
+                    .clip(CircleShape).background(if(active)MaterialTheme.colorScheme.primaryContainer.copy(alpha=.9f) else MaterialTheme.colorScheme.surface.copy(alpha=.75f))
+                    .border(1.dp,if(active)MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface.copy(alpha=.28f),CircleShape)
+                    .selectable(selected=active,role=Role.Tab,onClick={onSelect(key)}).padding(horizontal=5.dp,vertical=8.dp),contentAlignment=Alignment.Center){
+                    Text(scmTr(title),style=MaterialTheme.typography.labelMedium,maxLines=2,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                }
+            }
+        }
+    }
 }
 
 @Composable internal fun GoldRating(token:String){
@@ -221,16 +255,17 @@ internal fun ratingMetricLabel(category:String)=when(category){"donat"->"Бил�
         }catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}
     }
     ScmSection("Рейтинг игроков","Успешно завершённые сборы · текущий период")
-    ScmTabStrip(categories.map{it.second},categories.indexOfFirst{it.first==category}.coerceAtLeast(0)){category=categories[it].first}
+    GoldRatingTabs(categories,category){category=it}
     result?.str("reset_date")?.takeIf{it.isNotBlank()}?.let{Text("Обнулится: $it",color=GoldLight)}
-    OutlinedTextField(query,{query=it.take(50)},Modifier.fillMaxWidth(),label={Text(scmTr(if(legacy)"Поиск по имени среди первых 50" else "Поиск по нику или тегу"))},singleLine=true)
-    ScmOutline({reload++},Modifier.fillMaxWidth()){Text(scmTr("Обновить рейтинг"))}
+    val mine=result?.optJSONObject("mine")
+    val rows=result?.rows("rows").orEmpty()
+    GoldRatingLeaderboard(category,rows,mine,query,section=1)
+    OutlinedTextField(query,{query=it.take(50)},Modifier.fillMaxWidth(),label={Text(scmTr(if(legacy)"Поиск среди первых 50" else "Поиск по нику или тегу"))},singleLine=true)
+    TextButton(onClick={reload++},modifier=Modifier.heightIn(min=48.dp)){Text(scmTr("Обновить рейтинг"))}
     if(legacy)Text(scmTr("Показаны первые 50 мест. Для полного рейтинга требуется обновление сервера."),style=MaterialTheme.typography.bodySmall)
     if(error.isNotBlank())ScmBanner(error,true)
     if(result==null&&error.isBlank())LinearProgressIndicator(Modifier.fillMaxWidth())
-    val mine=result?.optJSONObject("mine")
-    val rows=result?.rows("rows").orEmpty()
-    GoldRatingLeaderboard(category,rows,mine,query)
+    GoldRatingLeaderboard(category,rows,mine,query,section=2)
     if(result!=null&&rows.isEmpty())Text(scmTr(if(query.isBlank())"Нет участников в выбранном рейтинге" else "По вашему запросу ничего не найдено"))
     if(result?.optBoolean("has_more")==true){
         ScmOutline({
