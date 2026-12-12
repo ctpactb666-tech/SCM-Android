@@ -790,6 +790,8 @@ class GoldEmeraldUiTest {
         }}}
         rule.onNodeWithText("Управление сборами").assertExists()
         rule.onNodeWithText("Модерация чата").assertExists()
+        rule.onNodeWithText("Список Е-баллов").performScrollTo().performClick()
+        rule.runOnIdle{assertEquals("points",selected)}
         rule.onNodeWithText("Уведомления").assertExists()
         rule.onNodeWithText("Релизы приложения").assertDoesNotExist()
         rule.onNodeWithText("Режим суперадминистратора").performScrollTo().performClick()
