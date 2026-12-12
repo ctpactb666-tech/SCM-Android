@@ -477,14 +477,11 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
             ScmPage.HOME->when(sub){
                 "events"->GoldEvents(t,h){scope.launch{refresh()}}
                 "rating"->GoldRating(t)
-                else->{GoldIdentity(t,h,identityData,onChanged=::updateIdentity);GoldBalance(wallet,walletError)
+                else->{GoldHomeIdentity(t,h,identityData);GoldHomeBalance(wallet,walletError)
                     invites.filter(::goldInviteActive).forEach{row->GoldInviteCard(row){selectedInvite=row.str("id")}}
                     GoldPersonalCollections(t,h.rows("collections"),home=true,onOpen={selected,resume->openPage(ScmPage.COLLECTIONS);slot=selected;sub=if(resume)"receipt" else ""})
                     if(availableVersion.isNotBlank())ScmActionTile("Доступно обновление $availableVersion","Открыть сведения о выпуске",R.drawable.ic_scm_download){updateSnoozedUntil=0L;forceUpdateCheck++}
-                    ScmSection("SCM Party")
-                    ScmActionTile("Мероприятия",h.optJSONObject("events")?.optJSONObject("giveaway")?.let(::announcementTitle)?:"Анонсы SCM Party",R.drawable.ic_scm_gold_calendar){sub="events"}
-                    ScmActionTile("Рейтинг","Лидеры и статистика игроков",R.drawable.ic_scm_ranking){sub="rating"}
-                    ScmActionTile("Мой профиль","Мои данные и игровые аккаунты",R.drawable.ic_scm_gold_profile){openPage(ScmPage.PROFILE)}
+                    GoldHomeActions(onEvents={sub="events"},onRating={sub="rating"},onProfile={openPage(ScmPage.PROFILE)})
                 }
             }
             ScmPage.COLLECTIONS->{
