@@ -44,7 +44,8 @@ import org.json.JSONObject
         }
     }
     fun localDateTime(value:String):String=try{
-        java.time.Instant.parse(value).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))
+        val timezone=data?.str("timezone").orEmpty().ifBlank{"Europe/Moscow"}
+        java.time.Instant.parse(value).atZone(java.time.ZoneId.of(timezone)).format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))
     }catch(_:Exception){value}
     ScmSection("Статистика гостей","Участие за выбранный период")
     ScmOutline({refresh++},Modifier.fillMaxWidth(),!busy){Text("Обновить")}
@@ -61,7 +62,7 @@ import org.json.JSONObject
     if(error.isNotBlank())ScmBanner(error,true)
     data?.let{d->
         val totals=d.optJSONObject("totals")
-        Text("Период: ${localDateTime(d.str("start"))} — ${localDateTime(d.str("end"))}",style=MaterialTheme.typography.bodySmall)
+        Text("Период: ${localDateTime(d.str("start"))} — ${localDateTime(d.str("end"))} · ${d.str("timezone").ifBlank{"Europe/Moscow"}}",style=MaterialTheme.typography.bodySmall)
         Text("Участников: ${d.optInt("total")} · За Е: ${totals?.optInt("e")?:0} · Пропуски: ${totals?.optInt("pass")?:0} · Возвраты: ${totals?.optInt("returned")?:0}")
         if(d.rows("rows").isEmpty())Text("Нет записей за выбранный период")
         d.rows("rows").forEach{row->
