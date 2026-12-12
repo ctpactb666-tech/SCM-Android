@@ -8,6 +8,7 @@ import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -26,6 +27,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -202,9 +206,26 @@ internal fun ratingMetricLabel(category:String)=when(category){"donat"->"Бил�
                 val color=colors[rank-1]
                 Column(modifier.padding(horizontal=2.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Bottom){
                     if(item!=null){
-                        Box(Modifier.size(if(rank==1)92.dp else 72.dp).clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surface.copy(alpha=.94f)).border(2.dp,color,CircleShape),contentAlignment=Alignment.Center){
-                            GoldRatingAvatar(token,item.str("avatar_version"),Modifier.fillMaxSize())
+                        Box(Modifier.size(if(rank==1)114.dp else 92.dp),contentAlignment=Alignment.Center){
+                            Canvas(Modifier.fillMaxSize()){
+                                val w=size.width;val h=size.height
+                                for(side in listOf(-1f,1f)){
+                                    val cx=w/2f
+                                    val start=Offset(cx+side*w*.27f,h*.90f)
+                                    val end=Offset(cx+side*w*.45f,h*.43f)
+                                    drawLine(color,start,end,strokeWidth=2.dp.toPx())
+                                    for(i in 0..5){
+                                        val f=i/5f;val x=start.x+(end.x-start.x)*f;val y=start.y+(end.y-start.y)*f
+                                        rotate(side*(30f+f*20f),pivot=Offset(x,y)){
+                                            drawOval(color.copy(alpha=.9f),Offset(x-w*.025f,y-h*.055f),Size(w*.05f,h*.11f))
+                                        }
+                                    }
+                                }
+                            }
+                            Box(Modifier.size(if(rank==1)92.dp else 72.dp).clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surface.copy(alpha=.94f)).border(2.dp,color,CircleShape),contentAlignment=Alignment.Center){
+                                GoldRatingAvatar(token,item.str("avatar_version"),Modifier.fillMaxSize())
+                            }
                         }
                         Box(Modifier.size(if(rank==1)35.dp else 30.dp).clip(RoundedCornerShape(8.dp))
                             .background(Brush.verticalGradient(listOf(color.copy(alpha=.75f),Color(0xFF1A271C))))
