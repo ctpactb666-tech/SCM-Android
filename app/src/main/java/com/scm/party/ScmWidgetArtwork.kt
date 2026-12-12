@@ -17,7 +17,7 @@ internal object ScmWidgetArtwork {
             val bitmap=if(mime=="video/mp4"){
                 val f=File.createTempFile("widget-art-",".mp4",ctx.cacheDir)
                 try { f.writeBytes(bytes); val retriever=MediaMetadataRetriever()
-                    try { retriever.setDataSource(f.absolutePath);retriever.getScaledFrameAtTime(0,MediaMetadataRetriever.OPTION_CLOSEST_SYNC,480,270) } finally {retriever.release()}
+                    try { retriever.setDataSource(f.absolutePath);if(android.os.Build.VERSION.SDK_INT>=27) retriever.getScaledFrameAtTime(0,MediaMetadataRetriever.OPTION_CLOSEST_SYNC,480,270) else retriever.getFrameAtTime(0,MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let{frame -> val scale=minOf(1f,480f/maxOf(frame.width,frame.height)); val resized=Bitmap.createScaledBitmap(frame,(frame.width*scale).toInt().coerceAtLeast(1),(frame.height*scale).toInt().coerceAtLeast(1),true); if(resized!==frame)frame.recycle();resized} } finally {retriever.release()}
                 } finally {f.delete()}
             } else {
                 val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
