@@ -119,6 +119,7 @@ internal object GoldOverlayPreference {
     var busy by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf("")}
     var export by remember{mutableStateOf<String?>(null)}
+    var exportBytes by remember{mutableStateOf<ByteArray?>(null)}
     suspend fun task(f:suspend ()->Unit){if(busy)return;busy=true;error="";try{f()}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
     suspend fun load(){
         val body=json("slot" to slot);selected?.let{body.put("round",it)}
@@ -129,6 +130,12 @@ internal object GoldOverlayPreference {
         val content=export;export=null
         if(uri!=null&&content!=null)scope.launch{task{withContext(Dispatchers.IO){ctx.contentResolver.openOutputStream(uri)?.use{it.write(content.toByteArray(Charsets.UTF_8))}?:error("Не удалось сохранить список")}}}
     }
+    fun writeExport(uri:Uri?){
+        val content=exportBytes;exportBytes=null
+        if(uri!=null&&content!=null)scope.launch{task{withContext(Dispatchers.IO){ctx.contentResolver.openOutputStream(uri)?.use{it.write(content)}?:error("Не удалось сохранить список")}}}
+    }
+    val saveJson=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri->writeExport(uri)}
+    val saveExcel=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")){uri->writeExport(uri)}
     LaunchedEffect(token,slot,selected){data=null;busy=false;task{load()}}
     LaunchedEffect(token,slot,selected){if(selected==null)while(true){kotlinx.coroutines.delay(2000);if(!busy){try{data=goldAction(token,"collections","shortlist",json("slot" to slot))}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}}}}
     ScmSection("Короткие списки","Только подтверждённые участники")
@@ -157,6 +164,16 @@ internal object GoldOverlayPreference {
             },Modifier.fillMaxWidth(),!busy&&d.str("round").isNotBlank()){Text(scmTr("Отобразить список поверх игры"))}
             ScmOutline({shortlistCopy(ctx,shortlistText(d,true))},Modifier.fillMaxWidth(),!busy&&rows.any{!it.optBoolean("done")&&it.str("tag").isNotBlank()}){Text(scmTr("Копировать оставшиеся теги"))}
             ScmOutline({export=shortlistText(d);save.launch("SCM-slot-$slot-list.txt")},Modifier.fillMaxWidth(),!busy){Text(scmTr("Скачать список TXT"))}
+            if(d.str("status")=="active"&&d.str("round").isNotBlank()){
+                ScmOutline({scope.launch{task{
+                    exportBytes=goldHttp("/reports/final_export",token,json("slot" to slot,"round" to d.str("round"),"format" to "json"),max=50*1024*1024).bytes
+                    saveJson.launch("SCM-slot-$slot-list.json")
+                }}},Modifier.fillMaxWidth(),!busy){Text("Экспорт JSON")}
+                ScmOutline({scope.launch{task{
+                    exportBytes=goldHttp("/reports/final_export",token,json("slot" to slot,"round" to d.str("round"),"format" to "xlsx"),max=50*1024*1024).bytes
+                    saveExcel.launch("SCM-slot-$slot-list.xlsx")
+                }}},Modifier.fillMaxWidth(),!busy){Text("Экспорт Excel")}
+            }
             rows.forEach{r->
                 val done=r.optBoolean("done")
                 ScmCard(Modifier.fillMaxWidth().alpha(if(done).45f else 1f)){Column(Modifier.padding(8.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
