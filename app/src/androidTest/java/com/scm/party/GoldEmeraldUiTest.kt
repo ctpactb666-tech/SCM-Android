@@ -327,7 +327,7 @@ class GoldEmeraldUiTest {
     }
 
     @Test fun ratingPodiumAndSearchUseRealRows(){
-        val rows=(1..5).map{rank->json("rank" to rank,"name" to "Игрок $rank","total" to (100-rank),"ruby" to rank)}
+        val rows=(1..5).map{rank->json("rank" to rank,"name" to "Игрок $rank","total" to (100-rank),"ruby" to rank,"diamonds" to (rank*200),"tickets" to (rank*10),"tag" to "TAG$rank")}
         var query by mutableStateOf("")
         rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
             GoldEntryFrame("rating-test"){
@@ -338,9 +338,9 @@ class GoldEmeraldUiTest {
         rule.onNodeWithText("Игрок 1").assertExists()
         rule.onNodeWithText("Игрок 4").performScrollTo().assertExists()
         rule.onNodeWithText("Это вы").assertExists()
-        assertEquals(4L,ratingCount("ruby",rows[3]))
-        rule.runOnIdle{query="Игрок 5"}
-        rule.onAllNodesWithText("Игрок 5").assertCountEquals(2)
+        assertEquals(800L,ratingCount("ruby",rows[3]));assertEquals(40L,ratingCount("donat",rows[3]))
+        rule.runOnIdle{query="TAG5"}
+        rule.onNodeWithText("Игрок 5").performScrollTo().assertExists()
         rule.onNodeWithText("Игрок 1").assertDoesNotExist()
         shot("rating-leaderboard")
     }
