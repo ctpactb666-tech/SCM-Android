@@ -335,7 +335,9 @@ class GoldEmeraldUiTest {
                 GoldRatingLeaderboard("all",rows,json("rank" to 4),query)
             }
         }}}
-        rule.onNodeWithText("Игрок 1").assertExists()
+        rule.onNodeWithText("Игрок 1").performScrollTo().assertIsDisplayed()
+        // Allow the emulator compositor to present the first frame before the screenshot.
+        android.os.SystemClock.sleep(1000)
         shot("rating-podium")
         rule.onNodeWithText("Игрок 4").performScrollTo().assertExists()
         rule.onNodeWithText("Это вы").assertExists()
