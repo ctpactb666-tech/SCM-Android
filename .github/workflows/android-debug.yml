@@ -2,6 +2,8 @@ name: SCM Party Android debug
 on:
   workflow_dispatch:
   workflow_call:
+  push:
+    branches: [feature/rating-reference-layout]
 permissions:
   contents: read
 concurrency:
