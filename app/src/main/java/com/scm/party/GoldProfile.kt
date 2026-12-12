@@ -172,7 +172,24 @@ internal fun ratingCount(category:String,item:JSONObject):Long = when(category){
 
 internal fun ratingMetricLabel(category:String)=when(category){"donat"->"Билеты";"ruby"->"Алмазы";else->"Сборы"}
 
-@Composable internal fun GoldRatingLeaderboard(category:String,items:List<JSONObject>,mine:JSONObject?,query:String,section:Int=0){
+@Composable private fun GoldRatingAvatar(token:String,version:String,modifier:Modifier=Modifier){
+    val ctx=LocalContext.current
+    var bitmap by remember(token,version){mutableStateOf<Bitmap?>(null)}
+    LaunchedEffect(token,version){
+        if(token.isBlank()||!Regex("[0-9a-f]{32}").matches(version))return@LaunchedEffect
+        try{
+            bitmap=ScmAvatarCache.loadGold(ctx.applicationContext,token,version){
+                val result=goldAction(token,"reports","rating_avatar",json("avatar_version" to version))
+                if(result.str("avatar_version")==version)Base64.decode(result.str("avatar"),Base64.DEFAULT)else null
+            }
+        }catch(e:CancellationException){throw e}catch(_:Exception){}
+    }
+    val photo=bitmap
+    if(photo!=null)Image(photo.asImageBitmap(),"Аватар",modifier,contentScale=ContentScale.Crop)
+    else Image(painterResource(R.drawable.scm_avatar_default),"Аватар по умолчанию",modifier,contentScale=ContentScale.Crop)
+}
+
+@Composable internal fun GoldRatingLeaderboard(category:String,items:List<JSONObject>,mine:JSONObject?,query:String,section:Int=0,token:String=""){
     val needle=query.trim()
     val rows=items.filter{item->listOf("name","nickname","tag").any{item.str(it).contains(needle,ignoreCase=true)}}
     val top=if(needle.isBlank())rows.filter{it.optInt("rank") in 1..3}.associateBy{it.optInt("rank")} else emptyMap()
@@ -187,7 +204,7 @@ internal fun ratingMetricLabel(category:String)=when(category){"donat"->"Бил�
                     if(item!=null){
                         Box(Modifier.size(if(rank==1)92.dp else 72.dp).clip(CircleShape)
                             .background(MaterialTheme.colorScheme.surface.copy(alpha=.94f)).border(2.dp,color,CircleShape),contentAlignment=Alignment.Center){
-                            Image(painterResource(R.drawable.scm_avatar_default),null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
+                            GoldRatingAvatar(token,item.str("avatar_version"),Modifier.fillMaxSize())
                         }
                         Box(Modifier.size(if(rank==1)35.dp else 30.dp).clip(RoundedCornerShape(8.dp))
                             .background(Brush.verticalGradient(listOf(color.copy(alpha=.75f),Color(0xFF1A271C))))
@@ -222,7 +239,7 @@ internal fun ratingMetricLabel(category:String)=when(category){"donat"->"Бил�
             .then(if(isMine)Modifier.border(1.dp,GoldLight.copy(alpha=.8f),shape) else Modifier)
             .heightIn(min=60.dp).padding(horizontal=12.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
             Text("$rank",color=GoldLight,style=MaterialTheme.typography.titleMedium,modifier=Modifier.widthIn(min=28.dp))
-            Image(painterResource(R.drawable.scm_avatar_default),null,Modifier.size(42.dp).clip(CircleShape).border(1.dp,GoldLight.copy(alpha=.7f),CircleShape),contentScale=ContentScale.Crop)
+            GoldRatingAvatar(token,item.str("avatar_version"),Modifier.size(42.dp).clip(CircleShape).border(1.dp,GoldLight.copy(alpha=.7f),CircleShape))
             Column(Modifier.weight(1f)){ScmCopyText(item.str("nickname").ifBlank{item.str("name")},"Имя");if(item.str("tag").isNotBlank())Text(item.str("tag"),style=MaterialTheme.typography.labelSmall);if(isMine)Text(scmTr("Это вы"),color=GoldLight,style=MaterialTheme.typography.labelSmall)}
             Text(ratingCount(category,item).toString(),style=MaterialTheme.typography.titleMedium)
         }
@@ -273,13 +290,13 @@ internal fun ratingMetricLabel(category:String)=when(category){"donat"->"Бил�
     result?.str("reset_date")?.takeIf{it.isNotBlank()}?.let{Text("Обнулится: $it",color=GoldLight)}
     val mine=result?.optJSONObject("mine")
     val rows=result?.rows("rows").orEmpty()
-    GoldRatingLeaderboard(category,rows,mine,query,section=1)
+    GoldRatingLeaderboard(category,rows,mine,query,section=1,token=token)
     OutlinedTextField(query,{query=it.take(50)},Modifier.fillMaxWidth(),label={Text(scmTr(if(legacy)"Поиск среди первых 50" else "Поиск по нику или тегу"))},singleLine=true)
     TextButton(onClick={reload++},modifier=Modifier.heightIn(min=48.dp)){Text(scmTr("Обновить рейтинг"))}
     if(legacy)Text(scmTr("Показаны первые 50 мест. Для полного рейтинга требуется обновление сервера."),style=MaterialTheme.typography.bodySmall)
     if(error.isNotBlank())ScmBanner(error,true)
     if(result==null&&error.isBlank())LinearProgressIndicator(Modifier.fillMaxWidth())
-    GoldRatingLeaderboard(category,rows,mine,query,section=2)
+    GoldRatingLeaderboard(category,rows,mine,query,section=2,token=token)
     if(result!=null&&rows.isEmpty())Text(scmTr(if(query.isBlank())"Нет участников в выбранном рейтинге" else "По вашему запросу ничего не найдено"))
     if(result?.optBoolean("has_more")==true){
         ScmOutline({
