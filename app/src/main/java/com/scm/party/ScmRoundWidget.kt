@@ -19,11 +19,10 @@ class ScmRoundWidget : AppWidgetProvider() {
         }
         private fun summary(row: JSONObject?, slot: Int): String {
             if(row == null) return "Сбор №$slot • Нет данных"
-            val time = row.optString("time").ifBlank { "Не назначено" }
-            if(!row.optBoolean("open")) return "Сбор №$slot • Закрыт\n$time"
+            if(!row.optBoolean("open")) return "Сбор №$slot • Закрыт"
             val cap = row.optJSONObject("capacity")
             fun free(role: String): String = cap?.optJSONObject(role)?.takeIf { it.has("free") }?.optInt("free")?.toString() ?: "—"
-            return "Сбор №$slot • Открыт • $time\nДилеры: ${free("dealer")} · Спонсоры: ${free("sponsor")}\nГости: ${free("guest")} · Билеты: ${free("ticket")}"
+            return "Сбор №$slot • ${if(roundRecruitmentFull(row)) "Мест нет" else "Открыт"}\nДилеры: ${free("dealer")} · Спонсоры: ${free("sponsor")}\nГости: ${free("guest")} · Билеты: ${free("ticket")}"
         }
     }
     override fun onReceive(context: Context, intent: Intent) {
@@ -53,6 +52,7 @@ class ScmRoundWidget : AppWidgetProvider() {
                 if(art!=null)views.setImageViewBitmap(artId,art)
                 val label = if(slot == 1) R.id.round_widget_one else R.id.round_widget_two
                 val button = if(slot == 1) R.id.round_widget_open_one else R.id.round_widget_open_two
+                views.setTextViewText(if(slot==1) R.id.round_time_1 else R.id.round_time_2,row?.optString("time")?.ifBlank{"—"} ?: "—")
                 views.setTextViewText(label, summary(row, slot))
                 views.setTextColor(label, when { row==null -> 0xFFFFF1CE.toInt(); !row.optBoolean("open") -> 0xFFFFAB91.toInt(); roundRecruitmentFull(row) -> 0xFFE1C36D.toInt(); else -> 0xFF9CE5B4.toInt() })
                 val bars = if(slot==1) R.id.round_1_bars else R.id.round_2_bars
