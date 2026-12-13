@@ -89,13 +89,13 @@ private fun eventTelegram(ctx:android.content.Context,username:String,arg:String
     val username=events?.str("bot_username").orEmpty()
     ScmButton({eventTelegram(ctx,username,"scm_event_admin")},Modifier.fillMaxWidth(),username.matches(Regex("[A-Za-z0-9_]{5,32}"))){Text(scmTr("Создать мероприятие в SCM Bot"))}
     if(current!=null)ScmOutline(openArtwork,Modifier.fillMaxWidth()){Text(scmTr("Оформление мероприятия · фото или видео"))}
-    if(current!=null)GoldEventDirectory(token,current.optLong("id"))
+    if(current!=null)GoldEventDirectory(token,current.optLong("id")){reload++}
     Text("Первая строка анонса — название мероприятия. Фото и видео настраиваются отдельно в Android и не отправляются в Telegram.",style=MaterialTheme.typography.bodySmall)
     ScmOutline({reload++},Modifier.fillMaxWidth()){Text(scmTr("Обновить"))}
     if(error.isNotBlank())ScmBanner(error,true)
 }
 
-@Composable private fun GoldEventDirectory(token:String,eventId:Long){
+@Composable private fun GoldEventDirectory(token:String,eventId:Long,onFinished:()->Unit){
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     var mode by remember(token,eventId){mutableIntStateOf(0)}
@@ -108,6 +108,7 @@ private fun eventTelegram(ctx:android.content.Context,username:String,arg:String
     var mediaLoading by remember(token,eventId){mutableStateOf(false)}
     var review by remember(token,eventId){mutableStateOf<Pair<JSONObject,Boolean>?>(null)}
     var reviewing by remember(token,eventId){mutableStateOf(false)}
+    var finishPending by remember(token,eventId){mutableStateOf<Int?>(null)}
     LaunchedEffect(token,eventId,mode,page,reload){
         data=null;loading=true
         try{data=goldAction(token,"collections",if(mode==0)"event_roster" else "event_applications",json("page" to page))}
@@ -145,6 +146,7 @@ private fun eventTelegram(ctx:android.content.Context,username:String,arg:String
                 Text("Страница ${page+1}",Modifier.padding(top=12.dp))
                 TextButton(onClick={page++},enabled=result.optBoolean("has_more")&&!loading){Text("Далее")}
             }
+            ScmOutline({finishPending=result.optInt("pending_count")},Modifier.fillMaxWidth(),!reviewing){Text("Завершить мероприятие")}
         }
     }
     preview?.let{proof->ScmDialog(onDismissRequest={preview=null},wide=true,title={Text("Чек мероприятия")},text={GoldArchivedProof(context,proof)},confirmButton={TextButton(onClick={preview=null}){Text("Закрыть")}})}
@@ -153,4 +155,9 @@ private fun eventTelegram(ctx:android.content.Context,username:String,arg:String
         try{goldAction(token,"collections","event_review",json("event_id" to eventId,"id" to row.optLong("id"),"approve" to approve,"confirm" to true));review=null;reload++}
         catch(e:CancellationException){throw e}catch(e:Exception){review=null;reload++;error=goldError(e)}finally{reviewing=false}
     }},enabled=!reviewing){Text("Подтвердить")}},dismissButton={TextButton(onClick={review=null},enabled=!reviewing){Text("Отмена")}})}
+    finishPending?.let{pending->ScmDialog(onDismissRequest={if(!reviewing)finishPending=null},title={Text("Завершить мероприятие?")},text={Text("Покупка станет недоступна, список участников сохранится."+if(pending>0)" Не обработано чеков: $pending. После завершения принять их будет нельзя." else "")},confirmButton={ScmButton({scope.launch{
+        reviewing=true;error=""
+        try{goldAction(token,"collections","event_finish",json("event_id" to eventId,"pending_count" to pending,"confirm" to true));finishPending=null;onFinished()}
+        catch(e:CancellationException){throw e}catch(e:Exception){finishPending=null;reload++;error=goldError(e)}finally{reviewing=false}
+    }},enabled=!reviewing){Text("Завершить")}},dismissButton={TextButton(onClick={finishPending=null},enabled=!reviewing){Text("Отмена")}})}
 }
