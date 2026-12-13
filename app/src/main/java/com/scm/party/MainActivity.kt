@@ -153,6 +153,7 @@ internal class TokenVault(context: Context, namespace: String = "scm_secure") {
     fun rememberTrusted(uid: Long) { if (uid > 0) prefs.edit().putLong("trusted_uid",uid).putBoolean("trusted_auto",true).apply() }
     fun trustedAuto(): Boolean = prefs.getBoolean("trusted_auto",false)
     fun stopTrustedAuto() { prefs.edit().putBoolean("trusted_auto",false).commit() }
+    fun forgetTrusted() { prefs.edit().remove("trusted_uid").remove("trusted_auto").commit() }
     fun clear() { prefs.edit().remove("session").commit() }
 }
 

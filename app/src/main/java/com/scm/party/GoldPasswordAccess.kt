@@ -136,6 +136,7 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
     var message by remember(token){mutableStateOf("")}
     var busy by remember(token){mutableStateOf(false)}
     var refresh by remember(token){mutableIntStateOf(0)}
+    var revoke by remember(token){mutableStateOf<JSONObject?>(null)}
     val fingerprint=remember{runCatching{ScmTrustedDeviceKey.fingerprint()}.getOrNull()}
     LaunchedEffect(token){while(true){delay(10000);refresh++}}
     LaunchedEffect(token,refresh){
@@ -161,9 +162,25 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
                     Text(item.str("label"),style=MaterialTheme.typography.titleSmall)
                     Text(if(trusted)"Это устройство · доверенное" else "Доверенное устройство",color=MaterialTheme.colorScheme.secondary)
                     Text(item.str("fingerprint").take(12)+"…",style=MaterialTheme.typography.labelSmall)
+                    TextButton(onClick={revoke=item},enabled=!busy){Text("Удалить устройство")}
                 }
             }
         }
+    }
+    revoke?.let{item->
+        ScmDialog(onDismissRequest={if(!busy)revoke=null},title={Text("Удалить доверенное устройство?")},
+            text={Text("${item.str("label")}: вход с этого устройства будет прекращён.")},
+            confirmButton={ScmButton(onClick={
+                busy=true;error=""
+                scope.launch{
+                    try{
+                        gold("/auth/device/enroll/revoke",token,json("fingerprint" to item.str("fingerprint")))
+                        if(item.str("fingerprint")==fingerprint)vault.forgetTrusted()
+                        revoke=null;message="Устройство удалено из доверенных.";refresh++
+                    }catch(e:CancellationException){throw e}catch(e:Exception){error=passwordError(e)}finally{busy=false}
+                }
+            },enabled=!busy){Text("Удалить")}},
+            dismissButton={TextButton(onClick={revoke=null},enabled=!busy){Text("Отмена")}})
     }
     if(fingerprint==null)ScmBanner("Android Keystore недоступен. Проверьте блокировку устройства.",true)
     else if(rows==null||!(0 until rows.length()).any{rows.optJSONObject(it)?.str("fingerprint")==fingerprint}){
