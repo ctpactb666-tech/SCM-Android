@@ -19,6 +19,9 @@ import org.json.JSONObject
 
 internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail){
     "invalid_credentials"->"Неверный логин или пароль."
+    "invalid_code"->"Неверный код. Проверьте код на доверенном телефоне."
+    "request_inactive"->"Запрос истёк. Начните вход заново."
+    "attempts_exhausted"->"Слишком много неверных попыток. Начните вход заново."
     "current_password_required"->"Введите текущий пароль."
     "login_taken"->"Этот логин уже занят. Выберите другой."
     "invalid_login"->"Логин: от 4 до 24 латинских букв, цифр или знаков подчёркивания."
@@ -125,7 +128,7 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
  * Enrollment is available only while the server allows legacy-session migration.
  * The private signing key never leaves Android Keystore.
  */
-@Composable internal fun GoldTrustedDeviceSettings(token:String){
+@Composable internal fun GoldTrustedDeviceSettings(token:String, uid:Long, vault:TokenVault){
     val scope=rememberCoroutineScope()
     var devices by remember(token){mutableStateOf<JSONObject?>(null)}
     var pending by remember(token){mutableStateOf<JSONObject?>(null)}
@@ -136,6 +139,7 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
     var message by remember(token){mutableStateOf("")}
     var busy by remember(token){mutableStateOf(false)}
     var refresh by remember(token){mutableIntStateOf(0)}
+    var revoke by remember(token){mutableStateOf<JSONObject?>(null)}
     val fingerprint=remember{runCatching{ScmTrustedDeviceKey.fingerprint()}.getOrNull()}
     LaunchedEffect(token){while(true){delay(10000);refresh++}}
     LaunchedEffect(token,refresh){
@@ -147,6 +151,11 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
     }
     ScmSection("Доверенные устройства","Для защищённого входа с нового телефона")
     val rows=devices?.optJSONArray("devices")
+    LaunchedEffect(devices,uid,fingerprint){
+        if(uid>0 && fingerprint!=null && rows!=null && (0 until rows.length()).any{rows.optJSONObject(it)?.str("fingerprint")==fingerprint}){
+            vault.rememberTrusted(uid)
+        }
+    }
     if(rows!=null){
         for(i in 0 until rows.length()){
             val item=rows.optJSONObject(i)?:continue
@@ -156,9 +165,25 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
                     Text(item.str("label"),style=MaterialTheme.typography.titleSmall)
                     Text(if(trusted)"Это устройство · доверенное" else "Доверенное устройство",color=MaterialTheme.colorScheme.secondary)
                     Text(item.str("fingerprint").take(12)+"…",style=MaterialTheme.typography.labelSmall)
+                    TextButton(onClick={revoke=item},enabled=!busy){Text("Удалить устройство")}
                 }
             }
         }
+    }
+    revoke?.let{item->
+        ScmDialog(onDismissRequest={if(!busy)revoke=null},title={Text("Удалить доверенное устройство?")},
+            text={Text("${item.str("label")}: вход с этого устройства будет прекращён. Старые сеансы, для которых устройство не определено, тоже будут завершены.")},
+            confirmButton={ScmButton(onClick={
+                busy=true;error=""
+                scope.launch{
+                    try{
+                        gold("/auth/device/enroll/revoke",token,json("fingerprint" to item.str("fingerprint")))
+                        if(item.str("fingerprint")==fingerprint)vault.forgetTrusted()
+                        revoke=null;message="Устройство удалено из доверенных.";refresh++
+                    }catch(e:CancellationException){throw e}catch(e:Exception){error=passwordError(e)}finally{busy=false}
+                }
+            },enabled=!busy){Text("Удалить")}},
+            dismissButton={TextButton(onClick={revoke=null},enabled=!busy){Text("Отмена")}})
     }
     if(fingerprint==null)ScmBanner("Android Keystore недоступен. Проверьте блокировку устройства.",true)
     else if(rows==null||!(0 until rows.length()).any{rows.optJSONObject(it)?.str("fingerprint")==fingerprint}){
@@ -176,6 +201,7 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
                         "request_id" to challenge.str("request_id"),"public_key" to key,
                         "signature" to signed,"label" to label))
                     require(result.str("status")=="trusted")
+                    vault.rememberTrusted(uid)
                     message="Это устройство добавлено в доверенные."
                     refresh++
                 }catch(e:CancellationException){throw e}catch(e:Exception){error=passwordError(e)}finally{busy=false}

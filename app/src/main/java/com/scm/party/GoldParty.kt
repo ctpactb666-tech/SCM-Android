@@ -60,8 +60,10 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
     val changeStyle=LocalScmStyleChange.current
     val prefs=remember { ctx.getSharedPreferences("scm_gold_setup",Context.MODE_PRIVATE) }
     var configured by remember { mutableStateOf(prefs.getBoolean("done",false)) }
+    var needsSecuritySetup by remember { mutableStateOf(prefs.getBoolean("security_setup_pending",false)) }
     var token by remember { mutableStateOf(vault.read()) }
     var challenge by remember { mutableStateOf<JSONObject?>(null) }
+    var trustedAttempt by remember { mutableIntStateOf(0) }
     var home by remember { mutableStateOf<JSONObject?>(null) }
     var identityData by remember(token){mutableStateOf<JSONObject?>(null)}
     var wallet by remember(token){mutableStateOf<JSONObject?>(null)}
@@ -160,7 +162,24 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
             if(rejected==current && token==current){clear();logoutNotice="Доступ к аккаунту прекращён. Обратитесь к администратору SCM."}
         }
     }
-    suspend fun logout(){val current=token;busy=true;logoutNotice="";clear();try{if(current!=null)gold("/auth/logout",current,JSONObject())}catch(e:CancellationException){throw e}catch(e:Exception){logoutNotice="Вы вышли на этом устройстве. Сервер не подтвердил завершение сеанса."}finally{busy=false}}
+    suspend fun logout(){val current=token;busy=true;logoutNotice="";vault.stopTrustedAuto();trustedAttempt=0;clear();try{if(current!=null)gold("/auth/logout",current,JSONObject())}catch(e:CancellationException){throw e}catch(e:Exception){logoutNotice="Вы вышли на этом устройстве. Сервер не подтвердил завершение сеанса."}finally{busy=false}}
+    LaunchedEffect(token,foreground,trustedAttempt){
+        if(token!=null || !foreground || (!vault.trustedAuto() && trustedAttempt==0))return@LaunchedEffect
+        val uid=vault.trustedUid()
+        if(uid<=0)return@LaunchedEffect
+        val manual=trustedAttempt>0
+        if(manual){busy=true;error=""}
+        try{
+            val key=ScmTrustedDeviceKey.publicKey()
+            val proof=gold("/auth/device/trusted_start",data=json("uid" to uid,"public_key" to key))
+            require(proof.getLong("uid")==uid && proof.str("purpose")=="login")
+            val signature=ScmTrustedDeviceKey.sign(uid,proof.str("generation"),proof.str("purpose"),proof.str("request_id"),proof.str("nonce"))
+            val result=gold("/auth/device/complete",data=json("request_id" to proof.str("request_id"),"public_key" to key,"signature" to signature))
+            require(result.str("status")=="approved")
+            val next=result.getString("access_token")
+            if(token==null && challenge==null){vault.rememberTrusted(uid);vault.save(next);token=next;verified=true;error=""}
+        }catch(e:CancellationException){throw e}catch(_:Exception){if(manual)error="Не удалось войти с доверенного устройства. Войдите через Telegram."}finally{if(manual)busy=false}
+    }
     suspend fun refresh(collectionOnly:Boolean=false,periodic:Boolean=false){
         val current=token?:return
         // Periodic refreshes never queue behind an explicit refresh or mutation.
@@ -290,7 +309,36 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
             delay(retryDelay)
         }
     }
-    LaunchedEffect(challenge,foreground){val c=challenge?:return@LaunchedEffect;if(!foreground)return@LaunchedEffect;while(challenge==c){try{val r=gold("/auth/exchange",data=json("challenge" to c.str("challenge"),"device_secret" to c.str("device_secret")));if(challenge!=c)break;if(r.str("status")=="approved"){val t=r.getString("access_token");vault.save(t);token=t;challenge=null;verified=true;error="";break}else if(r.str("status")=="pending")error=""}catch(e:CancellationException){throw e}catch(e:ApiError){if(e.status in listOf(401,403)){challenge=null;error=if(e.status==401)"Код входа истёк. Нажмите «Войти через Telegram» ещё раз." else goldError(e);break}else error=goldError(e)}catch(e:Exception){error=goldError(e)};delay(3000)}}
+    LaunchedEffect(challenge,foreground){
+        val c=challenge?:return@LaunchedEffect
+        if(!foreground)return@LaunchedEffect
+        while(challenge==c){
+            try{
+                val key=ScmTrustedDeviceKey.publicKey()
+                val r=gold("/auth/exchange",data=json("challenge" to c.str("challenge"),"device_secret" to c.str("device_secret"),"public_key" to key))
+                if(challenge!=c)break
+                if(r.str("status")=="device_confirmation_required"){
+                    // This token cannot access the account. It can only request a signed device challenge.
+                    val ch=gold("/auth/security/pair_start",data=json("pair_token" to r.str("pair_token"),"public_key" to key))
+                    val signature=ScmTrustedDeviceKey.sign(ch.getLong("uid"),ch.str("generation"),ch.str("purpose"),ch.str("request_id"),ch.str("nonce"))
+                    if(ch.optBoolean("trusted")){
+                        require(ch.str("purpose")=="login")
+                        val result=gold("/auth/device/complete",data=json("request_id" to ch.str("request_id"),"public_key" to key,"signature" to signature))
+                        val next=result.getString("access_token");vault.rememberTrusted(ch.getLong("uid"));vault.save(next);token=next;verified=true
+                    }else{
+                        require(ch.str("purpose")=="enroll")
+                        deviceApproval=gold("/auth/security/request",data=json("request_id" to ch.str("request_id"),"public_key" to key,"signature" to signature))
+                    }
+                    challenge=null;error="";break
+                }else if(r.str("status")=="approved"){
+                    val next=r.getString("access_token");vault.save(next);token=next;challenge=null;verified=true;error="";break
+                }else if(r.str("status")=="pending")error=""
+            }catch(e:CancellationException){throw e}catch(e:ApiError){
+                if(e.status in listOf(401,403,409)){challenge=null;error=when{e.status==401->"Код входа истёк. Нажмите «Войти через Telegram» ещё раз.";e.detail=="device_confirmation_unavailable"->"Подтверждение устройства сейчас недоступно. Попробуйте позже.";else->goldError(e)};break}else error=goldError(e)
+            }catch(e:Exception){error=goldError(e)}
+            delay(3000)
+        }
+    }
     fun openNotice(target:GoldNoticeRoute){
         val current=token
         if(target.kind !in listOf("staff_receipt","invite")&&current!=null&&target.eventId.isNotBlank()&&!target.eventId.startsWith("test:"))scope.launch{try{GoldPush.acknowledge(ctx,current,target.eventId)}catch(e:CancellationException){throw e}catch(_:Exception){}}
@@ -355,7 +403,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
     }
     fun goBack(){if(page==ScmPage.STAFF&&staffFromCollections){if(pendingStaffNotice!=null){pendingStaffNotice=null;staffSection="inbox"}else openPage(ScmPage.COLLECTIONS);return};if(page==ScmPage.CHAT&&sub=="support"){openPage(ScmPage.SETTINGS);sub="about";return};if(page==ScmPage.STAFF&&staffSection.isNotBlank()){pendingStaffNotice=null;staffSection=staffParentSection(staffSection,role);return};if(sub.isNotEmpty())sub="" else if(slot!=0)slot=0 else openPage(ScmPage.HOME)}
     BackHandler(enabled=appUnlocked&&home!=null && (page!=ScmPage.HOME||sub.isNotEmpty()||slot!=0)){goBack()}
-    if(!configured){GoldSetup{prefs.edit().putBoolean("done",true).apply();configured=true};return}
+    if(!configured){GoldSetup{prefs.edit().putBoolean("done",true).putBoolean("security_setup_pending",true).apply();needsSecuritySetup=true;configured=true};return}
     if((ready||showOffline)&&unlockIdentity!=null&&(!appUnlocked||(pinEnabled&&!hasStaffPin(unlockIdentity.userId)))){
         GoldEntryFrame("unlock"){
             ScmBrandHeader("Защита приложения")
@@ -364,7 +412,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
         }
         return
     }
-    if(token!=null&&showOffline&&appUnlocked){
+    if(token!=null&&showOffline&&appUnlocked&&!needsSecuritySetup){
         val saved=cachedHome!!
         GoldEntryFrame("cached_home"){
             ScmBrandHeader("Офлайн-режим")
@@ -415,7 +463,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                                 "proof_id" to proof.str("request_id"),"public_key" to key,
                                 "signature" to sig,"label" to label))
                             val next=result.getString("access_token")
-                            vault.save(next);token=next;verified=true;deviceApproval=null;logoutNotice=""
+                            vault.rememberTrusted(proof.getLong("uid"));vault.save(next);token=next;verified=true;deviceApproval=null;logoutNotice=""
                         }catch(e:CancellationException){throw e}catch(e:Exception){error=passwordError(e)}finally{busy=false}
                     }
                 },onReset={deviceApproval=null;error=""})
@@ -433,10 +481,22 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                 if(authHealth!=null&&error.isBlank())Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){if(authHealth==true){ScmReadyMark();Spacer(Modifier.width(6.dp));Text(scmTr("Сервер готов к авторизации"),color=Color(0xFF81E7A8),style=MaterialTheme.typography.labelSmall)}else{ScmGlyph(R.drawable.ic_scm_warning,Modifier.size(16.dp));Spacer(Modifier.width(6.dp));Text(scmTr("Android API пока недоступен"),color=GoldLight,style=MaterialTheme.typography.labelSmall)}};GoldAuthContent(busy,error,challenge?.str("verification_code"),onEnter={
             scope.launch{busy=true;error="";logoutNotice="";try{val c=challenge?:gold("/auth/begin",data=JSONObject()).also{challenge=it;authHealth=true};val u=Uri.parse(c.str("telegram_url"));require(u.scheme=="https"&&u.host=="t.me"&&u.userInfo==null&&u.port==-1&&u.fragment==null&&u.pathSegments.size==1);ctx.startActivity(Intent(Intent.ACTION_VIEW,u))}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
         },onReset={challenge=null;error=""})
+                if(vault.trustedUid()>0 && challenge==null){
+                    ScmOutline({trustedAttempt++},Modifier.fillMaxWidth(),!busy){Text("Войти с доверенного устройства")}
+                }
             }
         }
 
     };return}
+    if(needsSecuritySetup){
+        GoldFirstSecuritySetup(token!!,actorId,vault,staffBiometric,
+            onComplete={pin,biometric->
+                setPinEnabled(pin);setBiometricEnabled(biometric)
+                prefs.edit().putBoolean("security_setup_pending",false).apply()
+                needsSecuritySetup=false
+            },onLogout={scope.launch{logout()}})
+        return
+    }
     val t=token!!;val h=home!!
     LaunchedEffect(role,actorId,token){if(!isStaffRole(role)||token==null)ctx.stopService(Intent(ctx,GoldRosterOverlay::class.java))}
     LaunchedEffect(token,foreground,ready,page,slot,role,receiptSnapshots){
@@ -512,7 +572,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                                 if(!pinEnabled&&biometricEnabled&&!staffBiometric)ScmBanner("Используйте системную защиту устройства или повторный вход.",true)
                             }
                         }
-                        GoldTrustedDeviceSettings(t)
+                        GoldTrustedDeviceSettings(t,actorId,vault)
                     }
                     "notifications"->GoldNoticeSettings(t,isStaffRole(role),openNotice={target->openNotice(target)}){target->openApplication(target)}
                     "appearance"->{ScmSection("Оформление","Выберите тему приложения");ScmStyleChoices(style,changeStyle);ScmSettingSwitch("Анимации интерфейса","Переходы, золотые блики и эффекты нажатия",motion,onMotion);ScmCitySettings()}
@@ -613,6 +673,56 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
     SideEffect{onProgress?.invoke(2+(if(granted)1 else 0)+(if(background)1 else 0)+(if(sound)1 else 0))}
     return granted
 }
+@Composable private fun GoldFirstSecuritySetup(token:String,uid:Long,vault:TokenVault,biometricAvailable:Boolean,onComplete:(Boolean,Boolean)->Unit,onLogout:()->Unit){
+    val scope=rememberCoroutineScope()
+    var pin by remember{mutableStateOf(false)}
+    var biometric by remember{mutableStateOf(false)}
+    var trusted by remember(token){mutableStateOf(false)}
+    var busy by remember(token){mutableStateOf(false)}
+    var error by remember(token){mutableStateOf("")}
+    val key=remember{runCatching{ScmTrustedDeviceKey.publicKey()}.getOrNull()}
+    LaunchedEffect(token,key){
+        if(key==null)return@LaunchedEffect
+        try{
+            val rows=gold("/auth/device/enroll/list",token).rows("devices")
+            trusted=rows.any{it.str("fingerprint")==ScmTrustedDeviceKey.fingerprint()}
+            if(trusted)vault.rememberTrusted(uid)
+        }catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}
+    }
+    GoldEntryFrame("first_security"){
+        ScmBrandHeader("Вход и безопасность")
+        ScmSection("Защитите свой аккаунт","Настройте вход на этом телефоне")
+        GoldSecuritySwitch(R.drawable.ic_scm_pin,"PIN-код","Запрашивать код при открытии приложения",pin,{pin=it})
+        GoldSecuritySwitch(R.drawable.ic_scm_fingerprint,"Биометрия","Вход по отпечатку пальца или другой биометрии устройства",biometric,{biometric=it},biometricAvailable)
+        if(!biometricAvailable)Text("Биометрию можно настроить в Android и включить позже.",style=MaterialTheme.typography.bodySmall)
+        ScmCard(Modifier.fillMaxWidth()){
+            Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Text("Доверенное устройство",style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.secondary)
+                Text("Доверенный телефон позволит вам входить без пароля и подтверждать вход с других устройств. Если телефон больше не нужен, его можно удалить в настройках безопасности.",style=MaterialTheme.typography.bodySmall)
+                if(trusted)Text("Этот телефон добавлен в доверенные",color=Color(0xFF81E7A8))
+                else ScmButton(onClick={
+                    busy=true;error=""
+                    scope.launch{
+                        try{
+                            val publicKey=ScmTrustedDeviceKey.publicKey()
+                            val ch=gold("/auth/device/enroll/start",token,json("public_key" to publicKey))
+                            require(ch.getLong("uid")==uid && ch.str("purpose")=="enroll")
+                            val signature=ScmTrustedDeviceKey.sign(uid,ch.str("generation"),ch.str("purpose"),ch.str("request_id"),ch.str("nonce"))
+                            val label=(android.os.Build.MANUFACTURER+" "+android.os.Build.MODEL).trim().take(100).ifBlank{"Android"}
+                            val result=gold("/auth/device/enroll/complete",token,json("request_id" to ch.str("request_id"),"public_key" to publicKey,"signature" to signature,"label" to label))
+                            require(result.str("status")=="trusted")
+                            vault.rememberTrusted(uid);trusted=true
+                        }catch(e:CancellationException){throw e}catch(e:Exception){error=if(e is ApiError && e.detail=="device_proof_invalid")"Если у вас уже есть доверенный телефон, подтвердите новое устройство на нём." else goldError(e)}finally{busy=false}
+                    }
+                },modifier=Modifier.fillMaxWidth(),enabled=!busy && key!=null){Text("Сделать устройство доверенным")}
+            }
+        }
+        if(error.isNotBlank())ScmBanner(error,true)
+        ScmButton(onClick={onComplete(pin,biometric)},modifier=Modifier.fillMaxWidth(),enabled=trusted&&!busy){Text("Продолжить")}
+        ScmOutline(onLogout,Modifier.fillMaxWidth(),!busy){Text("Войти в другой аккаунт")}
+    }
+}
+
 @Composable private fun GoldSetup(done:()->Unit){
     val ctx=LocalContext.current
     var allowed by remember{mutableStateOf(ScmNotifications.allowed(ctx))}

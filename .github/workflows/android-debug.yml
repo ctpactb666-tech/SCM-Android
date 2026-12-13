@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   workflow_call:
   push:
-    branches: [feature/android-guest-statistics]
+    branches: [feature/android-guest-statistics, codex/passwordless-trusted-device]
 permissions:
   contents: read
 concurrency:
