@@ -4,7 +4,7 @@ on:
   workflow_call:
   push:
     branches: [feature/unified-app-unlock, feature/android-guest-statistics]
-    paths: ['.github/workflows/android-ui-audit.yml']
+    paths: ['.github/workflows/android-ui-audit.yml', 'app/src/main/java/com/scm/party/GoldEvents.kt']
 permissions:
   contents: read
 concurrency:
