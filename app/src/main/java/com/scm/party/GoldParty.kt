@@ -309,7 +309,36 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
             delay(retryDelay)
         }
     }
-    LaunchedEffect(challenge,foreground){val c=challenge?:return@LaunchedEffect;if(!foreground)return@LaunchedEffect;while(challenge==c){try{val r=gold("/auth/exchange",data=json("challenge" to c.str("challenge"),"device_secret" to c.str("device_secret")));if(challenge!=c)break;if(r.str("status")=="approved"){val t=r.getString("access_token");vault.save(t);token=t;challenge=null;verified=true;error="";break}else if(r.str("status")=="pending")error=""}catch(e:CancellationException){throw e}catch(e:ApiError){if(e.status in listOf(401,403)){challenge=null;error=if(e.status==401)"Код входа истёк. Нажмите «Войти через Telegram» ещё раз." else goldError(e);break}else error=goldError(e)}catch(e:Exception){error=goldError(e)};delay(3000)}}
+    LaunchedEffect(challenge,foreground){
+        val c=challenge?:return@LaunchedEffect
+        if(!foreground)return@LaunchedEffect
+        while(challenge==c){
+            try{
+                val key=ScmTrustedDeviceKey.publicKey()
+                val r=gold("/auth/exchange",data=json("challenge" to c.str("challenge"),"device_secret" to c.str("device_secret"),"public_key" to key))
+                if(challenge!=c)break
+                if(r.str("status")=="device_confirmation_required"){
+                    // This token cannot access the account. It can only request a signed device challenge.
+                    val ch=gold("/auth/security/pair_start",data=json("pair_token" to r.str("pair_token"),"public_key" to key))
+                    val signature=ScmTrustedDeviceKey.sign(ch.getLong("uid"),ch.str("generation"),ch.str("purpose"),ch.str("request_id"),ch.str("nonce"))
+                    if(ch.optBoolean("trusted")){
+                        require(ch.str("purpose")=="login")
+                        val result=gold("/auth/device/complete",data=json("request_id" to ch.str("request_id"),"public_key" to key,"signature" to signature))
+                        val next=result.getString("access_token");vault.rememberTrusted(ch.getLong("uid"));vault.save(next);token=next;verified=true
+                    }else{
+                        require(ch.str("purpose")=="enroll")
+                        deviceApproval=gold("/auth/security/request",data=json("request_id" to ch.str("request_id"),"public_key" to key,"signature" to signature))
+                    }
+                    challenge=null;error="";break
+                }else if(r.str("status")=="approved"){
+                    val next=r.getString("access_token");vault.save(next);token=next;challenge=null;verified=true;error="";break
+                }else if(r.str("status")=="pending")error=""
+            }catch(e:CancellationException){throw e}catch(e:ApiError){
+                if(e.status in listOf(401,403,409)){challenge=null;error=if(e.status==401)"Код входа истёк. Нажмите «Войти через Telegram» ещё раз." else goldError(e);break}else error=goldError(e)
+            }catch(e:Exception){error=goldError(e)}
+            delay(3000)
+        }
+    }
     fun openNotice(target:GoldNoticeRoute){
         val current=token
         if(target.kind !in listOf("staff_receipt","invite")&&current!=null&&target.eventId.isNotBlank()&&!target.eventId.startsWith("test:"))scope.launch{try{GoldPush.acknowledge(ctx,current,target.eventId)}catch(e:CancellationException){throw e}catch(_:Exception){}}
@@ -434,7 +463,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                                 "proof_id" to proof.str("request_id"),"public_key" to key,
                                 "signature" to sig,"label" to label))
                             val next=result.getString("access_token")
-                            vault.save(next);token=next;verified=true;deviceApproval=null;logoutNotice=""
+                            vault.rememberTrusted(proof.getLong("uid"));vault.save(next);token=next;verified=true;deviceApproval=null;logoutNotice=""
                         }catch(e:CancellationException){throw e}catch(e:Exception){error=passwordError(e)}finally{busy=false}
                     }
                 },onReset={deviceApproval=null;error=""})
