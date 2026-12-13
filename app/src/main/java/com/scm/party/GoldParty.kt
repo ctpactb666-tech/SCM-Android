@@ -334,7 +334,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                     val next=r.getString("access_token");vault.save(next);token=next;challenge=null;verified=true;error="";break
                 }else if(r.str("status")=="pending")error=""
             }catch(e:CancellationException){throw e}catch(e:ApiError){
-                if(e.status in listOf(401,403,409)){challenge=null;error=if(e.status==401)"Код входа истёк. Нажмите «Войти через Telegram» ещё раз." else goldError(e);break}else error=goldError(e)
+                if(e.status in listOf(401,403,409)){challenge=null;error=when{e.status==401->"Код входа истёк. Нажмите «Войти через Telegram» ещё раз.";e.detail=="device_confirmation_unavailable"->"Подтверждение устройства сейчас недоступно. Попробуйте позже.";else->goldError(e)};break}else error=goldError(e)
             }catch(e:Exception){error=goldError(e)}
             delay(3000)
         }

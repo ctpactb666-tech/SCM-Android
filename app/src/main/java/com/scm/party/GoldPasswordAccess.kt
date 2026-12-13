@@ -19,6 +19,9 @@ import org.json.JSONObject
 
 internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail){
     "invalid_credentials"->"Неверный логин или пароль."
+    "invalid_code"->"Неверный код. Проверьте код на доверенном телефоне."
+    "request_inactive"->"Запрос истёк. Начните вход заново."
+    "attempts_exhausted"->"Слишком много неверных попыток. Начните вход заново."
     "current_password_required"->"Введите текущий пароль."
     "login_taken"->"Этот логин уже занят. Выберите другой."
     "invalid_login"->"Логин: от 4 до 24 латинских букв, цифр или знаков подчёркивания."
