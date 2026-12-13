@@ -60,6 +60,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
     val changeStyle=LocalScmStyleChange.current
     val prefs=remember { ctx.getSharedPreferences("scm_gold_setup",Context.MODE_PRIVATE) }
     var configured by remember { mutableStateOf(prefs.getBoolean("done",false)) }
+    var needsSecuritySetup by remember { mutableStateOf(prefs.getBoolean("security_setup_pending",false)) }
     var token by remember { mutableStateOf(vault.read()) }
     var challenge by remember { mutableStateOf<JSONObject?>(null) }
     var trustedAttempt by remember { mutableIntStateOf(0) }
@@ -373,7 +374,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
     }
     fun goBack(){if(page==ScmPage.STAFF&&staffFromCollections){if(pendingStaffNotice!=null){pendingStaffNotice=null;staffSection="inbox"}else openPage(ScmPage.COLLECTIONS);return};if(page==ScmPage.CHAT&&sub=="support"){openPage(ScmPage.SETTINGS);sub="about";return};if(page==ScmPage.STAFF&&staffSection.isNotBlank()){pendingStaffNotice=null;staffSection=staffParentSection(staffSection,role);return};if(sub.isNotEmpty())sub="" else if(slot!=0)slot=0 else openPage(ScmPage.HOME)}
     BackHandler(enabled=appUnlocked&&home!=null && (page!=ScmPage.HOME||sub.isNotEmpty()||slot!=0)){goBack()}
-    if(!configured){GoldSetup{prefs.edit().putBoolean("done",true).apply();configured=true};return}
+    if(!configured){GoldSetup{prefs.edit().putBoolean("done",true).putBoolean("security_setup_pending",true).apply();needsSecuritySetup=true;configured=true};return}
     if((ready||showOffline)&&unlockIdentity!=null&&(!appUnlocked||(pinEnabled&&!hasStaffPin(unlockIdentity.userId)))){
         GoldEntryFrame("unlock"){
             ScmBrandHeader("Защита приложения")
@@ -382,7 +383,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
         }
         return
     }
-    if(token!=null&&showOffline&&appUnlocked){
+    if(token!=null&&showOffline&&appUnlocked&&!needsSecuritySetup){
         val saved=cachedHome!!
         GoldEntryFrame("cached_home"){
             ScmBrandHeader("Офлайн-режим")
@@ -458,6 +459,15 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
         }
 
     };return}
+    if(needsSecuritySetup){
+        GoldFirstSecuritySetup(token!!,actorId,vault,staffBiometric,
+            onComplete={pin,biometric->
+                setPinEnabled(pin);setBiometricEnabled(biometric)
+                prefs.edit().putBoolean("security_setup_pending",false).apply()
+                needsSecuritySetup=false
+            },onLogout={scope.launch{logout()}})
+        return
+    }
     val t=token!!;val h=home!!
     LaunchedEffect(role,actorId,token){if(!isStaffRole(role)||token==null)ctx.stopService(Intent(ctx,GoldRosterOverlay::class.java))}
     LaunchedEffect(token,foreground,ready,page,slot,role,receiptSnapshots){
@@ -634,6 +644,56 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
     SideEffect{onProgress?.invoke(2+(if(granted)1 else 0)+(if(background)1 else 0)+(if(sound)1 else 0))}
     return granted
 }
+@Composable private fun GoldFirstSecuritySetup(token:String,uid:Long,vault:TokenVault,biometricAvailable:Boolean,onComplete:(Boolean,Boolean)->Unit,onLogout:()->Unit){
+    val scope=rememberCoroutineScope()
+    var pin by remember{mutableStateOf(false)}
+    var biometric by remember{mutableStateOf(false)}
+    var trusted by remember(token){mutableStateOf(false)}
+    var busy by remember(token){mutableStateOf(false)}
+    var error by remember(token){mutableStateOf("")}
+    val key=remember{runCatching{ScmTrustedDeviceKey.publicKey()}.getOrNull()}
+    LaunchedEffect(token,key){
+        if(key==null)return@LaunchedEffect
+        try{
+            val rows=gold("/auth/device/enroll/list",token).rows("devices")
+            trusted=rows.any{it.str("fingerprint")==ScmTrustedDeviceKey.fingerprint()}
+            if(trusted)vault.rememberTrusted(uid)
+        }catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}
+    }
+    GoldEntryFrame("first_security"){
+        ScmBrandHeader("Вход и безопасность")
+        ScmSection("Защитите свой аккаунт","Настройте вход на этом телефоне")
+        GoldSecuritySwitch(R.drawable.ic_scm_pin,"PIN-код","Запрашивать код при открытии приложения",pin,{pin=it})
+        GoldSecuritySwitch(R.drawable.ic_scm_fingerprint,"Биометрия","Вход по отпечатку пальца или другой биометрии устройства",biometric,{biometric=it},biometricAvailable)
+        if(!biometricAvailable)Text("Биометрию можно настроить в Android и включить позже.",style=MaterialTheme.typography.bodySmall)
+        ScmCard(Modifier.fillMaxWidth()){
+            Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Text("Доверенное устройство",style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.secondary)
+                Text("Доверенный телефон позволит вам входить без пароля и подтверждать вход с других устройств. Если телефон больше не нужен, его можно удалить в настройках безопасности.",style=MaterialTheme.typography.bodySmall)
+                if(trusted)Text("Этот телефон добавлен в доверенные",color=Color(0xFF81E7A8))
+                else ScmButton(onClick={
+                    busy=true;error=""
+                    scope.launch{
+                        try{
+                            val publicKey=ScmTrustedDeviceKey.publicKey()
+                            val ch=gold("/auth/device/enroll/start",token,json("public_key" to publicKey))
+                            require(ch.getLong("uid")==uid && ch.str("purpose")=="enroll")
+                            val signature=ScmTrustedDeviceKey.sign(uid,ch.str("generation"),ch.str("purpose"),ch.str("request_id"),ch.str("nonce"))
+                            val label=(android.os.Build.MANUFACTURER+" "+android.os.Build.MODEL).trim().take(100).ifBlank{"Android"}
+                            val result=gold("/auth/device/enroll/complete",token,json("request_id" to ch.str("request_id"),"public_key" to publicKey,"signature" to signature,"label" to label))
+                            require(result.str("status")=="trusted")
+                            vault.rememberTrusted(uid);trusted=true
+                        }catch(e:CancellationException){throw e}catch(e:Exception){error=if(e is ApiError && e.detail=="device_proof_invalid")"Если у вас уже есть доверенный телефон, подтвердите новое устройство на нём." else goldError(e)}finally{busy=false}
+                    }
+                },modifier=Modifier.fillMaxWidth(),enabled=!busy && key!=null){Text("Сделать устройство доверенным")}
+            }
+        }
+        if(error.isNotBlank())ScmBanner(error,true)
+        ScmButton(onClick={onComplete(pin,biometric)},modifier=Modifier.fillMaxWidth(),enabled=trusted&&!busy){Text("Продолжить")}
+        ScmOutline(onLogout,Modifier.fillMaxWidth(),!busy){Text("Войти в другой аккаунт")}
+    }
+}
+
 @Composable private fun GoldSetup(done:()->Unit){
     val ctx=LocalContext.current
     var allowed by remember{mutableStateOf(ScmNotifications.allowed(ctx))}
