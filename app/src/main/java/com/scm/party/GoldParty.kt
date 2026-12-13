@@ -62,6 +62,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
     var configured by remember { mutableStateOf(prefs.getBoolean("done",false)) }
     var token by remember { mutableStateOf(vault.read()) }
     var challenge by remember { mutableStateOf<JSONObject?>(null) }
+    var trustedAttempt by remember { mutableIntStateOf(0) }
     var home by remember { mutableStateOf<JSONObject?>(null) }
     var identityData by remember(token){mutableStateOf<JSONObject?>(null)}
     var wallet by remember(token){mutableStateOf<JSONObject?>(null)}
@@ -160,11 +161,13 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
             if(rejected==current && token==current){clear();logoutNotice="Доступ к аккаунту прекращён. Обратитесь к администратору SCM."}
         }
     }
-    suspend fun logout(){val current=token;busy=true;logoutNotice="";vault.stopTrustedAuto();clear();try{if(current!=null)gold("/auth/logout",current,JSONObject())}catch(e:CancellationException){throw e}catch(e:Exception){logoutNotice="Вы вышли на этом устройстве. Сервер не подтвердил завершение сеанса."}finally{busy=false}}
-    LaunchedEffect(token,foreground){
-        if(token!=null || !foreground || !vault.trustedAuto())return@LaunchedEffect
+    suspend fun logout(){val current=token;busy=true;logoutNotice="";vault.stopTrustedAuto();trustedAttempt=0;clear();try{if(current!=null)gold("/auth/logout",current,JSONObject())}catch(e:CancellationException){throw e}catch(e:Exception){logoutNotice="Вы вышли на этом устройстве. Сервер не подтвердил завершение сеанса."}finally{busy=false}}
+    LaunchedEffect(token,foreground,trustedAttempt){
+        if(token!=null || !foreground || (!vault.trustedAuto() && trustedAttempt==0))return@LaunchedEffect
         val uid=vault.trustedUid()
         if(uid<=0)return@LaunchedEffect
+        val manual=trustedAttempt>0
+        if(manual){busy=true;error=""}
         try{
             val key=ScmTrustedDeviceKey.publicKey()
             val proof=gold("/auth/device/trusted_start",data=json("uid" to uid,"public_key" to key))
@@ -173,8 +176,8 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
             val result=gold("/auth/device/complete",data=json("request_id" to proof.str("request_id"),"public_key" to key,"signature" to signature))
             require(result.str("status")=="approved")
             val next=result.getString("access_token")
-            if(token==null && challenge==null){vault.save(next);token=next;verified=true;error=""}
-        }catch(e:CancellationException){throw e}catch(_:Exception){/* Telegram remains available. */}
+            if(token==null && challenge==null){vault.rememberTrusted(uid);vault.save(next);token=next;verified=true;error=""}
+        }catch(e:CancellationException){throw e}catch(_:Exception){if(manual)error="Не удалось войти с доверенного устройства. Войдите через Telegram."}finally{if(manual)busy=false}
     }
     suspend fun refresh(collectionOnly:Boolean=false,periodic:Boolean=false){
         val current=token?:return
@@ -448,6 +451,9 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                 if(authHealth!=null&&error.isBlank())Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){if(authHealth==true){ScmReadyMark();Spacer(Modifier.width(6.dp));Text(scmTr("Сервер готов к авторизации"),color=Color(0xFF81E7A8),style=MaterialTheme.typography.labelSmall)}else{ScmGlyph(R.drawable.ic_scm_warning,Modifier.size(16.dp));Spacer(Modifier.width(6.dp));Text(scmTr("Android API пока недоступен"),color=GoldLight,style=MaterialTheme.typography.labelSmall)}};GoldAuthContent(busy,error,challenge?.str("verification_code"),onEnter={
             scope.launch{busy=true;error="";logoutNotice="";try{val c=challenge?:gold("/auth/begin",data=JSONObject()).also{challenge=it;authHealth=true};val u=Uri.parse(c.str("telegram_url"));require(u.scheme=="https"&&u.host=="t.me"&&u.userInfo==null&&u.port==-1&&u.fragment==null&&u.pathSegments.size==1);ctx.startActivity(Intent(Intent.ACTION_VIEW,u))}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
         },onReset={challenge=null;error=""})
+                if(vault.trustedUid()>0 && challenge==null){
+                    ScmOutline({trustedAttempt++},Modifier.fillMaxWidth(),!busy){Text("Войти с доверенного устройства")}
+                }
             }
         }
 
