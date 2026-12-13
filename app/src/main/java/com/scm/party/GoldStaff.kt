@@ -143,7 +143,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
         val parent=staffParentSection(section,role)
         ScmOutline({if(collectionOnly){if(section in listOf("receipts","topup")||notice!=null)open("inbox") else back()}else open(parent)},Modifier.fillMaxWidth()){ScmGlyph(R.drawable.ic_scm_back);Spacer(Modifier.width(6.dp));Text(scmTr(if(collectionOnly&&(section in listOf("receipts","topup")||notice!=null))"Назад к заявкам" else "Назад в раздел"))}
         if((!collectionOnly||notice==null)&&section in listOf("roster","settings","live","receipts","current_receipts","reports"))ScmTabStrip(listOf("Сбор №1","Сбор №2"),slot-1,!busy){slot=it+1}
-        if(section !in listOf("artwork","releases","shortlists","staff_settings","guest_stats","points"))ScmOutline({scope.launch{task{snapshots?.invalidate();load()}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Обновить"))}
+        if(section !in listOf("artwork","releases","shortlists","staff_settings","guest_stats","points","recovery_admin","app_review_admin"))ScmOutline({scope.launch{task{snapshots?.invalidate();load()}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Обновить"))}
     }
     Column(Modifier.fillMaxWidth().then(scmReveal(section,6f)),verticalArrangement=Arrangement.spacedBy(9.dp)){
     when(section){
@@ -245,6 +245,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
         "points"->{if(isStaffRole(role))GoldPointsList(token)}
         "guest_stats"->{if(role=="superadmin")GoldGuestStats(token)}
         "recovery_admin"->{if(role=="superadmin")GoldRecoveryAdmin(token)}
+        "app_review_admin"->{if(role=="superadmin")GoldAppReviewAdmin(token)}
         "artwork"->{if(role=="superadmin")GoldArtworkAdmin(token,artworkSelection,onArtworkConsumed,pickArtwork)}
         "archive"->{if(role=="superadmin")ScmOutline({open("reports")},Modifier.fillMaxWidth()){Text(scmTr("Отчёты"))};data?.rows("receipts")?.forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp)){GoldReceiptSummary(r,r.optInt("slot"),true);if(!r.optBoolean("has_receipt"))Text(scmTr("Файл чека не сохранён"),style=MaterialTheme.typography.bodySmall);if(r.optBoolean("has_receipt"))ScmOutline({scope.launch{task{val res=goldHttp("/receipts/archive_media",token,json("id" to r.optLong("id")),max=20*1024*1024);report="Архивный чек" to res}}},enabled=!busy){Text(scmTr("Открыть чек"))}}}}}
         "discipline"->{data?.rows("approvals")?.forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp)){Text(scmTr("Одобрение №")+"${r.optLong("id")} · администратор ${r.optLong("admin")}");Text(scmTr("Уровень: ")+"${r.optInt("level")}");ScmOutline({command=StaffCommand("receipts","warn",json("approval_id" to r.optLong("id"),"confirm" to true),"Вынести выговор? Третье взыскание снимает должность и аннулирует Е.")},enabled=!busy){Text(scmTr("Выговор"))}}}}}
@@ -352,6 +353,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
         ScmTileGrid(listOf(
             ScmTileSpec("Пользователи и права","Блокировки, назначения",R.drawable.ic_scm_lock){open("security")},
             ScmTileSpec("SCM Security","Заявки на восстановление",R.drawable.ic_scm_lock){open("recovery_admin")},
+            ScmTileSpec("Проверка приложений","Заявки на проверку устройства",R.drawable.ic_scm_lock){open("app_review_admin")},
             ScmTileSpec("Архив чеков","Документы",R.drawable.ic_scm_folder){open("archive")},
             ScmTileSpec("Отчёты","PDF и реестры",R.drawable.ic_scm_ranking){open("reports")},
             ScmTileSpec("Дисциплина","Выговоры",R.drawable.ic_scm_warning){open("discipline")},
@@ -385,6 +387,6 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
 internal fun staffParentSection(section:String,role:String?):String=when{
     section in listOf("roster","settings","live","shortlists")->"rounds"
     section in listOf("receipts","current_receipts","topup","inbox")->"proofs"
-    role=="superadmin"&&section in listOf("reports","discipline","artwork","releases","audit","archive","security","recovery_admin","guest_stats")->"super"
+    role=="superadmin"&&section in listOf("reports","discipline","artwork","releases","audit","archive","security","recovery_admin","app_review_admin","guest_stats")->"super"
     else->""
 }
