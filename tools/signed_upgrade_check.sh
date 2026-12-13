@@ -17,6 +17,22 @@ old_uid="$(app_uid <<< "$old")"
 old_installed="$(installed <<< "$old")"
 test -n "$old_uid" || { echo 'Missing original appId/userId'; exit 1; }
 test -n "$old_installed" || { echo 'Missing original install time'; exit 1; }
+if [ "${SCM_EXPECT_FOREIGN_APK:-0}" = 1 ]; then
+  test -f foreign.apk || { echo 'Missing foreign-signed test APK'; exit 1; }
+  set +e
+  foreign_result="$(timeout 90s adb install -r foreign.apk 2>&1)"
+  foreign_status=$?
+  set -e
+  if [ "$foreign_status" -eq 0 ] || [[ "$foreign_result" != *INSTALL_FAILED_UPDATE_INCOMPATIBLE* ]]; then
+    echo "Foreign-signed update was not rejected for signature mismatch: $foreign_result"
+    exit 1
+  fi
+  unchanged="$(adb shell dumpsys package "$package")"
+  test "$(version <<< "$unchanged")" = "$expected_old"
+  test "$(app_uid <<< "$unchanged")" = "$old_uid"
+  test "$(installed <<< "$unchanged")" = "$old_installed"
+  echo 'Foreign-signed update rejected; installed application remains intact'
+fi
 timeout 90s adb install -r candidate.apk
 new="$(adb shell dumpsys package "$package")"
 new_code="$(version <<< "$new")"
