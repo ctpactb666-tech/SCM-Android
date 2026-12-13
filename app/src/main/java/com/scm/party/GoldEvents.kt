@@ -132,7 +132,7 @@ private fun eventTelegram(ctx:android.content.Context,username:String,arg:String
                     if(mode==1){val status=when(row.str("status")){"pending"->"Ожидает проверки";"paid"->"Подтверждена";"rejected"->"Отклонена";else->"Неизвестный статус"};Text(status+if(row.optBoolean("has_receipt"))" · чек приложен" else " · без чека")}
                     if(mode==1&&row.optBoolean("has_receipt"))ScmOutline({scope.launch{
                         mediaLoading=true;error=""
-                        try{val res=goldHttp("/receipts/event_media",token,json("event_id" to eventId,"id" to row.optLong("id")),max=20*1024*1024);preview=ReceiptBytes(res.bytes,res.mime)}
+                        try{val res=goldHttp("/receipts/event_media",token,json("event_id" to eventId,"id" to row.optLong("id"),"view_token" to row.str("view_token")),max=20*1024*1024);preview=ReceiptBytes(res.bytes,res.mime)}
                         catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{mediaLoading=false}
                     }},Modifier.fillMaxWidth(),!mediaLoading){Text("Открыть чек")}
                     if(mode==1&&row.str("status")=="pending"&&row.optBoolean("has_receipt")){
@@ -152,7 +152,7 @@ private fun eventTelegram(ctx:android.content.Context,username:String,arg:String
     preview?.let{proof->ScmDialog(onDismissRequest={preview=null},wide=true,title={Text("Чек мероприятия")},text={GoldArchivedProof(context,proof)},confirmButton={TextButton(onClick={preview=null}){Text("Закрыть")}})}
     review?.let{(row,approve)->ScmDialog(onDismissRequest={if(!reviewing)review=null},title={Text(if(approve)"Принять чек?" else "Отклонить чек?")},text={Text("${row.str("name")} · вечеринок: ${row.optInt("tickets")}")},confirmButton={ScmButton({scope.launch{
         reviewing=true;error=""
-        try{goldAction(token,"collections","event_review",json("event_id" to eventId,"id" to row.optLong("id"),"approve" to approve,"confirm" to true));review=null;reload++}
+        try{goldAction(token,"collections","event_review",json("event_id" to eventId,"id" to row.optLong("id"),"view_token" to row.str("view_token"),"approve" to approve,"confirm" to true));review=null;reload++}
         catch(e:CancellationException){throw e}catch(e:Exception){review=null;reload++;error=goldError(e)}finally{reviewing=false}
     }},enabled=!reviewing){Text("Подтвердить")}},dismissButton={TextButton(onClick={review=null},enabled=!reviewing){Text("Отмена")}})}
     finishPending?.let{pending->ScmDialog(onDismissRequest={if(!reviewing)finishPending=null},title={Text("Завершить мероприятие?")},text={Text("Покупка станет недоступна, список участников сохранится."+if(pending>0)" Не обработано чеков: $pending. После завершения принять их будет нельзя." else "")},confirmButton={ScmButton({scope.launch{
