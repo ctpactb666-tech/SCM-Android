@@ -106,14 +106,16 @@ private fun eventTelegram(ctx:android.content.Context,username:String,arg:String
     var reload by remember(token,eventId){mutableIntStateOf(0)}
     var preview by remember(token,eventId){mutableStateOf<ReceiptBytes?>(null)}
     var mediaLoading by remember(token,eventId){mutableStateOf(false)}
+    var review by remember(token,eventId){mutableStateOf<Pair<JSONObject,Boolean>?>(null)}
+    var reviewing by remember(token,eventId){mutableStateOf(false)}
     LaunchedEffect(token,eventId,mode,page,reload){
-        data=null;error="";loading=true
+        data=null;loading=true
         try{data=goldAction(token,"collections",if(mode==0)"event_roster" else "event_applications",json("page" to page))}
         catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{loading=false}
     }
     ScmSection("Участники мероприятия")
-    ScmTabStrip(listOf("Список", "Заявки"),mode){mode=it;page=0}
-    ScmOutline({reload++},Modifier.fillMaxWidth(),!loading){Text("Обновить список")}
+    ScmTabStrip(listOf("Список", "Заявки"),mode){mode=it;page=0;error=""}
+    ScmOutline({error="";reload++},Modifier.fillMaxWidth(),!loading){Text("Обновить список")}
     if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())
     if(error.isNotBlank())ScmBanner(error,true)
     data?.let{result->
@@ -121,7 +123,6 @@ private fun eventTelegram(ctx:android.content.Context,username:String,arg:String
             ScmBanner("Мероприятие изменилось. Обновите экран мероприятий.")
         }else{
             Text(if(mode==0)"Подтверждённых участников: ${result.optInt("total")}" else "Заявок: ${result.optInt("total")}")
-            if(mode==1)Text("Подтверждение и отклонение чеков доступны в SCM Bot.",style=MaterialTheme.typography.bodySmall)
             if(result.rows("rows").isEmpty())Text("Записей пока нет")
             result.rows("rows").forEach{row->
                 ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
@@ -133,6 +134,10 @@ private fun eventTelegram(ctx:android.content.Context,username:String,arg:String
                         try{val res=goldHttp("/receipts/event_media",token,json("event_id" to eventId,"id" to row.optLong("id")),max=20*1024*1024);preview=ReceiptBytes(res.bytes,res.mime)}
                         catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{mediaLoading=false}
                     }},Modifier.fillMaxWidth(),!mediaLoading){Text("Открыть чек")}
+                    if(mode==1&&row.str("status")=="pending"&&row.optBoolean("has_receipt")){
+                        ScmButton({review=row to true},Modifier.fillMaxWidth(),!reviewing){Text("Принять чек")}
+                        ScmOutline({review=row to false},Modifier.fillMaxWidth(),!reviewing){Text("Отклонить чек")}
+                    }
                 }}
             }
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
@@ -143,4 +148,9 @@ private fun eventTelegram(ctx:android.content.Context,username:String,arg:String
         }
     }
     preview?.let{proof->ScmDialog(onDismissRequest={preview=null},wide=true,title={Text("Чек мероприятия")},text={GoldArchivedProof(context,proof)},confirmButton={TextButton(onClick={preview=null}){Text("Закрыть")}})}
+    review?.let{(row,approve)->ScmDialog(onDismissRequest={if(!reviewing)review=null},title={Text(if(approve)"Принять чек?" else "Отклонить чек?")},text={Text("${row.str("name")} · вечеринок: ${row.optInt("tickets")}")},confirmButton={ScmButton({scope.launch{
+        reviewing=true;error=""
+        try{goldAction(token,"collections","event_review",json("event_id" to eventId,"id" to row.optLong("id"),"approve" to approve,"confirm" to true));review=null;reload++}
+        catch(e:CancellationException){throw e}catch(e:Exception){review=null;reload++;error=goldError(e)}finally{reviewing=false}
+    }},enabled=!reviewing){Text("Подтвердить")}},dismissButton={TextButton(onClick={review=null},enabled=!reviewing){Text("Отмена")}})}
 }
