@@ -280,6 +280,11 @@ class MainActivity : FragmentActivity() {
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if(!ScmPackageSignature.permitsStartup(this)) {
+            android.widget.Toast.makeText(this,"Подпись SCM Party не подтверждена. Установите официальную версию.",android.widget.Toast.LENGTH_LONG).show()
+            finishAndRemoveTask()
+            return
+        }
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         if (android.os.Build.VERSION.SDK_INT < 35) {
             window.statusBarColor = android.graphics.Color.TRANSPARENT

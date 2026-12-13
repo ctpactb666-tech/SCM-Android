@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 import org.json.JSONObject
 
 // Only a fresh login may require account enrollment. An existing valid session
@@ -153,6 +154,12 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
     }
     val priorityReceipt=notice?.kind=="staff_receipt"||pendingStaffNotice!=null
     fun clear(){homeCache.clear(token);cachedHome=null;runCatching{GoldArtworkCache(ctx).clearAll()};if(actorId>0){val old=actorId;GoldChatOutbox.clear(ctx,old);runCatching{GoldChatCache(ctx).use{it.clear(old)}}};notice?.let{consumeNotice(it.sequence)};chatFocus=null;ctx.stopService(Intent(ctx,GoldRosterOverlay::class.java));ctx.stopService(Intent(ctx,ScmDynamicOverlay::class.java));artworkRequest=null;artworkSelection=null;lockStaff();actorId=0;unreadChats=0;vault.clear();ScmAvatarCache.clear(ctx);GoldPush.clear(ctx);token=null;home=null;verified=false;challenge=null;page=ScmPage.HOME;sub="";slot=0;error=""}
+    LaunchedEffect(token){
+        val current=token?:return@LaunchedEffect
+        goldRejectedSessions.collect{rejected->
+            if(rejected==current && token==current){clear();logoutNotice="Доступ к аккаунту прекращён. Обратитесь к администратору SCM."}
+        }
+    }
     suspend fun logout(){val current=token;busy=true;logoutNotice="";clear();try{if(current!=null)gold("/auth/logout",current,JSONObject())}catch(e:CancellationException){throw e}catch(e:Exception){logoutNotice="Вы вышли на этом устройстве. Сервер не подтвердил завершение сеанса."}finally{busy=false}}
     suspend fun refresh(collectionOnly:Boolean=false,periodic:Boolean=false){
         val current=token?:return
