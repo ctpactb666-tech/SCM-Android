@@ -149,6 +149,11 @@ internal class TokenVault(context: Context, namespace: String = "scm_secure") {
     fun staffPending(): JSONObject? = runCatching { JSONObject(prefs.getString("staff_pending", null) ?: return null) }.getOrNull()
     fun saveStaff(value: JSONObject) { check(prefs.edit().putString("staff_pending",value.toString()).commit()) }
     fun clearStaff() { prefs.edit().remove("staff_pending").commit() }
+    fun trustedUid(): Long = prefs.getLong("trusted_uid", 0L)
+    fun rememberTrusted(uid: Long) { if (uid > 0) prefs.edit().putLong("trusted_uid",uid).putBoolean("trusted_auto",true).apply() }
+    fun trustedAuto(): Boolean = prefs.getBoolean("trusted_auto",false)
+    fun stopTrustedAuto() { prefs.edit().putBoolean("trusted_auto",false).commit() }
+    fun forgetTrusted() { prefs.edit().remove("trusted_uid").remove("trusted_auto").commit() }
     fun clear() { prefs.edit().remove("session").commit() }
 }
 
@@ -280,6 +285,11 @@ class MainActivity : FragmentActivity() {
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if(!ScmPackageSignature.permitsStartup(this)) {
+            android.widget.Toast.makeText(this,"Подпись SCM Party не подтверждена. Установите официальную версию.",android.widget.Toast.LENGTH_LONG).show()
+            finishAndRemoveTask()
+            return
+        }
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         if (android.os.Build.VERSION.SDK_INT < 35) {
             window.statusBarColor = android.graphics.Color.TRANSPARENT

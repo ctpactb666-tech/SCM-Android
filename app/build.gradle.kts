@@ -15,8 +15,11 @@ android {
         minSdk = 26
         targetSdk = 35
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 214
-        versionName = "0.214.0-alpha"
+        versionCode = 215
+        versionName = "0.215.0-alpha"
+        val expectedSigner = System.getenv("SCM_APK_SIGNER_SHA256").orEmpty().replace(":", "").lowercase()
+        require(expectedSigner.isEmpty() || expectedSigner.matches(Regex("[0-9a-f]{64}")))
+        buildConfigField("String", "SCM_RELEASE_SIGNER_SHA256", "\"$expectedSigner\"")
         val apiBase = providers.gradleProperty("scmPartyApiBase").orElse("https://bot-1787818964-2094-ivan-amen.bothost.tech/api/party/android").get()
         require(apiBase.matches(Regex("https://[A-Za-z0-9.-]+/api/party/android/?")))
         buildConfigField("String", "PARTY_API_BASE", "\"$apiBase\"")

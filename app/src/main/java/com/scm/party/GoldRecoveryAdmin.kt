@@ -19,7 +19,10 @@ import org.json.JSONObject
     var success by remember(token){mutableStateOf("")}
     var busy by remember(token){mutableStateOf(false)}
     var revision by remember(token){mutableIntStateOf(0)}
+    var transferReady by remember(token){mutableStateOf<Boolean?>(null)}
     LaunchedEffect(token,revision){
+        transferReady=try{gold("/auth/recovery/capability").optBoolean("transfer_ready",false)}
+        catch(e:CancellationException){throw e}catch(_:Exception){null}
         try{
             result=gold("/security/recovery/queue",token)
             error=""
@@ -28,6 +31,8 @@ import org.json.JSONObject
     ScmSection("SCM Security · восстановление","Досрочное подтверждение и отклонение заявок")
     Text("Подтверждение снимает ожидание 72 часов, но не отменяет проверку пароля, владения новым Telegram и игрового тега.",
         style=MaterialTheme.typography.bodySmall)
+    if(transferReady==false)ScmBanner("Перенос данных пока не подключён. Одобрение заявки не переносит аккаунт и не открывает доступ.")
+    if(transferReady==null)ScmBanner("Не удалось проверить готовность переноса. Считайте перенос недоступным до подтверждения сервером.")
     ScmOutline({revision++},Modifier.fillMaxWidth(),!busy){Text("Обновить заявки")}
     if(error.isNotBlank())ScmBanner(error,true)
     if(success.isNotBlank())ScmBanner(success)
@@ -45,7 +50,7 @@ import org.json.JSONObject
                     Text("Старый Telegram ID: ${item.optLong("source_uid")}")
                     Text("Новый Telegram ID: ${item.optLong("target_uid")}")
                     Text("Игровой тег: ${item.str("original_tag")}")
-                    Text(if(item.str("state")=="waiting")"Ожидание 72 часов" else "Ожидание завершения владельцем",
+                    Text(if(item.str("state")=="waiting")"Ожидание 72 часов" else if(transferReady==true)"Ожидание завершения владельцем" else "Ожидает готовности переноса",
                         style=MaterialTheme.typography.bodySmall)
                     if(item.str("state")=="waiting"){
                         ScmButton({
@@ -54,7 +59,7 @@ import org.json.JSONObject
                                 try{
                                     gold("/security/recovery/decision",token,json(
                                         "request_id" to id,"decision" to "approve"))
-                                    success="Досрочное подтверждение выполнено. Проверки владельца сохраняются."
+                                    success=if(transferReady==true)"Досрочное подтверждение выполнено. Проверки владельца сохраняются." else "Ожидание снято. Перенос данных ещё не подключён."
                                     revision++
                                 }catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}
                             }

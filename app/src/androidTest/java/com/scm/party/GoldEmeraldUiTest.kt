@@ -335,7 +335,10 @@ class GoldEmeraldUiTest {
                 GoldRatingLeaderboard("all",rows,json("rank" to 4),query)
             }
         }}}
-        rule.onNodeWithText("Игрок 1").assertExists()
+        rule.onNodeWithText("Игрок 1").performScrollTo().assertIsDisplayed()
+        // Allow the emulator compositor to present the first frame before the screenshot.
+        android.os.SystemClock.sleep(1000)
+        shot("rating-podium")
         rule.onNodeWithText("Игрок 4").performScrollTo().assertExists()
         rule.onNodeWithText("Это вы").assertExists()
         assertEquals(800L,ratingCount("ruby",rows[3]));assertEquals(40L,ratingCount("donat",rows[3]))
@@ -343,6 +346,21 @@ class GoldEmeraldUiTest {
         rule.onNodeWithText("Игрок 5").performScrollTo().assertExists()
         rule.onNodeWithText("Игрок 1").assertDoesNotExist()
         shot("rating-leaderboard")
+    }
+
+    @Test fun ratingNarrowPodiumFits(){
+        val rows=(1..3).map{rank->json("rank" to rank,"name" to "Игрок $rank","total" to 100-rank)}
+        rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
+            GoldEntryFrame("rating-narrow"){
+                Column(Modifier.width(310.dp)){GoldRatingLeaderboard("all",rows,null,"")}
+            }
+        }}}
+        val second=rule.onNodeWithText("Игрок 2").fetchSemanticsNode().boundsInRoot
+        val first=rule.onNodeWithText("Игрок 1").fetchSemanticsNode().boundsInRoot
+        val third=rule.onNodeWithText("Игрок 3").fetchSemanticsNode().boundsInRoot
+        assertTrue(second.right<=first.left && first.right<=third.left)
+        android.os.SystemClock.sleep(1000)
+        shot("rating-narrow")
     }
 
     @Test fun mainTilesAndSettings(){
@@ -789,9 +807,13 @@ class GoldEmeraldUiTest {
         }}}
         rule.onNodeWithText("Управление сборами").assertExists()
         rule.onNodeWithText("Модерация чата").assertExists()
+        rule.onNodeWithText("Список Е-баллов").performScrollTo().performClick()
+        rule.runOnIdle{assertEquals("points",selected)}
         rule.onNodeWithText("Уведомления").assertExists()
         rule.onNodeWithText("Релизы приложения").assertDoesNotExist()
         rule.onNodeWithText("Режим суперадминистратора").performScrollTo().performClick()
+        rule.onNodeWithText("Статистика гостей").performScrollTo().performClick()
+        rule.runOnIdle{assertEquals("guest_stats",selected)}
         rule.onNodeWithText("Релизы приложения").performScrollTo()
         shot("10-staff-modes")
         rule.onNodeWithText("Релизы приложения").performClick()

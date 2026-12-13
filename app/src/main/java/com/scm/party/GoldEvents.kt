@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -88,7 +89,75 @@ private fun eventTelegram(ctx:android.content.Context,username:String,arg:String
     val username=events?.str("bot_username").orEmpty()
     ScmButton({eventTelegram(ctx,username,"scm_event_admin")},Modifier.fillMaxWidth(),username.matches(Regex("[A-Za-z0-9_]{5,32}"))){Text(scmTr("Создать мероприятие в SCM Bot"))}
     if(current!=null)ScmOutline(openArtwork,Modifier.fillMaxWidth()){Text(scmTr("Оформление мероприятия · фото или видео"))}
+    if(current!=null)GoldEventDirectory(token,current.optLong("id")){reload++}
     Text("Первая строка анонса — название мероприятия. Фото и видео настраиваются отдельно в Android и не отправляются в Telegram.",style=MaterialTheme.typography.bodySmall)
     ScmOutline({reload++},Modifier.fillMaxWidth()){Text(scmTr("Обновить"))}
     if(error.isNotBlank())ScmBanner(error,true)
+}
+
+@Composable private fun GoldEventDirectory(token:String,eventId:Long,onFinished:()->Unit){
+    val context=LocalContext.current
+    val scope=rememberCoroutineScope()
+    var mode by remember(token,eventId){mutableIntStateOf(0)}
+    var page by remember(token,eventId){mutableIntStateOf(0)}
+    var data by remember(token,eventId){mutableStateOf<JSONObject?>(null)}
+    var error by remember(token,eventId){mutableStateOf("")}
+    var loading by remember(token,eventId){mutableStateOf(false)}
+    var reload by remember(token,eventId){mutableIntStateOf(0)}
+    var preview by remember(token,eventId){mutableStateOf<ReceiptBytes?>(null)}
+    var mediaLoading by remember(token,eventId){mutableStateOf(false)}
+    var review by remember(token,eventId){mutableStateOf<Pair<JSONObject,Boolean>?>(null)}
+    var reviewing by remember(token,eventId){mutableStateOf(false)}
+    var finishPending by remember(token,eventId){mutableStateOf<Int?>(null)}
+    LaunchedEffect(token,eventId,mode,page,reload){
+        data=null;loading=true
+        try{data=goldAction(token,"collections",if(mode==0)"event_roster" else "event_applications",json("page" to page))}
+        catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{loading=false}
+    }
+    ScmSection("Участники мероприятия")
+    ScmTabStrip(listOf("Список", "Заявки"),mode){mode=it;page=0;error=""}
+    ScmOutline({error="";reload++},Modifier.fillMaxWidth(),!loading){Text("Обновить список")}
+    if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())
+    if(error.isNotBlank())ScmBanner(error,true)
+    data?.let{result->
+        if(!result.optBoolean("active")||result.optLong("event_id")!=eventId){
+            ScmBanner("Мероприятие изменилось. Обновите экран мероприятий.")
+        }else{
+            Text(if(mode==0)"Подтверждённых участников: ${result.optInt("total")}" else "Заявок: ${result.optInt("total")}")
+            if(result.rows("rows").isEmpty())Text("Записей пока нет")
+            result.rows("rows").forEach{row->
+                ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                    Text(row.str("name")+if(row.str("tag").isNotBlank())" · ${row.str("tag")}" else "",color=GoldLight,fontWeight=FontWeight.Bold)
+                    Text("Вечеринок: ${row.optInt("tickets")}"+if(mode==0&&row.optBoolean("eligible"))" · участвует в розыгрыше ⭐" else "")
+                    if(mode==1){val status=when(row.str("status")){"pending"->"Ожидает проверки";"paid"->"Подтверждена";"rejected"->"Отклонена";else->"Неизвестный статус"};Text(status+if(row.optBoolean("has_receipt"))" · чек приложен" else " · без чека")}
+                    if(mode==1&&row.optBoolean("has_receipt"))ScmOutline({scope.launch{
+                        mediaLoading=true;error=""
+                        try{val res=goldHttp("/receipts/event_media",token,json("event_id" to eventId,"id" to row.optLong("id"),"view_token" to row.str("view_token")),max=20*1024*1024);preview=ReceiptBytes(res.bytes,res.mime)}
+                        catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{mediaLoading=false}
+                    }},Modifier.fillMaxWidth(),!mediaLoading){Text("Открыть чек")}
+                    if(mode==1&&row.str("status")=="pending"&&row.optBoolean("has_receipt")){
+                        ScmButton({review=row to true},Modifier.fillMaxWidth(),!reviewing){Text("Принять чек")}
+                        ScmOutline({review=row to false},Modifier.fillMaxWidth(),!reviewing){Text("Отклонить чек")}
+                    }
+                }}
+            }
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                TextButton(onClick={page--},enabled=page>0&&!loading){Text("Назад")}
+                Text("Страница ${page+1}",Modifier.padding(top=12.dp))
+                TextButton(onClick={page++},enabled=result.optBoolean("has_more")&&!loading){Text("Далее")}
+            }
+            ScmOutline({finishPending=result.optInt("pending_count")},Modifier.fillMaxWidth(),!reviewing){Text("Завершить мероприятие")}
+        }
+    }
+    preview?.let{proof->ScmDialog(onDismissRequest={preview=null},wide=true,title={Text("Чек мероприятия")},text={GoldArchivedProof(context,proof)},confirmButton={TextButton(onClick={preview=null}){Text("Закрыть")}})}
+    review?.let{(row,approve)->ScmDialog(onDismissRequest={if(!reviewing)review=null},title={Text(if(approve)"Принять чек?" else "Отклонить чек?")},text={Text("${row.str("name")} · вечеринок: ${row.optInt("tickets")}")},confirmButton={ScmButton({scope.launch{
+        reviewing=true;error=""
+        try{goldAction(token,"collections","event_review",json("event_id" to eventId,"id" to row.optLong("id"),"view_token" to row.str("view_token"),"approve" to approve,"confirm" to true));review=null;reload++}
+        catch(e:CancellationException){throw e}catch(e:Exception){review=null;reload++;error=goldError(e)}finally{reviewing=false}
+    }},enabled=!reviewing){Text("Подтвердить")}},dismissButton={TextButton(onClick={review=null},enabled=!reviewing){Text("Отмена")}})}
+    finishPending?.let{pending->ScmDialog(onDismissRequest={if(!reviewing)finishPending=null},title={Text("Завершить мероприятие?")},text={Text("Покупка станет недоступна, список участников сохранится."+if(pending>0)" Не обработано чеков: $pending. После завершения принять их будет нельзя." else "")},confirmButton={ScmButton({scope.launch{
+        reviewing=true;error=""
+        try{goldAction(token,"collections","event_finish",json("event_id" to eventId,"pending_count" to pending,"confirm" to true));finishPending=null;onFinished()}
+        catch(e:CancellationException){throw e}catch(e:Exception){finishPending=null;reload++;error=goldError(e)}finally{reviewing=false}
+    }},enabled=!reviewing){Text("Завершить")}},dismissButton={TextButton(onClick={finishPending=null},enabled=!reviewing){Text("Отмена")}})}
 }
