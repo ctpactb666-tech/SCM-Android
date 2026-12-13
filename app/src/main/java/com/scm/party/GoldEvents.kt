@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -95,12 +96,16 @@ private fun eventTelegram(ctx:android.content.Context,username:String,arg:String
 }
 
 @Composable private fun GoldEventDirectory(token:String,eventId:Long){
+    val context=LocalContext.current
+    val scope=rememberCoroutineScope()
     var mode by remember(token,eventId){mutableIntStateOf(0)}
     var page by remember(token,eventId){mutableIntStateOf(0)}
     var data by remember(token,eventId){mutableStateOf<JSONObject?>(null)}
     var error by remember(token,eventId){mutableStateOf("")}
     var loading by remember(token,eventId){mutableStateOf(false)}
     var reload by remember(token,eventId){mutableIntStateOf(0)}
+    var preview by remember(token,eventId){mutableStateOf<ReceiptBytes?>(null)}
+    var mediaLoading by remember(token,eventId){mutableStateOf(false)}
     LaunchedEffect(token,eventId,mode,page,reload){
         data=null;error="";loading=true
         try{data=goldAction(token,"collections",if(mode==0)"event_roster" else "event_applications",json("page" to page))}
@@ -116,13 +121,18 @@ private fun eventTelegram(ctx:android.content.Context,username:String,arg:String
             ScmBanner("Мероприятие изменилось. Обновите экран мероприятий.")
         }else{
             Text(if(mode==0)"Подтверждённых участников: ${result.optInt("total")}" else "Заявок: ${result.optInt("total")}")
-            if(mode==1)Text("Просмотр и проверка фотографий чеков пока доступны в SCM Bot.",style=MaterialTheme.typography.bodySmall)
+            if(mode==1)Text("Подтверждение и отклонение чеков доступны в SCM Bot.",style=MaterialTheme.typography.bodySmall)
             if(result.rows("rows").isEmpty())Text("Записей пока нет")
             result.rows("rows").forEach{row->
                 ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                     Text(row.str("name")+if(row.str("tag").isNotBlank())" · ${row.str("tag")}" else "",color=GoldLight,fontWeight=FontWeight.Bold)
                     Text("Вечеринок: ${row.optInt("tickets")}"+if(mode==0&&row.optBoolean("eligible"))" · участвует в розыгрыше ⭐" else "")
                     if(mode==1){val status=when(row.str("status")){"pending"->"Ожидает проверки";"paid"->"Подтверждена";"rejected"->"Отклонена";else->"Неизвестный статус"};Text(status+if(row.optBoolean("has_receipt"))" · чек приложен" else " · без чека")}
+                    if(mode==1&&row.optBoolean("has_receipt"))ScmOutline({scope.launch{
+                        mediaLoading=true;error=""
+                        try{val res=goldHttp("/receipts/event_media",token,json("event_id" to eventId,"id" to row.optLong("id")),max=20*1024*1024);preview=ReceiptBytes(res.bytes,res.mime)}
+                        catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{mediaLoading=false}
+                    }},Modifier.fillMaxWidth(),!mediaLoading){Text("Открыть чек")}
                 }}
             }
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
@@ -132,4 +142,5 @@ private fun eventTelegram(ctx:android.content.Context,username:String,arg:String
             }
         }
     }
+    preview?.let{proof->ScmDialog(onDismissRequest={preview=null},wide=true,title={Text("Чек мероприятия")},text={GoldArchivedProof(context,proof)},confirmButton={TextButton(onClick={preview=null}){Text("Закрыть")}})}
 }
