@@ -88,7 +88,48 @@ private fun eventTelegram(ctx:android.content.Context,username:String,arg:String
     val username=events?.str("bot_username").orEmpty()
     ScmButton({eventTelegram(ctx,username,"scm_event_admin")},Modifier.fillMaxWidth(),username.matches(Regex("[A-Za-z0-9_]{5,32}"))){Text(scmTr("Создать мероприятие в SCM Bot"))}
     if(current!=null)ScmOutline(openArtwork,Modifier.fillMaxWidth()){Text(scmTr("Оформление мероприятия · фото или видео"))}
+    if(current!=null)GoldEventDirectory(token,current.optLong("id"))
     Text("Первая строка анонса — название мероприятия. Фото и видео настраиваются отдельно в Android и не отправляются в Telegram.",style=MaterialTheme.typography.bodySmall)
     ScmOutline({reload++},Modifier.fillMaxWidth()){Text(scmTr("Обновить"))}
     if(error.isNotBlank())ScmBanner(error,true)
+}
+
+@Composable private fun GoldEventDirectory(token:String,eventId:Long){
+    var mode by remember(token,eventId){mutableIntStateOf(0)}
+    var page by remember(token,eventId){mutableIntStateOf(0)}
+    var data by remember(token,eventId){mutableStateOf<JSONObject?>(null)}
+    var error by remember(token,eventId){mutableStateOf("")}
+    var loading by remember(token,eventId){mutableStateOf(false)}
+    var reload by remember(token,eventId){mutableIntStateOf(0)}
+    LaunchedEffect(token,eventId,mode,page,reload){
+        data=null;error="";loading=true
+        try{data=goldAction(token,"collections",if(mode==0)"event_roster" else "event_applications",json("page" to page))}
+        catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{loading=false}
+    }
+    ScmSection("Участники мероприятия")
+    ScmTabStrip(listOf("Список", "Заявки"),mode){mode=it;page=0}
+    ScmOutline({reload++},Modifier.fillMaxWidth(),!loading){Text("Обновить список")}
+    if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())
+    if(error.isNotBlank())ScmBanner(error,true)
+    data?.let{result->
+        if(!result.optBoolean("active")||result.optLong("event_id")!=eventId){
+            ScmBanner("Мероприятие изменилось. Обновите экран мероприятий.")
+        }else{
+            Text(if(mode==0)"Подтверждённых участников: ${result.optInt("total")}" else "Заявок: ${result.optInt("total")}")
+            if(mode==1)Text("Просмотр и проверка фотографий чеков пока доступны в SCM Bot.",style=MaterialTheme.typography.bodySmall)
+            if(result.rows("rows").isEmpty())Text("Записей пока нет")
+            result.rows("rows").forEach{row->
+                ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                    Text(row.str("name")+if(row.str("tag").isNotBlank())" · ${row.str("tag")}" else "",color=GoldLight,fontWeight=FontWeight.Bold)
+                    Text("Вечеринок: ${row.optInt("tickets")}"+if(mode==0&&row.optBoolean("eligible"))" · участвует в розыгрыше ⭐" else "")
+                    if(mode==1){val status=when(row.str("status")){"pending"->"Ожидает проверки";"paid"->"Подтверждена";"rejected"->"Отклонена";else->"Неизвестный статус"};Text(status+if(row.optBoolean("has_receipt"))" · чек приложен" else " · без чека")}
+                }}
+            }
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                TextButton(onClick={page--},enabled=page>0&&!loading){Text("Назад")}
+                Text("Страница ${page+1}",Modifier.padding(top=12.dp))
+                TextButton(onClick={page++},enabled=result.optBoolean("has_more")&&!loading){Text("Далее")}
+            }
+        }
+    }
 }
