@@ -42,6 +42,8 @@ jobs:
           ffmpeg -hide_banner -encoders 2>/dev/null | grep 'libx264' >/dev/null
       - name: Test build utility
         run: python3 -m unittest discover -s tools -p 'test_*.py'
+      - name: Run Android security and logic unit tests
+        run: gradle --no-daemon :app:testDebugUnitTest
       - name: Build and verify debug APK
         run: python3 tools/build_apk.py debug
       - name: Verify four bundled video wallpapers
