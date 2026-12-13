@@ -169,7 +169,7 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
     }
     revoke?.let{item->
         ScmDialog(onDismissRequest={if(!busy)revoke=null},title={Text("Удалить доверенное устройство?")},
-            text={Text("${item.str("label")}: вход с этого устройства будет прекращён.")},
+            text={Text("${item.str("label")}: вход с этого устройства будет прекращён. Старые сеансы, для которых устройство не определено, тоже будут завершены.")},
             confirmButton={ScmButton(onClick={
                 busy=true;error=""
                 scope.launch{
