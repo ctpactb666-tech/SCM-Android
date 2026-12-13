@@ -125,7 +125,7 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
  * Enrollment is available only while the server allows legacy-session migration.
  * The private signing key never leaves Android Keystore.
  */
-@Composable internal fun GoldTrustedDeviceSettings(token:String){
+@Composable internal fun GoldTrustedDeviceSettings(token:String, uid:Long, vault:TokenVault){
     val scope=rememberCoroutineScope()
     var devices by remember(token){mutableStateOf<JSONObject?>(null)}
     var pending by remember(token){mutableStateOf<JSONObject?>(null)}
@@ -147,6 +147,11 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
     }
     ScmSection("Доверенные устройства","Для защищённого входа с нового телефона")
     val rows=devices?.optJSONArray("devices")
+    LaunchedEffect(devices,uid,fingerprint){
+        if(uid>0 && fingerprint!=null && rows!=null && (0 until rows.length()).any{rows.optJSONObject(it)?.str("fingerprint")==fingerprint}){
+            vault.rememberTrusted(uid)
+        }
+    }
     if(rows!=null){
         for(i in 0 until rows.length()){
             val item=rows.optJSONObject(i)?:continue
@@ -176,6 +181,7 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
                         "request_id" to challenge.str("request_id"),"public_key" to key,
                         "signature" to signed,"label" to label))
                     require(result.str("status")=="trusted")
+                    vault.rememberTrusted(uid)
                     message="Это устройство добавлено в доверенные."
                     refresh++
                 }catch(e:CancellationException){throw e}catch(e:Exception){error=passwordError(e)}finally{busy=false}

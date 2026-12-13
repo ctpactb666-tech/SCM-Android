@@ -160,7 +160,22 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
             if(rejected==current && token==current){clear();logoutNotice="Доступ к аккаунту прекращён. Обратитесь к администратору SCM."}
         }
     }
-    suspend fun logout(){val current=token;busy=true;logoutNotice="";clear();try{if(current!=null)gold("/auth/logout",current,JSONObject())}catch(e:CancellationException){throw e}catch(e:Exception){logoutNotice="Вы вышли на этом устройстве. Сервер не подтвердил завершение сеанса."}finally{busy=false}}
+    suspend fun logout(){val current=token;busy=true;logoutNotice="";vault.stopTrustedAuto();clear();try{if(current!=null)gold("/auth/logout",current,JSONObject())}catch(e:CancellationException){throw e}catch(e:Exception){logoutNotice="Вы вышли на этом устройстве. Сервер не подтвердил завершение сеанса."}finally{busy=false}}
+    LaunchedEffect(token,foreground){
+        if(token!=null || !foreground || !vault.trustedAuto())return@LaunchedEffect
+        val uid=vault.trustedUid()
+        if(uid<=0)return@LaunchedEffect
+        try{
+            val key=ScmTrustedDeviceKey.publicKey()
+            val proof=gold("/auth/device/trusted_start",data=json("uid" to uid,"public_key" to key))
+            require(proof.getLong("uid")==uid && proof.str("purpose")=="login")
+            val signature=ScmTrustedDeviceKey.sign(uid,proof.str("generation"),proof.str("purpose"),proof.str("request_id"),proof.str("nonce"))
+            val result=gold("/auth/device/complete",data=json("request_id" to proof.str("request_id"),"public_key" to key,"signature" to signature))
+            require(result.str("status")=="approved")
+            val next=result.getString("access_token")
+            if(token==null && challenge==null){vault.save(next);token=next;verified=true;error=""}
+        }catch(e:CancellationException){throw e}catch(_:Exception){/* Telegram remains available. */}
+    }
     suspend fun refresh(collectionOnly:Boolean=false,periodic:Boolean=false){
         val current=token?:return
         // Periodic refreshes never queue behind an explicit refresh or mutation.
@@ -512,7 +527,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                                 if(!pinEnabled&&biometricEnabled&&!staffBiometric)ScmBanner("Используйте системную защиту устройства или повторный вход.",true)
                             }
                         }
-                        GoldTrustedDeviceSettings(t)
+                        GoldTrustedDeviceSettings(t,actorId,vault)
                     }
                     "notifications"->GoldNoticeSettings(t,isStaffRole(role),openNotice={target->openNotice(target)}){target->openApplication(target)}
                     "appearance"->{ScmSection("Оформление","Выберите тему приложения");ScmStyleChoices(style,changeStyle);ScmSettingSwitch("Анимации интерфейса","Переходы, золотые блики и эффекты нажатия",motion,onMotion);ScmCitySettings()}
