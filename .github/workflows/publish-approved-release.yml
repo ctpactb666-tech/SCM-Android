@@ -83,16 +83,16 @@ jobs:
           cert=open("/tmp/scm-certs.txt").read()
           meta=open("/tmp/scm-badging.txt").read()
           signer=os.environ["EXPECTED_SIGNER"].replace(":","").lower()
-          fingerprints=re.findall(r"^Signer #\\d+ certificate SHA-256 digest: ([0-9a-fA-F]{64})\\s*$",cert,re.M)
+          fingerprints=re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F]{64})\s*$",cert,re.M)
           if len(fingerprints)!=1 or fingerprints[0].lower()!=signer:
               raise SystemExit("APK signing certificate mismatch")
           pkg=re.search(r"^package: (.*)$",meta,re.M)
           if not pkg: raise SystemExit("No Android package metadata")
-          fields=dict(re.findall(r"(\\w+)='([^']*)'",pkg.group(1)))
+          fields=dict(re.findall(r"(\w+)='([^']*)'",pkg.group(1)))
           if (fields.get("name")!="com.scm.party" or
               fields.get("versionName")!=os.environ["SCM_VERSION"] or
               fields.get("versionCode")!=os.environ["SCM_TAG"].removeprefix("android-v") or
-              re.search(r"^application-debuggable\\s*$",meta,re.M)):
+              re.search(r"^application-debuggable\s*$",meta,re.M)):
               raise SystemExit("APK package/version/debug mismatch")
           print("Android package and production signing certificate verified.")
           PY
