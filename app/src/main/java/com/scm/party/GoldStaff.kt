@@ -81,7 +81,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     var cardPreview by remember(token,section,slot){mutableStateOf<ReceiptBytes?>(null)}
     val thumbnailCache=remember(token,role){object:android.util.LruCache<String,android.graphics.Bitmap>(8*1024*1024){override fun sizeOf(key:String,value:android.graphics.Bitmap)=value.allocationByteCount.coerceAtLeast(1)}}
     DisposableEffect(thumbnailCache){onDispose{thumbnailCache.evictAll()}}
-    suspend fun load(background:Boolean=false){val epoch=refreshGeneration;val selectedSection=section;val selectedSlot=slot;val fetched=when(section){"inbox","current_receipts","receipts","topup"->loadApplications();"roster"->goldAction(token,"collections","roster",base());"settings"->goldAction(token,"collections","settings",base());"live"->goldAction(token,"collections","live_settings",base());"users","security"->goldAction(token,"collections","users",json("section" to if(noRegistration)"no_registration" else "telegram","page" to page).apply{if(query.isNotBlank())put("query",query.trim())});"archive"->goldAction(token,"receipts","archive");"discipline"->goldAction(token,"receipts","discipline");"audit"->goldAction(token,"collections","audit");"reports"->null;else->null};if(epoch!=refreshGeneration||selectedSection!=section||selectedSlot!=slot||(background&&busy))return;if(fetched?.toString()!=data?.toString())data=fetched;if(section in listOf("inbox","current_receipts","receipts","topup"))receiptReady=true;if(selectedSection=="roster"){
+    suspend fun load(background:Boolean=false){val epoch=refreshGeneration;val selectedSection=section;val selectedSlot=slot;val fetched=when(section){"inbox","current_receipts","receipts","topup"->loadApplications();"roster"->goldAction(token,"collections","roster",base());"settings"->goldAction(token,"collections","settings",base());"live"->goldAction(token,"collections","live_settings",base());"scm_stats"->goldAction(token,"collections","scm_stats");"users","security"->goldAction(token,"collections","users",json("section" to if(noRegistration)"no_registration" else "telegram","page" to page).apply{if(query.isNotBlank())put("query",query.trim())});"archive"->goldAction(token,"receipts","archive");"discipline"->goldAction(token,"receipts","discipline");"audit"->goldAction(token,"collections","audit");"reports"->null;else->null};if(epoch!=refreshGeneration||selectedSection!=section||selectedSlot!=slot||(background&&busy))return;if(fetched?.toString()!=data?.toString())data=fetched;if(section in listOf("inbox","current_receipts","receipts","topup"))receiptReady=true;if(selectedSection=="roster"){
             val info=try{goldAction(token,"collections","round_details",json("slot" to selectedSlot))}catch(e:ApiError){if(!e.isMissingApi())throw e;null}
             if(epoch==refreshGeneration&&selectedSection==section&&selectedSlot==slot&&(!background||!busy))roundInfo=info
         }}
@@ -229,6 +229,19 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             }}
         }}
         "users","security"->{OutlinedTextField(query,{query=it.take(80)},label={Text(scmTr("Ник / тег / ID"))},modifier=Modifier.fillMaxWidth());ScmSettingSwitch("Без регистрации","Внешние профили",noRegistration){noRegistration=it;page=0};ScmButton({page=0;scope.launch{task{load()}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Найти"))};data?.rows("rows")?.forEach{u->ScmActionTile(u.str("nick").ifBlank{u.str("name")},"${u.str("tag")} · ${staffRoleLabel(u.str("role"))}${if(u.optBoolean("blocked"))" · Заблокирован" else ""}",R.drawable.ic_scm_profile){chosenUser=u;reason=""}};Row{TextButton(enabled=page>0&&!busy,onClick={page--}){Text(scmTr("Назад"))};TextButton(enabled=page+1<(data?.optInt("pages")?:0)&&!busy,onClick={page++}){Text(scmTr("Далее"))}}}
+        "scm_stats"->{ScmSection("Статистика SCM Party","Показатели сбора №1, как в SCM Bot");data?.let{d->
+            if(!d.optBoolean("collection_open"))ScmBanner("Сбор №1 закрыт. Сумма и регистрации текущего сбора обнулены.")
+            ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                Text("Всего участников: ${d.optInt("participants")}")
+                Text("Дилеры: ${d.optInt("dealers")} / ${d.optInt("max_dealers")}")
+                Text("Спонсоры: ${d.optInt("sponsors")} / ${d.optInt("max_sponsors")}")
+                Text("Гости: ${d.optInt("guests")}")
+                Text("Билетов: ${d.optInt("tickets")}")
+                Text("Алмазов: ${d.optInt("diamonds")}")
+                Text("Собрано: ${d.optLong("revenue")} ₽")
+                Text("Регистраций: ${d.optLong("registrations")}")
+            }}
+        }}
         "points"->{if(isStaffRole(role))GoldPointsList(token)}
         "guest_stats"->{if(role=="superadmin")GoldGuestStats(token)}
         "recovery_admin"->{if(role=="superadmin")GoldRecoveryAdmin(token)}
@@ -355,6 +368,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             ScmTileSpec("Управление сборами","Создание и запуск",R.drawable.ic_scm_calendar){open("rounds")},
             ScmTileSpec("Заявки на сборы","Проверка и докупки",R.drawable.ic_scm_receipt){open("inbox")},
             ScmTileSpec("Пользователи","Поиск и контакты",R.drawable.ic_scm_guests){open("users")},
+            ScmTileSpec("Статистика SCM","Участники, билеты и сумма",R.drawable.ic_scm_ranking){open("scm_stats")},
             ScmTileSpec("Список Е-баллов","Остатки участников",R.drawable.ic_scm_ticket){open("points")},
             ScmTileSpec("Модерация чата","Сообщения SCM CHAT",R.drawable.ic_scm_moderation){open("moderation")},
             ScmTileSpec("Уведомления","Заявки и настройки",R.drawable.ic_scm_notification){open("notifications")}
