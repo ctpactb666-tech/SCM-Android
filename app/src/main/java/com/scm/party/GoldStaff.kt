@@ -271,10 +271,11 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
                 Text("Получателей в личных сообщениях: "+p.optInt("recipients"))
                 Text(if(p.optString("mode")=="normal") "Дополнительно: основная группа и топик рассылок" else "Дополнительно: топик «Ники и теги»")
                 if(p.optInt("recipients")>200) Text("Для большой рассылки используйте Telegram-бота.")
-                ScmOutline({sending=true},Modifier.fillMaxWidth(),!busy&&body.isNotBlank()&&p.optInt("recipients")<=200&&delivery==null){Text("Отправить рассылку")}
+                ScmOutline({sending=true},Modifier.fillMaxWidth(),!busy&&body.isNotBlank()&&p.optInt("recipients")<=200&&(delivery==null||delivery?.optString("status")=="not_started")){Text("Отправить рассылку")}
                 if(sending) ScmDialog(onDismissRequest={sending=false},title={Text("Подтвердить рассылку?")},text={Text(body)},confirmButton={ScmButton(onClick={sending=false;val request=json("mode" to p.optString("mode"),"text" to body,"recipients" to p.optInt("recipients"),"confirm" to true);preview=null;scope.launch{task{delivery=goldAction(token,"collections","broadcast_send",request)}}},enabled=!busy){Text("Отправить")}},dismissButton={TextButton(onClick={sending=false}){Text("Отмена")}})
             }
-            delivery?.let{r->Text("Доставлено в личку: "+r.optInt("sent")+" из "+r.optInt("total"));r.rows("destinations").forEach{d->Text("Группа "+d.optLong("chat")+" / "+d.optInt("topic")+": "+if(d.optBoolean("sent")) "доставлено" else "ошибка")}}
+            ScmOutline({scope.launch{task{delivery=goldAction(token,"collections","broadcast_status",json("mode" to mode,"text" to body))}}},Modifier.fillMaxWidth(),!busy&&body.isNotBlank()){Text("Проверить состояние отправки")}
+            delivery?.let{r->Text(when(r.optString("status")){"completed"->"Рассылка завершена";"claimed"->"Запуск зарегистрирован. Не отправляйте повторно.";"incomplete"->"Доставка прервана. Требуется проверка.";"not_started"->"Рассылка не запускалась";else->"Результат отправки"});if(r.has("sent"))Text("Доставлено в личку: "+r.optInt("sent")+" из "+r.optInt("total"));r.rows("destinations").forEach{d->Text("Группа "+d.optLong("chat")+" / "+d.optInt("topic")+": "+if(d.optBoolean("sent")) "доставлено" else "ошибка")}}
         }
         "invite_by_id"->if(role=="superadmin"){
             var target by remember(token){mutableStateOf("")}
