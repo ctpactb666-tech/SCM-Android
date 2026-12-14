@@ -44,12 +44,16 @@ internal object GoldPush {
         val channel=ctx.getSystemService(NotificationManager::class.java).getNotificationChannel(CHANNEL)
         if(channel.importance==NotificationManager.IMPORTANCE_NONE)return "Канал SCM Party отключён в Android."
         if(FirebaseApp.getApps(ctx).isEmpty())return if(GoldBackgroundDelivery.running)"Firebase не настроен. Активна резервная фоновая доставка." else "Firebase не настроен в этой сборке. Включите резервную фоновую доставку ниже."
+        if(!firebaseTransportAvailable(ctx))return if(GoldBackgroundDelivery.running)"Google Play Services недоступны. Активна резервная фоновая доставка." else "Google Play Services недоступны. Включите резервную фоновую доставку."
         if(serverPush==false)return if(GoldBackgroundDelivery.running)"Push на сервере не настроен. Активна резервная фоновая доставка." else "Push на сервере не настроен. Включите резервную фоновую доставку ниже."
         if(prefs(ctx).getString("registered",null)==null)return "Устройство ещё не зарегистрировано для Push. Проверьте интернет и обновите данные."
         if(serverPush==null)return "Устройство зарегистрировано. Состояние Push на сервере пока не проверено."
         return "Устройство зарегистрировано, сервер настроен для Push. Показ, звук и режим «Не беспокоить» управляются Android."
     }
-    fun pushAvailable(ctx:Context):Boolean=FirebaseApp.getApps(ctx).isNotEmpty()&&prefs(ctx).getInt("registered_version",0)==BuildConfig.VERSION_CODE&&prefs(ctx).getString("registered",null)!=null&&prefs(ctx).getBoolean("server_push",false)
+    private fun firebaseTransportAvailable(ctx:Context):Boolean =
+        FirebaseApp.getApps(ctx).isNotEmpty() &&
+        com.google.android.gms.common.GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(ctx)==com.google.android.gms.common.ConnectionResult.SUCCESS
+    fun pushAvailable(ctx:Context):Boolean=firebaseTransportAvailable(ctx)&&prefs(ctx).getInt("registered_version",0)==BuildConfig.VERSION_CODE&&prefs(ctx).getString("registered",null)!=null&&prefs(ctx).getBoolean("server_push",false)
     fun schedule(ctx:Context){
         clearInstalledUpdateNotices(ctx)
         if(goldVault(ctx).read()==null)return
@@ -66,7 +70,7 @@ internal object GoldPush {
         enqueue(ctx)
     }
     fun enqueueRegistration(ctx:Context){
-        if(goldVault(ctx).read()==null||FirebaseApp.getApps(ctx).isEmpty())return
+        if(goldVault(ctx).read()==null||!firebaseTransportAvailable(ctx))return
         val work=OneTimeWorkRequestBuilder<GoldPushRegisterWorker>().setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).addTag(PUSH_TAG).build()
         WorkManager.getInstance(ctx).enqueueUniqueWork("gold_register",ExistingWorkPolicy.KEEP,work)
     }
@@ -95,7 +99,7 @@ internal object GoldPush {
     private fun show(ctx:Context,id:String,slot:Int,title:String,text:String,sound:Boolean,preview:Boolean,kind:String="",targetUid:Long=0,topupId:Long=0,room:String="",timeoutMs:Long=0):Boolean{if(kind in listOf("chat","support")&&GoldChatPresence.visible(room))return true;if(!ScmNotifications.allowed(ctx))return false;if(Build.VERSION.SDK_INT>=33&&ContextCompat.checkSelfPermission(ctx,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)return false;channels(ctx);val intent=Intent(ctx,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("scm_notice_kind",kind).putExtra("scm_notice_event",id).putExtra("scm_notice_room",room).putExtra(ScmNotifications.EXTRA_SLOT,slot).putExtra("scm_open_updates",id.startsWith("update:")).putExtra("scm_staff_receipt",kind=="staff_receipt"&&targetUid!=0L).putExtra("scm_target_uid",targetUid).putExtra("scm_topup_id",topupId).putExtra("scm_staff_event",if(kind=="staff_receipt")id else "");val pi=PendingIntent.getActivity(ctx,id.hashCode(),intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE);val activeChannel=ctx.getSystemService(NotificationManager::class.java).getNotificationChannel(if(sound)categoryChannel(kind) else SILENT);if(activeChannel==null||activeChannel.importance==NotificationManager.IMPORTANCE_NONE)return false;val public=NotificationCompat.Builder(ctx,if(sound)categoryChannel(kind) else SILENT).setSmallIcon(R.drawable.ic_scm_notification).setContentTitle("SCM Party").setContentText(ScmTranslation.text(ctx,"Новое уведомление")).build();val n=NotificationCompat.Builder(ctx,if(sound)categoryChannel(kind) else SILENT).setSmallIcon(R.drawable.ic_scm_notification).setLargeIcon(android.graphics.BitmapFactory.decodeResource(ctx.resources,R.drawable.scm_logo)).setColor(0xFFC6A344.toInt()).setContentTitle(if(kind in listOf("chat","support"))title else ScmTranslation.text(ctx,title)).setContentText(if(kind in listOf("chat","support"))text else ScmTranslation.text(ctx,text)).setContentIntent(pi).setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_EVENT).setStyle(NotificationCompat.BigTextStyle().bigText(if(kind in listOf("chat","support"))text else ScmTranslation.text(ctx,text))).setDeleteIntent(ScmLiveIcon.dismissalIntent(ctx,id.hashCode())).setAutoCancel(kind!="staff_receipt").setTimeoutAfter(timeoutMs).setVisibility(if(preview)NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(public).build();return try { NotificationManagerCompat.from(ctx).notify(id,id.hashCode(),n);ScmLiveIcon.refreshBadge(ctx);true } catch (_:SecurityException) { false }}
     suspend fun register(ctx:Context){
         val token=goldVault(ctx).read()?:return
-        if(FirebaseApp.getApps(ctx).isEmpty())return
+        if(!firebaseTransportAvailable(ctx))return
         val p=prefs(ctx)
         val push=withContext(Dispatchers.IO){Tasks.await(FirebaseMessaging.getInstance().token,15,TimeUnit.SECONDS)}
         if(goldVault(ctx).read()!=token)return
@@ -167,7 +171,7 @@ class GoldPushWorker(ctx:Context,params:WorkerParameters):CoroutineWorker(ctx,pa
         return try{
             val event=inputData.getString("event").orEmpty()
             // A manual widget refresh must not depend on the notifications endpoint.
-            if(event!="widget_refresh") GoldPush.sync(applicationContext,event,session)
+            if(event!="widget_refresh") { GoldPush.sync(applicationContext,event,session); GoldPush.enqueueRegistration(applicationContext) }
             if(ScmRoundWidget.hasWidgets(applicationContext) && goldVault(applicationContext).read()==session){
                 try {
                     val home=goldHttp("/home",session,connectMs=7000,readMs=15000).json()
