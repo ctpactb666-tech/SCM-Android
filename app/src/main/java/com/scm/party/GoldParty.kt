@@ -327,7 +327,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                         val next=result.getString("access_token");vault.rememberTrusted(ch.getLong("uid"));vault.save(next);token=next;verified=true
                     }else{
                         require(ch.str("purpose")=="enroll")
-                        deviceApproval=gold("/auth/security/request",data=json("request_id" to ch.str("request_id"),"public_key" to key,"signature" to signature))
+                        deviceApproval=gold("/auth/security/request",data=json("request_id" to ch.str("request_id"),"public_key" to key,"signature" to signature,"label" to (android.os.Build.MANUFACTURER+" "+android.os.Build.MODEL).trim().take(100)))
                     }
                     challenge=null;error="";break
                 }else if(r.str("status")=="approved"){
@@ -996,6 +996,7 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
         Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text("Новое устройство запрашивает доступ")
             Text(item.optString("device_label").ifBlank{"Новый телефон"})
+            Text("Название сообщено новым устройством и не подтверждает его подлинность.",style=MaterialTheme.typography.bodySmall)
             if(remaining>=0L)Text("Осталось: ${remaining/60}:${(remaining%60).toString().padStart(2,'0')}")
             if(code.isNotBlank())Text("Защитный код: $code",style=MaterialTheme.typography.titleLarge)
             Text("Подтверждайте только собственный вход. Никому не сообщайте код.")
