@@ -257,6 +257,19 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
         }
         "telegram_bindings"->if(role=="superadmin"){
             var bindings by remember(token){mutableStateOf<JSONObject?>(null)}
+            var bindingKind by remember(token){mutableStateOf("welcome")}
+            var bindingChat by remember(token){mutableStateOf("")}
+            var bindingTopic by remember(token){mutableStateOf("")}
+            var bindingPreview by remember(token){mutableStateOf<JSONObject?>(null)}
+            Text("Проверка новой привязки",style=MaterialTheme.typography.titleMedium)
+            listOf("welcome" to "Сбор №1","collection_two" to "Сбор №2","nickname" to "Ники и теги","broadcast" to "Рассылки","giveaway" to "Розыгрыши","plus_points" to "Е-баллы").forEach{(kind,label)->
+                ScmOutline({bindingKind=kind;bindingPreview=null},Modifier.fillMaxWidth(),!busy){Text((if(bindingKind==kind) "✓ " else "")+label)}
+            }
+            OutlinedTextField(bindingChat,{bindingChat=it.take(17);bindingPreview=null},label={Text("Полный ID группы (-100…)")},modifier=Modifier.fillMaxWidth())
+            OutlinedTextField(bindingTopic,{bindingTopic=it.take(10);bindingPreview=null},label={Text("ID топика")},modifier=Modifier.fillMaxWidth())
+            ScmOutline({val chat=bindingChat.toLongOrNull();val topic=bindingTopic.toIntOrNull();if(chat!=null&&topic!=null){scope.launch{task{bindingPreview=goldAction(token,"collections","telegram_binding_preview",json("kind" to bindingKind,"chat" to chat,"topic" to topic))}}}},Modifier.fillMaxWidth(),!busy&&(bindingChat.toLongOrNull()?:0L)<0L&&(bindingTopic.toIntOrNull()?:0)>0){Text("Проверить группу")}
+            bindingPreview?.let{p->Text("Группа: "+p.optString("title"));Text("Права бота проверены. Существование топика отдельно не подтверждено. Настройки не изменены.")}
+
             ScmSection("Группы и топики Telegram","Текущие привязки бота")
             ScmOutline({scope.launch{task{bindings=goldAction(token,"collections","telegram_bindings",JSONObject())}}},Modifier.fillMaxWidth(),!busy){Text("Обновить привязки")}
             bindings?.let{b->
