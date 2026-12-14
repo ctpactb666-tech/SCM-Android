@@ -39,24 +39,26 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     val snapshots=LocalReceiptSessionSnapshots.current
     val ctx=LocalContext.current;val scope=rememberCoroutineScope();var slot by remember(notice,initialSlot){mutableIntStateOf(notice?.slot?:initialSlot)};var section by remember(initialSection,notice){mutableStateOf(if(initialSection.isNotBlank()||notice==null)initialSection else "inbox")};var data by remember{mutableStateOf(if(initialSection in listOf("inbox","current_receipts","receipts","topup"))snapshots?.staff else null)};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var command by remember{mutableStateOf<StaffCommand?>(null)};var editor by remember{mutableStateOf<JSONObject?>(null)};var query by remember{mutableStateOf("")};var noRegistration by remember{mutableStateOf(false)};var page by remember{mutableIntStateOf(0)};var reason by remember{mutableStateOf("")};var chosenUser by remember{mutableStateOf<JSONObject?>(null)};var createRound by remember(initialSection){mutableStateOf(initialSection=="create")};var manualRound by remember{mutableStateOf<String?>(null)};var report by remember{mutableStateOf<Pair<String,GoldResponse>?>(null)}
     var exportSlot by remember(token){mutableStateOf<Int?>(null)}
-    val exportRoster=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri->
+    fun saveRoster(uri:android.net.Uri?,excel:Boolean){
         val selected=exportSlot
         exportSlot=null
         if(uri!=null&&selected!=null)scope.launch{
             try{
                 val fresh=goldAction(token,"collections","roster",json("slot" to selected))
+                val confirmed=fresh.rows("participants").filter{it.optBoolean("confirmed")}
                 val rows=org.json.JSONArray()
-                fresh.rows("participants").filter{it.optBoolean("confirmed")}.forEach{r->
-                    rows.put(json("nick" to r.str("nick"),"tag" to r.str("tag"),"role" to r.str("role"),"amount" to r.optInt("amount")))
-                }
-                val bytes=json("slot" to selected,"participants" to rows).toString(2).toByteArray(Charsets.UTF_8)
+                confirmed.forEach{r->rows.put(json("nick" to r.str("nick"),"tag" to r.str("tag"),"role" to r.str("role"),"amount" to r.optInt("amount")))}
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){
-                    ctx.contentResolver.openOutputStream(uri,"wt")?.use{it.write(bytes)}?:kotlin.error("Не удалось открыть файл")
+                    ctx.contentResolver.openOutputStream(uri,"wt")?.use{out->
+                        if(excel)writeRosterWorkbook(out,confirmed) else out.write(json("slot" to selected,"participants" to rows).toString(2).toByteArray(Charsets.UTF_8))
+                    }?:kotlin.error("Не удалось открыть файл")
                 }
                 error=""
             }catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}
         }
     }
+    val exportRoster=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){saveRoster(it,false)}
+    val exportExcel=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")){saveRoster(it,true)}
     var roundInfo by remember(token,slot){mutableStateOf<JSONObject?>(null)}
     var rosterProfile by remember(token,slot){mutableStateOf<JSONObject?>(null)}
     fun base()=json("slot" to slot)
@@ -222,7 +224,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
         }
         "shortlists"->GoldShortlists(token,role,actorId)
         "staff_settings"->{ScmSection("Настройки рабочей панели");GoldOverlayPermission(actorId)}
-        "roster"->{ScmOutline({exportSlot=slot;exportRoster.launch("SCM-round-$slot.json")},Modifier.fillMaxWidth(),!busy&&data!=null&&exportSlot==null){Text("Экспорт подтверждённых участников (JSON)")};roundInfo?.let{info->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){GoldRoundSummary(info);GoldRoundTerms(info)}}};data?.let{d->val round=d.optJSONArray("rounds")?.optString(slot-1).orEmpty();val target=d.optJSONArray("rounds")?.optString(2-slot).orEmpty();d.rows("participants").forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp)){ScmParticipant(r.str("nick"),r.str("tag"),r.str("role"),r.str("source"),staffRole=r.str("staff_role"));Text(r.str("status"));if(r.str("role")!="guest")Text((if(r.str("role")=="donat")"Билетов: " else "Алмазов: ")+r.optInt("amount"));ScmOutline({rosterProfile=r},Modifier.fillMaxWidth()){Text(scmTr("Открыть профиль"))};val p=base().put("round",round).put("uid",r.optLong("user_id")).put("role",r.str("role")).put("amount",r.optInt("amount")).put("status",r.str("raw_status")).put("confirm",true);GoldRosterActions(!busy,target.isNotBlank(),{command=StaffCommand("collections","remove",p,"Удалить участника с положенным возвратом?")},{command=StaffCommand("collections","move",JSONObject(p.toString()).put("target_round",target),"Перенести в сбор №${3-slot}?")})}}};if(slot==1&&!d.optBoolean("open"))ScmOutline({createRound=true},Modifier.fillMaxWidth(),!busy){Text(scmTr("Открыть сбор №1"))};if(slot==2&&!d.optBoolean("open"))ScmOutline({createRound=true},Modifier.fillMaxWidth(),!busy){Text(scmTr("Подготовить сбор №2"))};if(slot==2&&!d.optBoolean("open"))ScmOutline({scope.launch{task{val q=goldAction(token,"collections","open_preview",base());command=StaffCommand("collections","open_round",base().put("revision",q.str("revision")).put("confirm",true),"Открыть подготовленный сбор №2? ${q.str("time")}")}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Открыть подготовленный сбор №2"))};if(round.isNotBlank()&&d.optBoolean("open")){ScmButton({manualRound=round},Modifier.fillMaxWidth(),!busy){Text(scmTr("Добавить участника"))};ScmOutline({command=StaffCommand("collections","random_draw",base().put("round",round).put("confirm",true),"Запустить рандомайзер?")},Modifier.fillMaxWidth(),!busy){Text(scmTr("Рандомайзер"))};if(d.optBoolean("test_mode")){ScmBanner("Тестовый сбор · предварительная запись");ScmButton({command=StaffCommand("collections","test_to_real",base().put("round",round).put("confirm",true),"Перевести сбор №$slot в реальный и запросить чеки?")},Modifier.fillMaxWidth(),!busy){Text("Перевести в реальный сбор")}};for((a,label) in if(d.optBoolean("test_mode"))listOf("cancel_round" to "Отменить тестовый сбор") else listOf("cancel_round" to "Отменить сбор с возвратами","finish_round" to "Завершить сбор"))ScmOutline({reason="";command=StaffCommand("collections",a,base().put("round",round).put("confirm",true).put("manual_refunds_ack",true),label)},Modifier.fillMaxWidth(),!busy){Text(label)}}}}
+        "roster"->{ScmOutline({exportSlot=slot;exportRoster.launch("SCM-round-$slot.json")},Modifier.fillMaxWidth(),!busy&&data!=null&&exportSlot==null){Text("Экспорт подтверждённых участников (JSON)")};ScmOutline({exportSlot=slot;exportExcel.launch("SCM-round-$slot.xlsx")},Modifier.fillMaxWidth(),!busy&&data!=null&&exportSlot==null){Text("Экспорт подтверждённых участников (Excel)")};roundInfo?.let{info->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){GoldRoundSummary(info);GoldRoundTerms(info)}}};data?.let{d->val round=d.optJSONArray("rounds")?.optString(slot-1).orEmpty();val target=d.optJSONArray("rounds")?.optString(2-slot).orEmpty();d.rows("participants").forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp)){ScmParticipant(r.str("nick"),r.str("tag"),r.str("role"),r.str("source"),staffRole=r.str("staff_role"));Text(r.str("status"));if(r.str("role")!="guest")Text((if(r.str("role")=="donat")"Билетов: " else "Алмазов: ")+r.optInt("amount"));ScmOutline({rosterProfile=r},Modifier.fillMaxWidth()){Text(scmTr("Открыть профиль"))};val p=base().put("round",round).put("uid",r.optLong("user_id")).put("role",r.str("role")).put("amount",r.optInt("amount")).put("status",r.str("raw_status")).put("confirm",true);GoldRosterActions(!busy,target.isNotBlank(),{command=StaffCommand("collections","remove",p,"Удалить участника с положенным возвратом?")},{command=StaffCommand("collections","move",JSONObject(p.toString()).put("target_round",target),"Перенести в сбор №${3-slot}?")})}}};if(slot==1&&!d.optBoolean("open"))ScmOutline({createRound=true},Modifier.fillMaxWidth(),!busy){Text(scmTr("Открыть сбор №1"))};if(slot==2&&!d.optBoolean("open"))ScmOutline({createRound=true},Modifier.fillMaxWidth(),!busy){Text(scmTr("Подготовить сбор №2"))};if(slot==2&&!d.optBoolean("open"))ScmOutline({scope.launch{task{val q=goldAction(token,"collections","open_preview",base());command=StaffCommand("collections","open_round",base().put("revision",q.str("revision")).put("confirm",true),"Открыть подготовленный сбор №2? ${q.str("time")}")}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Открыть подготовленный сбор №2"))};if(round.isNotBlank()&&d.optBoolean("open")){ScmButton({manualRound=round},Modifier.fillMaxWidth(),!busy){Text(scmTr("Добавить участника"))};ScmOutline({command=StaffCommand("collections","random_draw",base().put("round",round).put("confirm",true),"Запустить рандомайзер?")},Modifier.fillMaxWidth(),!busy){Text(scmTr("Рандомайзер"))};if(d.optBoolean("test_mode")){ScmBanner("Тестовый сбор · предварительная запись");ScmButton({command=StaffCommand("collections","test_to_real",base().put("round",round).put("confirm",true),"Перевести сбор №$slot в реальный и запросить чеки?")},Modifier.fillMaxWidth(),!busy){Text("Перевести в реальный сбор")}};for((a,label) in if(d.optBoolean("test_mode"))listOf("cancel_round" to "Отменить тестовый сбор") else listOf("cancel_round" to "Отменить сбор с возвратами","finish_round" to "Завершить сбор"))ScmOutline({reason="";command=StaffCommand("collections",a,base().put("round",round).put("confirm",true).put("manual_refunds_ack",true),label)},Modifier.fillMaxWidth(),!busy){Text(label)}}}}
 
         "settings"->{data?.let{d->val v=d.optJSONObject("values")?:JSONObject();listOf("max_donat" to "Места дилеров","max_ruby" to "Места спонсоров","max_guest" to "Места гостей","max_tickets" to "Всего билетов","min_tickets" to "Минимум билетов","min_ruby" to "Минимум алмазов","price_per_ticket" to "Цена билета").forEach{(k,label)->ScmActionTile(label,v.optInt(k).toString(),R.drawable.ic_scm_calendar,!busy){editor=json("type" to "threshold","code" to k,"label" to label,"previous" to v.optInt(k),"round" to d.str("round"))}};d.optJSONObject("guest_config")?.let{g->ScmActionTile("Режим гостей",g.str("mode"),R.drawable.ic_scm_guests,!busy){editor=json("type" to "guest","previous" to g,"round" to d.str("round"))}}}}
         "live"->{data?.let{d->
@@ -391,4 +393,44 @@ internal fun staffParentSection(section:String,role:String?):String=when{
     section in listOf("receipts","current_receipts","topup","inbox")->"proofs"
     role=="superadmin"&&section in listOf("discipline","artwork","releases","audit","archive","security","staff_directory","recovery_admin","app_review_admin" )->"super"
     else->""
+}
+
+private fun rosterXml(value:String):String=buildString{
+    value.codePoints().forEach{cp->
+        when(cp){
+            38->append("&amp;")
+            60->append("&lt;")
+            62->append("&gt;")
+            else->if(cp==9||cp==10||cp==13||cp in 32..0xD7FF||cp in 0xE000..0xFFFD||cp in 0x10000..0x10FFFF)appendCodePoint(cp)
+        }
+    }
+}
+
+internal fun writeRosterWorkbook(out:java.io.OutputStream,rows:List<JSONObject>){
+    val ns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    val rel="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    java.util.zip.ZipOutputStream(out).use{zip->
+        fun part(name:String,xml:String){
+            zip.putNextEntry(java.util.zip.ZipEntry(name))
+            zip.write(("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"+xml).toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+        }
+        part("[Content_Types].xml","""<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>""")
+        part("_rels/.rels","""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="$rel/officeDocument" Target="xl/workbook.xml"/></Relationships>""")
+        part("xl/workbook.xml","""<workbook xmlns="$ns" xmlns:r="$rel"><sheets><sheet name="SCM" sheetId="1" r:id="rId1"/></sheets></workbook>""")
+        part("xl/_rels/workbook.xml.rels","""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="$rel/worksheet" Target="worksheets/sheet1.xml"/></Relationships>""")
+        val sheet=buildString{
+            append("""<worksheet xmlns="$ns"><sheetData>""")
+            fun row(index:Int,values:List<String>,amount:Int?=null){
+                append("<row r=\"$index\">")
+                values.forEachIndexed{i,v->append("""<c r="${'A'+i}$index" t="inlineStr"><is><t xml:space="preserve">${rosterXml(v)}</t></is></c>""")}
+                if(amount!=null)append("""<c r="D$index"><v>$amount</v></c>""")
+                append("</row>")
+            }
+            row(1,listOf("Ник","Тег","Роль","Количество"))
+            rows.forEachIndexed{i,r->row(i+2,listOf(r.str("nick"),r.str("tag"),r.str("role")),r.optInt("amount"))}
+            append("</sheetData></worksheet>")
+        }
+        part("xl/worksheets/sheet1.xml",sheet)
+    }
 }
