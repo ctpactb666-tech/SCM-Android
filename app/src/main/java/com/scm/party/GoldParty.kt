@@ -956,6 +956,8 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
     var hidden by remember(token){mutableStateOf("")}
     var code by remember(token){mutableStateOf("")}
     var until by remember(token){mutableLongStateOf(0L)}
+    var deadline by remember(token){mutableLongStateOf(0L)}
+    var remaining by remember(token){mutableLongStateOf(-1L)}
     var busy by remember(token){mutableStateOf(false)}
     var error by remember(token){mutableStateOf("")}
     val scope=rememberCoroutineScope()
@@ -968,6 +970,7 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
                 val rows=if(trusted)gold("/auth/security/pending",token).optJSONArray("requests") else null
                 val next=(0 until (rows?.length()?:0)).mapNotNull{rows?.optJSONObject(it)}.firstOrNull{!it.optBoolean("code_issued")||it.str("request_id")==request?.str("request_id")}
                 if(next?.str("request_id")!=request?.str("request_id")){code="";error="";until=0L}
+                deadline=next?.takeIf{it.has("expires_in")}?.let{android.os.SystemClock.elapsedRealtime()+it.optLong("expires_in").coerceIn(0L,300L)*1000L}?:0L
                 request=next
             }catch(e:CancellationException){throw e}catch(_:Exception){request=null;code="";until=0L}
             delay(10000)
@@ -976,6 +979,16 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
     val item=request?:return
     val rid=item.str("request_id")
     if(rid.isBlank()||rid==hidden)return
+    LaunchedEffect(rid,deadline){
+        remaining=-1L
+        if(deadline>0L){
+            while(true){
+                remaining=((deadline-android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)+999L)/1000L
+                if(remaining==0L){code="";hidden=rid;break}
+                delay(250L)
+            }
+        }
+    }
     LaunchedEffect(rid,until){
         if(until>0){delay((until-android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L));code="";hidden=rid}
     }
@@ -983,6 +996,7 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
         Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text("Новое устройство запрашивает доступ")
             Text(item.optString("device_label").ifBlank{"Новый телефон"})
+            if(remaining>=0L)Text("Осталось: ${remaining/60}:${(remaining%60).toString().padStart(2,'0')}")
             if(code.isNotBlank())Text("Защитный код: $code",style=MaterialTheme.typography.titleLarge)
             Text("Подтверждайте только собственный вход. Никому не сообщайте код.")
             if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
@@ -999,7 +1013,7 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
                     if(request?.str("request_id")==rid){code=result.str("code");until=android.os.SystemClock.elapsedRealtime()+result.optLong("expires_in").coerceIn(0L,300L)*1000L}
                 }catch(e:CancellationException){throw e}catch(e:Exception){error=passwordError(e)}finally{busy=false}
             }
-        },enabled=!busy){Text("Добавить устройство")}
+        },enabled=!busy&&remaining!=0L){Text("Добавить устройство")}
     },dismissButton={
         Column{
             TextButton(onClick={
