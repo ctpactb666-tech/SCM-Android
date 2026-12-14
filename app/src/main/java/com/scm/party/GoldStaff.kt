@@ -224,6 +224,20 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
                 )
             }}
         }
+        "telegram_bindings"->if(role=="superadmin"){
+            var bindings by remember(token){mutableStateOf<JSONObject?>(null)}
+            ScmSection("Группы и топики Telegram","Текущие привязки бота")
+            ScmOutline({scope.launch{task{bindings=goldAction(token,"collections","telegram_bindings",JSONObject())}}},Modifier.fillMaxWidth(),!busy){Text("Обновить привязки")}
+            bindings?.let{b->
+                Text("Группа подписки: "+b.optString("subscription_chat","—"))
+                listOf("primary" to "Сбор №1","secondary" to "Сбор №2","broadcast" to "Рассылки").forEach{(key,label)->
+                    val item=b.optJSONObject(key)
+                    Text(label,style=MaterialTheme.typography.titleMedium)
+                    Text("Группа: "+(item?.optString("chat","—")?:"—"))
+                    Text("Топик: "+(item?.optString("topic","—")?:"—"))
+                }
+            }
+        }
         "bank_reports"->if(role=="superadmin"){
             var from by remember{mutableStateOf(java.time.LocalDate.now().minusDays(7).toString())}
             var to by remember{mutableStateOf(java.time.LocalDate.now().toString())}
@@ -396,6 +410,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             ScmTileSpec("Проверка приложений","Заявки на проверку устройства",R.drawable.ic_scm_lock){open("app_review_admin")},
             ScmTileSpec("Архив чеков","Документы",R.drawable.ic_scm_folder){open("archive")},
             ScmTileSpec("Архив сборов","Снимки и PDF",R.drawable.ic_scm_folder){open("round_reports")},
+            ScmTileSpec("Группы и топики","Привязки Telegram",R.drawable.ic_scm_folder){open("telegram_bindings")},
             ScmTileSpec("Банковские отчёты","PDF и ZIP",R.drawable.ic_scm_folder){open("bank_reports")},
             ScmTileSpec("Дисциплина","Выговоры",R.drawable.ic_scm_warning){open("discipline")},
             ScmTileSpec("Оформление сборов","Фото и видео",R.drawable.ic_scm_palette){open("artwork")},
@@ -426,7 +441,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
 internal fun staffParentSection(section:String,role:String?):String=when{
     section in listOf("roster","settings","live","shortlists")->"rounds"
     section in listOf("receipts","current_receipts","topup","inbox")->"proofs"
-    role=="superadmin"&&section in listOf("discipline","artwork","releases","audit","archive","security","staff_directory","recovery_admin","app_review_admin","round_reports","bank_reports" )->"super"
+    role=="superadmin"&&section in listOf("discipline","artwork","releases","audit","archive","security","staff_directory","recovery_admin","app_review_admin","round_reports","bank_reports","telegram_bindings" )->"super"
     else->""
 }
 
