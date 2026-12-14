@@ -224,6 +224,12 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
                 )
             }}
         }
+        "activity_summary"->if(role=="superadmin"){
+            var summary by remember(token){mutableStateOf("")}
+            ScmSection("Активность участников","Ежедневные отметки «Я здесь»")
+            ScmOutline({scope.launch{task{summary=goldAction(token,"collections","activity_summary",JSONObject()).optString("summary")}}},Modifier.fillMaxWidth(),!busy){Text("Обновить статистику")}
+            if(summary.isNotBlank()) Text(summary)
+        }
         "telegram_bindings"->if(role=="superadmin"){
             var bindings by remember(token){mutableStateOf<JSONObject?>(null)}
             ScmSection("Группы и топики Telegram","Текущие привязки бота")
@@ -410,6 +416,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             ScmTileSpec("Проверка приложений","Заявки на проверку устройства",R.drawable.ic_scm_lock){open("app_review_admin")},
             ScmTileSpec("Архив чеков","Документы",R.drawable.ic_scm_folder){open("archive")},
             ScmTileSpec("Архив сборов","Снимки и PDF",R.drawable.ic_scm_folder){open("round_reports")},
+            ScmTileSpec("Активность участников","Ежедневные отметки",R.drawable.ic_scm_folder){open("activity_summary")},
             ScmTileSpec("Группы и топики","Привязки Telegram",R.drawable.ic_scm_folder){open("telegram_bindings")},
             ScmTileSpec("Банковские отчёты","PDF и ZIP",R.drawable.ic_scm_folder){open("bank_reports")},
             ScmTileSpec("Дисциплина","Выговоры",R.drawable.ic_scm_warning){open("discipline")},
@@ -441,7 +448,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
 internal fun staffParentSection(section:String,role:String?):String=when{
     section in listOf("roster","settings","live","shortlists")->"rounds"
     section in listOf("receipts","current_receipts","topup","inbox")->"proofs"
-    role=="superadmin"&&section in listOf("discipline","artwork","releases","audit","archive","security","staff_directory","recovery_admin","app_review_admin","round_reports","bank_reports","telegram_bindings" )->"super"
+    role=="superadmin"&&section in listOf("discipline","artwork","releases","audit","archive","security","staff_directory","recovery_admin","app_review_admin","round_reports","bank_reports","telegram_bindings","activity_summary" )->"super"
     else->""
 }
 
