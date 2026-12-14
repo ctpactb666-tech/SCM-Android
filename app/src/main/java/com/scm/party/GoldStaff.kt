@@ -230,7 +230,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             ScmOutline({scope.launch{task{bindings=goldAction(token,"collections","telegram_bindings",JSONObject())}}},Modifier.fillMaxWidth(),!busy){Text("Обновить привязки")}
             bindings?.let{b->
                 Text("Группа подписки: "+b.optString("subscription_chat","—"))
-                listOf("primary" to "Сбор №1","secondary" to "Сбор №2","broadcast" to "Рассылки").forEach{(key,label)->
+                listOf("primary" to "Сбор №1","secondary" to "Сбор №2","broadcast" to "Рассылки","nickname" to "Ники и теги","giveaway" to "Розыгрыши","points" to "Е-баллы").forEach{(key,label)->
                     val item=b.optJSONObject(key)
                     Text(label,style=MaterialTheme.typography.titleMedium)
                     Text("Группа: "+(item?.optString("chat","—")?:"—"))
