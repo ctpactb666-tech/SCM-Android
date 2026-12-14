@@ -271,6 +271,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
                 Text(scmTr("Анонс"),color=GoldLight,style=MaterialTheme.typography.titleSmall)
                 Text(d.str("announcement").ifBlank{"Не настроен"},style=MaterialTheme.typography.bodyMedium)
                 ScmOutline({editor=JSONObject(d.toString()).put("type","announcement")},Modifier.fillMaxWidth(),!busy&&d.optBoolean("can_edit_announcement",true)){Text(scmTr("Изменить время и анонс"))}
+                ScmOutline({command=StaffCommand("collections","live_republish",json("slot" to slot,"round" to d.str("round"),"revision" to d.str("revision"),"confirm" to true),"Повторно опубликовать анонс сбора №$slot в Telegram?")},Modifier.fillMaxWidth(),!busy&&d.optBoolean("can_edit_announcement")&&d.str("round").isNotBlank()){Text(scmTr("Повторить анонс в Telegram"))}
             }}
             ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
                 Text(scmTr("Реквизиты"),color=GoldLight,style=MaterialTheme.typography.titleSmall)
