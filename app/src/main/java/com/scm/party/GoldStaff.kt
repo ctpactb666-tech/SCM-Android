@@ -263,7 +263,18 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
                 ScmOutline({mode=key;preview=null},Modifier.fillMaxWidth(),!busy){Text((if(mode==key) "✓ " else "")+label)}
             }
             ScmOutline({scope.launch{task{preview=goldAction(token,"collections","broadcast_preview",json("mode" to mode))}}},Modifier.fillMaxWidth(),!busy){Text("Проверить аудиторию")}
-            preview?.let{p->Text("Получателей в личных сообщениях: "+p.optInt("recipients"));Text(if(p.optString("mode")=="normal") "Дополнительно: основная группа и топик рассылок" else "Дополнительно: топик «Ники и теги»");Text("Сообщения не отправлены.")}
+            var body by remember(token){mutableStateOf("")}
+            var sending by remember(token){mutableStateOf(false)}
+            var delivery by remember(token){mutableStateOf<JSONObject?>(null)}
+            OutlinedTextField(body,{body=it.take(3000);delivery=null},label={Text("Текст рассылки")},modifier=Modifier.fillMaxWidth())
+            preview?.let{p->
+                Text("Получателей в личных сообщениях: "+p.optInt("recipients"))
+                Text(if(p.optString("mode")=="normal") "Дополнительно: основная группа и топик рассылок" else "Дополнительно: топик «Ники и теги»")
+                if(p.optInt("recipients")>200) Text("Для большой рассылки используйте Telegram-бота.")
+                ScmOutline({sending=true},Modifier.fillMaxWidth(),!busy&&body.isNotBlank()&&p.optInt("recipients")<=200&&delivery==null){Text("Отправить рассылку")}
+                if(sending) ScmDialog(onDismissRequest={sending=false},title={Text("Подтвердить рассылку?")},text={Text(body)},confirmButton={ScmButton(onClick={sending=false;val request=json("mode" to p.optString("mode"),"text" to body,"recipients" to p.optInt("recipients"),"confirm" to true);preview=null;scope.launch{task{delivery=goldAction(token,"collections","broadcast_send",request)}}},enabled=!busy){Text("Отправить")}},dismissButton={TextButton(onClick={sending=false}){Text("Отмена")}})
+            }
+            delivery?.let{r->Text("Доставлено в личку: "+r.optInt("sent")+" из "+r.optInt("total"));r.rows("destinations").forEach{d->Text("Группа "+d.optLong("chat")+" / "+d.optInt("topic")+": "+if(d.optBoolean("sent")) "доставлено" else "ошибка")}}
         }
         "invite_by_id"->if(role=="superadmin"){
             var target by remember(token){mutableStateOf("")}
