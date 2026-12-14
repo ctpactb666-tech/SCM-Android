@@ -225,10 +225,14 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             }}
         }
         "activity_summary"->if(role=="superadmin"){
-            var summary by remember(token){mutableStateOf("")}
+            var activity by remember(token){mutableStateOf<JSONObject?>(null)}
             ScmSection("Активность участников","Ежедневные отметки «Я здесь»")
-            ScmOutline({scope.launch{task{summary=goldAction(token,"collections","activity_summary",JSONObject()).optString("summary")}}},Modifier.fillMaxWidth(),!busy){Text("Обновить статистику")}
-            if(summary.isNotBlank()) Text(summary)
+            ScmOutline({scope.launch{task{activity=goldAction(token,"collections","activity_summary",JSONObject())}}},Modifier.fillMaxWidth(),!busy){Text("Обновить статистику")}
+            activity?.let{d->
+                if(d.has("activity_enabled")) Text("Модуль активности: "+if(d.optBoolean("activity_enabled")) "включён" else "выключен")
+                if(d.has("gate_enabled")) Text("Барьер: "+if(d.optBoolean("gate_enabled")) "включён" else "выключен")
+                Text(d.optString("summary"))
+            }
             var checkins by remember(token){mutableStateOf<JSONObject?>(null)}
             fun loadCheckins(page:Int){scope.launch{task{checkins=goldAction(token,"collections","activity_checkins",json("page" to page))}}}
             ScmOutline({loadCheckins(0)},Modifier.fillMaxWidth(),!busy){Text("Список отметившихся сегодня")}
