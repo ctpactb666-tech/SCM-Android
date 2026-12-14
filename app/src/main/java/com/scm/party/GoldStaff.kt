@@ -337,6 +337,13 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
                 }
             }
         }
+        "combined_backup"->if(role=="superadmin"){
+            var confirmBackup by remember(token){mutableStateOf(false)}
+            Text("Единый архив SCM Bot + Clicker",style=MaterialTheme.typography.titleMedium)
+            Text("Архив содержит конфиденциальные данные. Храните его приватно. Снимки двух баз не являются единым атомарным снимком.")
+            ScmOutline({confirmBackup=true},Modifier.fillMaxWidth(),!busy){Text("Создать ZIP")}
+            if(confirmBackup)ScmDialog(onDismissRequest={confirmBackup=false},title={Text("Создать резервную копию?")},text={Text("Данные сервера не изменяются.")},confirmButton={ScmButton(onClick={confirmBackup=false;scope.launch{task{report="SCM Bot + Clicker ZIP" to goldHttp("/reports/combined_backup",token,json("confirm" to true),max=48_000_000,readMs=120000)}}},enabled=!busy){Text("Создать")}},dismissButton={TextButton(onClick={confirmBackup=false}){Text("Отмена")}})
+        }
         "bank_reports"->if(role=="superadmin"){
             var from by remember{mutableStateOf(java.time.LocalDate.now().minusDays(7).toString())}
             var to by remember{mutableStateOf(java.time.LocalDate.now().toString())}
@@ -514,6 +521,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             ScmTileSpec("Приглашение по ID","Одноразовая ссылка",R.drawable.ic_scm_folder){open("invite_by_id")},
             ScmTileSpec("Группы и топики","Привязки Telegram",R.drawable.ic_scm_folder){open("telegram_bindings")},
             ScmTileSpec("Банковские отчёты","PDF и ZIP",R.drawable.ic_scm_folder){open("bank_reports")},
+            ScmTileSpec("Резервная копия SCM + Clicker","PDF и ZIP",R.drawable.ic_scm_folder){open("combined_backup")},
             ScmTileSpec("Дисциплина","Выговоры",R.drawable.ic_scm_warning){open("discipline")},
             ScmTileSpec("Оформление сборов","Фото и видео",R.drawable.ic_scm_palette){open("artwork")},
             ScmTileSpec("Релизы приложения","Закрытые APK",R.drawable.ic_scm_download){open("releases")},
