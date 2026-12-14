@@ -81,7 +81,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     var cardPreview by remember(token,section,slot){mutableStateOf<ReceiptBytes?>(null)}
     val thumbnailCache=remember(token,role){object:android.util.LruCache<String,android.graphics.Bitmap>(8*1024*1024){override fun sizeOf(key:String,value:android.graphics.Bitmap)=value.allocationByteCount.coerceAtLeast(1)}}
     DisposableEffect(thumbnailCache){onDispose{thumbnailCache.evictAll()}}
-    suspend fun load(background:Boolean=false){val epoch=refreshGeneration;val selectedSection=section;val selectedSlot=slot;val fetched=when(section){"inbox","current_receipts","receipts","topup"->loadApplications();"roster"->goldAction(token,"collections","roster",base());"settings"->goldAction(token,"collections","settings",base());"live"->goldAction(token,"collections","live_settings",base());"staff_directory"->if(role=="superadmin")goldAction(token,"collections","staff_list",JSONObject()) else null;"scm_stats"->goldAction(token,"collections","scm_stats");"users","security"->goldAction(token,"collections","users",json("section" to if(noRegistration)"no_registration" else "telegram","page" to page).apply{if(query.isNotBlank())put("query",query.trim())});"archive"->goldAction(token,"receipts","archive");"discipline"->goldAction(token,"receipts","discipline");"audit"->goldAction(token,"collections","audit");"reports"->null;else->null};if(epoch!=refreshGeneration||selectedSection!=section||selectedSlot!=slot||(background&&busy))return;if(fetched?.toString()!=data?.toString())data=fetched;if(section in listOf("inbox","current_receipts","receipts","topup"))receiptReady=true;if(selectedSection=="roster"){
+    suspend fun load(background:Boolean=false){val epoch=refreshGeneration;val selectedSection=section;val selectedSlot=slot;val fetched=when(section){"inbox","current_receipts","receipts","topup"->loadApplications();"roster"->goldAction(token,"collections","roster",base());"settings"->goldAction(token,"collections","settings",base());"live"->goldAction(token,"collections","live_settings",base());"staff_directory"->if(role=="superadmin")goldAction(token,"collections","staff_list",JSONObject()) else null;"users","security"->goldAction(token,"collections","users",json("section" to if(noRegistration)"no_registration" else "telegram","page" to page).apply{if(query.isNotBlank())put("query",query.trim())});"archive"->goldAction(token,"receipts","archive");"discipline"->goldAction(token,"receipts","discipline");"audit"->goldAction(token,"collections","audit");else->null};if(epoch!=refreshGeneration||selectedSection!=section||selectedSlot!=slot||(background&&busy))return;if(fetched?.toString()!=data?.toString())data=fetched;if(section in listOf("inbox","current_receipts","receipts","topup"))receiptReady=true;if(selectedSection=="roster"){
             val info=try{goldAction(token,"collections","round_details",json("slot" to selectedSlot))}catch(e:ApiError){if(!e.isMissingApi())throw e;null}
             if(epoch==refreshGeneration&&selectedSection==section&&selectedSlot==slot&&(!background||!busy))roundInfo=info
         }}
@@ -142,7 +142,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     }else{
         val parent=staffParentSection(section,role)
         ScmOutline({if(collectionOnly){if(section in listOf("receipts","topup")||notice!=null)open("inbox") else back()}else open(parent)},Modifier.fillMaxWidth()){ScmGlyph(R.drawable.ic_scm_back);Spacer(Modifier.width(6.dp));Text(scmTr(if(collectionOnly&&(section in listOf("receipts","topup")||notice!=null))"Назад к заявкам" else "Назад в раздел"))}
-        if((!collectionOnly||notice==null)&&section in listOf("roster","settings","live","receipts","current_receipts","reports"))ScmTabStrip(listOf("Сбор №1","Сбор №2"),slot-1,!busy){slot=it+1}
+        if((!collectionOnly||notice==null)&&section in listOf("roster","settings","live","receipts","current_receipts"))ScmTabStrip(listOf("Сбор №1","Сбор №2"),slot-1,!busy){slot=it+1}
         if(section !in listOf("artwork","releases","shortlists","staff_settings","guest_stats","points","recovery_admin","app_review_admin"))ScmOutline({scope.launch{task{snapshots?.invalidate();load()}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Обновить"))}
     }
     Column(Modifier.fillMaxWidth().then(scmReveal(section,6f)),verticalArrangement=Arrangement.spacedBy(9.dp)){
@@ -229,29 +229,14 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             }}
         }}
         "users","security"->{OutlinedTextField(query,{query=it.take(80)},label={Text(scmTr("Ник / тег / ID"))},modifier=Modifier.fillMaxWidth());ScmSettingSwitch("Без регистрации","Внешние профили",noRegistration){noRegistration=it;page=0};ScmButton({page=0;scope.launch{task{load()}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Найти"))};data?.rows("rows")?.forEach{u->ScmActionTile(u.str("nick").ifBlank{u.str("name")},"${u.str("tag")} · ${staffRoleLabel(u.str("role"))}${if(u.optBoolean("blocked"))" · Заблокирован" else ""}",R.drawable.ic_scm_profile){chosenUser=u;reason=""}};Row{TextButton(enabled=page>0&&!busy,onClick={page--}){Text(scmTr("Назад"))};TextButton(enabled=page+1<(data?.optInt("pages")?:0)&&!busy,onClick={page++}){Text(scmTr("Далее"))}}}
-        "scm_stats"->{ScmSection("Статистика SCM Party","Показатели сбора №1, как в SCM Bot");data?.let{d->
-            if(!d.optBoolean("collection_open"))ScmBanner("Сбор №1 закрыт. Сумма и регистрации текущего сбора обнулены.")
-            ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-                Text("Всего участников: ${d.optInt("participants")}")
-                Text("Дилеры: ${d.optInt("dealers")} / ${d.optInt("max_dealers")}")
-                Text("Спонсоры: ${d.optInt("sponsors")} / ${d.optInt("max_sponsors")}")
-                Text("Гости: ${d.optInt("guests")}")
-                Text("Билетов: ${d.optInt("tickets")}")
-                Text("Алмазов: ${d.optInt("diamonds")}")
-                Text("Собрано: ${d.optLong("revenue")} ₽")
-                Text("Регистраций: ${d.optLong("registrations")}")
-            }}
-        }}
         "staff_directory"->{if(role=="superadmin"){ScmSection("Состав администрации");data?.let{d->Text("Суперадминистраторов: ${d.optJSONArray("superadmins")?.length()?:0} · Администраторов: ${d.optJSONArray("moderators")?.length()?:0}");for(key in listOf("superadmins","moderators")){ScmSection(if(key=="superadmins")"Суперадминистраторы" else "Администраторы");val ids=d.optJSONArray(key);for(i in 0 until (ids?.length()?:0)){val uid=ids!!.optLong(i);ScmCopyText(uid.toString(),"Telegram ID");ScmOutline({query=uid.toString();noRegistration=false;open("security")},Modifier.fillMaxWidth(),!busy){Text(scmTr("Открыть профиль")+" · "+uid)}}}};ScmOutline({open("security")},Modifier.fillMaxWidth()){Text(scmTr("Назначения и блокировки"))}}}
         "points"->{if(isStaffRole(role))GoldPointsList(token)}
-        "guest_stats"->{if(role=="superadmin")GoldGuestStats(token)}
         "recovery_admin"->{if(role=="superadmin")GoldRecoveryAdmin(token)}
         "app_review_admin"->{if(role=="superadmin")GoldAppReviewAdmin(token)}
         "artwork"->{if(role=="superadmin")GoldArtworkAdmin(token,artworkSelection,onArtworkConsumed,pickArtwork)}
         "archive"->{data?.rows("receipts")?.forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp)){GoldReceiptSummary(r,r.optInt("slot"),true);if(!r.optBoolean("has_receipt"))Text(scmTr("Файл чека не сохранён"),style=MaterialTheme.typography.bodySmall);if(r.optBoolean("has_receipt"))ScmOutline({scope.launch{task{val res=goldHttp("/receipts/archive_media",token,json("id" to r.optLong("id")),max=20*1024*1024);report="Архивный чек" to res}}},enabled=!busy){Text(scmTr("Открыть чек"))}}}}}
         "discipline"->{data?.rows("approvals")?.forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp)){Text(scmTr("Одобрение №")+"${r.optLong("id")} · администратор ${r.optLong("admin")}");Text(scmTr("Уровень: ")+"${r.optInt("level")}");ScmOutline({command=StaffCommand("receipts","warn",json("approval_id" to r.optLong("id"),"confirm" to true),"Вынести выговор? Третье взыскание снимает должность и аннулирует Е.")},enabled=!busy){Text(scmTr("Выговор"))}}}}}
         "audit"->{data?.rows("audit")?.forEach{r->Text("${r.str("action")} · Сбор №${r.optInt("slot")} · ${r.optLong("actor")}");HorizontalDivider()}}
-        "reports"->{OutlinedTextField(from,{from=it},label={Text(scmTr("С даты (ГГГГ-ММ-ДД)"))});OutlinedTextField(to,{to=it},label={Text(scmTr("По дату (ГГГГ-ММ-ДД)"))});ScmButton({scope.launch{task{report="Реестр сборов" to goldHttp("/reports/round_archive_pdf",token,base().put("from",from).put("to",to),max=50*1024*1024)}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("PDF реестр сбора №")+"$slot")};ScmOutline({scope.launch{task{data=goldAction(token,"reports","round_snapshots",base().put("from",from).put("to",to))}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Снимки сборов"))};data?.rows("rows")?.forEach{r->ScmOutline({scope.launch{task{report="Снимок сбора" to goldHttp("/reports/round_snapshot_pdf",token,base().put("backup_id",r.optLong("id")),max=50*1024*1024)}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Снимок №")+"${r.optLong("id")}")}};ScmOutline({scope.launch{task{report="Отчёт для банка" to goldHttp("/reports/bank_period",token,json("from" to from,"to" to to),max=100*1024*1024)}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Отдельный отчёт для банка"))}}
         "releases"->GoldUpdatePanel(token,role)
     }
     }
@@ -389,6 +374,6 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
 internal fun staffParentSection(section:String,role:String?):String=when{
     section in listOf("roster","settings","live","shortlists")->"rounds"
     section in listOf("receipts","current_receipts","topup","inbox")->"proofs"
-    role=="superadmin"&&section in listOf("reports","discipline","artwork","releases","audit","archive","security","staff_directory","recovery_admin","app_review_admin","guest_stats")->"super"
+    role=="superadmin"&&section in listOf("discipline","artwork","releases","audit","archive","security","staff_directory","recovery_admin","app_review_admin" )->"super"
     else->""
 }
