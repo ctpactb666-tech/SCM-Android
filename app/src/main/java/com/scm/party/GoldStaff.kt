@@ -13,7 +13,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import org.json.JSONObject
-import java.time.LocalDate
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -38,7 +37,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
 @Composable internal fun GoldStaff(token:String,role:String,actorId:Long=0,notice:StaffNoticeTarget?=null,initialSection:String="",initialSlot:Int=1,collectionOnly:Boolean=false,onReceiptTask:(StaffNoticeTarget)->Unit={},onSectionChanged:(String)->Unit={},artworkSelection:Pair<Int,android.net.Uri>?=null,onArtworkConsumed:()->Unit={},pickArtwork:(Int)->Unit={},back:()->Unit,moderation:()->Unit,notifications:()->Unit,onReviewed:()->Unit={},changed:()->Unit){
     if(collectionOnly&&!collectionWorkAllowed(role,initialSection)){ScmBanner("Доступ запрещён",true);return}
     val snapshots=LocalReceiptSessionSnapshots.current
-    val ctx=LocalContext.current;val scope=rememberCoroutineScope();var slot by remember(notice,initialSlot){mutableIntStateOf(notice?.slot?:initialSlot)};var section by remember(initialSection,notice){mutableStateOf(if(initialSection.isNotBlank()||notice==null)initialSection else "inbox")};var data by remember{mutableStateOf(if(initialSection in listOf("inbox","current_receipts","receipts","topup"))snapshots?.staff else null)};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var command by remember{mutableStateOf<StaffCommand?>(null)};var editor by remember{mutableStateOf<JSONObject?>(null)};var query by remember{mutableStateOf("")};var noRegistration by remember{mutableStateOf(false)};var page by remember{mutableIntStateOf(0)};var from by remember{mutableStateOf(LocalDate.now().minusMonths(1).toString())};var to by remember{mutableStateOf(LocalDate.now().toString())};var reason by remember{mutableStateOf("")};var chosenUser by remember{mutableStateOf<JSONObject?>(null)};var createRound by remember(initialSection){mutableStateOf(initialSection=="create")};var manualRound by remember{mutableStateOf<String?>(null)};var report by remember{mutableStateOf<Pair<String,GoldResponse>?>(null)}
+    val ctx=LocalContext.current;val scope=rememberCoroutineScope();var slot by remember(notice,initialSlot){mutableIntStateOf(notice?.slot?:initialSlot)};var section by remember(initialSection,notice){mutableStateOf(if(initialSection.isNotBlank()||notice==null)initialSection else "inbox")};var data by remember{mutableStateOf(if(initialSection in listOf("inbox","current_receipts","receipts","topup"))snapshots?.staff else null)};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var command by remember{mutableStateOf<StaffCommand?>(null)};var editor by remember{mutableStateOf<JSONObject?>(null)};var query by remember{mutableStateOf("")};var noRegistration by remember{mutableStateOf(false)};var page by remember{mutableIntStateOf(0)};var reason by remember{mutableStateOf("")};var chosenUser by remember{mutableStateOf<JSONObject?>(null)};var createRound by remember(initialSection){mutableStateOf(initialSection=="create")};var manualRound by remember{mutableStateOf<String?>(null)};var report by remember{mutableStateOf<Pair<String,GoldResponse>?>(null)}
     var roundInfo by remember(token,slot){mutableStateOf<JSONObject?>(null)}
     var rosterProfile by remember(token,slot){mutableStateOf<JSONObject?>(null)}
     fun base()=json("slot" to slot)
@@ -143,7 +142,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
         val parent=staffParentSection(section,role)
         ScmOutline({if(collectionOnly){if(section in listOf("receipts","topup")||notice!=null)open("inbox") else back()}else open(parent)},Modifier.fillMaxWidth()){ScmGlyph(R.drawable.ic_scm_back);Spacer(Modifier.width(6.dp));Text(scmTr(if(collectionOnly&&(section in listOf("receipts","topup")||notice!=null))"Назад к заявкам" else "Назад в раздел"))}
         if((!collectionOnly||notice==null)&&section in listOf("roster","settings","live","receipts","current_receipts"))ScmTabStrip(listOf("Сбор №1","Сбор №2"),slot-1,!busy){slot=it+1}
-        if(section !in listOf("artwork","releases","shortlists","staff_settings","guest_stats","points","recovery_admin","app_review_admin"))ScmOutline({scope.launch{task{snapshots?.invalidate();load()}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Обновить"))}
+        if(section !in listOf("artwork","releases","shortlists","staff_settings","points","recovery_admin","app_review_admin"))ScmOutline({scope.launch{task{snapshots?.invalidate();load()}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Обновить"))}
     }
     Column(Modifier.fillMaxWidth().then(scmReveal(section,6f)),verticalArrangement=Arrangement.spacedBy(9.dp)){
     when(section){
@@ -353,9 +352,6 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
         ScmActionTile("Мероприятия, розыгрыши и мегапати","Управление мероприятиями SCM",R.drawable.ic_scm_gold_calendar){open("events_admin")}
         ScmTileGrid(listOf(
             ScmTileSpec("Управление сборами","Создание и запуск",R.drawable.ic_scm_calendar){open("rounds")},
-            ScmTileSpec("Участники сборов","Перенос, удаление, завершение",R.drawable.ic_scm_guests){open("roster")},
-            ScmTileSpec("Пороги и гостевые места","Настройки сборов №1 и №2",R.drawable.ic_scm_settings){open("settings")},
-            ScmTileSpec("Собиратель, анонс и оплата","Настройки текущего сбора",R.drawable.ic_scm_ticket){open("live")},
             ScmTileSpec("Заявки на сборы","Проверка и докупки",R.drawable.ic_scm_receipt){open("inbox")},
             ScmTileSpec("Пользователи","Поиск и контакты",R.drawable.ic_scm_guests){open("users")},
             ScmTileSpec("Список Е-баллов","Остатки участников",R.drawable.ic_scm_ticket){open("points")},
