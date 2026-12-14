@@ -242,7 +242,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
                 Text("Регистраций: ${d.optLong("registrations")}")
             }}
         }}
-        "staff_directory"->{if(role=="superadmin"){ScmSection("Состав администрации");data?.let{d->Text("Суперадминистраторов: ${d.optJSONArray("superadmins")?.length()?:0} · Администраторов: ${d.optJSONArray("moderators")?.length()?:0}");for(key in listOf("superadmins","moderators")){ScmSection(if(key=="superadmins")"Суперадминистраторы" else "Администраторы");val ids=d.optJSONArray(key);for(i in 0 until (ids?.length()?:0)){ScmCopyText(ids!!.optLong(i).toString(),"Telegram ID")}}};ScmOutline({open("security")},Modifier.fillMaxWidth()){Text(scmTr("Назначения и блокировки"))}}}
+        "staff_directory"->{if(role=="superadmin"){ScmSection("Состав администрации");data?.let{d->Text("Суперадминистраторов: ${d.optJSONArray("superadmins")?.length()?:0} · Администраторов: ${d.optJSONArray("moderators")?.length()?:0}");for(key in listOf("superadmins","moderators")){ScmSection(if(key=="superadmins")"Суперадминистраторы" else "Администраторы");val ids=d.optJSONArray(key);for(i in 0 until (ids?.length()?:0)){val uid=ids!!.optLong(i);ScmCopyText(uid.toString(),"Telegram ID");ScmOutline({query=uid.toString();noRegistration=false;open("security")},Modifier.fillMaxWidth(),!busy){Text(scmTr("Открыть профиль")+" · "+uid)}}}};ScmOutline({open("security")},Modifier.fillMaxWidth()){Text(scmTr("Назначения и блокировки"))}}}
         "points"->{if(isStaffRole(role))GoldPointsList(token)}
         "guest_stats"->{if(role=="superadmin")GoldGuestStats(token)}
         "recovery_admin"->{if(role=="superadmin")GoldRecoveryAdmin(token)}
