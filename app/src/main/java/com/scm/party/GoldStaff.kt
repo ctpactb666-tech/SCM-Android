@@ -268,7 +268,12 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             OutlinedTextField(bindingChat,{bindingChat=it.take(17);bindingPreview=null},label={Text("Полный ID группы (-100…)")},modifier=Modifier.fillMaxWidth())
             OutlinedTextField(bindingTopic,{bindingTopic=it.take(10);bindingPreview=null},label={Text("ID топика")},modifier=Modifier.fillMaxWidth())
             ScmOutline({val chat=bindingChat.toLongOrNull();val topic=bindingTopic.toIntOrNull();if(chat!=null&&topic!=null){scope.launch{task{bindingPreview=goldAction(token,"collections","telegram_binding_preview",json("kind" to bindingKind,"chat" to chat,"topic" to topic))}}}},Modifier.fillMaxWidth(),!busy&&(bindingChat.toLongOrNull()?:0L)<0L&&(bindingTopic.toIntOrNull()?:0)>0){Text("Проверить группу")}
-            bindingPreview?.let{p->Text("Группа: "+p.optString("title"));Text("Права бота проверены. Существование топика отдельно не подтверждено. Настройки не изменены.")}
+            bindingPreview?.let{p->
+                Text("Группа: "+p.optString("title"))
+                Text("Права бота проверены. Существование топика отдельно не подтверждено.")
+                val matches=p.optString("kind")==bindingKind&&p.optLong("chat")==bindingChat.toLongOrNull()&&p.optInt("topic")==bindingTopic.toIntOrNull()
+                ScmOutline({command=StaffCommand("collections","telegram_binding_save",json("kind" to p.optString("kind"),"chat" to p.optLong("chat"),"topic" to p.optInt("topic"),"confirm" to true),"Сохранить привязку "+p.optString("title")+" / "+p.optInt("topic")+"?");bindingPreview=null;bindings=null},Modifier.fillMaxWidth(),!busy&&matches&&p.optBoolean("forum_verified")){Text("Сохранить привязку")}
+            }
 
             ScmSection("Группы и топики Telegram","Текущие привязки бота")
             ScmOutline({scope.launch{task{bindings=goldAction(token,"collections","telegram_bindings",JSONObject())}}},Modifier.fillMaxWidth(),!busy){Text("Обновить привязки")}
