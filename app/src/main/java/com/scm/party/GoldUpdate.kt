@@ -234,7 +234,9 @@ private suspend fun downloadReleaseFile(ctx:Context,token:String,r:Release,progr
     if(role=="superadmin"){
         ScmSection("Выпуск обновлений","Только владелец подтверждает публикацию")
         Text("Тестовые обновления доступны по разрешению сервера. APK скачивается напрямую с GitHub.")
-        ScmOutline({scope.launch{task{goldAction(token,"chat","update_publish",json("version_code" to BuildConfig.VERSION_CODE));success="Версия выпущена всем"}}},Modifier.fillMaxWidth(),!busy){Text("В массы")}
+        var confirmPublish by remember(token){mutableStateOf(false)}
+        ScmOutline({confirmPublish=true},Modifier.fillMaxWidth(),!busy&&!BuildConfig.DEBUG){Text("В массы")}
+        if(confirmPublish)AlertDialog(onDismissRequest={confirmPublish=false},title={Text("Публикация обновления")},text={Text("Открыть доступ всем пользователям к версии ${BuildConfig.VERSION_CODE}?")},confirmButton={TextButton(onClick={confirmPublish=false;scope.launch{task{val response=goldAction(token,"chat","update_publish",json("version_code" to BuildConfig.VERSION_CODE));require(response.optLong("published")==BuildConfig.VERSION_CODE.toLong()){"Сервер не подтвердил публикацию"};success="Версия выпущена всем"}}}){Text("Опубликовать")}},dismissButton={TextButton(onClick={confirmPublish=false}){Text("Отмена")}})
         ScmOutline({
             ctx.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(RELEASE_PAGE)))
         },Modifier.fillMaxWidth()){Text("Открыть выпуски GitHub")}
