@@ -229,6 +229,23 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             ScmSection("Активность участников","Ежедневные отметки «Я здесь»")
             ScmOutline({scope.launch{task{summary=goldAction(token,"collections","activity_summary",JSONObject()).optString("summary")}}},Modifier.fillMaxWidth(),!busy){Text("Обновить статистику")}
             if(summary.isNotBlank()) Text(summary)
+            var checkins by remember(token){mutableStateOf<JSONObject?>(null)}
+            fun loadCheckins(page:Int){scope.launch{task{checkins=goldAction(token,"collections","activity_checkins",json("page" to page))}}}
+            ScmOutline({loadCheckins(0)},Modifier.fillMaxWidth(),!busy){Text("Список отметившихся сегодня")}
+            checkins?.let{d->
+                val page=d.optInt("page")
+                val pages=d.optInt("pages",1)
+                Text("Всего: "+d.optInt("total")+" · Страница "+(page+1)+"/"+pages)
+                val rows=d.optJSONArray("rows")
+                for(i in 0 until (rows?.length()?:0)){
+                    val item=rows?.optJSONObject(i)?:continue
+                    val name=item.optString("name","").takeUnless{it.isBlank()||it=="null"}?:item.optString("id")
+                    val username=item.optString("username","").takeUnless{it.isBlank()||it=="null"}
+                    Text(name+(username?.let{" · @"+it}?:""))
+                }
+                ScmOutline({loadCheckins(page-1)},Modifier.fillMaxWidth(),!busy&&page>0){Text("Предыдущая страница")}
+                ScmOutline({loadCheckins(page+1)},Modifier.fillMaxWidth(),!busy&&page+1<pages){Text("Следующая страница")}
+            }
         }
         "telegram_bindings"->if(role=="superadmin"){
             var bindings by remember(token){mutableStateOf<JSONObject?>(null)}
