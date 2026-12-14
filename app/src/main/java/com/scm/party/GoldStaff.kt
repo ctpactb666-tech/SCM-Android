@@ -224,6 +224,20 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
                 )
             }}
         }
+        "bank_reports"->if(role=="superadmin"){
+            var from by remember{mutableStateOf(java.time.LocalDate.now().minusDays(7).toString())}
+            var to by remember{mutableStateOf(java.time.LocalDate.now().toString())}
+            var records by remember(token){mutableStateOf<List<JSONObject>>(emptyList())}
+            var cursor by remember(token){mutableStateOf<Long?>(null)}
+            val valid=runCatching{java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(from),java.time.LocalDate.parse(to)) in 0L..1096L}.getOrDefault(false)
+            ScmSection("Банковская отчётность","Отчёты по взносам; доступ проверяется сервером")
+            ScmOutline({scope.launch{task{val r=goldAction(token,"reports","bank_list",JSONObject());records=r.rows("rows");cursor=if(r.isNull("next_before"))null else r.optLong("next_before")}}},Modifier.fillMaxWidth(),!busy){Text("Загрузить список сборов")}
+            records.forEach{r->ScmOutline({scope.launch{task{report="Банковский отчёт" to goldHttp("/reports/bank_collection",token,json("collection_id" to r.optLong("id")),max=50_000_000)}}},Modifier.fillMaxWidth(),!busy){Text(r.str("name")+" · "+r.str("created_at"))}}
+            if(cursor!=null)ScmOutline({scope.launch{task{val r=goldAction(token,"reports","bank_list",json("before" to cursor));records=records+r.rows("rows");cursor=if(r.isNull("next_before"))null else r.optLong("next_before")}}},Modifier.fillMaxWidth(),!busy){Text("Ещё сборы")}
+            OutlinedTextField(from,{from=it.take(10)},label={Text("С даты (ГГГГ-ММ-ДД)")},enabled=!busy)
+            OutlinedTextField(to,{to=it.take(10)},label={Text("По дату (ГГГГ-ММ-ДД)")},enabled=!busy)
+            ScmOutline({scope.launch{task{report="Банковский отчёт за период" to goldHttp("/reports/bank_period",token,json("from" to from,"to" to to),max=50_000_000)}}},Modifier.fillMaxWidth(),valid&&!busy){Text("Скачать отчёт ZIP")}
+        }
         "round_reports"->if(role=="superadmin"){
             var from by remember{mutableStateOf(java.time.LocalDate.now().minusDays(7).toString())}
             var to by remember{mutableStateOf(java.time.LocalDate.now().toString())}
@@ -381,6 +395,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             ScmTileSpec("Проверка приложений","Заявки на проверку устройства",R.drawable.ic_scm_lock){open("app_review_admin")},
             ScmTileSpec("Архив чеков","Документы",R.drawable.ic_scm_folder){open("archive")},
             ScmTileSpec("Архив сборов","Снимки и PDF",R.drawable.ic_scm_folder){open("round_reports")},
+            ScmTileSpec("Банковские отчёты","PDF и ZIP",R.drawable.ic_scm_folder){open("bank_reports")},
             ScmTileSpec("Дисциплина","Выговоры",R.drawable.ic_scm_warning){open("discipline")},
             ScmTileSpec("Оформление сборов","Фото и видео",R.drawable.ic_scm_palette){open("artwork")},
             ScmTileSpec("Релизы приложения","Закрытые APK",R.drawable.ic_scm_download){open("releases")},
@@ -410,7 +425,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
 internal fun staffParentSection(section:String,role:String?):String=when{
     section in listOf("roster","settings","live","shortlists")->"rounds"
     section in listOf("receipts","current_receipts","topup","inbox")->"proofs"
-    role=="superadmin"&&section in listOf("discipline","artwork","releases","audit","archive","security","staff_directory","recovery_admin","app_review_admin","round_reports" )->"super"
+    role=="superadmin"&&section in listOf("discipline","artwork","releases","audit","archive","security","staff_directory","recovery_admin","app_review_admin","round_reports","bank_reports" )->"super"
     else->""
 }
 
