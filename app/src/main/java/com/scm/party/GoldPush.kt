@@ -52,7 +52,10 @@ internal object GoldPush {
     }
     private fun firebaseTransportAvailable(ctx:Context):Boolean =
         FirebaseApp.getApps(ctx).isNotEmpty() &&
-        com.google.android.gms.common.GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(ctx)==com.google.android.gms.common.ConnectionResult.SUCCESS
+        runCatching {
+            val info=ctx.packageManager.getApplicationInfo("com.google.android.gms",0)
+            info.enabled
+        }.getOrDefault(false)
     fun pushAvailable(ctx:Context):Boolean=firebaseTransportAvailable(ctx)&&prefs(ctx).getInt("registered_version",0)==BuildConfig.VERSION_CODE&&prefs(ctx).getString("registered",null)!=null&&prefs(ctx).getBoolean("server_push",false)
     fun schedule(ctx:Context){
         clearInstalledUpdateNotices(ctx)
