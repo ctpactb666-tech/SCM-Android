@@ -1000,5 +1000,22 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
                 }catch(e:CancellationException){throw e}catch(e:Exception){error=passwordError(e)}finally{busy=false}
             }
         },enabled=!busy){Text("Добавить устройство")}
-    },dismissButton={TextButton(onClick={hidden=rid;code=""},enabled=!busy){Text("Закрыть")}})
+    },dismissButton={
+        Column{
+            TextButton(onClick={
+                busy=true;error=""
+                scope.launch{
+                    try{
+                        val key=ScmTrustedDeviceKey.publicKey()
+                        val ch=gold("/auth/security/approval_challenge",token,json("public_key" to key))
+                        val sig=ScmTrustedDeviceKey.sign(ch.getLong("uid"),ch.str("generation"),ch.str("purpose"),ch.str("request_id"),ch.str("nonce"))
+                        val result=gold("/auth/security/deny",token,json("request_id" to rid,"approval_challenge_id" to ch.str("request_id"),"public_key" to key,"signature" to sig))
+                        require(result.str("status")=="denied")
+                        if(request?.str("request_id")==rid){hidden=rid;request=null;code="";until=0L}
+                    }catch(e:CancellationException){throw e}catch(e:Exception){error=passwordError(e)}finally{busy=false}
+                }
+            },enabled=!busy){Text("Отклонить запрос")}
+            TextButton(onClick={hidden=rid;code=""},enabled=!busy){Text("Закрыть")}
+        }
+    })
 }
