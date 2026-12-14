@@ -339,6 +339,17 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
         }
         "combined_backup"->if(role=="superadmin"){
             var confirmBackup by remember(token){mutableStateOf(false)}
+            var validation by remember(token){mutableStateOf<JSONObject?>(null)}
+            val pickBackup=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+                if(uri!=null)scope.launch{task{
+                    validation=null
+                    val bytes=goldFile(ctx,uri,48_000_000)
+                    validation=goldHttp("/backup/validate",token,raw=bytes,readMs=120000).json()
+                }}
+            }
+            ScmOutline({pickBackup.launch(arrayOf("application/zip","application/octet-stream"))},Modifier.fillMaxWidth(),!busy){Text("Проверить ZIP-архив")}
+            validation?.let{v->Text(if(v.optBoolean("valid")) "Архив проверен. Таблиц: "+v.optInt("tables")+", записей: "+v.optLong("rows") else "Архив не подтверждён")}
+            Text("Проверка не восстанавливает и не изменяет данные.")
             Text("Единый архив SCM Bot + Clicker",style=MaterialTheme.typography.titleMedium)
             Text("Архив содержит конфиденциальные данные. Храните его приватно. Снимки двух баз не являются единым атомарным снимком.")
             ScmOutline({confirmBackup=true},Modifier.fillMaxWidth(),!busy){Text("Создать ZIP")}
@@ -420,7 +431,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     editor?.let{e->GoldStaffEditor(e,slot,{editor=null}){c->editor=null;command=c}}
     manualRound?.let{round->GoldManualAdd(token,slot,round,roundInfo,{manualRound=null}){manualRound=null;command=it}}
     if(createRound)GoldWizard(token,slot,{createRound=false}){createRound=false;command=it}
-    report?.let{(name,res)->val extension=when(res.mime){"application/pdf"->"pdf";"application/zip"->"zip";"image/png"->"png";"image/webp"->"webp";else->"jpg"};val save=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(res.mime.ifBlank{"application/octet-stream"})){uri->if(uri!=null)scope.launch{task{kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){ctx.contentResolver.openOutputStream(uri)?.use{it.write(res.bytes)}?:error("Не удалось сохранить")};report=null}}};ScmDialog(onDismissRequest={report=null},wide=true,title={Text(name)},text={Column{if(name=="Архивный чек"||name=="Чек текущего сбора")GoldArchivedProof(ctx,ReceiptBytes(res.bytes,res.mime)) else Text(scmTr("Документ готов к сохранению"))}},confirmButton={ScmButton({save.launch("SCM-report.$extension")}){Text(scmTr("Сохранить"))}},dismissButton={TextButton(onClick={report=null}){Text(scmTr("Закрыть"))}})}
+    report?.let{(name,res)->val extension=when(res.mime){"application/pdf"->"pdf";"application/zip"->"zip";"image/png"->"png";"image/webp"->"webp";else->"jpg"};val save=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(res.mime.ifBlank{"application/octet-stream"})){uri->if(uri!=null)scope.launch{task{kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){ctx.contentResolver.openOutputStream(uri)?.use{it.write(res.bytes)}?:error("Не удалось сохранить")};report=null}}};ScmDialog(onDismissRequest={report=null},wide=true,title={Text(name)},text={Column{if(name=="Архивный чек"||name=="Чек текущего сбора")GoldArchivedProof(ctx,ReceiptBytes(res.bytes,res.mime)) else Text(scmTr("Документ готов к сохранению"))}},confirmButton={ScmButton({save.launch(if(name=="SCM Bot + Clicker ZIP") "SCM_Bot_Clicker_"+java.text.SimpleDateFormat("yyyyMMdd_HHmmss",java.util.Locale.US).format(java.util.Date())+".zip" else "SCM-report.$extension")}){Text(scmTr("Сохранить"))}},dismissButton={TextButton(onClick={report=null}){Text(scmTr("Закрыть"))}})}
 }
 @Composable private fun GoldStaffEditor(e:JSONObject,slot:Int,close:()->Unit,submit:(StaffCommand)->Unit){
     val type=e.str("type");val old=e.optJSONObject("previous")?:JSONObject();var value by remember{mutableStateOf(e.optInt("previous").toString())};var mode by remember{mutableStateOf(old.str("mode").ifBlank{"none"})};var limit by remember{mutableStateOf(old.optInt("limit").toString())};var cost by remember{mutableStateOf(old.optInt("cost").toString())};var auto by remember{mutableStateOf(old.optBoolean("auto"))};var time by remember{mutableStateOf(e.str("time"))};var text by remember{mutableStateOf(e.str("announcement"))};var method by remember{mutableStateOf(e.str("method").ifBlank{"sbp"})};var phone by remember{mutableStateOf("")};var bank by remember{mutableStateOf("")};var comment by remember{mutableStateOf("")};var collectorNick by remember{mutableStateOf(e.str("nick"))};var collectorTag by remember{mutableStateOf(e.str("tag"))}
@@ -551,7 +562,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
 internal fun staffParentSection(section:String,role:String?):String=when{
     section in listOf("roster","settings","live","shortlists")->"rounds"
     section in listOf("receipts","current_receipts","topup","inbox")->"proofs"
-    role=="superadmin"&&section in listOf("discipline","artwork","releases","audit","archive","security","staff_directory","recovery_admin","app_review_admin","round_reports","bank_reports","telegram_bindings","activity_summary","invite_by_id","broadcast_preview" )->"super"
+    role=="superadmin"&&section in listOf("discipline","artwork","releases","audit","archive","security","staff_directory","recovery_admin","app_review_admin","round_reports","bank_reports","combined_backup","telegram_bindings","activity_summary","invite_by_id","broadcast_preview" )->"super"
     else->""
 }
 
