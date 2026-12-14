@@ -265,9 +265,21 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             ScmOutline({scope.launch{task{preview=goldAction(token,"collections","broadcast_preview",json("mode" to mode))}}},Modifier.fillMaxWidth(),!busy){Text("Проверить аудиторию")}
             var savedMedia by remember(token){mutableStateOf(false)}
             var mediaInfo by remember(token){mutableStateOf<JSONObject?>(null)}
+            var attachment by remember(token){mutableStateOf<JSONObject?>(null)}
+            val pickAttachment=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+                if(uri!=null)scope.launch{task{
+                    val mime=ctx.contentResolver.getType(uri).orEmpty()
+                    val kind=when{mime.startsWith("image/")->"photo";mime.startsWith("video/")->"video";else->"document"}
+                    val bytes=goldFile(ctx,uri,8*1024*1024)
+                    attachment=goldHttp("/broadcast/upload?kind="+kind+"&name="+enc("attachment."+when(kind){"photo"->"jpg";"video"->"mp4";else->"bin"}),token,raw=bytes).json()
+                    savedMedia=false
+                }}
+            }
+            ScmOutline({pickAttachment.launch(arrayOf("*/*"))},Modifier.fillMaxWidth(),!busy){Text("Загрузить файл (до 8 МБ)")}
+            attachment?.let{m->Text("Вложение загружено: "+m.str("kind"));ScmOutline({attachment=null},Modifier.fillMaxWidth(),!busy){Text("Удалить вложение из рассылки")}}
             if(mode=="update"){
                 ScmOutline({scope.launch{task{mediaInfo=goldAction(token,"collections","broadcast_saved_media",json())}}},Modifier.fillMaxWidth(),!busy){Text("Проверить сохранённые вложения Telegram")}
-                mediaInfo?.let{m->val available=m.optJSONArray("media")?.length()?:0;Text("Сохранённых вложений: $available");ScmOutline({savedMedia=!savedMedia},Modifier.fillMaxWidth(),!busy&&available>0){Text(if(savedMedia) "✓ Использовать сохранённое вложение" else "Использовать сохранённое вложение")}}
+                mediaInfo?.let{m->val available=m.optJSONArray("media")?.length()?:0;Text("Сохранённых вложений: $available");ScmOutline({savedMedia=!savedMedia;if(savedMedia)attachment=null},Modifier.fillMaxWidth(),!busy&&available>0){Text(if(savedMedia) "✓ Использовать сохранённое вложение" else "Использовать сохранённое вложение")}}
             }
             var body by remember(token){mutableStateOf("")}
             var sending by remember(token){mutableStateOf(false)}
@@ -278,7 +290,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
                 Text(if(p.optString("mode")=="normal") "Дополнительно: основная группа и топик рассылок" else "Дополнительно: топик «Ники и теги»")
                 if(p.optInt("recipients")>200) Text("Для большой рассылки используйте Telegram-бота.")
                 ScmOutline({sending=true},Modifier.fillMaxWidth(),!busy&&body.isNotBlank()&&p.optInt("recipients")<=200&&(delivery==null||delivery?.optString("status")=="not_started")){Text("Отправить рассылку")}
-                if(sending) ScmDialog(onDismissRequest={sending=false},title={Text("Подтвердить рассылку?")},text={Text(body)},confirmButton={ScmButton(onClick={sending=false;val request=json("mode" to p.optString("mode"),"text" to body,"recipients" to p.optInt("recipients"),"saved_media" to (p.optString("mode")=="update"&&savedMedia),"confirm" to true);preview=null;scope.launch{task{delivery=goldAction(token,"collections","broadcast_send",request)}}},enabled=!busy){Text("Отправить")}},dismissButton={TextButton(onClick={sending=false}){Text("Отмена")}})
+                if(sending) ScmDialog(onDismissRequest={sending=false},title={Text("Подтвердить рассылку?")},text={Text(body)},confirmButton={ScmButton(onClick={sending=false;val request=json("mode" to p.optString("mode"),"text" to body,"recipients" to p.optInt("recipients"),"saved_media" to (p.optString("mode")=="update"&&savedMedia),"attachment" to attachment?.str("attachment"),"confirm" to true);preview=null;scope.launch{task{delivery=goldAction(token,"collections","broadcast_send",request)}}},enabled=!busy){Text("Отправить")}},dismissButton={TextButton(onClick={sending=false}){Text("Отмена")}})
             }
             ScmOutline({scope.launch{task{delivery=goldAction(token,"collections","broadcast_status",json("mode" to mode,"text" to body))}}},Modifier.fillMaxWidth(),!busy&&body.isNotBlank()){Text("Проверить состояние отправки")}
             delivery?.let{r->Text(when(r.optString("status")){"completed"->"Рассылка завершена";"claimed"->"Рассылка принята сервером. Проверьте состояние позже.";"running"->"Рассылка выполняется в фоне";"incomplete"->"Доставка прервана. Требуется проверка.";"not_started"->"Рассылка не запускалась";else->"Результат отправки"});if(r.has("processed"))Text("Обработано: "+r.optInt("processed")+" из "+r.optInt("total"));if(r.has("sent"))Text("Доставлено в личку: "+r.optInt("sent")+" из "+r.optInt("total"));r.rows("destinations").forEach{d->Text("Группа "+d.optLong("chat")+" / "+d.optInt("topic")+": "+if(d.optBoolean("sent")) "доставлено" else "ошибка")}}
