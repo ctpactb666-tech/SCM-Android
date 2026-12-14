@@ -18,3 +18,10 @@ Source inventory: SCM-Clicker keyboards.py, admin_root_keyboard, admin_manage_sc
 | SCM reset | Verify exact scope and confirmation; never test on production |
 
 Release acceptance: each bot action mapped to native UI, server endpoint, role and slot scope, positive and negative tests. Preserve trusted-device login and existing sessions. Do not mark audit complete until actual implementation and tests pass. No production data in CI.
+
+## Source cross-check (2026-12-14)
+
+- GoldStaff.kt contains 26 of the 28 collection/staff action literals inspected; GoldGameInvites.kt contains the remaining `invite_status` and `invite_game` calls. This establishes source-level presence only.
+- GoldEvents.kt calls `event_review` and `event_finish`; GoldStaffContact.kt calls `staff_contact_get` and `staff_contact_set`; GoldPoints.kt calls `points_list`. GoldGuestStats.kt contains a guest statistics screen.
+- Export/import, broadcasts, topic binding, game access, salary, bank reporting and reset remain unverified. Do not infer implementation or acceptance from this inventory.
+- Server CI at ff9e8ff and Android CI at 2d47e0b passed before this documentation change. Device acceptance and signed release remain pending.
