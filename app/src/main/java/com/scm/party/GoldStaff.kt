@@ -81,7 +81,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     var cardPreview by remember(token,section,slot){mutableStateOf<ReceiptBytes?>(null)}
     val thumbnailCache=remember(token,role){object:android.util.LruCache<String,android.graphics.Bitmap>(8*1024*1024){override fun sizeOf(key:String,value:android.graphics.Bitmap)=value.allocationByteCount.coerceAtLeast(1)}}
     DisposableEffect(thumbnailCache){onDispose{thumbnailCache.evictAll()}}
-    suspend fun load(background:Boolean=false){val epoch=refreshGeneration;val selectedSection=section;val selectedSlot=slot;val fetched=when(section){"inbox","current_receipts","receipts","topup"->loadApplications();"roster"->goldAction(token,"collections","roster",base());"settings"->goldAction(token,"collections","settings",base());"live"->goldAction(token,"collections","live_settings",base());"scm_stats"->goldAction(token,"collections","scm_stats");"users","security"->goldAction(token,"collections","users",json("section" to if(noRegistration)"no_registration" else "telegram","page" to page).apply{if(query.isNotBlank())put("query",query.trim())});"archive"->goldAction(token,"receipts","archive");"discipline"->goldAction(token,"receipts","discipline");"audit"->goldAction(token,"collections","audit");"reports"->null;else->null};if(epoch!=refreshGeneration||selectedSection!=section||selectedSlot!=slot||(background&&busy))return;if(fetched?.toString()!=data?.toString())data=fetched;if(section in listOf("inbox","current_receipts","receipts","topup"))receiptReady=true;if(selectedSection=="roster"){
+    suspend fun load(background:Boolean=false){val epoch=refreshGeneration;val selectedSection=section;val selectedSlot=slot;val fetched=when(section){"inbox","current_receipts","receipts","topup"->loadApplications();"roster"->goldAction(token,"collections","roster",base());"settings"->goldAction(token,"collections","settings",base());"live"->goldAction(token,"collections","live_settings",base());"staff_directory"->if(role=="superadmin")goldAction(token,"collections","staff_list",JSONObject()) else null;"scm_stats"->goldAction(token,"collections","scm_stats");"users","security"->goldAction(token,"collections","users",json("section" to if(noRegistration)"no_registration" else "telegram","page" to page).apply{if(query.isNotBlank())put("query",query.trim())});"archive"->goldAction(token,"receipts","archive");"discipline"->goldAction(token,"receipts","discipline");"audit"->goldAction(token,"collections","audit");"reports"->null;else->null};if(epoch!=refreshGeneration||selectedSection!=section||selectedSlot!=slot||(background&&busy))return;if(fetched?.toString()!=data?.toString())data=fetched;if(section in listOf("inbox","current_receipts","receipts","topup"))receiptReady=true;if(selectedSection=="roster"){
             val info=try{goldAction(token,"collections","round_details",json("slot" to selectedSlot))}catch(e:ApiError){if(!e.isMissingApi())throw e;null}
             if(epoch==refreshGeneration&&selectedSection==section&&selectedSlot==slot&&(!background||!busy))roundInfo=info
         }}
@@ -242,6 +242,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
                 Text("Регистраций: ${d.optLong("registrations")}")
             }}
         }}
+        "staff_directory"->{if(role=="superadmin"){ScmSection("Состав администрации");data?.let{d->for(key in listOf("superadmins","moderators")){ScmSection(if(key=="superadmins")"Суперадминистраторы" else "Администраторы");val ids=d.optJSONArray(key);for(i in 0 until (ids?.length()?:0)){ScmCopyText(ids!!.optLong(i).toString(),"Telegram ID")}}};ScmOutline({open("security")},Modifier.fillMaxWidth()){Text(scmTr("Назначения и блокировки"))}}}
         "points"->{if(isStaffRole(role))GoldPointsList(token)}
         "guest_stats"->{if(role=="superadmin")GoldGuestStats(token)}
         "recovery_admin"->{if(role=="superadmin")GoldRecoveryAdmin(token)}
@@ -351,6 +352,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     if(root)ScmTabStrip(listOf("Администратор","Суперадмин"),if(advanced)1 else 0){open(if(it==1)"super" else "")}
     if(advanced){
         ScmTileGrid(listOf(
+            ScmTileSpec("Состав администрации","Список администраторов",R.drawable.ic_scm_staff){open("staff_directory")},
             ScmTileSpec("Пользователи и права","Блокировки, назначения",R.drawable.ic_scm_lock){open("security")},
             ScmTileSpec("SCM Security","Заявки на восстановление",R.drawable.ic_scm_lock){open("recovery_admin")},
             ScmTileSpec("Проверка приложений","Заявки на проверку устройства",R.drawable.ic_scm_lock){open("app_review_admin")},
@@ -390,6 +392,6 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
 internal fun staffParentSection(section:String,role:String?):String=when{
     section in listOf("roster","settings","live","shortlists")->"rounds"
     section in listOf("receipts","current_receipts","topup","inbox")->"proofs"
-    role=="superadmin"&&section in listOf("reports","discipline","artwork","releases","audit","archive","security","recovery_admin","app_review_admin","guest_stats")->"super"
+    role=="superadmin"&&section in listOf("reports","discipline","artwork","releases","audit","archive","security","staff_directory","recovery_admin","app_review_admin","guest_stats")->"super"
     else->""
 }
