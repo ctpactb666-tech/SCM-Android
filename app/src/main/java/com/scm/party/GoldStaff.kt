@@ -368,6 +368,9 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
         ScmActionTile("Мероприятия, розыгрыши и мегапати","Управление мероприятиями SCM",R.drawable.ic_scm_gold_calendar){open("events_admin")}
         ScmTileGrid(listOf(
             ScmTileSpec("Управление сборами","Создание и запуск",R.drawable.ic_scm_calendar){open("rounds")},
+            ScmTileSpec("Участники сборов","Перенос, удаление, завершение",R.drawable.ic_scm_guests){open("roster")},
+            ScmTileSpec("Пороги и гостевые места","Настройки сборов №1 и №2",R.drawable.ic_scm_settings){open("settings")},
+            ScmTileSpec("Собиратель, анонс и оплата","Настройки текущего сбора",R.drawable.ic_scm_ticket){open("live")},
             ScmTileSpec("Заявки на сборы","Проверка и докупки",R.drawable.ic_scm_receipt){open("inbox")},
             ScmTileSpec("Пользователи","Поиск и контакты",R.drawable.ic_scm_guests){open("users")},
             ScmTileSpec("Статистика SCM","Участники, билеты и сумма",R.drawable.ic_scm_ranking){open("scm_stats")},
