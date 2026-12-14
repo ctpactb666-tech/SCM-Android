@@ -230,7 +230,11 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             ScmOutline({scope.launch{task{activity=goldAction(token,"collections","activity_summary",JSONObject())}}},Modifier.fillMaxWidth(),!busy){Text("Обновить статистику")}
             activity?.let{d->
                 if(d.has("activity_enabled")) Text("Модуль активности: "+if(d.optBoolean("activity_enabled")) "включён" else "выключен")
-                if(d.has("gate_enabled")) Text("Барьер: "+if(d.optBoolean("gate_enabled")) "включён" else "выключен")
+                if(d.has("gate_enabled")){
+                    val gate=d.optBoolean("gate_enabled")
+                    Text("Барьер: "+if(gate) "включён" else "выключен")
+                    ScmOutline({command=StaffCommand("collections","activity_gate_set",json("enabled" to !gate,"confirm" to true),if(gate) "Выключить барьер «Я здесь»?" else "Включить барьер «Я здесь»?");activity=null},Modifier.fillMaxWidth(),!busy){Text(if(gate) "Выключить барьер" else "Включить барьер")}
+                }
                 Text(d.optString("summary"))
             }
             var checkins by remember(token){mutableStateOf<JSONObject?>(null)}
