@@ -159,7 +159,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
     LaunchedEffect(token){
         val current=token?:return@LaunchedEffect
         goldRejectedSessions.collect{rejected->
-            if(rejected==current && token==current){clear();logoutNotice="Доступ к аккаунту прекращён. Обратитесь к администратору SCM."}
+            if(rejected.token==current && token==current){clear();logoutNotice=rejected.notice}
         }
     }
     suspend fun logout(){val current=token;busy=true;logoutNotice="";vault.stopTrustedAuto();trustedAttempt=0;clear();try{if(current!=null)gold("/auth/logout",current,JSONObject())}catch(e:CancellationException){throw e}catch(e:Exception){logoutNotice="Вы вышли на этом устройстве. Сервер не подтвердил завершение сеанса."}finally{busy=false}}
