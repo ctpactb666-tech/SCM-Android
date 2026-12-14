@@ -224,6 +224,22 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
                 )
             }}
         }
+        "round_reports"->if(role=="superadmin"){
+            var from by remember{mutableStateOf(java.time.LocalDate.now().minusDays(7).toString())}
+            var to by remember{mutableStateOf(java.time.LocalDate.now().toString())}
+            var before by remember(slot,from,to){mutableStateOf<Long?>(null)}
+            var records by remember(slot,from,to){mutableStateOf<List<JSONObject>>(emptyList())}
+            val valid=runCatching{java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(from),java.time.LocalDate.parse(to)) in 0L..1096L}.getOrDefault(false)
+            ScmSection("Архив сборов","Снимки и история событий")
+            ScmTabStrip(listOf("Сбор №1","Сбор №2"),slot-1,!busy){slot=it+1}
+            OutlinedTextField(from,{from=it.take(10)},label={Text("С даты (ГГГГ-ММ-ДД)")},enabled=!busy)
+            OutlinedTextField(to,{to=it.take(10)},label={Text("По дату (ГГГГ-ММ-ДД)")},enabled=!busy)
+            ScmOutline({scope.launch{task{val r=goldAction(token,"reports","round_snapshots",json("slot" to slot,"from" to from,"to" to to));records=r.rows("rows");before=if(r.isNull("next_before"))null else r.optLong("next_before")}}},Modifier.fillMaxWidth(),valid&&!busy){Text("Найти снимки")}
+            records.forEach{r->ScmOutline({scope.launch{task{report="Снимок сбора №$slot" to goldHttp("/reports/round_snapshot_pdf",token,json("slot" to slot,"backup_id" to r.optLong("id")),max=50_000_000)}}},Modifier.fillMaxWidth(),!busy){Text(r.str("created_at")+" · "+r.str("label"))}}
+            if(before!=null)ScmOutline({scope.launch{task{val r=goldAction(token,"reports","round_snapshots",json("slot" to slot,"from" to from,"to" to to,"before" to before));records=records+r.rows("rows");before=if(r.isNull("next_before"))null else r.optLong("next_before")}}},Modifier.fillMaxWidth(),valid&&!busy){Text("Ещё снимки")}
+            ScmOutline({scope.launch{task{report="Архив событий сбора №$slot" to goldHttp("/reports/round_archive_pdf",token,json("slot" to slot,"from" to from,"to" to to),max=50_000_000)}}},Modifier.fillMaxWidth(),valid&&!busy){Text("Скачать архив событий PDF")}
+            ScmBanner("Архив событий не является банковским отчётом.")
+        }
         "shortlists"->GoldShortlists(token,role,actorId)
         "staff_settings"->{ScmSection("Настройки рабочей панели");GoldOverlayPermission(actorId)}
         "roster"->{ScmOutline({val round=data?.optJSONArray("rounds")?.optString(slot-1).orEmpty();if(round.isNotBlank()&&data?.optBoolean("open")==true){exportSlot=slot to round;exportRoster.launch("SCM-round-$slot.json")}},Modifier.fillMaxWidth(),!busy&&data?.optBoolean("open")==true&&exportSlot==null){Text("Экспорт подтверждённых участников (JSON)")};ScmOutline({val round=data?.optJSONArray("rounds")?.optString(slot-1).orEmpty();if(round.isNotBlank()&&data?.optBoolean("open")==true){exportSlot=slot to round;exportExcel.launch("SCM-round-$slot.xlsx")}},Modifier.fillMaxWidth(),!busy&&data?.optBoolean("open")==true&&exportSlot==null){Text("Экспорт подтверждённых участников (Excel)")};roundInfo?.let{info->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){GoldRoundSummary(info);GoldRoundTerms(info)}}};data?.let{d->val round=d.optJSONArray("rounds")?.optString(slot-1).orEmpty();val target=d.optJSONArray("rounds")?.optString(2-slot).orEmpty();d.rows("participants").forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp)){ScmParticipant(r.str("nick"),r.str("tag"),r.str("role"),r.str("source"),staffRole=r.str("staff_role"));Text(r.str("status"));if(r.str("role")!="guest")Text((if(r.str("role")=="donat")"Билетов: " else "Алмазов: ")+r.optInt("amount"));ScmOutline({rosterProfile=r},Modifier.fillMaxWidth()){Text(scmTr("Открыть профиль"))};val p=base().put("round",round).put("uid",r.optLong("user_id")).put("role",r.str("role")).put("amount",r.optInt("amount")).put("status",r.str("raw_status")).put("confirm",true);GoldRosterActions(!busy,target.isNotBlank(),{command=StaffCommand("collections","remove",p,"Удалить участника с положенным возвратом?")},{command=StaffCommand("collections","move",JSONObject(p.toString()).put("target_round",target),"Перенести в сбор №${3-slot}?")})}}};if(slot==1&&!d.optBoolean("open"))ScmOutline({createRound=true},Modifier.fillMaxWidth(),!busy){Text(scmTr("Открыть сбор №1"))};if(slot==2&&!d.optBoolean("open"))ScmOutline({createRound=true},Modifier.fillMaxWidth(),!busy){Text(scmTr("Подготовить сбор №2"))};if(slot==2&&!d.optBoolean("open"))ScmOutline({scope.launch{task{val q=goldAction(token,"collections","open_preview",base());command=StaffCommand("collections","open_round",base().put("revision",q.str("revision")).put("confirm",true),"Открыть подготовленный сбор №2? ${q.str("time")}")}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Открыть подготовленный сбор №2"))};if(round.isNotBlank()&&d.optBoolean("open")){ScmButton({manualRound=round},Modifier.fillMaxWidth(),!busy){Text(scmTr("Добавить участника"))};ScmOutline({command=StaffCommand("collections","random_draw",base().put("round",round).put("confirm",true),"Запустить рандомайзер?")},Modifier.fillMaxWidth(),!busy){Text(scmTr("Рандомайзер"))};if(d.optBoolean("test_mode")){ScmBanner("Тестовый сбор · предварительная запись");ScmButton({command=StaffCommand("collections","test_to_real",base().put("round",round).put("confirm",true),"Перевести сбор №$slot в реальный и запросить чеки?")},Modifier.fillMaxWidth(),!busy){Text("Перевести в реальный сбор")}};for((a,label) in if(d.optBoolean("test_mode"))listOf("cancel_round" to "Отменить тестовый сбор") else listOf("cancel_round" to "Отменить сбор с возвратами","finish_round" to "Завершить сбор"))ScmOutline({reason="";command=StaffCommand("collections",a,base().put("round",round).put("confirm",true).put("manual_refunds_ack",true),label)},Modifier.fillMaxWidth(),!busy){Text(label)}}}}
@@ -364,6 +380,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             ScmTileSpec("SCM Security","Заявки на восстановление",R.drawable.ic_scm_lock){open("recovery_admin")},
             ScmTileSpec("Проверка приложений","Заявки на проверку устройства",R.drawable.ic_scm_lock){open("app_review_admin")},
             ScmTileSpec("Архив чеков","Документы",R.drawable.ic_scm_folder){open("archive")},
+            ScmTileSpec("Архив сборов","Снимки и PDF",R.drawable.ic_scm_folder){open("round_reports")},
             ScmTileSpec("Дисциплина","Выговоры",R.drawable.ic_scm_warning){open("discipline")},
             ScmTileSpec("Оформление сборов","Фото и видео",R.drawable.ic_scm_palette){open("artwork")},
             ScmTileSpec("Релизы приложения","Закрытые APK",R.drawable.ic_scm_download){open("releases")},
@@ -393,7 +410,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
 internal fun staffParentSection(section:String,role:String?):String=when{
     section in listOf("roster","settings","live","shortlists")->"rounds"
     section in listOf("receipts","current_receipts","topup","inbox")->"proofs"
-    role=="superadmin"&&section in listOf("discipline","artwork","releases","audit","archive","security","staff_directory","recovery_admin","app_review_admin" )->"super"
+    role=="superadmin"&&section in listOf("discipline","artwork","releases","audit","archive","security","staff_directory","recovery_admin","app_review_admin","round_reports" )->"super"
     else->""
 }
 
