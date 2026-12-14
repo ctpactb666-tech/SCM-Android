@@ -33,9 +33,9 @@ internal object GoldPush {
     private const val SILENT="scm_gold_silent"
     private const val PUSH_TAG="scm_gold_push_work"
     private val feedLock=Mutex()
-    private val categories=linkedMapOf("collection" to "Сборы и напоминания","invite" to "Приглашение в игру","chat" to "Сообщения чатов","support" to "Поддержка","receipt" to "Результат проверки моего чека","staff_receipt" to "Администрация · новый чек","reminder_15" to "Сбор · 15 минут","reminder_10" to "Сбор · 10 минут","reminder_5" to "Сбор · 5 минут","update" to "Обновления приложения")
+    private val categories=linkedMapOf("collection" to "Сборы и напоминания","invite" to "Приглашение в игру","chat" to "Сообщения чатов","support" to "Поддержка","receipt" to "Результат проверки моего чека","staff_receipt" to "Администрация · новый чек","reminder_15" to "Сбор · 15 минут","reminder_10" to "Сбор · 10 минут","reminder_5" to "Сбор · 5 минут","update" to "Обновления приложения","security" to "Безопасность устройств")
     fun soundCategories()=categories.toMap()
-    fun categoryChannel(kind:String)=when(kind){"reminder","collection_opened","collection"->"scm_gold_collection";"invite"->"scm_gold_invite";"chat"->"scm_gold_chat";"support"->"scm_gold_support";"receipt"->"scm_gold_receipt";"staff_receipt"->"scm_gold_staff_receipt";"reminder_15"->"scm_gold_reminder_15";"reminder_10"->"scm_gold_reminder_10";"reminder_5"->"scm_gold_reminder_5";"update"->"scm_gold_update";else->CHANNEL}
+    fun categoryChannel(kind:String)=when(kind){"reminder","collection_opened","collection"->"scm_gold_collection";"invite"->"scm_gold_invite";"chat"->"scm_gold_chat";"support"->"scm_gold_support";"receipt"->"scm_gold_receipt";"staff_receipt"->"scm_gold_staff_receipt";"reminder_15"->"scm_gold_reminder_15";"reminder_10"->"scm_gold_reminder_10";"reminder_5"->"scm_gold_reminder_5";"update"->"scm_gold_update";"security"->"scm_gold_security";else->CHANNEL}
     fun channels(ctx:Context){val manager=ctx.getSystemService(NotificationManager::class.java);manager.createNotificationChannel(NotificationChannel(CHANNEL,ScmTranslation.text(ctx,"SCM Party · уведомления"),NotificationManager.IMPORTANCE_HIGH).apply{enableVibration(true);setSound(android.net.Uri.parse("android.resource://${ctx.packageName}/${R.raw.scm_reminder}"),android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION).build());lockscreenVisibility=Notification.VISIBILITY_PUBLIC});manager.createNotificationChannel(NotificationChannel(SILENT,ScmTranslation.text(ctx,"SCM Party · без звука"),NotificationManager.IMPORTANCE_DEFAULT).apply{setSound(null,null);lockscreenVisibility=Notification.VISIBILITY_PRIVATE});categories.forEach{(kind,label)->manager.createNotificationChannel(NotificationChannel(categoryChannel(kind),"SCM · "+ScmTranslation.text(ctx,label),NotificationManager.IMPORTANCE_HIGH).apply{enableVibration(true);vibrationPattern=when(kind){"reminder_15"->longArrayOf(0,350,180,350);"reminder_10"->longArrayOf(0,550,160,550,160,550);"reminder_5"->longArrayOf(0,850,130,850,130,850,130,850);"staff_receipt"->longArrayOf(0,250,100,250,100,400);else->longArrayOf(0,180,120,180)};val raw=when(kind){"collection"->R.raw.scm_reminder;"reminder_15"->R.raw.scm_alert15;"reminder_10"->R.raw.scm_alert10;"reminder_5"->R.raw.scm_alert5;"staff_receipt"->R.raw.scm_staffproof;"receipt"->R.raw.scm_userproof;else->0};setSound(if(raw!=0)android.net.Uri.parse("android.resource://${ctx.packageName}/$raw")else android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION),android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION).build());lockscreenVisibility=Notification.VISIBILITY_PRIVATE})}}
     fun channelSettings(ctx:Context,kind:String="")=Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,ctx.packageName).putExtra(android.provider.Settings.EXTRA_CHANNEL_ID,categoryChannel(kind))
     fun deliveryStatus(ctx:Context,serverPush:Boolean?=null):String {
@@ -122,6 +122,22 @@ internal object GoldPush {
         GoldOverlayAuto.reconcile(ctx,feed.optJSONObject("overlay_schedule"))
         val manager=ctx.getSystemService(NotificationManager::class.java)
         clearInstalledUpdateNotices(ctx)
+        // Security notices contain neither approval codes nor device identifiers.
+        try {
+            val fingerprint=ScmTrustedDeviceKey.fingerprint()
+            val devices=gold("/auth/device/enroll/list",token).optJSONArray("devices")
+            val trusted=devices!=null&&(0 until devices.length()).any{devices.optJSONObject(it)?.str("fingerprint")==fingerprint}
+            val pending=if(trusted)gold("/auth/security/pending",token).rows("requests") else emptyList()
+            if(goldVault(ctx).read()!=token)return@withLock true
+            val active=pending.filter{!it.optBoolean("code_issued")&&it.optLong("expires_in")>0}.map{ "security:"+it.str("request_id") }.toSet()
+            manager.activeNotifications.filter{it.tag?.startsWith("security:")==true&&it.tag !in active}.forEach{manager.cancel(it.tag,it.id)}
+            val previous=p.getStringSet("security_seen",emptySet()).orEmpty()
+            val delivered=previous.intersect(active).toMutableSet()
+            for(id in active-delivered){
+                if(show(ctx,id,0,"SCM Security","Новое устройство запрашивает доступ. Откройте SCM Party для проверки.",true,false,"security"))delivered.add(id)
+            }
+            p.edit().putStringSet("security_seen",delivered).apply()
+        }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){}
         feed.rows("notifications").filter{it.optBoolean("read")&&it.str("kind")!="staff_receipt"}.forEach{val id=it.str("id");manager.cancel(id,id.hashCode())}
         if(feed.has("active_staff_tasks")){
             val a=feed.optJSONArray("active_staff_tasks")
