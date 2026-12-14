@@ -953,7 +953,7 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
 
 @Composable private fun GoldDeviceRequestPrompt(token:String){
     var request by remember(token){mutableStateOf<JSONObject?>(null)}
-    var hidden by remember(token){mutableStateOf("")}
+    var hidden by remember(token){mutableStateOf(setOf<String>())}
     var code by remember(token){mutableStateOf("")}
     var until by remember(token){mutableLongStateOf(0L)}
     var deadline by remember(token){mutableLongStateOf(0L)}
@@ -968,7 +968,10 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
                 val devices=gold("/auth/device/enroll/list",token).optJSONArray("devices")
                 val trusted=devices!=null&&(0 until devices.length()).any{devices.optJSONObject(it)?.str("fingerprint")==fingerprint}
                 val rows=if(trusted)gold("/auth/security/pending",token).optJSONArray("requests") else null
-                val next=(0 until (rows?.length()?:0)).mapNotNull{rows?.optJSONObject(it)}.firstOrNull{!it.optBoolean("code_issued")||it.str("request_id")==request?.str("request_id")}
+                val active=(0 until (rows?.length()?:0)).mapNotNull{rows?.optJSONObject(it)}
+                hidden=hidden.intersect(active.map{it.str("request_id")}.toSet())
+                val next=active.firstOrNull{it.str("request_id") !in hidden && (!it.optBoolean("code_issued")||it.str("request_id")==request?.str("request_id"))}
+                if(busy && next?.str("request_id")!=request?.str("request_id")){delay(1000);continue}
                 if(next?.str("request_id")!=request?.str("request_id")){code="";error="";until=0L}
                 deadline=next?.takeIf{it.has("expires_in")}?.let{android.os.SystemClock.elapsedRealtime()+it.optLong("expires_in").coerceIn(0L,300L)*1000L}?:0L
                 request=next
@@ -978,21 +981,21 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
     }
     val item=request?:return
     val rid=item.str("request_id")
-    if(rid.isBlank()||rid==hidden)return
+    if(rid.isBlank()||rid in hidden)return
     LaunchedEffect(rid,deadline){
         remaining=-1L
         if(deadline>0L){
             while(true){
                 remaining=((deadline-android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)+999L)/1000L
-                if(remaining==0L){code="";hidden=rid;break}
+                if(remaining==0L){code="";hidden=hidden+rid;break}
                 delay(250L)
             }
         }
     }
     LaunchedEffect(rid,until){
-        if(until>0){delay((until-android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L));code="";hidden=rid}
+        if(until>0){delay((until-android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L));code="";hidden=hidden+rid}
     }
-    ScmDialog(onDismissRequest={if(!busy){hidden=rid;code=""}},title={Text("SCM Security")},text={
+    ScmDialog(onDismissRequest={if(!busy){hidden=hidden+rid;code=""}},title={Text("SCM Security")},text={
         Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text("Новое устройство запрашивает доступ")
             Text(item.optString("device_label").ifBlank{"Новый телефон"})
@@ -1026,11 +1029,11 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
                         val sig=ScmTrustedDeviceKey.sign(ch.getLong("uid"),ch.str("generation"),ch.str("purpose"),ch.str("request_id"),ch.str("nonce"))
                         val result=gold("/auth/security/deny",token,json("request_id" to rid,"approval_challenge_id" to ch.str("request_id"),"public_key" to key,"signature" to sig))
                         require(result.str("status")=="denied")
-                        if(request?.str("request_id")==rid){hidden=rid;request=null;code="";until=0L}
+                        if(request?.str("request_id")==rid){hidden=hidden+rid;request=null;code="";until=0L}
                     }catch(e:CancellationException){throw e}catch(e:Exception){error=passwordError(e)}finally{busy=false}
                 }
             },enabled=!busy){Text("Отклонить запрос")}
-            TextButton(onClick={hidden=rid;code=""},enabled=!busy){Text("Закрыть")}
+            TextButton(onClick={hidden=hidden+rid;code=""},enabled=!busy){Text("Закрыть")}
         }
     })
 }
