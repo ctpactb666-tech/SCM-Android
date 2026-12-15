@@ -211,14 +211,29 @@ internal fun ratingMetricLabel(category:String)=when(category){"donat"->"Бил�
                             Canvas(Modifier.fillMaxSize()){
                                 val w=size.width;val h=size.height
                                 for(side in listOf(-1f,1f)){
-                                    val cx=w/2f
-                                    val start=Offset(cx+side*w*.27f,h*.90f)
-                                    val end=Offset(cx+side*w*.45f,h*.43f)
-                                    drawLine(color,start,end,strokeWidth=2.dp.toPx())
-                                    for(i in 0..5){
-                                        val f=i/5f;val x=start.x+(end.x-start.x)*f;val y=start.y+(end.y-start.y)*f
-                                        rotate(side*(30f+f*20f),pivot=Offset(x,y)){
-                                            drawOval(color.copy(alpha=.9f),Offset(x-w*.025f,y-h*.055f),Size(w*.05f,h*.11f))
+                                    fun p(x:Float,y:Float)=Offset(w*(.5f+side*x),h*y)
+                                    val stem=androidx.compose.ui.graphics.Path().apply{
+                                        moveTo(p(.04f,.96f).x,p(.04f,.96f).y)
+                                        quadraticBezierTo(p(.48f,.89f).x,p(.48f,.89f).y,p(.43f,.34f).x,p(.43f,.34f).y)
+                                    }
+                                    drawPath(stem,color,style=androidx.compose.ui.graphics.drawscope.Stroke(1.6.dp.toPx()))
+                                    for(i in 0..6){
+                                        val t=i/6f
+                                        val x=.10f+.34f*t-.04f*t*t
+                                        val y=.94f-.53f*t*t
+                                        for(outer in listOf(true,false)){
+                                            val a=p(x,y)
+                                            val b=p(x+(if(outer).095f else -.075f)*(1f-.35f*t),y-.15f)
+                                            val mid=Offset((a.x+b.x)/2,(a.y+b.y)/2)
+                                            val dx=b.x-a.x;val dy=b.y-a.y
+                                            val leaf=androidx.compose.ui.graphics.Path().apply{
+                                                moveTo(a.x,a.y)
+                                                quadraticBezierTo(mid.x-dy*.23f,mid.y+dx*.23f,b.x,b.y)
+                                                quadraticBezierTo(mid.x+dy*.23f,mid.y-dx*.23f,a.x,a.y)
+                                                close()
+                                            }
+                                            drawPath(leaf,Brush.linearGradient(listOf(color.copy(alpha=.65f),color,Color(0xFFFFF1C9),color.copy(alpha=.8f)),start=a,end=b))
+                                            drawLine(color.copy(alpha=.85f),a,b,strokeWidth=.55.dp.toPx())
                                         }
                                     }
                                 }
@@ -228,9 +243,12 @@ internal fun ratingMetricLabel(category:String)=when(category){"donat"->"Бил�
                                 GoldRatingAvatar(token,item.str("avatar_version"),Modifier.fillMaxSize())
                             }
                         }
-                        Box(Modifier.size(if(rank==1)35.dp else 30.dp).clip(RoundedCornerShape(8.dp))
-                            .background(Brush.verticalGradient(listOf(color.copy(alpha=.75f),Color(0xFF1A271C))))
-                            .border(1.dp,color,RoundedCornerShape(8.dp)),contentAlignment=Alignment.Center){
+                        Box(Modifier.size(if(rank==1)42.dp else 36.dp),contentAlignment=Alignment.Center){
+                            Canvas(Modifier.fillMaxSize()){
+                                val shield=androidx.compose.ui.graphics.Path().apply{moveTo(size.width*.5f,1f);lineTo(size.width*.94f,size.height*.23f);lineTo(size.width*.82f,size.height*.73f);lineTo(size.width*.5f,size.height*.97f);lineTo(size.width*.18f,size.height*.73f);lineTo(size.width*.06f,size.height*.23f);close()}
+                                drawPath(shield,Brush.verticalGradient(listOf(color,Color(0xFF34291B),Color(0xFF101A15))))
+                                drawPath(shield,color,style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+                            }
                             Text("$rank",color=Color.White,style=MaterialTheme.typography.titleMedium)
                         }
                         Column(Modifier.fillMaxWidth().heightIn(min=if(rank==1)142.dp else 119.dp)
