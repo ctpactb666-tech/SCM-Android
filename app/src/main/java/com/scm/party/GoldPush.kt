@@ -85,6 +85,7 @@ internal object GoldPush {
         val name=if(event.isBlank()){if(urgent)"gold_push_refresh" else "gold_sync"} else "gold_event:"+event.take(128)
         WorkManager.getInstance(ctx).enqueueUniqueWork(name,ExistingWorkPolicy.KEEP,b.build())
     }
+    fun lastSuccessfulSync(ctx:Context):Long=prefs(ctx).getLong("last_successful_sync",0L)
     private fun prefs(ctx:Context)=ctx.getSharedPreferences("scm_gold_push",Context.MODE_PRIVATE)
     suspend fun acknowledge(ctx:Context,token:String,id:String){
         if(id.isBlank()||id.startsWith("staff_receipt:")||id.startsWith("test:")||id.startsWith("security:"))return
@@ -164,6 +165,7 @@ internal object GoldPush {
                 ScmUpdates.notify(ctx,JSONObject().put("code",release.code).put("version",release.name))
             }
         }
+        if(goldVault(ctx).read()==token)p.edit().putLong("last_successful_sync",System.currentTimeMillis()).apply()
         ScmLiveIcon.refreshBadge(ctx)
         true
     }
