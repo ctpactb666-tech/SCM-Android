@@ -226,6 +226,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
         }
         "activity_summary"->if(role=="superadmin"){
             var activity by remember(token){mutableStateOf<JSONObject?>(null)}
+            LaunchedEffect(token,refreshGeneration){task{activity=goldAction(token,"collections","activity_summary",JSONObject())}}
             ScmSection("Активность участников","Ежедневные отметки «Я здесь»")
             ScmOutline({scope.launch{task{activity=goldAction(token,"collections","activity_summary",JSONObject())}}},Modifier.fillMaxWidth(),!busy){Text("Обновить статистику")}
             activity?.let{d->
@@ -233,7 +234,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
                 if(d.has("gate_enabled")){
                     val gate=d.optBoolean("gate_enabled")
                     Text("Барьер: "+if(gate) "включён" else "выключен")
-                    ScmOutline({command=StaffCommand("collections","activity_gate_set",json("enabled" to !gate,"confirm" to true),if(gate) "Выключить барьер «Я здесь»?" else "Включить барьер «Я здесь»?");activity=null},Modifier.fillMaxWidth(),!busy){Text(if(gate) "Выключить барьер" else "Включить барьер")}
+                    ScmOutline({command=StaffCommand("collections","activity_gate_set",json("enabled" to !gate,"confirm" to true),if(gate) "Выключить барьер «Я здесь»?" else "Включить барьер «Я здесь»?")},Modifier.fillMaxWidth(),!busy){Text(if(gate) "Выключить барьер" else "Включить барьер")}
                 }
                 Text(d.optString("summary"))
             }
@@ -307,6 +308,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
         }
         "telegram_bindings"->if(role=="superadmin"){
             var bindings by remember(token){mutableStateOf<JSONObject?>(null)}
+            LaunchedEffect(token,refreshGeneration){task{bindings=goldAction(token,"collections","telegram_bindings",JSONObject())}}
             var bindingKind by remember(token){mutableStateOf("welcome")}
             var bindingChat by remember(token){mutableStateOf("")}
             var bindingTopic by remember(token){mutableStateOf("")}
@@ -322,7 +324,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
                 Text("Группа: "+p.optString("title"))
                 Text("Права бота проверены. Существование топика отдельно не подтверждено.")
                 val matches=p.optString("kind")==bindingKind&&p.optLong("chat")==bindingChat.toLongOrNull()&&p.optInt("topic")==bindingTopic.toIntOrNull()
-                ScmOutline({command=StaffCommand("collections","telegram_binding_save",json("kind" to p.optString("kind"),"chat" to p.optLong("chat"),"topic" to p.optInt("topic"),"confirm" to true),"Сохранить привязку "+p.optString("title")+" / "+p.optInt("topic")+"?");bindingPreview=null;bindings=null},Modifier.fillMaxWidth(),!busy&&matches&&p.optBoolean("forum_verified")){Text("Сохранить привязку")}
+                ScmOutline({command=StaffCommand("collections","telegram_binding_save",json("kind" to p.optString("kind"),"chat" to p.optLong("chat"),"topic" to p.optInt("topic"),"confirm" to true),"Сохранить привязку "+p.optString("title")+" / "+p.optInt("topic")+"?")},Modifier.fillMaxWidth(),!busy&&matches&&p.optBoolean("forum_verified")){Text("Сохранить привязку")}
             }
 
             ScmSection("Группы и топики Telegram","Текущие привязки бота")
@@ -427,7 +429,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     cardPreview?.let{GoldCardReceiptViewer(ctx,it){cardPreview=null}}
     rosterProfile?.let{r->GoldRosterProfile(r,true,token){rosterProfile=null}}
     chosenUser?.let{u->ScmDialog(onDismissRequest={chosenUser=null},title={Text(u.str("nick"))},text={Column(Modifier.verticalScroll(rememberScrollState())){Text(u.str("name").ifBlank{u.str("nick")});Text(scmTr("Игровой ник"));ScmCopyText(u.str("nick"),"Игровой ник");Text(scmTr("Игровой тег"));ScmCopyText(u.str("tag"),"Игровой тег");Text("Telegram ID");ScmCopyText(u.optLong("uid").toString(),"ID");if(!noRegistration&&u.optLong("uid")>0)ScmTelegramContact(u.str("username"),u.optLong("uid"));GoldStaffContact(token,u.optLong("uid"));if(role=="superadmin"&&section=="security"&&u.optBoolean("blocked")){Text(scmTr("Доступ ко всем сервисам SCM заблокирован"));Text(scmTr("Причина блокировки")+": "+u.str("block_reason").ifBlank{"Не указана"});if(u.optLong("block_actor")>0){Text(scmTr("Автор блокировки"));ScmCopyText(u.optLong("block_actor").toString(),"ID")};if(u.has("can_unblock")&&!u.optBoolean("can_unblock"))Text(scmTr("Снять блокировку может только её инициатор"))};if(role=="superadmin"&&section=="security")OutlinedTextField(reason,{reason=it.take(500)},label={Text(scmTr("Причина"))});if(role=="superadmin"&&section=="security"&&u.str("role")=="user"&&!u.optBoolean("blocked")&&u.optLong("uid")>0)TextButton(enabled=reason.isNotBlank(),onClick={chosenUser=null;command=StaffCommand("collections","block",json("uid" to u.optLong("uid"),"reason" to reason,"confirm" to true),"Заблокировать? Обе заявки и Е будут аннулированы без возврата.")}){Text(scmTr("Заблокировать"))};if(role=="superadmin"&&section=="security"&&u.optBoolean("blocked")&&u.optLong("uid")>0&&(!u.has("can_unblock")||u.optBoolean("can_unblock")))TextButton(enabled=reason.isNotBlank(),onClick={chosenUser=null;command=StaffCommand("collections","unblock",json("uid" to u.optLong("uid"),"reason" to reason,"confirm" to true),"Снять блокировку? Это доступно только тому, кто её установил. Заявки и баллы не восстанавливаются.")}){Text(scmTr("Разблокировать"))};if(role=="superadmin"&&section=="security"&&u.str("role")!="superadmin"&&u.optLong("uid")>0)TextButton(enabled=reason.isNotBlank(),onClick={chosenUser=null;val old=u.str("role")=="admin";command=StaffCommand("collections","staff_role",json("uid" to u.optLong("uid"),"reason" to reason,"previous" to old,"value" to !old,"confirm" to true),if(old)"Снять модератора?" else "Назначить модератора?")}){Text(scmTr(if(u.str("role")=="admin")"Снять модератора" else "Назначить модератором"))}}},confirmButton={TextButton(onClick={chosenUser=null}){Text(scmTr("Закрыть"))}})}
-    command?.let{c->val lifecycle=c.action in listOf("cancel_round","finish_round");ScmDialog(onDismissRequest={command=null},title={Text(c.title)},text={Column{if(lifecycle){OutlinedTextField(reason,{reason=it.take(500)},label={Text(scmTr("Причина"))});if(c.action=="cancel_round")Text(scmTr("Е и пропуска возвращаются автоматически. Денежные возвраты выполняются вручную."))}else Text(scmTr("Подтвердите операцию. Не повторяйте при неопределённом результате до проверки состояния."))}},confirmButton={ScmButton(enabled=!busy&&(!lifecycle||reason.isNotBlank()),onClick={command=null;scope.launch{task{if(lifecycle)c.body.put("reason",reason.trim());goldAction(token,c.group,c.action,c.body);load();changed()}}}){Text(scmTr("Подтвердить"))}},dismissButton={TextButton(onClick={command=null}){Text(scmTr("Отмена"))}})}
+    command?.let{c->val lifecycle=c.action in listOf("cancel_round","finish_round");ScmDialog(onDismissRequest={command=null},title={Text(c.title)},text={Column{if(lifecycle){OutlinedTextField(reason,{reason=it.take(500)},label={Text(scmTr("Причина"))});if(c.action=="cancel_round")Text(scmTr("Е и пропуска возвращаются автоматически. Денежные возвраты выполняются вручную."))}else Text(scmTr("Подтвердите операцию. Не повторяйте при неопределённом результате до проверки состояния."))}},confirmButton={ScmButton(enabled=!busy&&(!lifecycle||reason.isNotBlank()),onClick={command=null;scope.launch{task{if(lifecycle)c.body.put("reason",reason.trim());goldAction(token,c.group,c.action,c.body);if(c.action in listOf("activity_gate_set","telegram_binding_save"))refreshGeneration++;load();changed()}}}){Text(scmTr("Подтвердить"))}},dismissButton={TextButton(onClick={command=null}){Text(scmTr("Отмена"))}})}
     editor?.let{e->GoldStaffEditor(e,slot,{editor=null}){c->editor=null;command=c}}
     manualRound?.let{round->GoldManualAdd(token,slot,round,roundInfo,{manualRound=null}){manualRound=null;command=it}}
     if(createRound)GoldWizard(token,slot,{createRound=false}){createRound=false;command=it}
