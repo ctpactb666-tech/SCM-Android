@@ -10,7 +10,14 @@ import javax.net.ssl.HttpsURLConnection
 import java.io.ByteArrayOutputStream
 
 internal val GOLD_SERVER = BuildConfig.PARTY_API_BASE.trimEnd('/')
-internal val goldRejectedSessions = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity=8)
+internal data class GoldRejectedSession(val token:String,val notice:String)
+internal val goldRejectedSessions = kotlinx.coroutines.flow.MutableSharedFlow<GoldRejectedSession>(extraBufferCapacity=8)
+internal fun goldRejectionNotice(message:String):String = when(message){
+    "⛔ Доступ к SCM Party заблокирован администратором." -> "Доступ ко всем сервисам SCM заблокирован администратором. Обратитесь к администрации SCM."
+    "session_revoked" -> "Сеанс отозван. Войдите заново через Telegram."
+    "Перенос аккаунта: вход временно недоступен." -> "Перенос аккаунта: вход временно недоступен."
+    else -> "Доступ к аккаунту прекращён. Обратитесь к администратору SCM."
+}
 internal fun goldSessionRejected(status:Int,detail:String,token:String?):Boolean =
     !token.isNullOrBlank() && ((status==401 && detail in setOf("", "unauthorized")) || (status==403 && detail=="access_denied"))
 internal fun json(vararg pairs: Pair<String, Any?>) = JSONObject().apply { pairs.forEach { (k,v) -> put(k,v ?: JSONObject.NULL) } }
@@ -31,7 +38,7 @@ internal suspend fun goldHttp(path: String, token: String? = null, data: JSONObj
         val body=raw ?: data?.toString()?.toByteArray(Charsets.UTF_8)
         if(body!=null){c.requestMethod="POST";c.doOutput=true;c.setRequestProperty("Content-Type",if(raw!=null)"application/octet-stream" else "application/json; charset=utf-8");c.setFixedLengthStreamingMode(body.size);c.outputStream.use{it.write(body)}}
         val status=c.responseCode
-        if(status !in 200..299){val failure=runCatching{JSONObject(c.errorStream.use{it.goldRead(8192)}.toString(Charsets.UTF_8))}.getOrDefault(JSONObject());val detail=failure.str("error").take(300);if(goldSessionRejected(status,detail,token))goldRejectedSessions.tryEmit(token!!);throw ApiError(status,detail,failure.str("phase").takeIf{it.matches(Regex("[a-z_]{1,40}"))}.orEmpty(),failure.str("trace").takeIf{it.matches(Regex("[a-f0-9]{12}"))}.orEmpty())}
+        if(status !in 200..299){val failure=runCatching{JSONObject(c.errorStream.use{it.goldRead(8192)}.toString(Charsets.UTF_8))}.getOrDefault(JSONObject());val detail=failure.str("error").take(300);if(goldSessionRejected(status,detail,token))goldRejectedSessions.tryEmit(GoldRejectedSession(token!!,goldRejectionNotice(failure.str("message")) + if(failure.str("message")=="⛔ Доступ к SCM Party заблокирован администратором." && failure.str("block_reason").isNotBlank()) "\n\nПричина: "+failure.str("block_reason").take(500) else ""));throw ApiError(status,detail,failure.str("phase").takeIf{it.matches(Regex("[a-z_]{1,40}"))}.orEmpty(),failure.str("trace").takeIf{it.matches(Regex("[a-f0-9]{12}"))}.orEmpty())}
         GoldResponse(c.inputStream.use{it.goldRead(max)},c.contentType?.substringBefore(';').orEmpty())
     }finally{c.disconnect()}
 }

@@ -81,7 +81,7 @@ internal data class Release(val code:Long,val name:String,val sha:String,val siz
     }
 }
 
-private suspend fun githubRelease(tester:Boolean,published:Long):Release?=withContext(Dispatchers.IO){
+private suspend fun githubRelease(tester:Boolean,published:Long,exactCode:Long?=null):Release?=withContext(Dispatchers.IO){
     val conn=URL(GITHUB_RELEASE_API).openConnection() as HttpsURLConnection
     try {
         conn.instanceFollowRedirects=false
@@ -91,7 +91,7 @@ private suspend fun githubRelease(tester:Boolean,published:Long):Release?=withCo
         conn.setRequestProperty("X-GitHub-Api-Version","2022-11-28")
         conn.setRequestProperty("User-Agent","SCM-Party-Android")
         when(conn.responseCode){
-            200->{val rows=org.json.JSONArray(conn.inputStream.use{it.goldRead(512*1024)}.toString(Charsets.UTF_8)); (0 until rows.length()).mapNotNull{ i->val row=rows.getJSONObject(i); val tag=row.str("tag_name"); val code=tag.takeIf{it.matches(Regex("(android-v|scm-)[1-9][0-9]{0,9}"))}?.removePrefix("android-v")?.removePrefix("scm-")?.toLongOrNull(); if(row.optBoolean("draft")||code==null||code<=BuildConfig.VERSION_CODE||(!tester&&code>published))null else Release.fromGithub(row) }.maxByOrNull{it.code}}
+            200->{val rows=org.json.JSONArray(conn.inputStream.use{it.goldRead(512*1024)}.toString(Charsets.UTF_8)); (0 until rows.length()).mapNotNull{ i->val row=rows.getJSONObject(i); val tag=row.str("tag_name"); val code=tag.takeIf{it.matches(Regex("(android-v|scm-)[1-9][0-9]{0,9}"))}?.removePrefix("android-v")?.removePrefix("scm-")?.toLongOrNull(); if(row.optBoolean("draft")||code==null||(if(exactCode==null)code<=BuildConfig.VERSION_CODE else code!=exactCode)||(!tester&&code>published))null else Release.fromGithub(row) }.maxByOrNull{it.code}}
             404->null
             else->throw IllegalStateException("GitHub Releases: HTTP ${conn.responseCode}")
         }
@@ -234,7 +234,9 @@ private suspend fun downloadReleaseFile(ctx:Context,token:String,r:Release,progr
     if(role=="superadmin"){
         ScmSection("Выпуск обновлений","Только владелец подтверждает публикацию")
         Text("Тестовые обновления доступны по разрешению сервера. APK скачивается напрямую с GitHub.")
-        ScmOutline({scope.launch{task{goldAction(token,"chat","update_publish",json("version_code" to BuildConfig.VERSION_CODE));success="Версия выпущена всем"}}},Modifier.fillMaxWidth(),!busy){Text("В массы")}
+        var confirmPublish by remember(token){mutableStateOf(false)}
+        ScmOutline({confirmPublish=true},Modifier.fillMaxWidth(),!busy&&!BuildConfig.DEBUG){Text("В массы")}
+        if(confirmPublish)AlertDialog(onDismissRequest={confirmPublish=false},title={Text("Публикация обновления")},text={Text("Открыть доступ всем пользователям к версии ${BuildConfig.VERSION_CODE}?")},confirmButton={TextButton(onClick={confirmPublish=false;scope.launch{task{require(githubRelease(true,0,BuildConfig.VERSION_CODE.toLong())!=null){"На GitHub нет проверяемого APK этой версии"};val response=goldAction(token,"chat","update_publish",json("version_code" to BuildConfig.VERSION_CODE));require(response.optLong("published")==BuildConfig.VERSION_CODE.toLong()){"Сервер не подтвердил публикацию"};success="Версия выпущена всем"}}}){Text("Опубликовать")}},dismissButton={TextButton(onClick={confirmPublish=false}){Text("Отмена")}})
         ScmOutline({
             ctx.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(RELEASE_PAGE)))
         },Modifier.fillMaxWidth()){Text("Открыть выпуски GitHub")}

@@ -159,7 +159,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
     LaunchedEffect(token){
         val current=token?:return@LaunchedEffect
         goldRejectedSessions.collect{rejected->
-            if(rejected==current && token==current){clear();logoutNotice="Доступ к аккаунту прекращён. Обратитесь к администратору SCM."}
+            if(rejected.token==current && token==current){clear();logoutNotice=rejected.notice}
         }
     }
     suspend fun logout(){val current=token;busy=true;logoutNotice="";vault.stopTrustedAuto();trustedAttempt=0;clear();try{if(current!=null)gold("/auth/logout",current,JSONObject())}catch(e:CancellationException){throw e}catch(e:Exception){logoutNotice="Вы вышли на этом устройстве. Сервер не подтвердил завершение сеанса."}finally{busy=false}}
@@ -327,7 +327,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                         val next=result.getString("access_token");vault.rememberTrusted(ch.getLong("uid"));vault.save(next);token=next;verified=true
                     }else{
                         require(ch.str("purpose")=="enroll")
-                        deviceApproval=gold("/auth/security/request",data=json("request_id" to ch.str("request_id"),"public_key" to key,"signature" to signature))
+                        deviceApproval=gold("/auth/security/request",data=json("request_id" to ch.str("request_id"),"public_key" to key,"signature" to signature,"label" to (android.os.Build.MANUFACTURER+" "+android.os.Build.MODEL).trim().take(100)))
                     }
                     challenge=null;error="";break
                 }else if(r.str("status")=="approved"){
@@ -507,6 +507,10 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
     CompositionLocalProvider(LocalScmCollectionChanges provides collectionChanges,LocalReceiptSessionSnapshots provides receiptSnapshots){
     ScmTheme(if(page==ScmPage.CHAT)LocalScmChatStyle.current?:style else style){
     if(overlayQuick&&actorId>0)ScmDynamicOverlayEntry(t){overlayQuick=false}
+    if(foreground&&appUnlocked&&actorId>0&&!(page==ScmPage.SETTINGS&&sub=="security")){
+        GoldDeviceRequestPrompt(t)
+    }
+
     val updateOffer=publicRelease
     if(pendingStaffNotice==null&&updateOffer!=null&&!BuildConfig.DEBUG&&actorId>0&&updateClock>=updateSnoozedUntil&&selectedInvite.isBlank()&&!overlayQuick&&!(page==ScmPage.SETTINGS&&sub=="updates")){
         // Keep this composition alive during the system installation permission screen.
@@ -944,4 +948,92 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
     }
     if(walletError.isNotBlank())ScmBanner("Не удалось обновить баланс. Данные можно повторно загрузить после входа.",true)
     ScmButton(onEnter,Modifier.fillMaxWidth()){Text(scmTr("Войти в приложение"),fontWeight=FontWeight.Bold)}
+}
+
+
+@Composable private fun GoldDeviceRequestPrompt(token:String){
+    var request by remember(token){mutableStateOf<JSONObject?>(null)}
+    var hidden by remember(token){mutableStateOf(setOf<String>())}
+    var code by remember(token){mutableStateOf("")}
+    var until by remember(token){mutableLongStateOf(0L)}
+    var deadline by remember(token){mutableLongStateOf(0L)}
+    var remaining by remember(token){mutableLongStateOf(-1L)}
+    var busy by remember(token){mutableStateOf(false)}
+    var error by remember(token){mutableStateOf("")}
+    val scope=rememberCoroutineScope()
+    LaunchedEffect(token){
+        while(true){
+            try{
+                val fingerprint=ScmTrustedDeviceKey.fingerprint()
+                val devices=gold("/auth/device/enroll/list",token).optJSONArray("devices")
+                val trusted=devices!=null&&(0 until devices.length()).any{devices.optJSONObject(it)?.str("fingerprint")==fingerprint}
+                val rows=if(trusted)gold("/auth/security/pending",token).optJSONArray("requests") else null
+                val active=(0 until (rows?.length()?:0)).mapNotNull{rows?.optJSONObject(it)}
+                hidden=hidden.intersect(active.map{it.str("request_id")}.toSet())
+                val next=active.firstOrNull{it.str("request_id") !in hidden && (!it.optBoolean("code_issued")||it.str("request_id")==request?.str("request_id"))}
+                if(busy && next?.str("request_id")!=request?.str("request_id")){delay(1000);continue}
+                if(next?.str("request_id")!=request?.str("request_id")){code="";error="";until=0L}
+                deadline=next?.takeIf{it.has("expires_in")}?.let{android.os.SystemClock.elapsedRealtime()+it.optLong("expires_in").coerceIn(0L,300L)*1000L}?:0L
+                request=next
+            }catch(e:CancellationException){throw e}catch(_:Exception){request=null;code="";until=0L}
+            delay(10000)
+        }
+    }
+    val item=request?:return
+    val rid=item.str("request_id")
+    if(rid.isBlank()||rid in hidden)return
+    LaunchedEffect(rid,deadline){
+        remaining=-1L
+        if(deadline>0L){
+            while(true){
+                remaining=((deadline-android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)+999L)/1000L
+                if(remaining==0L){code="";hidden=hidden+rid;break}
+                delay(250L)
+            }
+        }
+    }
+    LaunchedEffect(rid,until){
+        if(until>0){delay((until-android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L));code="";hidden=hidden+rid}
+    }
+    ScmDialog(onDismissRequest={if(!busy){hidden=hidden+rid;code=""}},title={Text("SCM Security")},text={
+        Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Text("Новое устройство запрашивает доступ")
+            Text(item.optString("device_label").ifBlank{"Новый телефон"})
+            Text("Название сообщено новым устройством и не подтверждает его подлинность.",style=MaterialTheme.typography.bodySmall)
+            if(remaining>=0L)Text("Осталось: ${remaining/60}:${(remaining%60).toString().padStart(2,'0')}")
+            if(code.isNotBlank())Text("Защитный код: $code",style=MaterialTheme.typography.titleLarge)
+            Text("Подтверждайте только собственный вход. Никому не сообщайте код.")
+            if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
+        }
+    },confirmButton={
+        if(code.isBlank()&&!item.optBoolean("code_issued"))ScmButton(onClick={
+            busy=true;error=""
+            scope.launch{
+                try{
+                    val key=ScmTrustedDeviceKey.publicKey()
+                    val ch=gold("/auth/security/approval_challenge",token,json("public_key" to key))
+                    val sig=ScmTrustedDeviceKey.sign(ch.getLong("uid"),ch.str("generation"),ch.str("purpose"),ch.str("request_id"),ch.str("nonce"))
+                    val result=gold("/auth/security/issue",token,json("request_id" to rid,"approval_challenge_id" to ch.str("request_id"),"public_key" to key,"signature" to sig))
+                    if(request?.str("request_id")==rid){code=result.str("code");until=android.os.SystemClock.elapsedRealtime()+result.optLong("expires_in").coerceIn(0L,300L)*1000L}
+                }catch(e:CancellationException){throw e}catch(e:Exception){error=passwordError(e)}finally{busy=false}
+            }
+        },enabled=!busy&&remaining!=0L){Text("Добавить устройство")}
+    },dismissButton={
+        Column{
+            TextButton(onClick={
+                busy=true;error=""
+                scope.launch{
+                    try{
+                        val key=ScmTrustedDeviceKey.publicKey()
+                        val ch=gold("/auth/security/approval_challenge",token,json("public_key" to key))
+                        val sig=ScmTrustedDeviceKey.sign(ch.getLong("uid"),ch.str("generation"),ch.str("purpose"),ch.str("request_id"),ch.str("nonce"))
+                        val result=gold("/auth/security/deny",token,json("request_id" to rid,"approval_challenge_id" to ch.str("request_id"),"public_key" to key,"signature" to sig))
+                        require(result.str("status")=="denied")
+                        if(request?.str("request_id")==rid){hidden=hidden+rid;request=null;code="";until=0L}
+                    }catch(e:CancellationException){throw e}catch(e:Exception){error=passwordError(e)}finally{busy=false}
+                }
+            },enabled=!busy){Text("Отклонить запрос")}
+            TextButton(onClick={hidden=hidden+rid;code=""},enabled=!busy){Text("Закрыть")}
+        }
+    })
 }

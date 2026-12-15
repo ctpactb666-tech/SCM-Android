@@ -13,7 +13,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import org.json.JSONObject
-import java.time.LocalDate
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -38,7 +37,30 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
 @Composable internal fun GoldStaff(token:String,role:String,actorId:Long=0,notice:StaffNoticeTarget?=null,initialSection:String="",initialSlot:Int=1,collectionOnly:Boolean=false,onReceiptTask:(StaffNoticeTarget)->Unit={},onSectionChanged:(String)->Unit={},artworkSelection:Pair<Int,android.net.Uri>?=null,onArtworkConsumed:()->Unit={},pickArtwork:(Int)->Unit={},back:()->Unit,moderation:()->Unit,notifications:()->Unit,onReviewed:()->Unit={},changed:()->Unit){
     if(collectionOnly&&!collectionWorkAllowed(role,initialSection)){ScmBanner("Доступ запрещён",true);return}
     val snapshots=LocalReceiptSessionSnapshots.current
-    val ctx=LocalContext.current;val scope=rememberCoroutineScope();var slot by remember(notice,initialSlot){mutableIntStateOf(notice?.slot?:initialSlot)};var section by remember(initialSection,notice){mutableStateOf(if(initialSection.isNotBlank()||notice==null)initialSection else "inbox")};var data by remember{mutableStateOf(if(initialSection in listOf("inbox","current_receipts","receipts","topup"))snapshots?.staff else null)};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var command by remember{mutableStateOf<StaffCommand?>(null)};var editor by remember{mutableStateOf<JSONObject?>(null)};var query by remember{mutableStateOf("")};var noRegistration by remember{mutableStateOf(false)};var page by remember{mutableIntStateOf(0)};var from by remember{mutableStateOf(LocalDate.now().minusMonths(1).toString())};var to by remember{mutableStateOf(LocalDate.now().toString())};var reason by remember{mutableStateOf("")};var chosenUser by remember{mutableStateOf<JSONObject?>(null)};var createRound by remember(initialSection){mutableStateOf(initialSection=="create")};var manualRound by remember{mutableStateOf<String?>(null)};var report by remember{mutableStateOf<Pair<String,GoldResponse>?>(null)}
+    val ctx=LocalContext.current;val scope=rememberCoroutineScope();var slot by remember(notice,initialSlot){mutableIntStateOf(notice?.slot?:initialSlot)};var section by remember(initialSection,notice){mutableStateOf(if(initialSection.isNotBlank()||notice==null)initialSection else "inbox")};var data by remember{mutableStateOf(if(initialSection in listOf("inbox","current_receipts","receipts","topup"))snapshots?.staff else null)};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var command by remember(token,slot,section){mutableStateOf<StaffCommand?>(null)};var editor by remember(token,slot,section){mutableStateOf<JSONObject?>(null)};var query by remember{mutableStateOf("")};var noRegistration by remember{mutableStateOf(false)};var page by remember{mutableIntStateOf(0)};var reason by remember(token,slot,section){mutableStateOf("")};var chosenUser by remember(token,slot,section){mutableStateOf<JSONObject?>(null)};var createRound by remember(token,initialSection){mutableStateOf(initialSection=="create")};var manualRound by remember(token,slot,section){mutableStateOf<String?>(null)};var report by remember(token,slot,section){mutableStateOf<Pair<String,GoldResponse>?>(null)}
+    var exportSlot by remember(token){mutableStateOf<Pair<Int,String>?>(null)}
+    fun saveRoster(uri:android.net.Uri?,excel:Boolean){
+        val selected=exportSlot
+        exportSlot=null
+        if(uri!=null&&selected!=null)scope.launch{
+            try{
+                val (selectedSlot,expectedRound)=selected
+                val fresh=goldAction(token,"collections","roster",json("slot" to selectedSlot))
+                require(fresh.optBoolean("open")&&fresh.optJSONArray("rounds")?.optString(selectedSlot-1)==expectedRound){"Сбор изменился. Повторите экспорт."}
+                val confirmed=fresh.rows("participants").filter{it.optBoolean("confirmed")}
+                val rows=org.json.JSONArray()
+                confirmed.forEach{r->rows.put(json("nick" to r.str("nick"),"tag" to r.str("tag"),"role" to r.str("role"),"amount" to r.optInt("amount")))}
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){
+                    ctx.contentResolver.openOutputStream(uri,"wt")?.use{out->
+                        if(excel)writeRosterWorkbook(out,confirmed) else out.write(json("slot" to selectedSlot,"participants" to rows).toString(2).toByteArray(Charsets.UTF_8))
+                    }?:kotlin.error("Не удалось открыть файл")
+                }
+                error=""
+            }catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}
+        }
+    }
+    val exportRoster=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){saveRoster(it,false)}
+    val exportExcel=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")){saveRoster(it,true)}
     var roundInfo by remember(token,slot){mutableStateOf<JSONObject?>(null)}
     var rosterProfile by remember(token,slot){mutableStateOf<JSONObject?>(null)}
     fun base()=json("slot" to slot)
@@ -78,10 +100,11 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
         return json("tasks" to tasks,"count" to (0 until tasks.length()).count{tasks.optJSONObject(it)?.str("status")=="pending"})
     }
     var refreshGeneration by remember{mutableLongStateOf(0L)}
+    var settingsGeneration by remember(token){mutableLongStateOf(0L)}
     var cardPreview by remember(token,section,slot){mutableStateOf<ReceiptBytes?>(null)}
     val thumbnailCache=remember(token,role){object:android.util.LruCache<String,android.graphics.Bitmap>(8*1024*1024){override fun sizeOf(key:String,value:android.graphics.Bitmap)=value.allocationByteCount.coerceAtLeast(1)}}
     DisposableEffect(thumbnailCache){onDispose{thumbnailCache.evictAll()}}
-    suspend fun load(background:Boolean=false){val epoch=refreshGeneration;val selectedSection=section;val selectedSlot=slot;val fetched=when(section){"inbox","current_receipts","receipts","topup"->loadApplications();"roster"->goldAction(token,"collections","roster",base());"settings"->goldAction(token,"collections","settings",base());"live"->goldAction(token,"collections","live_settings",base());"scm_stats"->goldAction(token,"collections","scm_stats");"users","security"->goldAction(token,"collections","users",json("section" to if(noRegistration)"no_registration" else "telegram","page" to page).apply{if(query.isNotBlank())put("query",query.trim())});"archive"->goldAction(token,"receipts","archive");"discipline"->goldAction(token,"receipts","discipline");"audit"->goldAction(token,"collections","audit");"reports"->null;else->null};if(epoch!=refreshGeneration||selectedSection!=section||selectedSlot!=slot||(background&&busy))return;if(fetched?.toString()!=data?.toString())data=fetched;if(section in listOf("inbox","current_receipts","receipts","topup"))receiptReady=true;if(selectedSection=="roster"){
+    suspend fun load(background:Boolean=false){val epoch=refreshGeneration;val selectedSection=section;val selectedSlot=slot;val fetched=when(section){"inbox","current_receipts","receipts","topup"->loadApplications();"roster"->goldAction(token,"collections","roster",base());"settings"->goldAction(token,"collections","settings",base());"live"->goldAction(token,"collections","live_settings",base());"staff_directory"->if(role=="superadmin")goldAction(token,"collections","staff_list",JSONObject()) else null;"users","security"->goldAction(token,"collections","users",json("section" to if(noRegistration)"no_registration" else "telegram","page" to page).apply{if(query.isNotBlank())put("query",query.trim())});"archive"->goldAction(token,"receipts","archive");"discipline"->goldAction(token,"receipts","discipline");"audit"->goldAction(token,"collections","audit");else->null};if(epoch!=refreshGeneration||selectedSection!=section||selectedSlot!=slot||(background&&busy))return;if(fetched?.toString()!=data?.toString())data=fetched;if(section in listOf("inbox","current_receipts","receipts","topup"))receiptReady=true;if(selectedSection=="roster"){
             val info=try{goldAction(token,"collections","round_details",json("slot" to selectedSlot))}catch(e:ApiError){if(!e.isMissingApi())throw e;null}
             if(epoch==refreshGeneration&&selectedSection==section&&selectedSlot==slot&&(!background||!busy))roundInfo=info
         }}
@@ -142,8 +165,8 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     }else{
         val parent=staffParentSection(section,role)
         ScmOutline({if(collectionOnly){if(section in listOf("receipts","topup")||notice!=null)open("inbox") else back()}else open(parent)},Modifier.fillMaxWidth()){ScmGlyph(R.drawable.ic_scm_back);Spacer(Modifier.width(6.dp));Text(scmTr(if(collectionOnly&&(section in listOf("receipts","topup")||notice!=null))"Назад к заявкам" else "Назад в раздел"))}
-        if((!collectionOnly||notice==null)&&section in listOf("roster","settings","live","receipts","current_receipts","reports"))ScmTabStrip(listOf("Сбор №1","Сбор №2"),slot-1,!busy){slot=it+1}
-        if(section !in listOf("artwork","releases","shortlists","staff_settings","guest_stats","points","recovery_admin","app_review_admin"))ScmOutline({scope.launch{task{snapshots?.invalidate();load()}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Обновить"))}
+        if((!collectionOnly||notice==null)&&section in listOf("roster","settings","live","receipts","current_receipts"))ScmTabStrip(listOf("Сбор №1","Сбор №2"),slot-1,!busy){slot=it+1}
+        if(section !in listOf("artwork","releases","shortlists","staff_settings","points","recovery_admin","app_review_admin"))ScmOutline({scope.launch{task{snapshots?.invalidate();load()}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Обновить"))}
     }
     Column(Modifier.fillMaxWidth().then(scmReveal(section,6f)),verticalArrangement=Arrangement.spacedBy(9.dp)){
     when(section){
@@ -202,9 +225,172 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
                 )
             }}
         }
+        "activity_summary"->if(role=="superadmin"){
+            var activity by remember(token){mutableStateOf<JSONObject?>(null)}
+            LaunchedEffect(token,section,settingsGeneration){snapshotFlow{busy}.first{!it};task{activity=goldAction(token,"collections","activity_summary",JSONObject())}}
+            ScmSection("Активность участников","Ежедневные отметки «Я здесь»")
+            ScmOutline({scope.launch{task{activity=goldAction(token,"collections","activity_summary",JSONObject())}}},Modifier.fillMaxWidth(),!busy){Text("Обновить статистику")}
+            activity?.let{d->
+                if(d.has("activity_enabled")) Text("Модуль активности: "+if(d.optBoolean("activity_enabled")) "включён" else "выключен")
+                if(d.has("gate_enabled")){
+                    val gate=d.optBoolean("gate_enabled")
+                    Text("Барьер: "+if(gate) "включён" else "выключен")
+                    ScmOutline({command=StaffCommand("collections","activity_gate_set",json("enabled" to !gate,"confirm" to true),if(gate) "Выключить барьер «Я здесь»?" else "Включить барьер «Я здесь»?")},Modifier.fillMaxWidth(),!busy){Text(if(gate) "Выключить барьер" else "Включить барьер")}
+                }
+                Text(d.optString("summary"))
+            }
+            var checkins by remember(token){mutableStateOf<JSONObject?>(null)}
+            fun loadCheckins(page:Int){scope.launch{task{checkins=goldAction(token,"collections","activity_checkins",json("page" to page))}}}
+            ScmOutline({loadCheckins(0)},Modifier.fillMaxWidth(),!busy){Text("Список отметившихся сегодня")}
+            checkins?.let{d->
+                val page=d.optInt("page")
+                val pages=d.optInt("pages",1)
+                Text("Всего: "+d.optInt("total")+" · Страница "+(page+1)+"/"+pages)
+                val rows=d.optJSONArray("rows")
+                for(i in 0 until (rows?.length()?:0)){
+                    val item=rows?.optJSONObject(i)?:continue
+                    val name=item.optString("name","").takeUnless{it.isBlank()||it=="null"}?:item.optString("id")
+                    val username=item.optString("username","").takeUnless{it.isBlank()||it=="null"}
+                    Text(name+(username?.let{" · @"+it}?:""))
+                }
+                ScmOutline({loadCheckins(page-1)},Modifier.fillMaxWidth(),!busy&&page>0){Text("Предыдущая страница")}
+                ScmOutline({loadCheckins(page+1)},Modifier.fillMaxWidth(),!busy&&page+1<pages){Text("Следующая страница")}
+            }
+        }
+        "broadcast_preview"->if(role=="superadmin"){
+            var mode by remember(token){mutableStateOf("normal")}
+            var preview by remember(token){mutableStateOf<JSONObject?>(null)}
+            ScmSection("Рассылки","Предварительная проверка аудитории")
+            listOf("normal" to "Обычная рассылка","update" to "Рассылка обновлений").forEach{(key,label)->
+                ScmOutline({mode=key;preview=null},Modifier.fillMaxWidth(),!busy){Text((if(mode==key) "✓ " else "")+label)}
+            }
+            ScmOutline({scope.launch{task{preview=goldAction(token,"collections","broadcast_preview",json("mode" to mode))}}},Modifier.fillMaxWidth(),!busy){Text("Проверить аудиторию")}
+            var savedMedia by remember(token){mutableStateOf(false)}
+            var mediaInfo by remember(token){mutableStateOf<JSONObject?>(null)}
+            var attachment by remember(token){mutableStateOf<JSONObject?>(null)}
+            val pickAttachment=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+                if(uri!=null)scope.launch{task{
+                    val mime=ctx.contentResolver.getType(uri).orEmpty()
+                    val kind=when{mime.startsWith("image/")->"photo";mime.startsWith("video/")->"video";else->"document"}
+                    val bytes=goldFile(ctx,uri,8*1024*1024)
+                    attachment=goldHttp("/broadcast/upload?kind="+kind+"&name="+enc("attachment."+when(kind){"photo"->"jpg";"video"->"mp4";else->"bin"}),token,raw=bytes).json()
+                    savedMedia=false
+                }}
+            }
+            ScmOutline({pickAttachment.launch(arrayOf("*/*"))},Modifier.fillMaxWidth(),!busy){Text("Загрузить файл (до 8 МБ)")}
+            attachment?.let{m->Text("Вложение загружено: "+m.str("kind"));ScmOutline({attachment=null},Modifier.fillMaxWidth(),!busy){Text("Удалить вложение из рассылки")}}
+            if(mode=="update"){
+                ScmOutline({scope.launch{task{mediaInfo=goldAction(token,"collections","broadcast_saved_media",json())}}},Modifier.fillMaxWidth(),!busy){Text("Проверить сохранённые вложения Telegram")}
+                mediaInfo?.let{m->val available=m.optJSONArray("media")?.length()?:0;Text("Сохранённых вложений: $available");ScmOutline({savedMedia=!savedMedia;if(savedMedia)attachment=null},Modifier.fillMaxWidth(),!busy&&available>0){Text(if(savedMedia) "✓ Использовать сохранённое вложение" else "Использовать сохранённое вложение")}}
+            }
+            var body by remember(token){mutableStateOf("")}
+            var sending by remember(token){mutableStateOf(false)}
+            var delivery by remember(token){mutableStateOf<JSONObject?>(null)}
+            OutlinedTextField(body,{body=it.take(3000);delivery=null},label={Text("Текст рассылки")},modifier=Modifier.fillMaxWidth())
+            preview?.let{p->
+                Text("Получателей в личных сообщениях: "+p.optInt("recipients"))
+                Text(if(p.optString("mode")=="normal") "Дополнительно: основная группа и топик рассылок" else "Дополнительно: топик «Ники и теги»")
+                if(p.optInt("recipients")>200) Text("Для большой рассылки используйте Telegram-бота.")
+                ScmOutline({sending=true},Modifier.fillMaxWidth(),!busy&&body.isNotBlank()&&p.optInt("recipients")<=200&&(delivery==null||delivery?.optString("status")=="not_started")){Text("Отправить рассылку")}
+                if(sending) ScmDialog(onDismissRequest={sending=false},title={Text("Подтвердить рассылку?")},text={Text(body)},confirmButton={ScmButton(onClick={sending=false;val request=json("mode" to p.optString("mode"),"text" to body,"recipients" to p.optInt("recipients"),"saved_media" to (p.optString("mode")=="update"&&savedMedia),"attachment" to attachment?.str("attachment"),"confirm" to true);preview=null;delivery=json("status" to "unknown");scope.launch{task{delivery=goldAction(token,"collections","broadcast_send",request)}}},enabled=!busy){Text("Отправить")}},dismissButton={TextButton(onClick={sending=false}){Text("Отмена")}})
+            }
+            ScmOutline({scope.launch{task{delivery=goldAction(token,"collections","broadcast_status",json("mode" to mode,"text" to body))}}},Modifier.fillMaxWidth(),!busy&&body.isNotBlank()){Text("Проверить состояние отправки")}
+            delivery?.let{r->Text(when(r.optString("status")){"completed"->"Рассылка завершена";"claimed"->"Рассылка принята сервером. Проверьте состояние позже.";"running"->"Рассылка выполняется в фоне";"incomplete"->"Доставка прервана. Требуется проверка.";"not_started"->"Рассылка не запускалась";"unknown"->"Результат неизвестен. Проверьте состояние перед повторной отправкой." ;else->"Результат отправки"});if(r.has("processed"))Text("Обработано: "+r.optInt("processed")+" из "+r.optInt("total"));if(r.has("sent"))Text("Доставлено в личку: "+r.optInt("sent")+" из "+r.optInt("total"));r.rows("destinations").forEach{d->Text("Группа "+d.optLong("chat")+" / "+d.optInt("topic")+": "+if(d.optBoolean("sent")) "доставлено" else "ошибка")}}
+        }
+        "invite_by_id"->if(role=="superadmin"){
+            var target by remember(token){mutableStateOf("")}
+            var result by remember(token){mutableStateOf<JSONObject?>(null)}
+            var confirmInvite by remember(token){mutableStateOf(false)}
+            ScmSection("Приглашение по ID","Одноразовая ссылка на группу SCM Party")
+            OutlinedTextField(target,{target=it.filter(Char::isDigit).take(16);result=null},label={Text("Telegram ID")},modifier=Modifier.fillMaxWidth())
+            ScmOutline({confirmInvite=true},Modifier.fillMaxWidth(),!busy&&result==null&&(target.toLongOrNull()?:0L)>0L){Text("Пригласить")}
+            if(confirmInvite) ScmDialog(onDismissRequest={confirmInvite=false},title={Text("Пригласить $target?")},text={Text("Ссылка действует один час.")},confirmButton={ScmButton(onClick={confirmInvite=false;val uid=target.toLongOrNull();if(uid!=null)scope.launch{task{result=goldAction(token,"collections","invite_by_id",json("uid" to uid,"confirm" to true))}}},enabled=!busy){Text("Подтвердить")}},dismissButton={TextButton(onClick={confirmInvite=false}){Text("Отмена")}})
+            result?.let{r->if(r.optBoolean("delivered")) Text("Приглашение отправлено") else {Text("Личное сообщение не доставлено. Отправьте ссылку вручную.");ScmCopyText(r.optString("link"),"Ссылка")}}
+        }
+        "telegram_bindings"->if(role=="superadmin"){
+            var bindings by remember(token){mutableStateOf<JSONObject?>(null)}
+            LaunchedEffect(token,section,settingsGeneration){snapshotFlow{busy}.first{!it};task{bindings=goldAction(token,"collections","telegram_bindings",JSONObject())}}
+            var bindingKind by remember(token){mutableStateOf("welcome")}
+            var bindingChat by remember(token){mutableStateOf("")}
+            var bindingTopic by remember(token){mutableStateOf("")}
+            var bindingPreview by remember(token){mutableStateOf<JSONObject?>(null)}
+            Text("Проверка новой привязки",style=MaterialTheme.typography.titleMedium)
+            listOf("welcome" to "Сбор №1","collection_two" to "Сбор №2","nickname" to "Ники и теги","broadcast" to "Рассылки","giveaway" to "Розыгрыши","plus_points" to "Е-баллы").forEach{(kind,label)->
+                ScmOutline({bindingKind=kind;bindingPreview=null},Modifier.fillMaxWidth(),!busy){Text((if(bindingKind==kind) "✓ " else "")+label)}
+            }
+            OutlinedTextField(bindingChat,{bindingChat=it.take(17);bindingPreview=null},label={Text("Полный ID группы (-100…)")},modifier=Modifier.fillMaxWidth())
+            OutlinedTextField(bindingTopic,{bindingTopic=it.take(10);bindingPreview=null},label={Text("ID топика")},modifier=Modifier.fillMaxWidth())
+            ScmOutline({val chat=bindingChat.toLongOrNull();val topic=bindingTopic.toIntOrNull();if(chat!=null&&topic!=null){scope.launch{task{bindingPreview=goldAction(token,"collections","telegram_binding_preview",json("kind" to bindingKind,"chat" to chat,"topic" to topic))}}}},Modifier.fillMaxWidth(),!busy&&(bindingChat.toLongOrNull()?:0L)<0L&&(bindingTopic.toIntOrNull()?:0)>0){Text("Проверить группу")}
+            bindingPreview?.let{p->
+                Text("Группа: "+p.optString("title"))
+                Text("Права бота проверены. Существование топика отдельно не подтверждено.")
+                val matches=p.optString("kind")==bindingKind&&p.optLong("chat")==bindingChat.toLongOrNull()&&p.optInt("topic")==bindingTopic.toIntOrNull()
+                ScmOutline({command=StaffCommand("collections","telegram_binding_save",json("kind" to p.optString("kind"),"chat" to p.optLong("chat"),"topic" to p.optInt("topic"),"confirm" to true),"Сохранить привязку "+p.optString("title")+" / "+p.optInt("topic")+"?")},Modifier.fillMaxWidth(),!busy&&matches&&p.optBoolean("forum_verified")){Text("Сохранить привязку")}
+            }
+
+            ScmSection("Группы и топики Telegram","Текущие привязки бота")
+            ScmOutline({scope.launch{task{bindings=goldAction(token,"collections","telegram_bindings",JSONObject())}}},Modifier.fillMaxWidth(),!busy){Text("Обновить привязки")}
+            bindings?.let{b->
+                Text("Группа подписки: "+b.optString("subscription_chat","—"))
+                listOf("primary" to "Сбор №1","secondary" to "Сбор №2","broadcast" to "Рассылки","nickname" to "Ники и теги","giveaway" to "Розыгрыши","points" to "Е-баллы").forEach{(key,label)->
+                    val item=b.optJSONObject(key)
+                    Text(label,style=MaterialTheme.typography.titleMedium)
+                    Text("Группа: "+(item?.optString("chat","—")?:"—"))
+                    Text("Топик: "+(item?.optString("topic","—")?:"—"))
+                }
+            }
+        }
+        "combined_backup"->if(role=="superadmin"){
+            var confirmBackup by remember(token){mutableStateOf(false)}
+            var validation by remember(token){mutableStateOf<JSONObject?>(null)}
+            val pickBackup=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+                if(uri!=null)scope.launch{task{
+                    validation=null
+                    val bytes=goldFile(ctx,uri,48_000_000)
+                    validation=goldHttp("/backup/validate",token,raw=bytes,readMs=120000).json()
+                }}
+            }
+            ScmOutline({pickBackup.launch(arrayOf("application/zip","application/octet-stream"))},Modifier.fillMaxWidth(),!busy){Text("Проверить ZIP-архив")}
+            validation?.let{v->Text(if(v.optBoolean("valid")) "Архив проверен. Таблиц: "+v.optInt("tables")+", записей: "+v.optLong("rows") else "Архив не подтверждён")}
+            Text("Проверка не восстанавливает и не изменяет данные.")
+            Text("Единый архив SCM Bot + Clicker",style=MaterialTheme.typography.titleMedium)
+            Text("Архив содержит конфиденциальные данные. Храните его приватно. Снимки двух баз не являются единым атомарным снимком.")
+            ScmOutline({confirmBackup=true},Modifier.fillMaxWidth(),!busy){Text("Создать ZIP")}
+            if(confirmBackup)ScmDialog(onDismissRequest={confirmBackup=false},title={Text("Создать резервную копию?")},text={Text("Данные сервера не изменяются.")},confirmButton={ScmButton(onClick={confirmBackup=false;scope.launch{task{report="SCM Bot + Clicker ZIP" to goldHttp("/reports/combined_backup",token,json("confirm" to true),max=48_000_000,readMs=120000)}}},enabled=!busy){Text("Создать")}},dismissButton={TextButton(onClick={confirmBackup=false}){Text("Отмена")}})
+        }
+        "bank_reports"->if(role=="superadmin"){
+            var from by remember{mutableStateOf(java.time.LocalDate.now().minusDays(7).toString())}
+            var to by remember{mutableStateOf(java.time.LocalDate.now().toString())}
+            var records by remember(token){mutableStateOf<List<JSONObject>>(emptyList())}
+            var cursor by remember(token){mutableStateOf<Long?>(null)}
+            val valid=runCatching{java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(from),java.time.LocalDate.parse(to)) in 0L..1096L}.getOrDefault(false)
+            ScmSection("Банковская отчётность","Отчёты по взносам; доступ проверяется сервером")
+            ScmOutline({scope.launch{task{val r=goldAction(token,"reports","bank_list",JSONObject());records=r.rows("rows");cursor=if(r.isNull("next_before"))null else r.optLong("next_before")}}},Modifier.fillMaxWidth(),!busy){Text("Загрузить список сборов")}
+            records.forEach{r->ScmOutline({scope.launch{task{report="Банковский отчёт" to goldHttp("/reports/bank_collection",token,json("collection_id" to r.optLong("id")),max=50_000_000)}}},Modifier.fillMaxWidth(),!busy){Text(r.str("name")+" · "+r.str("created_at"))}}
+            if(cursor!=null)ScmOutline({scope.launch{task{val r=goldAction(token,"reports","bank_list",json("before" to cursor));records=records+r.rows("rows");cursor=if(r.isNull("next_before"))null else r.optLong("next_before")}}},Modifier.fillMaxWidth(),!busy){Text("Ещё сборы")}
+            OutlinedTextField(from,{from=it.take(10)},label={Text("С даты (ГГГГ-ММ-ДД)")},enabled=!busy)
+            OutlinedTextField(to,{to=it.take(10)},label={Text("По дату (ГГГГ-ММ-ДД)")},enabled=!busy)
+            ScmOutline({scope.launch{task{report="Банковский отчёт за период" to goldHttp("/reports/bank_period",token,json("from" to from,"to" to to),max=50_000_000)}}},Modifier.fillMaxWidth(),valid&&!busy){Text("Скачать отчёт ZIP")}
+        }
+        "round_reports"->if(role=="superadmin"){
+            var from by remember{mutableStateOf(java.time.LocalDate.now().minusDays(7).toString())}
+            var to by remember{mutableStateOf(java.time.LocalDate.now().toString())}
+            var before by remember(slot,from,to){mutableStateOf<Long?>(null)}
+            var records by remember(slot,from,to){mutableStateOf<List<JSONObject>>(emptyList())}
+            val valid=runCatching{java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(from),java.time.LocalDate.parse(to)) in 0L..1096L}.getOrDefault(false)
+            ScmSection("Архив сборов","Снимки и история событий")
+            ScmTabStrip(listOf("Сбор №1","Сбор №2"),slot-1,!busy){slot=it+1}
+            OutlinedTextField(from,{from=it.take(10)},label={Text("С даты (ГГГГ-ММ-ДД)")},enabled=!busy)
+            OutlinedTextField(to,{to=it.take(10)},label={Text("По дату (ГГГГ-ММ-ДД)")},enabled=!busy)
+            ScmOutline({scope.launch{task{val r=goldAction(token,"reports","round_snapshots",json("slot" to slot,"from" to from,"to" to to));records=r.rows("rows");before=if(r.isNull("next_before"))null else r.optLong("next_before")}}},Modifier.fillMaxWidth(),valid&&!busy){Text("Найти снимки")}
+            records.forEach{r->ScmOutline({scope.launch{task{report="Снимок сбора №$slot" to goldHttp("/reports/round_snapshot_pdf",token,json("slot" to slot,"backup_id" to r.optLong("id")),max=50_000_000)}}},Modifier.fillMaxWidth(),!busy){Text(r.str("created_at")+" · "+r.str("label"))}}
+            if(before!=null)ScmOutline({scope.launch{task{val r=goldAction(token,"reports","round_snapshots",json("slot" to slot,"from" to from,"to" to to,"before" to before));records=records+r.rows("rows");before=if(r.isNull("next_before"))null else r.optLong("next_before")}}},Modifier.fillMaxWidth(),valid&&!busy){Text("Ещё снимки")}
+            ScmOutline({scope.launch{task{report="Архив событий сбора №$slot" to goldHttp("/reports/round_archive_pdf",token,json("slot" to slot,"from" to from,"to" to to),max=50_000_000)}}},Modifier.fillMaxWidth(),valid&&!busy){Text("Скачать архив событий PDF")}
+            ScmBanner("Архив событий не является банковским отчётом.")
+        }
         "shortlists"->GoldShortlists(token,role,actorId)
         "staff_settings"->{ScmSection("Настройки рабочей панели");GoldOverlayPermission(actorId)}
-        "roster"->{roundInfo?.let{info->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){GoldRoundSummary(info);GoldRoundTerms(info)}}};data?.let{d->val round=d.optJSONArray("rounds")?.optString(slot-1).orEmpty();val target=d.optJSONArray("rounds")?.optString(2-slot).orEmpty();d.rows("participants").forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp)){ScmParticipant(r.str("nick"),r.str("tag"),r.str("role"),r.str("source"),staffRole=r.str("staff_role"));Text(r.str("status"));if(r.str("role")!="guest")Text((if(r.str("role")=="donat")"Билетов: " else "Алмазов: ")+r.optInt("amount"));ScmOutline({rosterProfile=r},Modifier.fillMaxWidth()){Text(scmTr("Открыть профиль"))};val p=base().put("round",round).put("uid",r.optLong("user_id")).put("role",r.str("role")).put("amount",r.optInt("amount")).put("status",r.str("raw_status")).put("confirm",true);GoldRosterActions(!busy,target.isNotBlank(),{command=StaffCommand("collections","remove",p,"Удалить участника с положенным возвратом?")},{command=StaffCommand("collections","move",JSONObject(p.toString()).put("target_round",target),"Перенести в сбор №${3-slot}?")})}}};if(slot==1&&!d.optBoolean("open"))ScmOutline({createRound=true},Modifier.fillMaxWidth(),!busy){Text(scmTr("Открыть сбор №1"))};if(slot==2&&!d.optBoolean("open"))ScmOutline({createRound=true},Modifier.fillMaxWidth(),!busy){Text(scmTr("Подготовить сбор №2"))};if(slot==2&&!d.optBoolean("open"))ScmOutline({scope.launch{task{val q=goldAction(token,"collections","open_preview",base());command=StaffCommand("collections","open_round",base().put("revision",q.str("revision")).put("confirm",true),"Открыть подготовленный сбор №2? ${q.str("time")}")}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Открыть подготовленный сбор №2"))};if(round.isNotBlank()&&d.optBoolean("open")){ScmButton({manualRound=round},Modifier.fillMaxWidth(),!busy){Text(scmTr("Добавить участника"))};ScmOutline({command=StaffCommand("collections","random_draw",base().put("round",round).put("confirm",true),"Запустить рандомайзер?")},Modifier.fillMaxWidth(),!busy){Text(scmTr("Рандомайзер"))};if(d.optBoolean("test_mode")){ScmBanner("Тестовый сбор · предварительная запись");ScmButton({command=StaffCommand("collections","test_to_real",base().put("round",round).put("confirm",true),"Перевести сбор №$slot в реальный и запросить чеки?")},Modifier.fillMaxWidth(),!busy){Text("Перевести в реальный сбор")}};for((a,label) in if(d.optBoolean("test_mode"))listOf("cancel_round" to "Отменить тестовый сбор") else listOf("cancel_round" to "Отменить сбор с возвратами","finish_round" to "Завершить сбор"))ScmOutline({reason="";command=StaffCommand("collections",a,base().put("round",round).put("confirm",true).put("manual_refunds_ack",true),label)},Modifier.fillMaxWidth(),!busy){Text(label)}}}}
+        "roster"->{ScmOutline({val round=data?.optJSONArray("rounds")?.optString(slot-1).orEmpty();if(round.isNotBlank()&&data?.optBoolean("open")==true){exportSlot=slot to round;exportRoster.launch("SCM-round-$slot.json")}},Modifier.fillMaxWidth(),!busy&&data?.optBoolean("open")==true&&exportSlot==null){Text("Экспорт подтверждённых участников (JSON)")};ScmOutline({val round=data?.optJSONArray("rounds")?.optString(slot-1).orEmpty();if(round.isNotBlank()&&data?.optBoolean("open")==true){exportSlot=slot to round;exportExcel.launch("SCM-round-$slot.xlsx")}},Modifier.fillMaxWidth(),!busy&&data?.optBoolean("open")==true&&exportSlot==null){Text("Экспорт подтверждённых участников (Excel)")};roundInfo?.let{info->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){GoldRoundSummary(info);GoldRoundTerms(info)}}};data?.let{d->val round=d.optJSONArray("rounds")?.optString(slot-1).orEmpty();val target=d.optJSONArray("rounds")?.optString(2-slot).orEmpty();d.rows("participants").forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp)){ScmParticipant(r.str("nick"),r.str("tag"),r.str("role"),r.str("source"),staffRole=r.str("staff_role"));Text(r.str("status"));if(r.str("role")!="guest")Text((if(r.str("role")=="donat")"Билетов: " else "Алмазов: ")+r.optInt("amount"));ScmOutline({rosterProfile=r},Modifier.fillMaxWidth()){Text(scmTr("Открыть профиль"))};val p=base().put("round",round).put("uid",r.optLong("user_id")).put("role",r.str("role")).put("amount",r.optInt("amount")).put("status",r.str("raw_status")).put("confirm",true);GoldRosterActions(!busy,target.isNotBlank(),{command=StaffCommand("collections","remove",p,"Удалить участника с положенным возвратом?")},{command=StaffCommand("collections","move",JSONObject(p.toString()).put("target_round",target),"Перенести в сбор №${3-slot}?")})}}};if(slot==1&&!d.optBoolean("open"))ScmOutline({createRound=true},Modifier.fillMaxWidth(),!busy){Text(scmTr("Открыть сбор №1"))};if(slot==2&&!d.optBoolean("open"))ScmOutline({createRound=true},Modifier.fillMaxWidth(),!busy){Text(scmTr("Подготовить сбор №2"))};if(slot==2&&!d.optBoolean("open"))ScmOutline({scope.launch{task{val q=goldAction(token,"collections","open_preview",base());command=StaffCommand("collections","open_round",base().put("revision",q.str("revision")).put("confirm",true),"Открыть подготовленный сбор №2? ${q.str("time")}")}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Открыть подготовленный сбор №2"))};if(round.isNotBlank()&&d.optBoolean("open")){ScmButton({manualRound=round},Modifier.fillMaxWidth(),!busy){Text(scmTr("Добавить участника"))};ScmOutline({command=StaffCommand("collections","random_draw",base().put("round",round).put("confirm",true),"Запустить рандомайзер?")},Modifier.fillMaxWidth(),!busy){Text(scmTr("Рандомайзер"))};if(d.optBoolean("test_mode")){ScmBanner("Тестовый сбор · предварительная запись");ScmButton({command=StaffCommand("collections","test_to_real",base().put("round",round).put("confirm",true),"Перевести сбор №$slot в реальный и запросить чеки?")},Modifier.fillMaxWidth(),!busy){Text("Перевести в реальный сбор")}};for((a,label) in if(d.optBoolean("test_mode"))listOf("cancel_round" to "Отменить тестовый сбор") else listOf("cancel_round" to "Отменить сбор с возвратами","finish_round" to "Завершить сбор"))ScmOutline({reason="";command=StaffCommand("collections",a,base().put("round",round).put("confirm",true).put("manual_refunds_ack",true),label)},Modifier.fillMaxWidth(),!busy){Text(label)}}}}
 
         "settings"->{data?.let{d->val v=d.optJSONObject("values")?:JSONObject();listOf("max_donat" to "Места дилеров","max_ruby" to "Места спонсоров","max_guest" to "Места гостей","max_tickets" to "Всего билетов","min_tickets" to "Минимум билетов","min_ruby" to "Минимум алмазов","price_per_ticket" to "Цена билета").forEach{(k,label)->ScmActionTile(label,v.optInt(k).toString(),R.drawable.ic_scm_calendar,!busy){editor=json("type" to "threshold","code" to k,"label" to label,"previous" to v.optInt(k),"round" to d.str("round"))}};d.optJSONObject("guest_config")?.let{g->ScmActionTile("Режим гостей",g.str("mode"),R.drawable.ic_scm_guests,!busy){editor=json("type" to "guest","previous" to g,"round" to d.str("round"))}}}}
         "live"->{data?.let{d->
@@ -219,6 +405,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
                 Text(scmTr("Анонс"),color=GoldLight,style=MaterialTheme.typography.titleSmall)
                 Text(d.str("announcement").ifBlank{"Не настроен"},style=MaterialTheme.typography.bodyMedium)
                 ScmOutline({editor=JSONObject(d.toString()).put("type","announcement")},Modifier.fillMaxWidth(),!busy&&d.optBoolean("can_edit_announcement",true)){Text(scmTr("Изменить время и анонс"))}
+                ScmOutline({command=StaffCommand("collections","live_republish",json("slot" to slot,"round" to d.str("round"),"revision" to d.str("revision"),"confirm" to true),"Повторно опубликовать анонс сбора №$slot в Telegram?")},Modifier.fillMaxWidth(),!busy&&d.optBoolean("can_edit_announcement")&&d.str("round").isNotBlank()){Text(scmTr("Повторить анонс в Telegram"))}
             }}
             ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
                 Text(scmTr("Реквизиты"),color=GoldLight,style=MaterialTheme.typography.titleSmall)
@@ -229,39 +416,25 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             }}
         }}
         "users","security"->{OutlinedTextField(query,{query=it.take(80)},label={Text(scmTr("Ник / тег / ID"))},modifier=Modifier.fillMaxWidth());ScmSettingSwitch("Без регистрации","Внешние профили",noRegistration){noRegistration=it;page=0};ScmButton({page=0;scope.launch{task{load()}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Найти"))};data?.rows("rows")?.forEach{u->ScmActionTile(u.str("nick").ifBlank{u.str("name")},"${u.str("tag")} · ${staffRoleLabel(u.str("role"))}${if(u.optBoolean("blocked"))" · Заблокирован" else ""}",R.drawable.ic_scm_profile){chosenUser=u;reason=""}};Row{TextButton(enabled=page>0&&!busy,onClick={page--}){Text(scmTr("Назад"))};TextButton(enabled=page+1<(data?.optInt("pages")?:0)&&!busy,onClick={page++}){Text(scmTr("Далее"))}}}
-        "scm_stats"->{ScmSection("Статистика SCM Party","Показатели сбора №1, как в SCM Bot");data?.let{d->
-            if(!d.optBoolean("collection_open"))ScmBanner("Сбор №1 закрыт. Сумма и регистрации текущего сбора обнулены.")
-            ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-                Text("Всего участников: ${d.optInt("participants")}")
-                Text("Дилеры: ${d.optInt("dealers")} / ${d.optInt("max_dealers")}")
-                Text("Спонсоры: ${d.optInt("sponsors")} / ${d.optInt("max_sponsors")}")
-                Text("Гости: ${d.optInt("guests")}")
-                Text("Билетов: ${d.optInt("tickets")}")
-                Text("Алмазов: ${d.optInt("diamonds")}")
-                Text("Собрано: ${d.optLong("revenue")} ₽")
-                Text("Регистраций: ${d.optLong("registrations")}")
-            }}
-        }}
+        "staff_directory"->{if(role=="superadmin"){ScmSection("Состав администрации");data?.let{d->Text("Суперадминистраторов: ${d.optJSONArray("superadmins")?.length()?:0} · Администраторов: ${d.optJSONArray("moderators")?.length()?:0}");for(key in listOf("superadmins","moderators")){ScmSection(if(key=="superadmins")"Суперадминистраторы" else "Администраторы");val ids=d.optJSONArray(key);for(i in 0 until (ids?.length()?:0)){val uid=ids!!.optLong(i);ScmCopyText(uid.toString(),"Telegram ID");ScmOutline({query=uid.toString();noRegistration=false;open("security")},Modifier.fillMaxWidth(),!busy){Text(scmTr("Открыть профиль")+" · "+uid)}}}};ScmOutline({open("security")},Modifier.fillMaxWidth()){Text(scmTr("Назначения и блокировки"))}}}
         "points"->{if(isStaffRole(role))GoldPointsList(token)}
-        "guest_stats"->{if(role=="superadmin")GoldGuestStats(token)}
         "recovery_admin"->{if(role=="superadmin")GoldRecoveryAdmin(token)}
         "app_review_admin"->{if(role=="superadmin")GoldAppReviewAdmin(token)}
         "artwork"->{if(role=="superadmin")GoldArtworkAdmin(token,artworkSelection,onArtworkConsumed,pickArtwork)}
-        "archive"->{if(role=="superadmin")ScmOutline({open("reports")},Modifier.fillMaxWidth()){Text(scmTr("Отчёты"))};data?.rows("receipts")?.forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp)){GoldReceiptSummary(r,r.optInt("slot"),true);if(!r.optBoolean("has_receipt"))Text(scmTr("Файл чека не сохранён"),style=MaterialTheme.typography.bodySmall);if(r.optBoolean("has_receipt"))ScmOutline({scope.launch{task{val res=goldHttp("/receipts/archive_media",token,json("id" to r.optLong("id")),max=20*1024*1024);report="Архивный чек" to res}}},enabled=!busy){Text(scmTr("Открыть чек"))}}}}}
+        "archive"->{data?.rows("receipts")?.forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp)){GoldReceiptSummary(r,r.optInt("slot"),true);if(!r.optBoolean("has_receipt"))Text(scmTr("Файл чека не сохранён"),style=MaterialTheme.typography.bodySmall);if(r.optBoolean("has_receipt"))ScmOutline({scope.launch{task{val res=goldHttp("/receipts/archive_media",token,json("id" to r.optLong("id")),max=20*1024*1024);report="Архивный чек" to res}}},enabled=!busy){Text(scmTr("Открыть чек"))}}}}}
         "discipline"->{data?.rows("approvals")?.forEach{r->ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp)){Text(scmTr("Одобрение №")+"${r.optLong("id")} · администратор ${r.optLong("admin")}");Text(scmTr("Уровень: ")+"${r.optInt("level")}");ScmOutline({command=StaffCommand("receipts","warn",json("approval_id" to r.optLong("id"),"confirm" to true),"Вынести выговор? Третье взыскание снимает должность и аннулирует Е.")},enabled=!busy){Text(scmTr("Выговор"))}}}}}
         "audit"->{data?.rows("audit")?.forEach{r->Text("${r.str("action")} · Сбор №${r.optInt("slot")} · ${r.optLong("actor")}");HorizontalDivider()}}
-        "reports"->{OutlinedTextField(from,{from=it},label={Text(scmTr("С даты (ГГГГ-ММ-ДД)"))});OutlinedTextField(to,{to=it},label={Text(scmTr("По дату (ГГГГ-ММ-ДД)"))});ScmButton({scope.launch{task{report="Реестр сборов" to goldHttp("/reports/round_archive_pdf",token,base().put("from",from).put("to",to),max=50*1024*1024)}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("PDF реестр сбора №")+"$slot")};ScmOutline({scope.launch{task{data=goldAction(token,"reports","round_snapshots",base().put("from",from).put("to",to))}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Снимки сборов"))};data?.rows("rows")?.forEach{r->ScmOutline({scope.launch{task{report="Снимок сбора" to goldHttp("/reports/round_snapshot_pdf",token,base().put("backup_id",r.optLong("id")),max=50*1024*1024)}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Снимок №")+"${r.optLong("id")}")}};ScmOutline({scope.launch{task{report="Отчёт для банка" to goldHttp("/reports/bank_period",token,json("from" to from,"to" to to),max=100*1024*1024)}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Отдельный отчёт для банка"))}}
         "releases"->GoldUpdatePanel(token,role)
     }
     }
     cardPreview?.let{GoldCardReceiptViewer(ctx,it){cardPreview=null}}
     rosterProfile?.let{r->GoldRosterProfile(r,true,token){rosterProfile=null}}
-    chosenUser?.let{u->ScmDialog(onDismissRequest={chosenUser=null},title={Text(u.str("nick"))},text={Column(Modifier.verticalScroll(rememberScrollState())){Text(u.str("name").ifBlank{u.str("nick")});Text(scmTr("Игровой ник"));ScmCopyText(u.str("nick"),"Игровой ник");Text(scmTr("Игровой тег"));ScmCopyText(u.str("tag"),"Игровой тег");Text("Telegram ID");ScmCopyText(u.optLong("uid").toString(),"ID");if(!noRegistration&&u.optLong("uid")>0)ScmTelegramContact(u.str("username"),u.optLong("uid"));GoldStaffContact(token,u.optLong("uid"));if(role=="superadmin"&&section=="security")OutlinedTextField(reason,{reason=it.take(500)},label={Text(scmTr("Причина"))});if(role=="superadmin"&&section=="security"&&u.str("role")=="user"&&!u.optBoolean("blocked")&&u.optLong("uid")>0)TextButton(enabled=reason.isNotBlank(),onClick={chosenUser=null;command=StaffCommand("collections","block",json("uid" to u.optLong("uid"),"reason" to reason,"confirm" to true),"Заблокировать? Обе заявки и Е будут аннулированы без возврата.")}){Text(scmTr("Заблокировать"))};if(role=="superadmin"&&section=="security"&&u.optBoolean("blocked")&&u.optLong("uid")>0)TextButton(enabled=reason.isNotBlank(),onClick={chosenUser=null;command=StaffCommand("collections","unblock",json("uid" to u.optLong("uid"),"reason" to reason,"confirm" to true),"Снять блокировку? Это доступно только тому, кто её установил. Заявки и баллы не восстанавливаются.")}){Text(scmTr("Разблокировать"))};if(role=="superadmin"&&section=="security"&&u.str("role")!="superadmin"&&u.optLong("uid")>0)TextButton(enabled=reason.isNotBlank(),onClick={chosenUser=null;val old=u.str("role")=="admin";command=StaffCommand("collections","staff_role",json("uid" to u.optLong("uid"),"reason" to reason,"previous" to old,"value" to !old,"confirm" to true),if(old)"Снять модератора?" else "Назначить модератора?")}){Text(scmTr(if(u.str("role")=="admin")"Снять модератора" else "Назначить модератором"))}}},confirmButton={TextButton(onClick={chosenUser=null}){Text(scmTr("Закрыть"))}})}
-    command?.let{c->val lifecycle=c.action in listOf("cancel_round","finish_round");ScmDialog(onDismissRequest={command=null},title={Text(c.title)},text={Column{if(lifecycle){OutlinedTextField(reason,{reason=it.take(500)},label={Text(scmTr("Причина"))});if(c.action=="cancel_round")Text(scmTr("Е и пропуска возвращаются автоматически. Денежные возвраты выполняются вручную."))}else Text(scmTr("Подтвердите операцию. Не повторяйте при неопределённом результате до проверки состояния."))}},confirmButton={ScmButton(enabled=!busy&&(!lifecycle||reason.isNotBlank()),onClick={command=null;scope.launch{task{if(lifecycle)c.body.put("reason",reason.trim());goldAction(token,c.group,c.action,c.body);load();changed()}}}){Text(scmTr("Подтвердить"))}},dismissButton={TextButton(onClick={command=null}){Text(scmTr("Отмена"))}})}
+    chosenUser?.let{u->ScmDialog(onDismissRequest={chosenUser=null},title={Text(u.str("nick"))},text={Column(Modifier.verticalScroll(rememberScrollState())){Text(u.str("name").ifBlank{u.str("nick")});Text(scmTr("Игровой ник"));ScmCopyText(u.str("nick"),"Игровой ник");Text(scmTr("Игровой тег"));ScmCopyText(u.str("tag"),"Игровой тег");Text("Telegram ID");ScmCopyText(u.optLong("uid").toString(),"ID");if(!noRegistration&&u.optLong("uid")>0)ScmTelegramContact(u.str("username"),u.optLong("uid"));GoldStaffContact(token,u.optLong("uid"));if(role=="superadmin"&&section=="security"&&u.optBoolean("blocked")){Text(scmTr("Доступ ко всем сервисам SCM заблокирован"));Text(scmTr("Причина блокировки")+": "+u.str("block_reason").ifBlank{"Не указана"});if(u.optLong("block_actor")>0){Text(scmTr("Автор блокировки"));ScmCopyText(u.optLong("block_actor").toString(),"ID")};if(u.has("can_unblock")&&!u.optBoolean("can_unblock"))Text(scmTr("Снять блокировку может только её инициатор"))};if(role=="superadmin"&&section=="security")OutlinedTextField(reason,{reason=it.take(500)},label={Text(scmTr("Причина"))});if(role=="superadmin"&&section=="security"&&u.str("role")=="user"&&!u.optBoolean("blocked")&&u.optLong("uid")>0)TextButton(enabled=reason.isNotBlank(),onClick={chosenUser=null;command=StaffCommand("collections","block",json("uid" to u.optLong("uid"),"reason" to reason,"confirm" to true),"Заблокировать? Обе заявки и Е будут аннулированы без возврата.")}){Text(scmTr("Заблокировать"))};if(role=="superadmin"&&section=="security"&&u.optBoolean("blocked")&&u.optLong("uid")>0&&(!u.has("can_unblock")||u.optBoolean("can_unblock")))TextButton(enabled=reason.isNotBlank(),onClick={chosenUser=null;command=StaffCommand("collections","unblock",json("uid" to u.optLong("uid"),"reason" to reason,"confirm" to true),"Снять блокировку? Это доступно только тому, кто её установил. Заявки и баллы не восстанавливаются.")}){Text(scmTr("Разблокировать"))};if(role=="superadmin"&&section=="security"&&u.str("role")!="superadmin"&&u.optLong("uid")>0)TextButton(enabled=reason.isNotBlank(),onClick={chosenUser=null;val old=u.str("role")=="admin";command=StaffCommand("collections","staff_role",json("uid" to u.optLong("uid"),"reason" to reason,"previous" to old,"value" to !old,"confirm" to true),if(old)"Снять модератора?" else "Назначить модератора?")}){Text(scmTr(if(u.str("role")=="admin")"Снять модератора" else "Назначить модератором"))}}},confirmButton={TextButton(onClick={chosenUser=null}){Text(scmTr("Закрыть"))}})}
+    command?.let{c->val lifecycle=c.action in listOf("cancel_round","finish_round");ScmDialog(onDismissRequest={command=null},title={Text(c.title)},text={Column{if(lifecycle){OutlinedTextField(reason,{reason=it.take(500)},label={Text(scmTr("Причина"))});if(c.action=="cancel_round")Text(scmTr("Е и пропуска возвращаются автоматически. Денежные возвраты выполняются вручную."))}else Text(scmTr("Подтвердите операцию. Не повторяйте при неопределённом результате до проверки состояния."))}},confirmButton={ScmButton(enabled=!busy&&(!lifecycle||reason.isNotBlank()),onClick={command=null;scope.launch{task{if(lifecycle)c.body.put("reason",reason.trim());goldAction(token,c.group,c.action,c.body);if(c.action in listOf("activity_gate_set","telegram_binding_save"))settingsGeneration++;load();changed()}}}){Text(scmTr("Подтвердить"))}},dismissButton={TextButton(onClick={command=null}){Text(scmTr("Отмена"))}})}
     editor?.let{e->GoldStaffEditor(e,slot,{editor=null}){c->editor=null;command=c}}
     manualRound?.let{round->GoldManualAdd(token,slot,round,roundInfo,{manualRound=null}){manualRound=null;command=it}}
     if(createRound)GoldWizard(token,slot,{createRound=false}){createRound=false;command=it}
-    report?.let{(name,res)->val extension=when(res.mime){"application/pdf"->"pdf";"application/zip"->"zip";"image/png"->"png";"image/webp"->"webp";else->"jpg"};val save=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(res.mime.ifBlank{"application/octet-stream"})){uri->if(uri!=null)scope.launch{task{kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){ctx.contentResolver.openOutputStream(uri)?.use{it.write(res.bytes)}?:error("Не удалось сохранить")};report=null}}};ScmDialog(onDismissRequest={report=null},wide=true,title={Text(name)},text={Column{if(name=="Архивный чек"||name=="Чек текущего сбора")GoldArchivedProof(ctx,ReceiptBytes(res.bytes,res.mime)) else Text(scmTr("Документ готов к сохранению"))}},confirmButton={ScmButton({save.launch("SCM-report.$extension")}){Text(scmTr("Сохранить"))}},dismissButton={TextButton(onClick={report=null}){Text(scmTr("Закрыть"))}})}
+    report?.let{(name,res)->val extension=when(res.mime){"application/pdf"->"pdf";"application/zip"->"zip";"image/png"->"png";"image/webp"->"webp";else->"jpg"};val save=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(res.mime.ifBlank{"application/octet-stream"})){uri->if(uri!=null)scope.launch{task{kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){ctx.contentResolver.openOutputStream(uri)?.use{it.write(res.bytes)}?:error("Не удалось сохранить")};report=null}}};ScmDialog(onDismissRequest={report=null},wide=true,title={Text(name)},text={Column{if(name=="Архивный чек"||name=="Чек текущего сбора")GoldArchivedProof(ctx,ReceiptBytes(res.bytes,res.mime)) else Text(scmTr("Документ готов к сохранению"))}},confirmButton={ScmButton({save.launch(if(name=="SCM Bot + Clicker ZIP") "SCM_Bot_Clicker_"+java.text.SimpleDateFormat("yyyyMMdd_HHmmss",java.util.Locale.US).format(java.util.Date())+".zip" else "SCM-report.$extension")}){Text(scmTr("Сохранить"))}},dismissButton={TextButton(onClick={report=null}){Text(scmTr("Закрыть"))}})}
 }
 @Composable private fun GoldStaffEditor(e:JSONObject,slot:Int,close:()->Unit,submit:(StaffCommand)->Unit){
     val type=e.str("type");val old=e.optJSONObject("previous")?:JSONObject();var value by remember{mutableStateOf(e.optInt("previous").toString())};var mode by remember{mutableStateOf(old.str("mode").ifBlank{"none"})};var limit by remember{mutableStateOf(old.optInt("limit").toString())};var cost by remember{mutableStateOf(old.optInt("cost").toString())};var auto by remember{mutableStateOf(old.optBoolean("auto"))};var time by remember{mutableStateOf(e.str("time"))};var text by remember{mutableStateOf(e.str("announcement"))};var method by remember{mutableStateOf(e.str("method").ifBlank{"sbp"})};var phone by remember{mutableStateOf("")};var bank by remember{mutableStateOf("")};var comment by remember{mutableStateOf("")};var collectorNick by remember{mutableStateOf(e.str("nick"))};var collectorTag by remember{mutableStateOf(e.str("tag"))}
@@ -351,13 +524,19 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     if(root)ScmTabStrip(listOf("Администратор","Суперадмин"),if(advanced)1 else 0){open(if(it==1)"super" else "")}
     if(advanced){
         ScmTileGrid(listOf(
+            ScmTileSpec("Состав администрации","Список администраторов",R.drawable.ic_scm_staff){open("staff_directory")},
             ScmTileSpec("Пользователи и права","Блокировки, назначения",R.drawable.ic_scm_lock){open("security")},
             ScmTileSpec("SCM Security","Заявки на восстановление",R.drawable.ic_scm_lock){open("recovery_admin")},
             ScmTileSpec("Проверка приложений","Заявки на проверку устройства",R.drawable.ic_scm_lock){open("app_review_admin")},
             ScmTileSpec("Архив чеков","Документы",R.drawable.ic_scm_folder){open("archive")},
-            ScmTileSpec("Отчёты","PDF и реестры",R.drawable.ic_scm_ranking){open("reports")},
+            ScmTileSpec("Архив сборов","Снимки и PDF",R.drawable.ic_scm_folder){open("round_reports")},
+            ScmTileSpec("Активность участников","Ежедневные отметки",R.drawable.ic_scm_folder){open("activity_summary")},
+            ScmTileSpec("Рассылки","Проверка аудитории",R.drawable.ic_scm_folder){open("broadcast_preview")},
+            ScmTileSpec("Приглашение по ID","Одноразовая ссылка",R.drawable.ic_scm_folder){open("invite_by_id")},
+            ScmTileSpec("Группы и топики","Привязки Telegram",R.drawable.ic_scm_folder){open("telegram_bindings")},
+            ScmTileSpec("Банковские отчёты","PDF и ZIP",R.drawable.ic_scm_folder){open("bank_reports")},
+            ScmTileSpec("Резервная копия SCM + Clicker","PDF и ZIP",R.drawable.ic_scm_folder){open("combined_backup")},
             ScmTileSpec("Дисциплина","Выговоры",R.drawable.ic_scm_warning){open("discipline")},
-            ScmTileSpec("Статистика гостей","Е, пропуски и возвраты",R.drawable.ic_scm_guests){open("guest_stats")},
             ScmTileSpec("Оформление сборов","Фото и видео",R.drawable.ic_scm_palette){open("artwork")},
             ScmTileSpec("Релизы приложения","Закрытые APK",R.drawable.ic_scm_download){open("releases")},
             ScmTileSpec("Журнал действий","История операций",R.drawable.ic_scm_log){open("audit")}
@@ -370,7 +549,6 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             ScmTileSpec("Управление сборами","Создание и запуск",R.drawable.ic_scm_calendar){open("rounds")},
             ScmTileSpec("Заявки на сборы","Проверка и докупки",R.drawable.ic_scm_receipt){open("inbox")},
             ScmTileSpec("Пользователи","Поиск и контакты",R.drawable.ic_scm_guests){open("users")},
-            ScmTileSpec("Статистика SCM","Участники, билеты и сумма",R.drawable.ic_scm_ranking){open("scm_stats")},
             ScmTileSpec("Список Е-баллов","Остатки участников",R.drawable.ic_scm_ticket){open("points")},
             ScmTileSpec("Модерация чата","Сообщения SCM CHAT",R.drawable.ic_scm_moderation){open("moderation")},
             ScmTileSpec("Уведомления","Заявки и настройки",R.drawable.ic_scm_notification){open("notifications")}
@@ -387,6 +565,46 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
 internal fun staffParentSection(section:String,role:String?):String=when{
     section in listOf("roster","settings","live","shortlists")->"rounds"
     section in listOf("receipts","current_receipts","topup","inbox")->"proofs"
-    role=="superadmin"&&section in listOf("reports","discipline","artwork","releases","audit","archive","security","recovery_admin","app_review_admin","guest_stats")->"super"
+    role=="superadmin"&&section in listOf("discipline","artwork","releases","audit","archive","security","staff_directory","recovery_admin","app_review_admin","round_reports","bank_reports","combined_backup","telegram_bindings","activity_summary","invite_by_id","broadcast_preview" )->"super"
     else->""
+}
+
+private fun rosterXml(value:String):String=buildString{
+    value.codePoints().forEach{cp->
+        when(cp){
+            38->append("&amp;")
+            60->append("&lt;")
+            62->append("&gt;")
+            else->if(cp==9||cp==10||cp==13||cp in 32..0xD7FF||cp in 0xE000..0xFFFD||cp in 0x10000..0x10FFFF)appendCodePoint(cp)
+        }
+    }
+}
+
+internal fun writeRosterWorkbook(out:java.io.OutputStream,rows:List<JSONObject>){
+    val ns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    val rel="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    java.util.zip.ZipOutputStream(out).use{zip->
+        fun part(name:String,xml:String){
+            zip.putNextEntry(java.util.zip.ZipEntry(name))
+            zip.write(("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"+xml).toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+        }
+        part("[Content_Types].xml","""<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>""")
+        part("_rels/.rels","""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="$rel/officeDocument" Target="xl/workbook.xml"/></Relationships>""")
+        part("xl/workbook.xml","""<workbook xmlns="$ns" xmlns:r="$rel"><sheets><sheet name="SCM" sheetId="1" r:id="rId1"/></sheets></workbook>""")
+        part("xl/_rels/workbook.xml.rels","""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="$rel/worksheet" Target="worksheets/sheet1.xml"/></Relationships>""")
+        val sheet=buildString{
+            append("""<worksheet xmlns="$ns"><sheetData>""")
+            fun row(index:Int,values:List<String>,amount:Int?=null){
+                append("<row r=\"$index\">")
+                values.forEachIndexed{i,v->append("""<c r="${'A'+i}$index" t="inlineStr"><is><t xml:space="preserve">${rosterXml(v)}</t></is></c>""")}
+                if(amount!=null)append("""<c r="D$index"><v>$amount</v></c>""")
+                append("</row>")
+            }
+            row(1,listOf("Ник","Тег","Роль","Количество"))
+            rows.forEachIndexed{i,r->row(i+2,listOf(r.str("nick"),r.str("tag"),r.str("role")),r.optInt("amount"))}
+            append("</sheetData></worksheet>")
+        }
+        part("xl/worksheets/sheet1.xml",sheet)
+    }
 }
