@@ -578,7 +578,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                         }
                         GoldTrustedDeviceSettings(t,actorId,vault)
                     }
-                    "notifications"->GoldNoticeSettings(t,isStaffRole(role),openNotice={target->openNotice(target)}){target->openApplication(target)}
+                    "notifications"->{NoirDeliveryDiagnostics();GoldNoticeSettings(t,isStaffRole(role),openNotice={target->openNotice(target)}){target->openApplication(target)}}
                     "appearance"->{ScmSection("Оформление","Выберите тему приложения");ScmStyleChoices(style,changeStyle);ScmSettingSwitch("Анимации интерфейса","Переходы, золотые блики и эффекты нажатия",motion,onMotion);ScmCitySettings()}
                     "language"->{
                         val language=LocalScmLanguage.current
@@ -1049,5 +1049,25 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
             Text("›",style=MaterialTheme.typography.headlineSmall,color=Color(0xFFD8B77A))
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Transparent,Color(0x889B8150),Color.Transparent))))
+    }
+}
+
+@Composable private fun NoirDeliveryDiagnostics(){
+    val ctx=LocalContext.current
+    var tick by remember{mutableIntStateOf(0)}
+    LaunchedEffect(Unit){while(true){delay(2000);tick++}}
+    val last=remember(tick){GoldPush.lastSuccessfulSync(ctx)}
+    val push=remember(tick){GoldPush.pushAvailable(ctx)}
+    val fallback=remember(tick){GoldBackgroundDelivery.running}
+    val allowed=remember(tick){ScmNotifications.allowed(ctx)}
+    val battery=remember(tick){ctx.getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName)}
+    Column(Modifier.fillMaxWidth().padding(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+        Text(scmTr("Диагностика доставки"),style=MaterialTheme.typography.titleLarge,color=Color(0xFFF4E3BF))
+        NoirSettingRow("Push",if(push)"Регистрация активна" else "Регистрация не подтверждена",R.drawable.ic_scm_notification){GoldPush.enqueueRegistration(ctx);tick++}
+        NoirSettingRow("Фоновая доставка",if(fallback)"Служба активна" else "Служба не запущена",R.drawable.ic_scm_battery){GoldBackgroundDelivery.startIfEnabled(ctx);tick++}
+        NoirSettingRow("Разрешения Android",if(allowed)"Разрешены" else "Отключены",R.drawable.ic_scm_lock){runCatching{ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,ctx.packageName))}}
+        NoirSettingRow("Энергосбережение",if(battery)"Исключение настроено" else "Возможны ограничения",R.drawable.ic_scm_battery){runCatching{ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))}}
+        Text(if(last>0)scmTr("Последняя успешная синхронизация")+": "+java.text.DateFormat.getDateTimeInstance().format(java.util.Date(last)) else scmTr("Успешная синхронизация ещё не зарегистрирована"),style=MaterialTheme.typography.bodySmall,color=Color(0xFF9AB4A5))
+        ScmOutline({GoldPush.enqueueRegistration(ctx);GoldPush.enqueue(ctx,urgent=true);tick++},Modifier.fillMaxWidth()){Text(scmTr("Обновить состояние доставки"))}
     }
 }
