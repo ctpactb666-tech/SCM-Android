@@ -251,9 +251,12 @@ internal fun ratingMetricLabel(category:String)=when(category){"donat"->"Бил�
                             }
                             Text("$rank",color=Color.White,style=MaterialTheme.typography.titleMedium)
                         }
-                        Column(Modifier.fillMaxWidth().heightIn(min=if(rank==1)142.dp else 119.dp)
-                            .background(Brush.verticalGradient(listOf(color.copy(alpha=.30f),Color(0xEE001B13),Color(0xF2000E09))),RoundedCornerShape(topStart=10.dp,topEnd=10.dp))
-                            .border(2.dp,color.copy(alpha=.80f),RoundedCornerShape(topStart=10.dp,topEnd=10.dp)).padding(horizontal=5.dp,vertical=10.dp),
+                        Column(Modifier.fillMaxWidth().heightIn(min=when(rank){1->154.dp;2->128.dp;else->112.dp})
+                            .background(Brush.horizontalGradient(listOf(color.copy(alpha=.85f),Color(0xFF142C24),Color(0xFF001B13),Color(0xFF142C24),color.copy(alpha=.75f))),RoundedCornerShape(topStart=6.dp,topEnd=6.dp))
+                            .border(2.dp,color,RoundedCornerShape(topStart=6.dp,topEnd=6.dp))
+                            .padding(5.dp)
+                            .background(Brush.verticalGradient(listOf(Color(0xFF174238),Color(0xFF001B13),Color(0xFF000E09))),RoundedCornerShape(3.dp))
+                            .border(1.dp,color.copy(alpha=.65f),RoundedCornerShape(3.dp)).padding(horizontal=3.dp,vertical=10.dp),
                             horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
                             Text(item.str("nickname").ifBlank{item.str("name")}.ifBlank{"—"},style=MaterialTheme.typography.titleMedium,maxLines=2,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                             Text(scmTr(ratingMetricLabel(category)),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -265,7 +268,12 @@ internal fun ratingMetricLabel(category:String)=when(category){"donat"->"Бил�
             if(maxWidth<300.dp||androidx.compose.ui.platform.LocalDensity.current.fontScale>1.3f)Column(Modifier.fillMaxWidth()){listOf(1,2,3).filter{top.containsKey(it)}.forEach{Podium(it,Modifier.fillMaxWidth())}}
             else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Bottom){listOf(2,1,3).forEach{Podium(it,Modifier.weight(1f))}}
         }
-        HorizontalDivider(thickness=2.dp,color=GoldLight.copy(alpha=.65f))
+        Canvas(Modifier.fillMaxWidth().height(22.dp)){
+            val w=size.width;val h=size.height
+            drawRect(Brush.verticalGradient(listOf(Color(0xFFFFE6A0),Color(0xFF70501D),Color(0xFF071E16),Color(0xFFD8B45D))))
+            drawLine(GoldLight,Offset(0f,h*.18f),Offset(w,h*.18f),strokeWidth=1.dp.toPx())
+            for(i in -5..5){drawLine(GoldLight,Offset(w*.5f,h*.88f),Offset(w*.5f+i*w*.025f,h*.15f),strokeWidth=1.dp.toPx())}
+        }
     }
     if(section!=1&&rest.isNotEmpty())Row(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
         Text(scmTr(if(needle.isBlank())"Все участники" else "Результаты поиска"),Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,color=GoldLight)
