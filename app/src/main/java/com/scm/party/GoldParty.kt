@@ -1069,5 +1069,18 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
         NoirSettingRow("Энергосбережение",if(battery)"Исключение настроено" else "Возможны ограничения",R.drawable.ic_scm_battery){runCatching{ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))}}
         Text(if(last>0)scmTr("Последняя успешная синхронизация")+": "+java.text.DateFormat.getDateTimeInstance().format(java.util.Date(last)) else scmTr("Успешная синхронизация ещё не зарегистрирована"),style=MaterialTheme.typography.bodySmall,color=Color(0xFF9AB4A5))
         ScmOutline({GoldPush.enqueueRegistration(ctx);GoldPush.enqueue(ctx,urgent=true);tick++},Modifier.fillMaxWidth()){Text(scmTr("Обновить состояние доставки"))}
+        var expanded by remember{mutableStateOf(false)}
+        ScmOutline({expanded=!expanded},Modifier.fillMaxWidth()){Text(scmTr(if(expanded)"Скрыть категории" else "Звук и вибрация по категориям"))}
+        if(expanded){
+            LaunchedEffect(Unit){GoldPush.channels(ctx)}
+            val manager=ctx.getSystemService(android.app.NotificationManager::class.java)
+            GoldPush.soundCategories().forEach{(kind,label)->
+                val channel=remember(tick,kind){manager.getNotificationChannel(GoldPush.categoryChannel(kind))}
+                val enabled=channel!=null&&channel.importance!=android.app.NotificationManager.IMPORTANCE_NONE
+                val detail=if(!enabled)"Отключено" else (if(channel?.sound!=null)"Звук включён" else "Без звука")+" · "+(if(channel?.shouldVibrate()==true)"Вибрация" else "Без вибрации")
+                NoirSettingRow(label,detail,R.drawable.scm_city_notification){runCatching{ctx.startActivity(GoldPush.channelSettings(ctx,kind))}}
+                ScmOutline({GoldPush.test(ctx,kind)},Modifier.fillMaxWidth()){Text(scmTr("Проверить уведомление"))}
+            }
+        }
     }
 }
