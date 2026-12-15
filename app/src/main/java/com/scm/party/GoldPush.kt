@@ -196,7 +196,18 @@ class GoldPushWorker(ctx:Context,params:WorkerParameters):CoroutineWorker(ctx,pa
     }
 }
 class GoldFirebaseService:FirebaseMessagingService(){override fun onNewToken(token:String){GoldPush.schedule(this)};override fun onMessageReceived(message:RemoteMessage){if(message.data["type"]=="refresh"){GoldPush.enqueue(this,message.data["event"].orEmpty(),urgent=true);GoldPush.enqueueRegistration(this)}}}
-class GoldBootReceiver:android.content.BroadcastReceiver(){override fun onReceive(context:Context,intent:Intent){ScmLiveIcon.reconcile(context);GoldPush.schedule(context)}}
+class GoldBootReceiver:android.content.BroadcastReceiver(){
+    override fun onReceive(context:Context,intent:Intent){
+        GoldPush.schedule(context)
+        if(intent.action in listOf(Intent.ACTION_BOOT_COMPLETED,Intent.ACTION_MY_PACKAGE_REPLACED)){
+            GoldPush.enqueue(context,urgent=true)
+            if(GoldBackgroundDelivery.enabled(context)&&!GoldPush.pushAvailable(context)){
+                GoldBackgroundDelivery.startIfEnabled(context)
+            }
+        }
+        ScmLiveIcon.reconcile(context)
+    }
+}
 
 /** Explicit update events bypass the cooldown; normal polling does not. */
 internal fun scmShouldCheckRelease(event:String,now:Long,last:Long):Boolean = event.startsWith("update:") || (event.isBlank()&&(last<0||now<last||now-last>=60000L))
