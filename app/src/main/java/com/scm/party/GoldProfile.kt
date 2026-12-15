@@ -34,6 +34,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -258,7 +259,11 @@ internal fun ratingMetricLabel(category:String)=when(category){"donat"->"Бил�
                             .background(Brush.verticalGradient(listOf(Color(0xFF174238),Color(0xFF001B13),Color(0xFF000E09))),RoundedCornerShape(3.dp))
                             .border(1.dp,color.copy(alpha=.65f),RoundedCornerShape(3.dp)).padding(horizontal=3.dp,vertical=10.dp),
                             horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
-                            Text(item.str("nickname").ifBlank{item.str("name")}.ifBlank{"—"},style=MaterialTheme.typography.titleMedium,maxLines=2,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                            val displayName=item.str("nickname").ifBlank{item.str("name")}.ifBlank{"—"}
+                            val nameSize=when{displayName.length>18->11;displayName.length>12->12;displayName.length>9->14;else->16}
+                            Box(Modifier.fillMaxWidth().heightIn(min=44.dp),contentAlignment=Alignment.Center){
+                                Text(displayName,style=MaterialTheme.typography.titleMedium,fontSize=nameSize.sp,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                            }
                             Text(scmTr(ratingMetricLabel(category)),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(ratingCount(category,item).toString(),color=color,style=MaterialTheme.typography.headlineSmall)
                         }
