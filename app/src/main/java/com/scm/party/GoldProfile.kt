@@ -285,9 +285,11 @@ internal fun ratingMetricLabel(category:String)=when(category){"donat"->"Бил�
         }
         Canvas(Modifier.fillMaxWidth().height(22.dp)){
             val w=size.width;val h=size.height
-            drawRect(Brush.verticalGradient(listOf(Color(0xFFFFE6A0),Color(0xFF70501D),Color(0xFF071E16),Color(0xFFD8B45D))))
+            drawRect(Brush.verticalGradient(listOf(Color(0xFF72501E),Color(0xFFFFE6A0),Color(0xFFC29A49),Color(0xFF392B16),Color(0xFF071E16),Color(0xFF17382B),Color(0xFFD8B45D),Color(0xFF62451B))))
             drawLine(GoldLight,Offset(0f,h*.18f),Offset(w,h*.18f),strokeWidth=1.dp.toPx())
-            for(i in -5..5){drawLine(GoldLight,Offset(w*.5f,h*.88f),Offset(w*.5f+i*w*.025f,h*.15f),strokeWidth=1.dp.toPx())}
+            for(i in -7..7){drawLine(GoldLight,Offset(w*.5f,h*.88f),Offset(w*.5f+i*w*.021f,h*.15f),strokeWidth=.8.dp.toPx())}
+            drawLine(Color(0xFF9B773C),Offset(0f,h*.91f),Offset(w,h*.91f),strokeWidth=1.dp.toPx())
+            drawLine(Color(0xFFFFE6A0),Offset(0f,h*.07f),Offset(w,h*.07f),strokeWidth=.7.dp.toPx())
         }
     }
     if(section!=1&&rest.isNotEmpty())Row(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
