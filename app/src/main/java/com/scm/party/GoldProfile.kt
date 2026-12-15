@@ -233,8 +233,17 @@ internal fun ratingMetricLabel(category:String)=when(category){"donat"->"Бил�
                                                 quadraticBezierTo(mid.x+dy*.23f,mid.y-dx*.23f,a.x,a.y)
                                                 close()
                                             }
-                                            drawPath(leaf,Brush.linearGradient(listOf(color.copy(alpha=.65f),color,Color(0xFFFFF1C9),color.copy(alpha=.8f)),start=a,end=b))
-                                            drawLine(color.copy(alpha=.85f),a,b,strokeWidth=.55.dp.toPx())
+                                            val shadow=when(rank){1->Color(0xFF795019);2->Color(0xFF505966);else->Color(0xFF70401F)}
+                                            val highlight=when(rank){1->Color(0xFFFFF1B8);2->Color(0xFFF4FAFF);else->Color(0xFFFFD1A0)}
+                                            drawPath(leaf,Brush.linearGradient(listOf(shadow,color,highlight,color,shadow),start=Offset(mid.x-dy*.23f,mid.y+dx*.23f),end=Offset(mid.x+dy*.23f,mid.y-dx*.23f)))
+                                            drawPath(leaf,shadow.copy(alpha=.8f),style=androidx.compose.ui.graphics.drawscope.Stroke(.45.dp.toPx()))
+                                            drawLine(highlight.copy(alpha=.85f),a,b,strokeWidth=.55.dp.toPx())
+                                            for(v in 1..3){
+                                                val f=v/4f
+                                                val root=Offset(a.x+dx*f,a.y+dy*f)
+                                                val tip=Offset(root.x-dy*.09f,root.y+dx*.09f)
+                                                drawLine(highlight.copy(alpha=.55f),root,tip,strokeWidth=.35.dp.toPx())
+                                            }
                                         }
                                     }
                                 }
