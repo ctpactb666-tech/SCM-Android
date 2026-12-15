@@ -252,7 +252,7 @@ internal fun ratingMetricLabel(category:String)=when(category){"donat"->"Бил�
                             }
                             Text("$rank",color=Color.White,style=MaterialTheme.typography.titleMedium)
                         }
-                        Column(Modifier.fillMaxWidth().heightIn(min=when(rank){1->154.dp;2->128.dp;else->112.dp})
+                        Column(Modifier.fillMaxWidth().heightIn(min=when(rank){1->132.dp;2->112.dp;else->104.dp})
                             .background(Brush.horizontalGradient(listOf(color.copy(alpha=.85f),Color(0xFF142C24),Color(0xFF001B13),Color(0xFF142C24),color.copy(alpha=.75f))),RoundedCornerShape(topStart=6.dp,topEnd=6.dp))
                             .border(2.dp,color,RoundedCornerShape(topStart=6.dp,topEnd=6.dp))
                             .padding(5.dp)
@@ -260,9 +260,9 @@ internal fun ratingMetricLabel(category:String)=when(category){"donat"->"Бил�
                             .border(1.dp,color.copy(alpha=.65f),RoundedCornerShape(3.dp)).padding(horizontal=3.dp,vertical=10.dp),
                             horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
                             val displayName=item.str("nickname").ifBlank{item.str("name")}.ifBlank{"—"}
-                            val nameSize=when{displayName.length>18->11;displayName.length>12->12;displayName.length>9->14;else->16}
+                            val nameSize=when{displayName.length>18->10;displayName.length>12->11;displayName.length>9->12;else->15}
                             Box(Modifier.fillMaxWidth().heightIn(min=44.dp),contentAlignment=Alignment.Center){
-                                Text(displayName,style=MaterialTheme.typography.titleMedium,fontSize=nameSize.sp,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                                Text(displayName,style=MaterialTheme.typography.titleMedium,fontSize=nameSize.sp,maxLines=if(displayName.contains(' '))2 else 1,softWrap=displayName.contains(' '),overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                             }
                             Text(scmTr(ratingMetricLabel(category)),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(ratingCount(category,item).toString(),color=color,style=MaterialTheme.typography.headlineSmall)
