@@ -217,25 +217,26 @@ internal fun ratingMetricLabel(category:String)=when(category){"donat"->"Бил�
                                         moveTo(p(.04f,.96f).x,p(.04f,.96f).y)
                                         quadraticBezierTo(p(.48f,.89f).x,p(.48f,.89f).y,p(.43f,.34f).x,p(.43f,.34f).y)
                                     }
-                                    drawPath(stem,color,style=androidx.compose.ui.graphics.drawscope.Stroke(1.6.dp.toPx()))
+                                    drawPath(stem,color,style=androidx.compose.ui.graphics.drawscope.Stroke(2.2.dp.toPx()))
                                     for(i in 0..6){
                                         val t=i/6f
-                                        val x=.10f+.34f*t-.04f*t*t
-                                        val y=.94f-.53f*t*t
+                                        val angle=(78f-76f*t)*kotlin.math.PI/180.0
+                                        val x=(.43*kotlin.math.cos(angle)).toFloat()
+                                        val y=(.49+.43*kotlin.math.sin(angle)).toFloat()
                                         for(outer in listOf(true,false)){
                                             val a=p(x,y)
-                                            val b=p(x+(if(outer).095f else -.075f)*(1f-.35f*t),y-.15f)
+                                            val b=p((x+(if(outer).105f else -.095f)*(1f-.25f*t)).coerceAtMost(.49f),y-.18f)
                                             val mid=Offset((a.x+b.x)/2,(a.y+b.y)/2)
                                             val dx=b.x-a.x;val dy=b.y-a.y
                                             val leaf=androidx.compose.ui.graphics.Path().apply{
                                                 moveTo(a.x,a.y)
-                                                quadraticBezierTo(mid.x-dy*.23f,mid.y+dx*.23f,b.x,b.y)
-                                                quadraticBezierTo(mid.x+dy*.23f,mid.y-dx*.23f,a.x,a.y)
+                                                quadraticBezierTo(mid.x-dy*.34f,mid.y+dx*.34f,b.x,b.y)
+                                                quadraticBezierTo(mid.x+dy*.34f,mid.y-dx*.34f,a.x,a.y)
                                                 close()
                                             }
                                             val shadow=when(rank){1->Color(0xFF795019);2->Color(0xFF505966);else->Color(0xFF70401F)}
                                             val highlight=when(rank){1->Color(0xFFFFF1B8);2->Color(0xFFF4FAFF);else->Color(0xFFFFD1A0)}
-                                            drawPath(leaf,Brush.linearGradient(listOf(shadow,color,highlight,color,shadow),start=Offset(mid.x-dy*.23f,mid.y+dx*.23f),end=Offset(mid.x+dy*.23f,mid.y-dx*.23f)))
+                                            drawPath(leaf,Brush.linearGradient(listOf(shadow,color,highlight,color,shadow),start=Offset(mid.x-dy*.34f,mid.y+dx*.34f),end=Offset(mid.x+dy*.34f,mid.y-dx*.34f)))
                                             drawPath(leaf,shadow.copy(alpha=.8f),style=androidx.compose.ui.graphics.drawscope.Stroke(.45.dp.toPx()))
                                             drawLine(highlight.copy(alpha=.85f),a,b,strokeWidth=.55.dp.toPx())
                                             for(v in 1..3){
@@ -249,11 +250,11 @@ internal fun ratingMetricLabel(category:String)=when(category){"donat"->"Бил�
                                 }
                             }
                             Box(Modifier.size(if(rank==1){if(compactPodium)80.dp else 92.dp}else{if(compactPodium)64.dp else 72.dp}).clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surface.copy(alpha=.94f)).border(2.dp,color,CircleShape),contentAlignment=Alignment.Center){
+                                .background(MaterialTheme.colorScheme.surface.copy(alpha=.94f)).border(3.dp,Brush.linearGradient(listOf(Color(0xFFFFF3CE),color,Color(0xFF57452B),color)),CircleShape),contentAlignment=Alignment.Center){
                                 GoldRatingAvatar(token,item.str("avatar_version"),Modifier.fillMaxSize())
                             }
                         }
-                        Box(Modifier.size(if(rank==1)42.dp else 36.dp),contentAlignment=Alignment.Center){
+                        Box(Modifier.offset(y=(-13).dp).size(if(rank==1)42.dp else 36.dp),contentAlignment=Alignment.Center){
                             Canvas(Modifier.fillMaxSize()){
                                 val shield=androidx.compose.ui.graphics.Path().apply{moveTo(size.width*.5f,1f);lineTo(size.width*.94f,size.height*.23f);lineTo(size.width*.82f,size.height*.73f);lineTo(size.width*.5f,size.height*.97f);lineTo(size.width*.18f,size.height*.73f);lineTo(size.width*.06f,size.height*.23f);close()}
                                 drawPath(shield,Brush.verticalGradient(listOf(color,Color(0xFF34291B),Color(0xFF101A15))))
@@ -261,13 +262,13 @@ internal fun ratingMetricLabel(category:String)=when(category){"donat"->"Бил�
                             }
                             Text("$rank",color=Color.White,style=MaterialTheme.typography.titleMedium)
                         }
-                        Column(Modifier.fillMaxWidth().heightIn(min=when(rank){1->132.dp;2->112.dp;else->104.dp})
+                        Column(Modifier.fillMaxWidth().heightIn(min=when(rank){1->154.dp;2->130.dp;else->108.dp})
                             .background(Brush.horizontalGradient(listOf(color.copy(alpha=.85f),Color(0xFF142C24),Color(0xFF001B13),Color(0xFF142C24),color.copy(alpha=.75f))),RoundedCornerShape(topStart=6.dp,topEnd=6.dp))
                             .border(2.dp,color,RoundedCornerShape(topStart=6.dp,topEnd=6.dp))
                             .padding(5.dp)
                             .background(Brush.verticalGradient(listOf(Color(0xFF174238),Color(0xFF001B13),Color(0xFF000E09))),RoundedCornerShape(3.dp))
                             .border(1.dp,color.copy(alpha=.65f),RoundedCornerShape(3.dp)).padding(horizontal=3.dp,vertical=10.dp),
-                            horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
+                            horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
                             val displayName=item.str("nickname").ifBlank{item.str("name")}.ifBlank{"—"}
                             val nameSize=when{displayName.length>18->10;displayName.length>12->11;displayName.length>9->12;else->15}
                             Box(Modifier.fillMaxWidth().heightIn(min=44.dp),contentAlignment=Alignment.Center){
