@@ -591,12 +591,12 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                     "permissions"->{ScmSection("Разрешения приложения");GoldPermissionRows()}
                     "about"->GoldAbout(t){openPage(ScmPage.CHAT);sub="support"}
                     else->{
-                        if(isStaffRole(role)){
-                            ScmSection("Управление SCM Party")
-                            ScmActionTile("Панель администратора","Сборы, заявки и участники",R.drawable.ic_scm_staff){openPage(ScmPage.STAFF)}
-                            if(role=="superadmin")ScmActionTile("Панель суперадминистратора","Пользователи, безопасность и отчёты",R.drawable.ic_scm_crown){openPage(ScmPage.STAFF);staffSection="super"}
+                        Column(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                            Text(scmTr("Настройки приложения"),style=MaterialTheme.typography.headlineSmall,color=Color(0xFFF4E3BF))
+                            Text(scmTr("Управление этим устройством"),style=MaterialTheme.typography.bodyMedium,color=Color(0xFF9AB4A5))
+                            Spacer(Modifier.height(12.dp))
+                            NoirSettingRow("Уведомления","Звук, вибрация, напоминания",R.drawable.ic_scm_notification){sub="notifications"};NoirSettingRow("Вход и безопасность","PIN, биометрия и доверенные устройства",R.drawable.ic_scm_lock){sub="security"};NoirSettingRow("Разрешения приложения","Системные доступы и работа в фоне",R.drawable.scm_city_permissions){sub="permissions"};NoirSettingRow("Оформление","Темы, видеофоны и анимации",R.drawable.ic_scm_palette){sub="appearance"};NoirSettingRow("Язык",LocalScmLanguage.current.title,R.drawable.ic_scm_language){sub="language"};NoirSettingRow("Обновления приложения",if(availableVersion.isNotBlank())"Доступна $availableVersion" else "Версия ${BuildConfig.VERSION_NAME}",R.drawable.ic_scm_download){sub="updates"};NoirSettingRow("О приложении","Информация, команда и поддержка",R.drawable.ic_scm_info){sub="about"}
                         }
-                        ScmSection("Настройки приложения","Управление этим устройством");ScmActionTile("Уведомления","Звук, вибрация, напоминания",R.drawable.ic_scm_notification){sub="notifications"};ScmActionTile("Вход и безопасность","PIN, биометрия и доверенные устройства",R.drawable.ic_scm_lock){sub="security"};ScmActionTile("Разрешения приложения","Системные доступы и работа в фоне",R.drawable.scm_city_permissions){sub="permissions"};ScmActionTile("Оформление","Темы, видеофоны и анимации",R.drawable.ic_scm_palette){sub="appearance"};ScmActionTile("Язык",LocalScmLanguage.current.title,R.drawable.ic_scm_language){sub="language"};ScmActionTile("Обновления приложения",if(availableVersion.isNotBlank())"Доступна $availableVersion" else "Версия ${BuildConfig.VERSION_NAME}",R.drawable.ic_scm_download){sub="updates"};ScmActionTile("О приложении","Информация, команда и поддержка",R.drawable.ic_scm_info){sub="about"}
                     }
                 }
             }
@@ -1036,4 +1036,18 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
             TextButton(onClick={hidden=hidden+rid;code=""},enabled=!busy){Text("Закрыть")}
         }
     })
+}
+
+@Composable private fun NoirSettingRow(title:String,subtitle:String,art:Int,onClick:()->Unit){
+    Column(Modifier.fillMaxWidth()){
+        Row(Modifier.fillMaxWidth().clickable(onClick=onClick).heightIn(min=76.dp).padding(horizontal=6.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)){
+            Image(painterResource(art),contentDescription=null,modifier=Modifier.size(46.dp))
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                Text(scmTr(title),style=MaterialTheme.typography.titleMedium,color=Color(0xFFF1E8D7))
+                Text(scmTr(subtitle),style=MaterialTheme.typography.bodySmall,color=Color(0xFF9AB4A5))
+            }
+            Text("›",style=MaterialTheme.typography.headlineSmall,color=Color(0xFFD8B77A))
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Transparent,Color(0x889B8150),Color.Transparent))))
+    }
 }
