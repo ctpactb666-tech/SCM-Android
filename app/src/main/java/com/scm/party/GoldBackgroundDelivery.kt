@@ -63,6 +63,16 @@ class GoldBackgroundService:Service(){
     }
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     private var worker:Job?=null
+    private val reconnect=kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    private var networkCallback:android.net.ConnectivityManager.NetworkCallback?=null
+    override fun onCreate(){
+        super.onCreate()
+        val cm=getSystemService(android.net.ConnectivityManager::class.java)
+        val callback=object:android.net.ConnectivityManager.NetworkCallback(){
+            override fun onAvailable(network:android.net.Network){reconnect.trySend(Unit)}
+        }
+        runCatching{cm.registerDefaultNetworkCallback(callback)}.onSuccess{networkCallback=callback}
+    }
     override fun onBind(intent:Intent?):IBinder?=null
 
     private fun promote(){
@@ -114,7 +124,8 @@ class GoldBackgroundService:Service(){
                     failures=(failures+1).coerceAtMost(4)
                 }catch(_:Exception){failures=(failures+1).coerceAtMost(4)}
                 if(goldVault(this@GoldBackgroundService).read()!=session){failures=0;cycle=0;continue}
-                delay(scmBackgroundPollDelay(failures))
+                val restored=withTimeoutOrNull(scmBackgroundPollDelay(failures)){reconnect.receive();true}?:false
+                if(restored){failures=0;cycle=0}
             }
             stopSelf()
         }
@@ -122,7 +133,10 @@ class GoldBackgroundService:Service(){
     }
     override fun onDestroy(){
         GoldBackgroundDelivery.running=false
+        networkCallback?.let{callback->runCatching{getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(callback)}}
+        networkCallback=null
         scope.cancel()
+        reconnect.close()
         ServiceCompat.stopForeground(this,ServiceCompat.STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
