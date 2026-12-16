@@ -95,6 +95,7 @@ import org.json.JSONArray
         if(playingVoice==mid){try{voicePlayer.togglePause()?.let{playbackPaused=it}}catch(e:Exception){stopVoice();error="Не удалось продолжить воспроизведение"};return}
         stopVoice()
         if(!foreground||mid<=0)return
+        if(ScmMicLease.busy()){error="Микрофон занят";return}
         playingVoice=mid
         voiceLoadJob=scope.launch{
             try{
@@ -555,7 +556,7 @@ import org.json.JSONArray
     fun sendVoiceDraft(){
         val draft=voiceDraft?:return
         if(voiceSending)return
-        voicePlayer.close();previewVoice=false
+        stopVoice()
         voiceSending=true
         scope.launch{
             try{
@@ -563,7 +564,7 @@ import org.json.JSONArray
                 require(result.optLong("id")>0)
                 if(!result.optBoolean("cleared"))kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){runCatching{GoldVoiceStore.write(ctx,uid,id,result.optLong("id"),draft.audio,voiceGeneration)}}
                 voiceDraft=null;voiceKey="";reply=null
-                reload()
+                try{reload()}catch(e:CancellationException){throw e}catch(e:Exception){error="Голосовое отправлено. Не удалось обновить чат"}
             }catch(e:CancellationException){throw e}
             catch(e:Exception){error=goldError(e)}
             finally{voiceSending=false}
