@@ -22,6 +22,7 @@ internal class GoldVoiceRecorder(private val context: Context) : AutoCloseable {
 
     @Suppress("DEPRECATION")
     fun start(onLimit: () -> Unit) {
+        GoldVoiceStore.cleanInterruptedFiles(context)
         close()
         check(ScmMicLease.acquire(this)) {"Микрофон занят рацией"}
         try {
