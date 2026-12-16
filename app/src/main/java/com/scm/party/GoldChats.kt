@@ -83,13 +83,15 @@ import org.json.JSONArray
         playbackPosition=0;playbackDuration=0
         while(playingVoice>0){playbackPosition=voicePlayer.positionMs();playbackDuration=voicePlayer.durationMs();delay(150)}
     }
+    var playbackPaused by remember(id,uid){mutableStateOf(false)}
     fun stopVoice(){
+        playbackPaused=false
         voiceLoadJob?.cancel();voiceLoadJob=null;voicePlayer.close();playingVoice=0
     }
     fun playVoice(mid:Long){
-        val same=playingVoice==mid
+        if(playingVoice==mid){try{voicePlayer.togglePause()?.let{playbackPaused=it}}catch(e:Exception){stopVoice();error="Не удалось продолжить воспроизведение"};return}
         stopVoice()
-        if(same||!foreground||mid<=0)return
+        if(!foreground||mid<=0)return
         playingVoice=mid
         voiceLoadJob=scope.launch{
             try{
@@ -474,7 +476,7 @@ import org.json.JSONArray
                         if(GoldVoiceApi.isVoice(m)){
                             val seconds=m.optInt("voice_duration_ms")/1000
                             TextButton(enabled=foreground&&!voiceRecording,onClick={playVoice(m.optLong("id"))}){
-                                Icon(painterResource(if(playingVoice==m.optLong("id"))R.drawable.ic_scm_voice_stop else R.drawable.ic_scm_voice_play),if(playingVoice==m.optLong("id"))"Остановить" else "Воспроизвести",Modifier.size(24.dp),tint=GoldLight)
+                                Icon(painterResource(if(playingVoice==m.optLong("id")&&!playbackPaused)R.drawable.ic_scm_voice_pause else R.drawable.ic_scm_voice_play),if(playingVoice==m.optLong("id")&&!playbackPaused)"Пауза" else "Воспроизвести",Modifier.size(24.dp),tint=GoldLight)
                                 Spacer(Modifier.width(6.dp))
                                 Text("Голосовое · "+(seconds/60)+":"+ (seconds%60).toString().padStart(2,'0'),color=GoldLight)
                             }
