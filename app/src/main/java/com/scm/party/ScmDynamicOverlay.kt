@@ -593,6 +593,7 @@ internal class ScmDynamicOverlay:Service(){
         when(tab){
             "radio"->{renderRadio(area);if(!pinRadio)renderRadioControls(area)}
             "settings"->renderSettings(area)
+            "themes"->renderThemes(area)
             "identity"->renderIdentity(area)
             "roster"->if(staff)renderRoster(area)
             "applications"->if(staff)renderApplications(area)
@@ -694,7 +695,18 @@ internal class ScmDynamicOverlay:Service(){
         })
         area.addView(card)
     }
+    private fun renderThemes(area:LinearLayout){
+        area.addView(label("Темы Overplay",14f,gold))
+        area.addView(label("Выберите внешний вид игрового оверлея. Настройки основного приложения не изменяются.",12f,dim))
+        space(area)
+        area.addView(button("Изумруд и золото · Активна ✓"){prefs.edit().putString("theme_$actor","emerald_gold").apply()})
+        area.addView(label("Другие темы появятся в следующих обновлениях.",11f,dim))
+        space(area)
+        area.addView(button("Назад к настройкам"){select("settings")})
+    }
     private fun renderSettings(area:LinearLayout){
+        area.addView(button("Темы"){select("themes")})
+        space(area)
         area.addView(label("Плавающий микрофон",14f,gold))
         area.addView(label("Чтобы переместить микрофон, зажмите и потяните его прямо на экране.",11f,dim))
         slider(area,"Размер микрофона (32–64 dp)",size-32,32,32){size=it+32;placePtt();store()}
