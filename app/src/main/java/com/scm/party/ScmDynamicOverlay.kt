@@ -235,7 +235,7 @@ internal class ScmDynamicOverlay:Service(){
             stopSelf()
         }
         dataJob=scope.launch{
-            while(isActive){delay(2000);if(!valid()){stopSelf();break};if(hiding)restoreWindows();if(expanded&&!dockOnly&&staff&&tab in listOf("roster","applications")){
+            while(isActive){delay(2000);if(!valid()){stopSelf();break};if(hiding)restoreWindows();if(ptt!=null)radioChanged();if(expanded&&!dockOnly&&staff&&tab in listOf("roster","applications")){
                 delay(2000);if(!expanded||dockOnly||!staff)continue
                 loadData()
             }}
@@ -429,7 +429,7 @@ internal class ScmDynamicOverlay:Service(){
     private fun radioChanged(){
         val e=engine
         val transmitting=e?.transmitting==true
-        val unavailable=e==null||!e.connected||!e.mic||(e.speakerId.isNotBlank()&&e.speakerId!=e.ownId)
+        val unavailable=e==null||!e.connected||!e.mic||(e.speakerId.isNotBlank()&&e.speakerId!=e.ownId)||(!transmitting&&ScmMicLease.busy())
         val color=when{transmitting->0xFFFF3030.toInt();unavailable->dim;else->gold}
         ptt?.apply{
             val styleKey="$color:$alphaPercent:"+resources.displayMetrics.densityDpi+":"+System.identityHashCode(this)
