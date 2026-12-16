@@ -14,7 +14,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -120,10 +120,13 @@ import org.json.JSONObject
                     }
                 }
                 if(pending){
+                    var documentReady by remember(token,receiptCardKey(row)){mutableStateOf(false)}
                     info()
-                    GoldReceiptThumbnail(row,token,thumbnailCache,canOpen,open,cardWidth,mediaCache,large=true)
+                    GoldReceiptThumbnail(row,token,thumbnailCache,canOpen,open,cardWidth,mediaCache,large=true,onReady={documentReady=it})
+                    Text("Нажмите на чек для увеличения",style=MaterialTheme.typography.labelSmall,color=palette.secondary)
+                    val requiresPreview=token!=null&&row.optBoolean("has_receipt")&&!row.optBoolean("legacy")&&row.str("view_token").matches(Regex("[a-f0-9]{64}"))
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                        ReceiptAction("Принять",R.drawable.ic_scm_check,Color(0xFF176B36),Modifier.weight(1f).heightIn(min=56.dp),enabled){decision(true)}
+                        ReceiptAction("Принять",R.drawable.ic_scm_check,Color(0xFF176B36),Modifier.weight(1f).heightIn(min=56.dp),enabled&&(!requiresPreview||documentReady)){decision(true)}
                         ReceiptAction("Отклонить",R.drawable.ic_scm_close,Color(0xFFA42B27),Modifier.weight(1f).heightIn(min=56.dp),enabled){decision(false)}
                     }
                 }else if(small){
