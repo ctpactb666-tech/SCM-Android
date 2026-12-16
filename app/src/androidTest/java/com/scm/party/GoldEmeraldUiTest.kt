@@ -656,7 +656,9 @@ class GoldEmeraldUiTest {
             if(open)GoldCardReceiptViewer(ctx,ReceiptBytes(bytes,"image/png")){open=false}
             else Text("Карточка заявки")
         }}
-        rule.waitUntil(10000){rule.onAllNodesWithContentDescription("Чек").fetchSemanticsNodes().isNotEmpty()}
+        rule.waitUntil(30000){rule.onAllNodesWithContentDescription("Чек",useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty() || rule.onAllNodesWithText("Не удалось открыть чек").fetchSemanticsNodes().isNotEmpty()}
+        rule.onNodeWithText("Не удалось открыть чек").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Чек",useUnmergedTree=true).assertIsDisplayed()
         rule.onNodeWithText("Принять").assertDoesNotExist()
         rule.onNodeWithText("Отклонить").assertDoesNotExist()
         shot("receipt-viewer-read-only")
