@@ -58,14 +58,12 @@ import org.json.JSONArray
     BackHandler(active!=null){active=null}
     if(active!=null){val r=active!!;key(token,uid,r.str("id")){GoldRoom(token,r,uid,role,foreground,{active=null},{scope.launch{try{load()}catch(e:Exception){error=goldError(e)}}},focusMessage=if(noticeRoom==r.str("id"))noticeMessage else 0L)};return}
     val ownSupport=rooms.firstOrNull{it.str("kind")=="support"&&it.optLong("owner")==uid}
-    val common=rooms.firstOrNull{it.str("id")=="scm"}
     LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=8.dp)){
-        item{ScmSection(if(supportOnly)"Поддержка" else "Чаты",if(supportOnly)"Личные обращения к администрации" else "Общение участников SCM")}
+        item{ScmSection("Поддержка","Личные обращения к администрации")}
         if(error.isNotBlank())item{ScmBanner(error,true)}
         if(!loaded)item{LinearProgressIndicator(Modifier.fillMaxWidth())}
-        if(!supportOnly&&common!=null)item(key="scm"){common?.let{r->ScmRoomTile("SCM CHAT","Общий чат участников",R.drawable.ic_scm_chat,r.optInt("unread"),!busy){active=r}}}
-        if(supportOnly)item(key="support"){ScmRoomTile("Поддержка","Личное обращение к администрации",R.drawable.ic_scm_support,ownSupport?.optInt("unread")?:0,!busy){scope.launch{busy=true;try{val id=goldAction(token,"chat","support").str("room");load();active=rooms.firstOrNull{it.str("id")==id}}catch(e:Exception){error=goldError(e)}finally{busy=false}}}}
-        items(rooms.filter{if(supportOnly)it.str("kind")=="support"&&it.str("id")!=ownSupport?.str("id") else it.str("id")!="scm"&&it.str("kind")!="support"},key={it.str("id")}){r->ScmRoomTile(if(r.str("kind")=="support")"Поддержка · ${r.optLong("owner")}" else r.str("title"),r.str("description").ifBlank{when(r.str("kind")){"closed"->"Закрытая комната";"private"->"Личная комната";"support"->"Обращение";else->"Общий чат"}},when(r.str("kind")){"support"->R.drawable.ic_scm_support;"private","closed"->R.drawable.ic_scm_lock;else->R.drawable.ic_scm_chat},r.optInt("unread"),!busy){active=r}}
+        item(key="support"){ScmRoomTile("Поддержка","Личное обращение к администрации",R.drawable.ic_scm_support,ownSupport?.optInt("unread")?:0,!busy){scope.launch{busy=true;try{val id=goldAction(token,"chat","support").str("room");load();active=rooms.firstOrNull{it.str("kind")=="support"&&it.str("id")==id}}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}}}
+        items(rooms.filter{it.str("kind")=="support"&&it.str("id")!=ownSupport?.str("id")},key={it.str("id")}){r->ScmRoomTile("Поддержка · ${r.optLong("owner")}",r.str("description").ifBlank{"Обращение"},R.drawable.ic_scm_support,r.optInt("unread"),!busy){active=r}}
     }
 
 }
