@@ -214,7 +214,7 @@ private suspend fun downloadReleaseFile(ctx:Context,token:String,r:Release,progr
             }
             if(downloaded==null)ScmButton(
                 enabled=!busy&&!BuildConfig.DEBUG,
-                onClick={scope.launch{task{progress=0;val file=downloadRelease(ctx,token,r){progress=it};downloaded=file;require(latestRelease(token)==r){"Выпуск изменился"};if(!ScmUpdates.permission(ctx)){ScmUpdates.openPermission(ctx);success="Разрешите установку и нажмите «Установить обновление»."}else{val uri=FileProvider.getUriForFile(ctx,"${ctx.packageName}.files",file);ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))}}}},
+                onClick={scope.launch{task{progress=0;val file=downloadRelease(ctx,token,r){progress=it};downloaded=file;require(latestRelease(token)==r){"Выпуск изменился"};require(withContext(Dispatchers.IO){validFile(ctx,file,r)}){"Проверка APK не пройдена"};if(!ScmUpdates.permission(ctx)){ScmUpdates.openPermission(ctx);success="Разрешите установку и нажмите «Установить обновление»."}else{require(goldVault(ctx).read()==token){"Сессия завершена. Войдите заново."};val uri=FileProvider.getUriForFile(ctx,"${ctx.packageName}.files",file);ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))}}}},
                 modifier=Modifier.fillMaxWidth()
             ){Text("Обновить")}
             else {
@@ -227,7 +227,7 @@ private suspend fun downloadReleaseFile(ctx:Context,token:String,r:Release,progr
                         ScmUpdates.openPermission(ctx)
                         success="Разрешите установку из SCM Party и нажмите ещё раз."
                     }else{
-                        val uri=FileProvider.getUriForFile(ctx,"${ctx.packageName}.files",file)
+                        require(goldVault(ctx).read()==token){"Сессия завершена. Войдите заново."};val uri=FileProvider.getUriForFile(ctx,"${ctx.packageName}.files",file)
                         ctx.startActivity(Intent(Intent.ACTION_VIEW)
                             .setDataAndType(uri,"application/vnd.android.package-archive")
                             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
@@ -273,7 +273,7 @@ private suspend fun downloadReleaseFile(ctx:Context,token:String,r:Release,progr
                     ScmUpdates.openPermission(ctx)
                 }else{
                     waitingPermission=false
-                    val uri=FileProvider.getUriForFile(ctx,"${ctx.packageName}.files",file)
+                    require(goldVault(ctx).read()==token){"Сессия завершена. Войдите заново."};val uri=FileProvider.getUriForFile(ctx,"${ctx.packageName}.files",file)
                     ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
                     message="Подтвердите установку в системном окне Android."
                 }
