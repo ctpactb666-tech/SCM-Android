@@ -202,9 +202,7 @@ import kotlinx.coroutines.delay
                 }})
             IconButton(modifier=Modifier.size(48.dp),enabled=canSend,onClick={if(input.isNotBlank())onSend()else permission.launch(Manifest.permission.RECORD_AUDIO)},
                 colors=IconButtonDefaults.iconButtonColors(contentColor=MaterialTheme.colorScheme.secondary,disabledContentColor=MaterialTheme.colorScheme.secondary.copy(alpha=.35f))){
-                Box(Modifier.size(34.dp).background(if(canSend&&input.isNotBlank())GoldMid else GoldMid.copy(alpha=.22f),RoundedCornerShape(50)),contentAlignment=Alignment.Center){
-                    Icon(painterResource(if(input.isNotBlank())R.drawable.ic_scm_send else android.R.drawable.ic_btn_speak_now),scmTr(if(input.isNotBlank())"Отправить" else "Записать голосовое сообщение"),Modifier.size(20.dp),tint=if(canSend&&input.isNotBlank())Color(0xFF10251A) else MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                Icon(painterResource(if(input.isNotBlank())R.drawable.ic_scm_royal_send else R.drawable.ic_scm_royal_mic),scmTr(if(input.isNotBlank())"Отправить" else "Записать голосовое сообщение"),Modifier.size(44.dp),tint=Color.Unspecified)
             }
         }
     }
