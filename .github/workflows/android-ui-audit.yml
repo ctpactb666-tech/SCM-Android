@@ -63,6 +63,91 @@ jobs:
       matrix:
         screen: [phone, wide]
         case: [authorizationUsesRealComponentsAndControls, permissionRowsAndFixedFooter, collectionCardAndSelectedTabs, collectionDashboardRoles, chatMessageGesturesAndMenu, mainTilesAndSettings, ratingPodiumAndSearchUseRealRows, ratingNarrowPodiumFits, floatingNavigationAndBurger, staffUnlockSeparateChoices, verifiedProfileFourRows, profileScreenRowsStayUsable, rosterActionsUseAvailableWidth, notificationCardOpensExactReceipt, compactNewReceiptCardShowsExactRoundAndAlternateProfile, receiptReviewFiltersSwitch, receiptViewerOnlyDisplaysMedia, applicationHistoryCard, fullRoundReadOnly, staffModesSeparate, overlayDemoLocalOnlyAndControls, cityWallpaperNeverEntersChat, viewportTransitionRetainsContent, wallpaperSettingsUseSingleVideoNotZip, pinEnrollmentProgressiveConfirmation, localCacheEncryptionAndSessionIsolation]
+        include:
+          - screen: compact
+            case: collectionDashboardRoles
+          - screen: compact
+            case: mainTilesAndSettings
+          - screen: compact
+            case: floatingNavigationAndBurger
+          - screen: compact
+            case: ratingPodiumAndSearchUseRealRows
+          - screen: compact
+            case: profileScreenRowsStayUsable
+          - screen: compact
+            case: notificationCardOpensExactReceipt
+          - screen: compact
+            case: permissionRowsAndFixedFooter
+          - screen: tall
+            case: collectionDashboardRoles
+          - screen: tall
+            case: mainTilesAndSettings
+          - screen: tall
+            case: floatingNavigationAndBurger
+          - screen: tall
+            case: ratingPodiumAndSearchUseRealRows
+          - screen: tall
+            case: profileScreenRowsStayUsable
+          - screen: tall
+            case: notificationCardOpensExactReceipt
+          - screen: tall
+            case: permissionRowsAndFixedFooter
+          - screen: landscape
+            case: collectionDashboardRoles
+          - screen: landscape
+            case: mainTilesAndSettings
+          - screen: landscape
+            case: floatingNavigationAndBurger
+          - screen: landscape
+            case: ratingPodiumAndSearchUseRealRows
+          - screen: landscape
+            case: profileScreenRowsStayUsable
+          - screen: landscape
+            case: notificationCardOpensExactReceipt
+          - screen: landscape
+            case: permissionRowsAndFixedFooter
+          - screen: tablet
+            case: collectionDashboardRoles
+          - screen: tablet
+            case: mainTilesAndSettings
+          - screen: tablet
+            case: floatingNavigationAndBurger
+          - screen: tablet
+            case: ratingPodiumAndSearchUseRealRows
+          - screen: tablet
+            case: profileScreenRowsStayUsable
+          - screen: tablet
+            case: notificationCardOpensExactReceipt
+          - screen: tablet
+            case: permissionRowsAndFixedFooter
+          - screen: tablet_landscape
+            case: collectionDashboardRoles
+          - screen: tablet_landscape
+            case: mainTilesAndSettings
+          - screen: tablet_landscape
+            case: floatingNavigationAndBurger
+          - screen: tablet_landscape
+            case: ratingPodiumAndSearchUseRealRows
+          - screen: tablet_landscape
+            case: profileScreenRowsStayUsable
+          - screen: tablet_landscape
+            case: notificationCardOpensExactReceipt
+          - screen: tablet_landscape
+            case: permissionRowsAndFixedFooter
+          - screen: large_text
+            case: collectionDashboardRoles
+          - screen: large_text
+            case: mainTilesAndSettings
+          - screen: large_text
+            case: floatingNavigationAndBurger
+          - screen: large_text
+            case: ratingPodiumAndSearchUseRealRows
+          - screen: large_text
+            case: profileScreenRowsStayUsable
+          - screen: large_text
+            case: notificationCardOpensExactReceipt
+          - screen: large_text
+            case: permissionRowsAndFixedFooter
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
