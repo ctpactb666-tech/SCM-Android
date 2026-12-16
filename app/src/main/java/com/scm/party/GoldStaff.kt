@@ -207,9 +207,11 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
                     cardPreview=ReceiptBytes(media.bytes,media.mime).also{if(!r.optBoolean("legacy"))mediaCache.put(mediaKey,it)}
                 }}}
                 fun decide(approve:Boolean){scope.launch{task{
+                    var submitted=false
                     try{
                         snapshots?.invalidate()
                         val request=staffCardReviewRequest(r){action,args->goldAction(token,"receipts",action,args)}
+                        submitted=true
                         goldAction(token,"receipts",prefix+"review",request.put("approve",approve).put("confirm",true))
                         snapshots?.forgetStaff()
                         // Server accepted the decision; do not keep an actionable stale pending card if the reload fails.
@@ -218,12 +220,23 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
                             JSONObject(previous.toString()).put("tasks",org.json.JSONArray().apply{rows.forEach{put(it)}}).put("count",rows.count{it.str("status")=="pending"})
                         }
                     }catch(e:ApiError){
-                        if(e.status!=409)throw e
-                        snapshots?.forgetStaff();load();changed();onReviewed()
+                        if(e.status!=409){
+                            if(submitted){receiptReady=false;snapshots?.forgetStaff();try{load()}catch(cancel:CancellationException){throw cancel}catch(_:Exception){}}
+                            throw e
+                        }
+                        receiptReady=false;snapshots?.forgetStaff();load();changed();onReviewed()
                         throw IllegalStateException("Заявка уже обработана или изменена. Список обновлён.")
                     }catch(e:StaleReceiptCard){
                         snapshots?.forgetStaff();load();changed();onReviewed();throw e
+                    }catch(e:CancellationException){throw e}catch(e:Exception){
+                        if(submitted){
+                            receiptReady=false;snapshots?.forgetStaff()
+                            try{load()}catch(cancel:CancellationException){throw cancel}catch(_:Exception){}
+                            throw IllegalStateException("Не удалось подтвердить результат операции. Проверьте обновлённый список перед повтором.",e)
+                        }
+                        throw e
                     }
+                    receiptReady=false
                     try{load()}finally{GoldPush.enqueue(ctx);changed();onReviewed()}
                 }}}
                 GoldApplicationCard(r,role,!busy&&receiptReady,
