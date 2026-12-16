@@ -37,7 +37,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
 @Composable internal fun GoldStaff(token:String,role:String,actorId:Long=0,notice:StaffNoticeTarget?=null,initialSection:String="",initialSlot:Int=1,collectionOnly:Boolean=false,onReceiptTask:(StaffNoticeTarget)->Unit={},onSectionChanged:(String)->Unit={},artworkSelection:Pair<Int,android.net.Uri>?=null,onArtworkConsumed:()->Unit={},pickArtwork:(Int)->Unit={},back:()->Unit,moderation:()->Unit,notifications:()->Unit,onReviewed:()->Unit={},changed:()->Unit){
     if(collectionOnly&&!collectionWorkAllowed(role,initialSection)){ScmBanner("Доступ запрещён",true);return}
     val snapshots=LocalReceiptSessionSnapshots.current
-    val ctx=LocalContext.current;val scope=rememberCoroutineScope();var slot by remember(notice,initialSlot){mutableIntStateOf(notice?.slot?:initialSlot)};var section by remember(initialSection,notice){mutableStateOf(if(initialSection.isNotBlank()||notice==null)initialSection else "inbox")};var data by remember{mutableStateOf(if(initialSection in listOf("inbox","current_receipts","receipts","topup"))snapshots?.staff else null)};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var command by remember(token,slot,section){mutableStateOf<StaffCommand?>(null)};var editor by remember(token,slot,section){mutableStateOf<JSONObject?>(null)};var query by remember{mutableStateOf("")};var noRegistration by remember{mutableStateOf(false)};var page by remember{mutableIntStateOf(0)};var reason by remember(token,slot,section){mutableStateOf("")};var chosenUser by remember(token,slot,section){mutableStateOf<JSONObject?>(null)};var createRound by remember(token,initialSection){mutableStateOf(initialSection=="create")};var manualRound by remember(token,slot,section){mutableStateOf<String?>(null)};var report by remember(token,slot,section){mutableStateOf<Pair<String,GoldResponse>?>(null)}
+    val ctx=LocalContext.current;val scope=rememberCoroutineScope();var slot by remember(token,role,notice,initialSlot){mutableIntStateOf(notice?.slot?:initialSlot)};var section by remember(token,role,initialSection,notice){mutableStateOf(if(initialSection.isNotBlank()||notice==null)initialSection else "inbox")};var data by remember(token,role){mutableStateOf(if(initialSection in listOf("inbox","current_receipts","receipts","topup"))snapshots?.staff else null)};var error by remember(token,role){mutableStateOf("")};var busy by remember(token,role){mutableStateOf(false)};var command by remember(token,slot,section){mutableStateOf<StaffCommand?>(null)};var editor by remember(token,slot,section){mutableStateOf<JSONObject?>(null)};var query by remember(token,role){mutableStateOf("")};var noRegistration by remember(token,role){mutableStateOf(false)};var page by remember(token,role){mutableIntStateOf(0)};var reason by remember(token,slot,section){mutableStateOf("")};var chosenUser by remember(token,slot,section){mutableStateOf<JSONObject?>(null)};var createRound by remember(token,initialSection){mutableStateOf(initialSection=="create")};var manualRound by remember(token,slot,section){mutableStateOf<String?>(null)};var report by remember(token,slot,section){mutableStateOf<Pair<String,GoldResponse>?>(null)}
     var exportSlot by remember(token){mutableStateOf<Pair<Int,String>?>(null)}
     fun saveRoster(uri:android.net.Uri?,excel:Boolean){
         val selected=exportSlot
@@ -99,7 +99,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
         legacyApplications=true
         return json("tasks" to tasks,"count" to (0 until tasks.length()).count{tasks.optJSONObject(it)?.str("status")=="pending"})
     }
-    var refreshGeneration by remember{mutableLongStateOf(0L)}
+    var refreshGeneration by remember(token,role){mutableLongStateOf(0L)}
     var settingsGeneration by remember(token){mutableLongStateOf(0L)}
     var cardPreview by remember(token,section,slot){mutableStateOf<ReceiptBytes?>(null)}
     val thumbnailCache=remember(token,role){object:android.util.LruCache<String,android.graphics.Bitmap>(8*1024*1024){override fun sizeOf(key:String,value:android.graphics.Bitmap)=value.allocationByteCount.coerceAtLeast(1)}}
@@ -534,8 +534,6 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             ScmTileSpec("Рассылки","Проверка аудитории",R.drawable.ic_scm_folder){open("broadcast_preview")},
             ScmTileSpec("Приглашение по ID","Одноразовая ссылка",R.drawable.ic_scm_folder){open("invite_by_id")},
             ScmTileSpec("Группы и топики","Привязки Telegram",R.drawable.ic_scm_folder){open("telegram_bindings")},
-            ScmTileSpec("Банковские отчёты","PDF и ZIP",R.drawable.ic_scm_folder){open("bank_reports")},
-            ScmTileSpec("Резервная копия SCM + Clicker","PDF и ZIP",R.drawable.ic_scm_folder){open("combined_backup")},
             ScmTileSpec("Дисциплина","Выговоры",R.drawable.ic_scm_warning){open("discipline")},
             ScmTileSpec("Оформление сборов","Фото и видео",R.drawable.ic_scm_palette){open("artwork")},
             ScmTileSpec("Релизы приложения","Закрытые APK",R.drawable.ic_scm_download){open("releases")},
