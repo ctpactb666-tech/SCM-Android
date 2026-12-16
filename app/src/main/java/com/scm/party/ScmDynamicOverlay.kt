@@ -63,7 +63,6 @@ internal class ScmDynamicOverlay:Service(){
     private var dockOnly=false
     private var bubbleX=.5f
     private var bubbleY=.04f
-    private var closeTap:Job?=null
     private var editPosition=false
     private var pttFixJob:Job?=null
     private var volume=75
@@ -553,10 +552,8 @@ internal class ScmDynamicOverlay:Service(){
         top.addView(title,LinearLayout.LayoutParams(0,-2,1f))
         if(widthDp>=440*fontScale)top.addView(connectionLabel!!)
         top.addView(iconAction(R.drawable.ic_scm_settings,"Настройки оверлея"){select("settings")})
-        top.addView(iconAction(R.drawable.ic_scm_overlay_close,"Свернуть; двойное нажатие — выключить"){
-            if(closeTap?.isActive==true){closeTap?.cancel();closeTap=null;stopSelf()}
-            else closeTap=scope.launch{delay(300);closeTap=null;closePanel(true)}
-        })
+        top.addView(button("Выход"){stopSelf()}.apply{contentDescription="Закрыть оверлей полностью";setTextColor(0xFFFFB4AC.toInt())})
+        top.addView(iconAction(R.drawable.ic_scm_overlay_close,"Свернуть оверлей"){closePanel(true)})
         root.addView(top);divider(root)
         val nav=column()
         val tabs=mutableListOf("radio" to "Рация")
