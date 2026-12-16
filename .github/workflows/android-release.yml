@@ -49,7 +49,11 @@ jobs:
         run: |
           if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null || ! ffmpeg -hide_banner -encoders 2>/dev/null | grep 'libx264' >/dev/null; then
             sudo timeout 180s apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=25 -o Acquire::https::Timeout=25 update
-            sudo timeout 480s apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=25 -o Acquire::https::Timeout=25 install -y --no-install-recommends ffmpeg
+            for attempt in 1 2 3; do
+              if sudo timeout 900s apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y --no-install-recommends ffmpeg; then break; fi
+              if [ "$attempt" = 3 ]; then exit 1; fi
+              sleep 15
+            done
           fi
           ffmpeg -version
           ffprobe -version
