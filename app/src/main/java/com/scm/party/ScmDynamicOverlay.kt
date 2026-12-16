@@ -92,6 +92,7 @@ internal class ScmDynamicOverlay:Service(){
     private var renderedTest=false
     private var renderedRadioKey=""
     private var pttStyleKey=""
+    private var pttGlow:android.animation.ValueAnimator?=null
     private var panelRevision=0L
     private var connectionLabel:TextView?=null
     private var bodyScroll:ScrollView?=null
@@ -427,16 +428,21 @@ internal class ScmDynamicOverlay:Service(){
     }
     private fun radioChanged(){
         val e=engine
-        val color=when{e?.testMode==true->gold;e==null||!e.connected||!e.mic->dim;e.speakerId==e.ownId&&e.ownId.isNotBlank()->gold;e.speakerId.isNotBlank()->0xFFEB7772.toInt();else->emerald}
+        val transmitting=e?.transmitting==true
+        val unavailable=e==null||!e.connected||!e.mic||(e.speakerId.isNotBlank()&&e.speakerId!=e.ownId)
+        val color=when{transmitting->0xFFFF3030.toInt();unavailable->dim;else->gold}
         ptt?.apply{
             val styleKey="$color:$alphaPercent:"+resources.displayMetrics.densityDpi+":"+System.identityHashCode(this)
             if(pttStyleKey!=styleKey){
                 pttStyleKey=styleKey
-                background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(0xFF244C37.toInt(),0xFF071710.toInt())).apply{shape=GradientDrawable.OVAL;setStroke(dp(2),color)}
+                pttGlow?.cancel();pttGlow=null
+                val ring=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(0xFF244C37.toInt(),0xFF071710.toInt())).apply{shape=GradientDrawable.OVAL;setStroke(dp(2),color)}
+                background=ring
+                if(transmitting)pttGlow=android.animation.ValueAnimator.ofInt(100,255).apply{duration=650;repeatMode=android.animation.ValueAnimator.REVERSE;repeatCount=android.animation.ValueAnimator.INFINITE;addUpdateListener{a->ring.setStroke(dp(4),((a.animatedValue as Int) shl 24) or 0x00FF3030)};start()}
                 imageTintList=ColorStateList.valueOf(color)
                 alpha=alphaPercent/100f
             }
-            contentDescription=if(editPosition)"Переместить микрофон" else if(e?.testMode==true)e.testStatus else if(e?.speaker?.isNotBlank()==true)"Говорит: "+e.speaker else "Удерживайте для передачи голоса"
+            contentDescription=if(editPosition)"Переместить микрофон" else if(e?.testMode==true)e.testStatus else if(transmitting)"Передача голоса" else if(unavailable)"Микрофон недоступен" else "Удерживайте для передачи голоса"
         }
         speakerStatus?.text=if(e?.speaker?.isNotBlank()==true)"Говорит: "+e.speaker else e?.status.orEmpty()
         connectionLabel?.apply{text=if(e?.connected==true)"● Рация онлайн" else "○ Рация офлайн";setTextColor(if(e?.connected==true)emerald else dim)}
@@ -798,7 +804,7 @@ internal class ScmDynamicOverlay:Service(){
             }
         }catch(e:CancellationException){throw e}catch(e:ApiError){if(e.status==401||e.status==403)restrict()else if(current()){val next=goldError(e);if(error!=next){error=next;render()}}}catch(e:Exception){if(current()){val next=goldError(e);if(error!=next){error=next;render()}}}finally{loading.unlock()}
     }
-    private fun removeWindows(){cancelPttGesture?.invoke();cancelPttGesture=null;closePanel();removeBadge();closingPanel?.let{it.animate().cancel();runCatching{wm.removeViewImmediate(it)}};closingPanel=null;handle?.let{runCatching{wm.removeViewImmediate(it)}};ptt?.let{runCatching{wm.removeViewImmediate(it)}};handle=null;handleParams=null;ptt=null;pttParams=null}
+    private fun removeWindows(){pttGlow?.cancel();pttGlow=null;pttStyleKey="";cancelPttGesture?.invoke();cancelPttGesture=null;closePanel();removeBadge();closingPanel?.let{it.animate().cancel();runCatching{wm.removeViewImmediate(it)}};closingPanel=null;handle?.let{runCatching{wm.removeViewImmediate(it)}};ptt?.let{runCatching{wm.removeViewImmediate(it)}};handle=null;handleParams=null;ptt=null;pttParams=null}
     override fun onConfigurationChanged(newConfig:Configuration){super.onConfigurationChanged(newConfig);scheduleViewport()}
     override fun onDestroy(){running=false;runCatching{displayManager.unregisterDisplayListener(displayListener)};engine?.disconnect();engine=null;scope.cancel();removeWindows();runCatching{unregisterReceiver(screen)};stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy()}
 }
