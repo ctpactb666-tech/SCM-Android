@@ -166,7 +166,7 @@ internal class ScmPttEngine(
         if(ScmMicLease.busy()){status="Микрофон занят голосовым сообщением";changed();return}
         held=true;if(!send("ptt_start"))held=false
     }
-    fun up(){if(testMode){testHeld=false;return};val wasHeld=held;held=false;stopCapture();if(wasHeld||speakerId==ownId&&ownId.isNotBlank())send("ptt_stop")}
+    fun up(){if(testMode){testHeld=false;return};val wasHeld=held;held=false;stopCapture();if(wasHeld||speakerId==ownId&&ownId.isNotBlank())send("ptt_stop");changed()}
     @SuppressLint("MissingPermission")
     private fun captureStart(){
         if(testMode||testJob?.isActive==true||recording.getAndSet(true))return
