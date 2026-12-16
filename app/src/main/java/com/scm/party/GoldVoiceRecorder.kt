@@ -10,6 +10,13 @@ internal class GoldVoiceRecorder(private val context: Context) : AutoCloseable {
     private var recorder: MediaRecorder? = null
     private var file: File? = null
     private var started = 0L
+    private var pausedAt = 0L
+    private var pausedTotal = 0L
+
+    fun elapsedMs(): Long = if (started == 0L) 0L else ((if (pausedAt > 0) pausedAt else SystemClock.elapsedRealtime()) - started - pausedTotal).coerceAtLeast(0L)
+    fun amplitude(): Int = if (pausedAt > 0) 0 else runCatching { recorder?.maxAmplitude ?: 0 }.getOrDefault(0)
+    fun pause() { check(pausedAt == 0L); checkNotNull(recorder).pause(); pausedAt = SystemClock.elapsedRealtime() }
+    fun resume() { check(pausedAt > 0L); checkNotNull(recorder).resume(); pausedTotal += SystemClock.elapsedRealtime() - pausedAt; pausedAt = 0L }
 
     data class Recording(val audio: ByteArray, val durationMs: Int)
 
@@ -46,7 +53,7 @@ internal class GoldVoiceRecorder(private val context: Context) : AutoCloseable {
     fun finish(): Recording {
         val r = checkNotNull(recorder)
         val target = checkNotNull(file)
-        val duration = (SystemClock.elapsedRealtime() - started).coerceAtMost(GoldVoiceApi.MAX_DURATION_MS.toLong()).toInt()
+        val duration = elapsedMs().coerceAtMost(GoldVoiceApi.MAX_DURATION_MS.toLong()).toInt()
         try {
             r.stop()
             require(duration >= GoldVoiceApi.MIN_DURATION_MS)
@@ -67,5 +74,7 @@ internal class GoldVoiceRecorder(private val context: Context) : AutoCloseable {
         file?.delete()
         file = null
         started = 0L
+        pausedAt = 0L
+        pausedTotal = 0L
     }
 }
