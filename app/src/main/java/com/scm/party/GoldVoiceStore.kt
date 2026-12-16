@@ -50,6 +50,7 @@ internal object GoldVoiceStore {
         val tmp=File.createTempFile("voice_",".tmp",dir)
         try{tmp.writeBytes(c.iv+c.doFinal(audio));check(tmp.renameTo(File(dir,"$id.bin")))}finally{tmp.delete()}
     }
+    @Synchronized fun hasFiles(ctx:Context,uid:Long):Boolean = File(root(ctx),uid.toString()).walkTopDown().any{it.isFile&&it.extension=="bin"}
     @Synchronized fun ids(ctx:Context,uid:Long,room:String):List<Long> = roomDir(ctx,uid,room).listFiles()?.mapNotNull{if(it.extension=="bin")it.nameWithoutExtension.toLongOrNull() else null} ?: emptyList()
     @Synchronized fun remove(ctx:Context,uid:Long,room:String,ids:Collection<Long>){ids.forEach{File(roomDir(ctx,uid,room),"$it.bin").delete()}}
     @Synchronized fun clearRoom(ctx:Context,uid:Long,room:String){roomDir(ctx,uid,room).deleteRecursively()}
