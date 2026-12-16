@@ -26,8 +26,6 @@ class ScmLiveIcon : AppWidgetProvider() {
             return "widgets=${ids.size}, launcherState=$state, activeNotifications=$count"
         }
         fun reconcile(context: Context) {
-            val manager = AppWidgetManager.getInstance(context)
-            val ids = manager.getAppWidgetIds(ComponentName(context, ScmLiveIcon::class.java))
             ScmLiveIcon().setLauncherVisible(context, true)
             refreshBadge(context)
             android.util.Log.i("ScmLiveIcon", diagnostics(context))
@@ -38,10 +36,6 @@ class ScmLiveIcon : AppWidgetProvider() {
             if (ids.isEmpty()) return
             val app = context.applicationContext
             ScmLiveIcon().render(app, manager, ids)
-            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                val current = manager.getAppWidgetIds(ComponentName(app, ScmLiveIcon::class.java))
-                if (current.isNotEmpty()) ScmLiveIcon().render(app, manager, current)
-            }, 750L)
         }
         private fun bindBadge(views: RemoteViews) {
             views.setViewVisibility(R.id.live_icon_badge, View.GONE)
