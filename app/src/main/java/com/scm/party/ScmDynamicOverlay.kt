@@ -253,7 +253,7 @@ internal class ScmDynamicOverlay:Service(){
         }
         return START_NOT_STICKY
     }
-    private fun restrict(){panelRevision++;chatLiveJob?.cancel();chatLiveJob=null;chatSocketActive=false;pendingChatBody="";pendingChatKey="";verified=false;role="user";chatDraft="";messageInput=null;roster=null;applications=null;messages=emptyList();if(tab in listOf("chat","roster","applications"))tab="radio";if(expanded)render()}
+    private fun restrict(){cancelPttGesture?.invoke();engine?.up();panelRevision++;chatLiveJob?.cancel();chatLiveJob=null;chatSocketActive=false;pendingChatBody="";pendingChatKey="";verified=false;role="user";chatDraft="";messageInput=null;roster=null;applications=null;messages=emptyList();if(tab in listOf("chat","roster","applications"))tab="radio";if(expanded)render()}
     private fun safeBounds():Rect{
         if(Build.VERSION.SDK_INT>=30){
             val m=wm.currentWindowMetrics
@@ -379,15 +379,16 @@ internal class ScmDynamicOverlay:Service(){
                     true
                 }
                 MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{
+                    val wasPressed=pressed
                     pressed=false;talkJob?.cancel();engine?.up()
-                    if(dragging){
+                    if(dragging&&wasPressed){
                         savePosition()
                         pttFixJob?.cancel()
                         pttFixJob=scope.launch{delay(2000);if(ptt===v)radioChanged()}
-                    }else if(e.actionMasked==MotionEvent.ACTION_UP)v.performClick()
+                    }else if(wasPressed&&e.actionMasked==MotionEvent.ACTION_UP)v.performClick()
                     dragging=false;true
                 }
-                MotionEvent.ACTION_POINTER_DOWN->{pressed=false;talkJob?.cancel();engine?.up();true}
+                MotionEvent.ACTION_POINTER_DOWN->{cancelPttGesture?.invoke();true}
                 else->true
             }}
 
