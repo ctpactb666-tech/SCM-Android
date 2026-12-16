@@ -45,7 +45,7 @@ internal object GoldBackgroundDelivery {
         return runCatching{ContextCompat.startForegroundService(ctx,Intent(ctx,GoldBackgroundService::class.java));true}.getOrDefault(false)
     }
     fun status(ctx:Context):String=when{
-        !enabled(ctx)->"Резервная доставка при закрытом приложении"
+        !enabled(ctx)->"Резервная доставка отключена"
         running->"Резервная служба активна"
         goldVault(ctx).read()==null->"Запустится после входа в аккаунт"
         !ScmNotifications.allowed(ctx)->"Сначала разрешите уведомления Android"
