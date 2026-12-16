@@ -451,7 +451,9 @@ import org.json.JSONArray
                         if(GoldVoiceApi.isVoice(m)){
                             val seconds=m.optInt("voice_duration_ms")/1000
                             TextButton(enabled=foreground&&!voiceRecording,onClick={playVoice(m.optLong("id"))}){
-                                Text((if(playingVoice==m.optLong("id"))"■" else "▶")+"  Голосовое · "+(seconds/60)+":"+ (seconds%60).toString().padStart(2,'0'))
+                                Icon(painterResource(if(playingVoice==m.optLong("id"))R.drawable.ic_scm_voice_stop else R.drawable.ic_scm_voice_play),if(playingVoice==m.optLong("id"))"Остановить" else "Воспроизвести",Modifier.size(24.dp),tint=GoldLight)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Голосовое · "+(seconds/60)+":"+ (seconds%60).toString().padStart(2,'0'),color=GoldLight)
                             }
                         }else Text(m.str("body"),style=MaterialTheme.typography.bodyMedium,fontSize=textSize.sp,lineHeight=(textSize*1.32f).sp)
                         m.optJSONObject("reactions")?.takeIf{it.length()>0}?.let{r->r.keys().asSequence().toList().chunked(3).forEach{group->Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){group.forEach{emoji->Surface(shape=RoundedCornerShape(8.dp),color=MaterialTheme.colorScheme.surface,contentColor=MaterialTheme.colorScheme.secondary){Text("$emoji ${r.optInt(emoji)}",Modifier.padding(horizontal=6.dp,vertical=3.dp),style=MaterialTheme.typography.labelSmall)}}}}}
@@ -500,7 +502,7 @@ import org.json.JSONArray
                 voiceRecording->{
                     Text("Идёт запись…",Modifier.weight(1f))
                     TextButton(onClick={voiceRecorder.close();voiceRecording=false}){Text("Отмена")}
-                    TextButton(onClick={finishVoice()}){Text("Стоп")}
+                    TextButton(onClick={finishVoice()}){Icon(painterResource(R.drawable.ic_scm_voice_stop),null,Modifier.size(24.dp),tint=GoldLight);Text("Стоп")}
                 }
                 voiceDraft!=null->{
                     Text("Голосовое · ${voiceDraft!!.durationMs/1000} сек.",Modifier.weight(1f))
@@ -525,7 +527,7 @@ import org.json.JSONArray
                 else->TextButton(enabled=!busy,onClick={
                     if(androidx.core.content.ContextCompat.checkSelfPermission(ctx,android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED)beginVoice()
                     else voicePermission.launch(android.Manifest.permission.RECORD_AUDIO)
-                }){Text("🎙 Записать голосовое")}
+                }){Icon(painterResource(R.drawable.ic_scm_voice_mic),null,Modifier.size(24.dp),tint=GoldLight);Spacer(Modifier.width(6.dp));Text("Записать голосовое",color=GoldLight)}
             }
         }
     }
