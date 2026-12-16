@@ -214,7 +214,7 @@ private suspend fun downloadReleaseFile(ctx:Context,token:String,r:Release,progr
             }
             if(downloaded==null)ScmButton(
                 enabled=!busy&&!BuildConfig.DEBUG,
-                onClick={scope.launch{task{progress=0;val file=downloadRelease(ctx,token,r){progress=it};downloaded=file;require(latestRelease(token)==r){"Выпуск изменился"};if(!ScmUpdates.permission(ctx)){ScmUpdates.openPermission(ctx);success="Разрешите установку и нажмите «Установить обновление»."}else{val uri=FileProvider.getUriForFile(ctx,"${ctx.packageName}.files",file);ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))}}}},
+                onClick={scope.launch{task{progress=0;val file=downloadRelease(ctx,token,r){progress=it};downloaded=file;require(latestRelease(token)==r){"Выпуск изменился"};require(withContext(Dispatchers.IO){validFile(ctx,file,r)}){"Проверка APK не пройдена"};if(!ScmUpdates.permission(ctx)){ScmUpdates.openPermission(ctx);success="Разрешите установку и нажмите «Установить обновление»."}else{require(goldVault(ctx).read()==token){"Сессия завершена. Войдите заново."};val uri=FileProvider.getUriForFile(ctx,"${ctx.packageName}.files",file);ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))}}}},
                 modifier=Modifier.fillMaxWidth()
             ){Text("Обновить")}
             else {
@@ -227,7 +227,7 @@ private suspend fun downloadReleaseFile(ctx:Context,token:String,r:Release,progr
                         ScmUpdates.openPermission(ctx)
                         success="Разрешите установку из SCM Party и нажмите ещё раз."
                     }else{
-                        val uri=FileProvider.getUriForFile(ctx,"${ctx.packageName}.files",file)
+                        require(goldVault(ctx).read()==token){"Сессия завершена. Войдите заново."};val uri=FileProvider.getUriForFile(ctx,"${ctx.packageName}.files",file)
                         ctx.startActivity(Intent(Intent.ACTION_VIEW)
                             .setDataAndType(uri,"application/vnd.android.package-archive")
                             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
@@ -273,7 +273,7 @@ private suspend fun downloadReleaseFile(ctx:Context,token:String,r:Release,progr
                     ScmUpdates.openPermission(ctx)
                 }else{
                     waitingPermission=false
-                    val uri=FileProvider.getUriForFile(ctx,"${ctx.packageName}.files",file)
+                    require(goldVault(ctx).read()==token){"Сессия завершена. Войдите заново."};val uri=FileProvider.getUriForFile(ctx,"${ctx.packageName}.files",file)
                     ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
                     message="Подтвердите установку в системном окне Android."
                 }
@@ -291,16 +291,21 @@ private suspend fun downloadReleaseFile(ctx:Context,token:String,r:Release,progr
         Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
             Image(painterResource(R.drawable.scm_logo),contentDescription="SCM Party",modifier=Modifier.size(100.dp).graphicsLayer{scaleX=glow;scaleY=glow})
             Text("Официальное обновление",color=GoldMid,style=MaterialTheme.typography.titleLarge,textAlign=TextAlign.Center)
-            Text("Версия "+release.name.removePrefix("SCM Android ").removePrefix("android-v"),style=MaterialTheme.typography.headlineSmall)
+            Text("Версия ${release.code}",style=MaterialTheme.typography.headlineSmall)
         }
     },text={
         Column(Modifier.fillMaxWidth().heightIn(max=340.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            HorizontalDivider()
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                HorizontalDivider(Modifier.weight(1f),color=GoldMid.copy(alpha=.55f))
+                Text("◆",color=GoldMid)
+                HorizontalDivider(Modifier.weight(1f),color=GoldMid.copy(alpha=.55f))
+            }
             Text("Что нового",color=GoldMid,style=MaterialTheme.typography.titleMedium)
-            if(release.notes.startsWith("Verified candidate."))Text("Улучшения стабильности и интерфейса SCM Party.") else GoldReleaseNotes(release.notes,role)
+            if(release.notes.startsWith("Verified candidate."))Text("Проверенная тестовая сборка SCM Party.") else GoldReleaseNotes(release.notes,role)
             if(progress>=0){Text(if(progress==100)"Проверка обновления" else "Загрузка обновления: $progress%",color=GoldMid,style=MaterialTheme.typography.titleMedium);LinearProgressIndicator(progress={progress/100f},modifier=Modifier.fillMaxWidth().height(8.dp),color=GoldMid);Text("%.1f / %.1f МБ".format(java.util.Locale.US,release.size/1048576.0*progress/100,release.size/1048576.0),style=MaterialTheme.typography.bodySmall)}
             if(message.isNotBlank())Text(message,color=if(failed)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("Авторизация и данные сохраняются. Android может попросить подтвердить установку.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Безопасное обновление",color=GoldMid,style=MaterialTheme.typography.titleSmall)
+            Text("Ваши данные и авторизация сохраняются. Android может попросить подтвердить установку.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
     },confirmButton={ScmButton(onClick={start()},enabled=!running&&!BuildConfig.DEBUG){Text(if(failed)"Повторить" else "Обновить")}},
     dismissButton={TextButton(enabled=!running,onClick=onLater){Text("Позже")}})

@@ -63,8 +63,9 @@ internal class ScmDynamicOverlay:Service(){
     private var dockOnly=false
     private var bubbleX=.5f
     private var bubbleY=.04f
-    private var closeTap:Job?=null
     private var editPosition=false
+    private var pttFixJob:Job?=null
+    private var cancelPttGesture:(()->Unit)?=null
     private var volume=75
     private var size=42
     private var alphaPercent=90
@@ -163,7 +164,8 @@ internal class ScmDynamicOverlay:Service(){
         if(signature==viewportSignature)return
         val oldWidth=panelParams?.width?:handleParams?.width?:0
         viewportSignature=signature
-        // End a held touch when the input surface changes, not the radio connection.
+        // Cancel pending as well as active transmission before changing the input surface.
+        cancelPttGesture?.invoke()
         engine?.up()
         adjustingVolume=false;deferredRadioRender=false
         loadPosition()
@@ -251,7 +253,7 @@ internal class ScmDynamicOverlay:Service(){
         }
         return START_NOT_STICKY
     }
-    private fun restrict(){panelRevision++;chatLiveJob?.cancel();chatLiveJob=null;chatSocketActive=false;pendingChatBody="";pendingChatKey="";verified=false;role="user";chatDraft="";messageInput=null;roster=null;applications=null;messages=emptyList();if(tab in listOf("chat","roster","applications"))tab="radio";if(expanded)render()}
+    private fun restrict(){cancelPttGesture?.invoke();engine?.up();panelRevision++;chatLiveJob?.cancel();chatLiveJob=null;chatSocketActive=false;pendingChatBody="";pendingChatKey="";verified=false;role="user";chatDraft="";messageInput=null;roster=null;applications=null;messages=emptyList();if(tab in listOf("chat","roster","applications"))tab="radio";if(expanded)render()}
     private fun safeBounds():Rect{
         if(Build.VERSION.SDK_INT>=30){
             val m=wm.currentWindowMetrics
@@ -347,12 +349,49 @@ internal class ScmDynamicOverlay:Service(){
         if(ptt==null){
             ptt=ImageView(this).apply{scaleType=ImageView.ScaleType.FIT_CENTER;setImageResource(R.drawable.ic_scm_radio_mic);setPadding(dp(10),dp(10),dp(10),dp(10));contentDescription="Удерживайте для передачи голоса";background=shape(ink,50,emerald)}
             pttParams=layoutParams(dp(size),dp(size));placePtt();add(ptt!!,pttParams!!)
+            var startX=0f;var startY=0f;var originX=0f;var originY=0f
+            var dragging=false;var pressed=false
+            var talkJob:Job?=null
+            cancelPttGesture={pressed=false;dragging=false;talkJob?.cancel();talkJob=null;engine?.up()}
+            val slop=android.view.ViewConfiguration.get(this).scaledTouchSlop
             ptt!!.setOnTouchListener{v,e->when(e.actionMasked){
-                MotionEvent.ACTION_DOWN->{if(!editPosition)engine?.down();true}
-                MotionEvent.ACTION_MOVE->{if(editPosition){val(w,h)=metrics();val bounds=safeBounds();px=((e.rawX-bounds.left)/w).coerceIn(0f,1f);py=((e.rawY-bounds.top)/h).coerceIn(0f,1f);placePtt()};true}
-                MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{engine?.up();if(editPosition)savePosition();if(e.actionMasked==MotionEvent.ACTION_UP)v.performClick();true}
-                else->false
+                MotionEvent.ACTION_DOWN->{
+                    talkJob?.cancel();engine?.up()
+                    startX=e.rawX;startY=e.rawY;originX=px;originY=py
+                    dragging=editPosition;pressed=true
+                    if(!dragging&&pttFixJob?.isActive!=true)talkJob=scope.launch{
+                        delay(450)
+                        if(pressed&&!dragging&&ptt===v&&!hiding)engine?.down()
+                    }
+                    true
+                }
+                MotionEvent.ACTION_MOVE->{
+                    if(!pressed)return@setOnTouchListener true
+                    if(!dragging&&(abs(e.rawX-startX)>slop||abs(e.rawY-startY)>slop)){
+                        dragging=true;talkJob?.cancel();engine?.up()
+                    }
+                    if(dragging){
+                        val(w,h)=metrics()
+                        px=(originX+(e.rawX-startX)/w).coerceIn(0f,1f)
+                        py=(originY+(e.rawY-startY)/h).coerceIn(0f,1f)
+                        placePtt()
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{
+                    val wasPressed=pressed
+                    pressed=false;talkJob?.cancel();engine?.up()
+                    if(dragging&&wasPressed){
+                        savePosition()
+                        pttFixJob?.cancel()
+                        pttFixJob=scope.launch{delay(2000);if(ptt===v)radioChanged()}
+                    }else if(wasPressed&&e.actionMasked==MotionEvent.ACTION_UP)v.performClick()
+                    dragging=false;true
+                }
+                MotionEvent.ACTION_POINTER_DOWN->{cancelPttGesture?.invoke();true}
+                else->true
             }}
+
         }
         radioChanged()
     }
@@ -518,10 +557,8 @@ internal class ScmDynamicOverlay:Service(){
         top.addView(title,LinearLayout.LayoutParams(0,-2,1f))
         if(widthDp>=440*fontScale)top.addView(connectionLabel!!)
         top.addView(iconAction(R.drawable.ic_scm_settings,"Настройки оверлея"){select("settings")})
-        top.addView(iconAction(R.drawable.ic_scm_overlay_close,"Свернуть; двойное нажатие — выключить"){
-            if(closeTap?.isActive==true){closeTap?.cancel();closeTap=null;stopSelf()}
-            else closeTap=scope.launch{delay(300);closeTap=null;closePanel(true)}
-        })
+        top.addView(button("Выход"){stopSelf()}.apply{contentDescription="Закрыть оверлей полностью";setTextColor(0xFFFFB4AC.toInt())})
+        top.addView(iconAction(R.drawable.ic_scm_overlay_close,"Свернуть оверлей"){closePanel(true)})
         root.addView(top);divider(root)
         val nav=column()
         val tabs=mutableListOf("radio" to "Рация")
@@ -561,6 +598,7 @@ internal class ScmDynamicOverlay:Service(){
         when(tab){
             "radio"->{renderRadio(area);if(!pinRadio)renderRadioControls(area)}
             "settings"->renderSettings(area)
+            "themes"->renderThemes(area)
             "identity"->renderIdentity(area)
             "roster"->if(staff)renderRoster(area)
             "applications"->if(staff)renderApplications(area)
@@ -662,9 +700,20 @@ internal class ScmDynamicOverlay:Service(){
         })
         area.addView(card)
     }
+    private fun renderThemes(area:LinearLayout){
+        area.addView(label("Темы Overplay",14f,gold))
+        area.addView(label("Выберите внешний вид игрового оверлея. Настройки основного приложения не изменяются.",12f,dim))
+        space(area)
+        area.addView(button("Изумруд и золото · Активна ✓"){prefs.edit().putString("theme_$actor","emerald_gold").apply()})
+        area.addView(label("Другие темы появятся в следующих обновлениях.",11f,dim))
+        space(area)
+        area.addView(button("Назад к настройкам"){select("settings")})
+    }
     private fun renderSettings(area:LinearLayout){
+        area.addView(button("Темы"){select("themes")})
+        space(area)
         area.addView(label("Плавающий микрофон",14f,gold))
-        area.addView(button(if(editPosition)"✓ Завершить перемещение" else "Переместить микрофон"){editPosition=!editPosition;engine?.up();radioChanged();render()})
+        area.addView(label("Чтобы переместить микрофон, зажмите и потяните его прямо на экране.",11f,dim))
         slider(area,"Размер микрофона (32–64 dp)",size-32,32,32){size=it+32;placePtt();store()}
         slider(area,"Прозрачность микрофона (%)",alphaPercent-25,75,25){alphaPercent=it+25;placePtt();store()}
         area.addView(button(if(engine?.noise==true)"Шумоподавление ✓" else "Шумоподавление ×"){engine?.let{it.noise=!it.noise};render()})
@@ -841,7 +890,7 @@ internal class ScmDynamicOverlay:Service(){
             }
         }catch(e:CancellationException){throw e}catch(e:ApiError){if(e.status==401||e.status==403)restrict()else if(current()){val next=goldError(e);if(error!=next){error=next;render()}}}catch(e:Exception){if(current()){val next=goldError(e);if(error!=next){error=next;render()}}}finally{loading.unlock()}
     }
-    private fun removeWindows(){closePanel();removeBadge();closingPanel?.let{it.animate().cancel();runCatching{wm.removeViewImmediate(it)}};closingPanel=null;handle?.let{runCatching{wm.removeViewImmediate(it)}};ptt?.let{runCatching{wm.removeViewImmediate(it)}};handle=null;handleParams=null;ptt=null;pttParams=null}
+    private fun removeWindows(){cancelPttGesture?.invoke();cancelPttGesture=null;closePanel();removeBadge();closingPanel?.let{it.animate().cancel();runCatching{wm.removeViewImmediate(it)}};closingPanel=null;handle?.let{runCatching{wm.removeViewImmediate(it)}};ptt?.let{runCatching{wm.removeViewImmediate(it)}};handle=null;handleParams=null;ptt=null;pttParams=null}
     override fun onConfigurationChanged(newConfig:Configuration){super.onConfigurationChanged(newConfig);scheduleViewport()}
     override fun onDestroy(){running=false;runCatching{displayManager.unregisterDisplayListener(displayListener)};engine?.disconnect();engine=null;scope.cancel();removeWindows();runCatching{unregisterReceiver(screen)};stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy()}
 }

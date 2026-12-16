@@ -79,35 +79,16 @@ internal fun diamondMinimumLabel(row:JSONObject):String{
     val breakdown=counters.size==roles.size&&counters.all{it.has("confirmed")&&!it.isNull("confirmed")&&it.has("pending")&&!it.isNull("pending")}
     val mode=when(row.str("guest_mode")){"e","legacy"->"За ебалы";"random"->"Рандомайзер";"none"->"Без гостей";else->"Не указан"}
     ScmCard(Modifier.fillMaxWidth().testTag("round_card_$slot")){
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(if(compact)9.dp else 11.dp)){
-            val scale=LocalDensity.current.fontScale
-            val availableWidth=maxWidth
-            val thumbnail=false
-            val inline=false
-            val combineMeta=thumbnail&&availableWidth>=302.dp&&scale<=1.1f&&active&&!diamondsOnly
+        Box(Modifier.fillMaxWidth().padding(if(compact)9.dp else 11.dp)){
             Column(verticalArrangement=Arrangement.spacedBy(if(compact)6.dp else 9.dp)){
                 ScmRoundArtwork(slot,Modifier.fillMaxWidth().aspectRatio(if(active)1.9f else 2.8f),showLabel=false,token=token)
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
-                    if(thumbnail)ScmRoundArtwork(slot,Modifier.width(if(compact)66.dp else 80.dp).height(if(compact)73.dp else 88.dp),showLabel=false,token=token)
-                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                        Text(scmTr("Сбор №")+"$slot · ${if(slot==1)"Дневной" else "Вечерний"}",color=MaterialTheme.colorScheme.secondary,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleLarge)
-                        ScmRoundStatus(active,full)
-                        if(active){
-                            Text(if(count=="—")"Занятые места: —" else "Занято мест: $count",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                            if(breakdown)Text("Подтверждено: ${counters.sumOf{it.optInt("confirmed")}} · На проверке: ${counters.sumOf{it.optInt("pending")}}",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        if(combineMeta){
-                            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                                RoundMeta(R.drawable.ic_scm_calendar,row.str("time").ifBlank{"—"})
-                                Text("·",color=MaterialTheme.colorScheme.secondary)
-                                RoundMeta(R.drawable.ic_scm_settings,mode,Modifier.weight(1f))
-                            }
-                        }else{
-                            RoundMeta(R.drawable.ic_scm_calendar,row.str("time").ifBlank{"Не назначено"})
-                            if(active&&!diamondsOnly)RoundMeta(R.drawable.ic_scm_settings,mode)
-                        }
-                    }
-                    if(inline&&!active)RoundDashboardButton(false,false,Modifier.widthIn(max=124.dp),open)
+                Text(scmTr("Сбор №")+"$slot · ${if(slot==1)"Дневной" else "Вечерний"}",color=MaterialTheme.colorScheme.secondary,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleLarge)
+                ScmRoundStatus(active,full)
+                RoundMeta(R.drawable.ic_scm_calendar,row.str("time").ifBlank{"Не назначено"})
+                if(active){
+                    Text(if(count=="—")"Занятые места: —" else "Занято мест: $count",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    if(breakdown)Text("Подтверждено: ${counters.sumOf{it.optInt("confirmed")}} · На проверке: ${counters.sumOf{it.optInt("pending")}}",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    if(!diamondsOnly)RoundMeta(R.drawable.ic_scm_settings,mode)
                 }
                 if(diamondsOnly){
                     RoundMeta(R.drawable.ic_scm_diamond,"Сбор за алмазы")
@@ -126,12 +107,11 @@ internal fun diamondMinimumLabel(row:JSONObject):String{
                                 }
                             }
                         }
-                        if(inline&&!full)RoundDashboardButton(true,false,Modifier.widthIn(max=128.dp),open)
                     }
                     if(!diamondsOnly)cap.optJSONObject("ticket")?.takeIf{it.has("free")}?.let{Text("Билетов осталось: ${it.optInt("free")}",Modifier.fillMaxWidth(),textAlign=if(compact)TextAlign.Start else TextAlign.Center,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
                 }
                 if(full){ScmBanner("Все доступные места заняты. Набор завершён.")}
-                if(!inline||full||(active&&cap==null))RoundDashboardButton(active,full,Modifier.fillMaxWidth(),open)
+                RoundDashboardButton(active,full,Modifier.fillMaxWidth(),open)
             }
         }
     }

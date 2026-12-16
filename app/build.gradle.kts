@@ -15,13 +15,14 @@ android {
         minSdk = 26
         targetSdk = 35
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 219
-        versionName = "0.219.0-alpha"
+        versionCode = 220
+        versionName = "0.220.0-alpha"
         val expectedSigner = System.getenv("SCM_APK_SIGNER_SHA256").orEmpty().replace(":", "").lowercase()
         require(expectedSigner.isEmpty() || expectedSigner.matches(Regex("[0-9a-f]{64}")))
         buildConfigField("String", "SCM_RELEASE_SIGNER_SHA256", "\"$expectedSigner\"")
         val apiBase = providers.gradleProperty("scmPartyApiBase").orElse("https://bot-1787818964-2094-ivan-amen.bothost.tech/api/party/android").get()
         require(apiBase.matches(Regex("https://[A-Za-z0-9.-]+/api/party/android/?")))
+        buildConfigField("String", "HMS_APP_ID", "\"120306847\"")
         buildConfigField("String", "PARTY_API_BASE", "\"$apiBase\"")
     }
     // Match debug resource processing: preserve the original SCM PNG without release-only crunching.
@@ -50,6 +51,7 @@ dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("com.google.firebase:firebase-messaging:24.1.0")
+    implementation("com.huawei.hms:push:6.12.0.300")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.animation:animation")
     implementation("androidx.compose.ui:ui")
