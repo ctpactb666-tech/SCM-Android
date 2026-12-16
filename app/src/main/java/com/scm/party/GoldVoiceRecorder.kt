@@ -39,9 +39,9 @@ internal class GoldVoiceRecorder(private val context: Context) : AutoCloseable {
             r.setMaxDuration(GoldVoiceApi.MAX_DURATION_MS - 1000)
             r.setMaxFileSize((GoldVoiceApi.MAX_BYTES - 16000).toLong())
             r.setOutputFile(target.absolutePath)
-            r.setOnInfoListener { _, what, _ ->
-                if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED ||
-                    what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED) onLimit()
+            r.setOnInfoListener { source, what, _ ->
+                if (recorder === source && (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED ||
+                    what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED)) onLimit()
             }
             r.prepare()
             r.start()
