@@ -76,6 +76,13 @@ import org.json.JSONArray
     val voicePlayer=remember(id,uid){GoldVoicePlayer(ctx)}
     var playingVoice by remember(id,uid){mutableLongStateOf(0)}
     var voiceLoadJob by remember(id,uid){mutableStateOf<kotlinx.coroutines.Job?>(null)}
+    var playbackPosition by remember(id,uid){mutableIntStateOf(0)}
+    var playbackDuration by remember(id,uid){mutableIntStateOf(0)}
+    var playbackSpeed by remember(id,uid){mutableFloatStateOf(1f)}
+    LaunchedEffect(playingVoice){
+        playbackPosition=0;playbackDuration=0
+        while(playingVoice>0){playbackPosition=voicePlayer.positionMs();playbackDuration=voicePlayer.durationMs();delay(150)}
+    }
     fun stopVoice(){
         voiceLoadJob?.cancel();voiceLoadJob=null;voicePlayer.close();playingVoice=0
     }
@@ -470,6 +477,13 @@ import org.json.JSONArray
                                 Icon(painterResource(if(playingVoice==m.optLong("id"))R.drawable.ic_scm_voice_stop else R.drawable.ic_scm_voice_play),if(playingVoice==m.optLong("id"))"Остановить" else "Воспроизвести",Modifier.size(24.dp),tint=GoldLight)
                                 Spacer(Modifier.width(6.dp))
                                 Text("Голосовое · "+(seconds/60)+":"+ (seconds%60).toString().padStart(2,'0'),color=GoldLight)
+                            }
+                            if(playingVoice==m.optLong("id")){
+                                Slider(value=playbackPosition.toFloat().coerceIn(0f,playbackDuration.coerceAtLeast(1).toFloat()),onValueChange={playbackPosition=it.toInt();voicePlayer.seek(playbackPosition)},valueRange=0f..playbackDuration.coerceAtLeast(1).toFloat(),enabled=playbackDuration>0,modifier=Modifier.fillMaxWidth())
+                                Row(verticalAlignment=Alignment.CenterVertically){
+                                    Text("%d:%02d".format(playbackPosition/60000,playbackPosition/1000%60),color=GoldLight,modifier=Modifier.weight(1f))
+                                    TextButton(onClick={val speed=when(playbackSpeed){1f->1.5f;1.5f->2f;else->1f};try{voicePlayer.changeSpeed(speed);playbackSpeed=speed}catch(e:Exception){error="Не удалось изменить скорость"}}){Text("${playbackSpeed}×")}
+                                }
                             }
                         }else Text(m.str("body"),style=MaterialTheme.typography.bodyMedium,fontSize=textSize.sp,lineHeight=(textSize*1.32f).sp)
                         m.optJSONObject("reactions")?.takeIf{it.length()>0}?.let{r->r.keys().asSequence().toList().chunked(3).forEach{group->Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){group.forEach{emoji->Surface(shape=RoundedCornerShape(8.dp),color=MaterialTheme.colorScheme.surface,contentColor=MaterialTheme.colorScheme.secondary){Text("$emoji ${r.optInt(emoji)}",Modifier.padding(horizontal=6.dp,vertical=3.dp),style=MaterialTheme.typography.labelSmall)}}}}}
