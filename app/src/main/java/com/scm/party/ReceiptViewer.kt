@@ -88,29 +88,30 @@ internal fun ReceiptDialog(context: Context, proof: ReceiptBytes, name: String, 
     var index by remember(proof) { mutableIntStateOf(0) }
     var page by remember(proof) { mutableStateOf<ReceiptPage?>(null) }
     var error by remember(proof) { mutableStateOf("") }
+    var retry by remember(proof) { mutableIntStateOf(0) }
     var submitting by remember(proof) { mutableStateOf(false) }
     LaunchedEffect(busy){if(!busy)submitting=false}
-    LaunchedEffect(proof, index) {
+    LaunchedEffect(proof, index, retry) {
         page = null; error = ""
         try { page = renderReceipt(context, proof, index) }
         catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; error = "Не удалось открыть страницу чека" }
     }
-    ScmDialog(onDismissRequest = { if (!busy) onDismiss() }, wide = true, title = { Text(scmTr("Проверка заявки")) },
+    ScmDialog(onDismissRequest = { if (!busy && !submitting) onDismiss() }, wide = true, title = { Text(scmTr("Проверка заявки")) },
         text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ScmCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(name, style = MaterialTheme.typography.titleMedium)
                 ScmReceiptStatus("pending")
                 Text(details)
             } }
-            if (error.isNotEmpty()) ScmBanner(error, failure = true)
+            if (error.isNotEmpty()) { ScmBanner(error, failure = true); TextButton(onClick={retry++},enabled=!busy&&!submitting){Text(scmTr("Повторить"))} }
             if (failure.isNotBlank()) ScmBanner(failure, failure=true)
             if (page == null && error.isEmpty()) { Text(scmTr("Загрузка страницы чека…")); LinearProgressIndicator(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.secondary) }
             page?.let { rendered ->
                 GoldReceiptZoom(rendered.image,"Подтверждение оплаты")
                 if (rendered.pages > 1) Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                    TextButton(enabled = index > 0 && !busy, onClick = { index-- }) { Text(scmTr("Назад")) }
+                    TextButton(enabled = index > 0 && !busy && !submitting, onClick = { index-- }) { Text(scmTr("Назад")) }
                     Text("${index + 1}/${rendered.pages}")
-                    TextButton(enabled = index + 1 < rendered.pages && !busy, onClick = { index++ }) { Text(scmTr("Далее")) }
+                    TextButton(enabled = index + 1 < rendered.pages && !busy && !submitting, onClick = { index++ }) { Text(scmTr("Далее")) }
                 }
             }
             Text(scmTr("Сверьте сумму, дату и исполнение операции. Подтверждение фиксирует ответственного администратора."))
