@@ -350,7 +350,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
             "update"->{updateSnoozedUntil=0L;forceUpdateCheck++}
             "receipt"->{openPage(ScmPage.PROFILE);sub="receipts"}
             "collection"->{openPage(ScmPage.COLLECTIONS);slot=target.slot}
-            else->{openPage(ScmPage.SETTINGS);sub="notifications"}
+            else->{openPage(ScmPage.SETTINGS);sub="notice_inbox"}
         }
     }
     LaunchedEffect(notice,token,home!=null,actorId,role,configured,verified,appUnlocked){
@@ -537,7 +537,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
             delay(10000);if(invites.none{it.str("id")==selectedInvite&&goldInviteActive(it)})selectedInvite=""
         }
     }
-    ScmShell(if(page==ScmPage.STAFF&&staffFromCollections)ScmPage.COLLECTIONS else page,role,true,busy,true,!connectionLost,{openPage(it)},{scope.launch{refresh()}},{openPage(ScmPage.SETTINGS);sub="notifications"},unreadChats=unreadChats,onOverlay=if(actorId>0)({overlayQuick=true})else null,onStaffMode={advanced->openPage(ScmPage.STAFF);staffSection=if(advanced&&role=="superadmin")"super" else ""},routeKey=Triple(page,sub,slot),onBack=if(page!=ScmPage.HOME||sub.isNotBlank()||slot!=0)({goBack()})else null,screenTitle=when{slot in 1..2&&page==ScmPage.COLLECTIONS->"Сбор №$slot";sub=="events"->"Мероприятия";sub=="settings"->"Настройки";sub=="account"->"Аккаунт";sub=="security"->"Вход и безопасность";sub=="notifications"->"Уведомления";sub=="appearance"->"Оформление";sub=="updates"->"Обновления";sub=="permissions"->"Разрешения";sub=="rating"->"Рейтинг";sub=="receipts"->"Мои чеки";sub=="participation"->"Мои участия";sub=="personal_video"->"Личный видеофон";sub=="about"->"О приложении";sub=="support"->"Поддержка";sub=="language"->"Язык";sub=="moderation"->"Модерация чата";page==ScmPage.STAFF->when{staffFromCollections&&staffSection=="inbox"->"Заявки на сборы";staffFromCollections&&staffSection=="events_admin"->"Мероприятия";staffFromCollections&&staffSection=="create"->"Создать сбор";staffFromCollections->"Сборы · управление";staffSection=="super"->"Панель суперадмина";else->"Панель администратора"};page!=ScmPage.HOME->page.label;else->null}) {
+    ScmShell(if(page==ScmPage.STAFF&&staffFromCollections)ScmPage.COLLECTIONS else page,role,true,busy,true,!connectionLost,{openPage(it)},{scope.launch{refresh()}},{openPage(ScmPage.SETTINGS);sub="notice_inbox"},unreadChats=unreadChats,onOverlay=if(actorId>0)({overlayQuick=true})else null,onStaffMode={advanced->openPage(ScmPage.STAFF);staffSection=if(advanced&&role=="superadmin")"super" else ""},routeKey=Triple(page,sub,slot),onBack=if(page!=ScmPage.HOME||sub.isNotBlank()||slot!=0)({goBack()})else null,screenTitle=when{slot in 1..2&&page==ScmPage.COLLECTIONS->"Сбор №$slot";sub=="events"->"Мероприятия";sub=="settings"->"Настройки";sub=="account"->"Аккаунт";sub=="security"->"Вход и безопасность";sub=="notifications"->"Настройки уведомлений";sub=="notice_inbox"->"Уведомления";sub=="appearance"->"Оформление";sub=="updates"->"Обновления";sub=="permissions"->"Разрешения";sub=="rating"->"Рейтинг";sub=="receipts"->"Мои чеки";sub=="participation"->"Мои участия";sub=="personal_video"->"Личный видеофон";sub=="about"->"О приложении";sub=="support"->"Поддержка";sub=="language"->"Язык";sub=="moderation"->"Модерация чата";page==ScmPage.STAFF->when{staffFromCollections&&staffSection=="inbox"->"Заявки на сборы";staffFromCollections&&staffSection=="events_admin"->"Мероприятия";staffFromCollections&&staffSection=="create"->"Создать сбор";staffFromCollections->"Сборы · управление";staffSection=="super"->"Панель суперадмина";else->"Панель администратора"};page!=ScmPage.HOME->page.label;else->null}) {
         if(connectionLost)ScmBanner("Нет связи с сервером. Отображаются последние полученные данные.",true)
         else if(error.isNotEmpty())ScmBanner(error,true)
         if(isStaffRole(role)&&((page==ScmPage.HOME&&sub.isBlank())||(page==ScmPage.COLLECTIONS&&slot==0&&sub.isBlank()))&&staffTasks.isNotEmpty()){
@@ -578,7 +578,8 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                         }
                         GoldTrustedDeviceSettings(t,actorId,vault)
                     }
-                    "notifications"->{NoirDeliveryDiagnostics();GoldNoticeSettings(t,isStaffRole(role),openNotice={target->openNotice(target)}){target->openApplication(target)}}
+                    "notice_inbox"->{GoldNoticeSettings(t,isStaffRole(role),openNotice={target->openNotice(target)}){target->openApplication(target)}}
+                    "notifications"->{NoirDeliveryDiagnostics();GoldNoticeSettings(t,isStaffRole(role),settingsOnly=true,openNotice={target->openNotice(target)}){target->openApplication(target)}}
                     "appearance"->{ScmSection("Оформление","Выберите тему приложения");ScmStyleChoices(style,changeStyle);ScmSettingSwitch("Анимации интерфейса","Переходы, золотые блики и эффекты нажатия",motion,onMotion);ScmCitySettings()}
                     "language"->{
                         val language=LocalScmLanguage.current
