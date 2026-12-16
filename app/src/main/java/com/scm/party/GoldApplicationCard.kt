@@ -24,7 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 
-@Composable internal fun GoldApplicationCard(row:JSONObject,role:String,enabled:Boolean,review:()->Unit,preview:()->Unit,warn:()->Unit,token:String?=null,thumbnailCache:LruCache<String,Bitmap>?=null,decision:(Boolean)->Unit={review()}){
+@Composable internal fun GoldApplicationCard(row:JSONObject,role:String,enabled:Boolean,review:()->Unit,preview:()->Unit,warn:()->Unit,token:String?=null,thumbnailCache:LruCache<String,Bitmap>?=null,decision:(Boolean)->Unit={review()},mediaCache:ReceiptMediaCache?=null){
     val status=row.str("status")
     val pending=status=="pending"
     val actor=row.str("reviewer_name").ifBlank{row.optLong("reviewer_id").takeIf{it>0}?.let{"ID $it"}.orEmpty()}
@@ -120,12 +120,12 @@ import org.json.JSONObject
                     }
                 }
                 if(small){
-                    GoldReceiptThumbnail(row,token,thumbnailCache,canOpen,open,thumbWidth)
+                    GoldReceiptThumbnail(row,token,thumbnailCache,canOpen,open,thumbWidth,mediaCache)
                     info()
                     actions()
                 }else{
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp),verticalAlignment=Alignment.Top){
-                        GoldReceiptThumbnail(row,token,thumbnailCache,canOpen,open,thumbWidth)
+                        GoldReceiptThumbnail(row,token,thumbnailCache,canOpen,open,thumbWidth,mediaCache)
                         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
                             info()
                             if(inlineActions)actions()
