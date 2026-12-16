@@ -123,7 +123,7 @@ internal object GoldPush {
         for(provider in ordered){
             if(goldVault(ctx).read()!=token)return@withLock
             try {
-                val push=withContext(Dispatchers.IO){if(provider=="fcm") Tasks.await(FirebaseMessaging.getInstance().token,15,TimeUnit.SECONDS) else com.huawei.hms.aaid.HmsInstanceId.getInstance(ctx).getToken(BuildConfig.HMS_APP_ID,"HCM")}
+                val push=kotlinx.coroutines.withTimeoutOrNull(20000L){withContext(Dispatchers.IO){if(provider=="fcm") Tasks.await(FirebaseMessaging.getInstance().token,15,TimeUnit.SECONDS) else kotlinx.coroutines.runInterruptible { com.huawei.hms.aaid.HmsInstanceId.getInstance(ctx).getToken(BuildConfig.HMS_APP_ID,"HCM") }}}
                 if(push.isNullOrBlank())continue
                 if(goldVault(ctx).read()!=token)return@withLock
                 val marker=java.security.MessageDigest.getInstance("SHA-256").digest((token+provider+push+BuildConfig.VERSION_CODE).toByteArray()).joinToString(""){"%02x".format(it.toInt() and 255)}
@@ -135,6 +135,7 @@ internal object GoldPush {
                 p.edit().putBoolean("server_push",ready).putString("registered",marker).putLong("registered_at",now).putInt("registered_version",BuildConfig.VERSION_CODE).putString("registered_provider",provider).apply()
                 if(ready)return@withLock
             } catch(e:kotlinx.coroutines.CancellationException){throw e}
+            catch(e:ApiError){if(e.status==401||e.status==403)throw e;if(goldVault(ctx).read()!=token)return@withLock}
             catch(e:Exception){if(goldVault(ctx).read()!=token)return@withLock}
         }
         if(goldVault(ctx).read()==token){
