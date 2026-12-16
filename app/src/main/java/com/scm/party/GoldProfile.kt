@@ -457,7 +457,7 @@ internal fun ownPaymentState(row:JSONObject):String{
     GoldPersonalCollections(token,rounds,slot,false,onOpen)
 }
 
-@Composable internal fun GoldNoticeSettings(token:String,staff:Boolean=false,openNotice:(GoldNoticeRoute)->Unit={},settingsOnly:Boolean=false,openTask:(StaffNoticeTarget)->Unit={}){
+@Composable internal fun GoldNoticeSettings(token:String,staff:Boolean=false,openNotice:(GoldNoticeRoute)->Unit={},settingsOnly:Boolean=false,actorId:Long=0,openTask:(StaffNoticeTarget)->Unit={}){
     var data by remember(token){mutableStateOf<JSONObject?>(null)}
     var error by remember(token){mutableStateOf("")}
     var busy by remember(token){mutableStateOf(false)}
@@ -473,8 +473,10 @@ internal fun ownPaymentState(row:JSONObject):String{
     val settings=data?.optJSONObject("settings")
     val rows=data?.rows("notifications").orEmpty().filter{goldNoticeVisible(it,BuildConfig.VERSION_CODE.toLong(),staff,System.currentTimeMillis()/1000)}
     val hiddenPrefs=remember(token){ctx.getSharedPreferences("scm_notice_hidden",0)}
-    val hiddenKey=remember(token){java.security.MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).joinToString(""){"%02x".format(it.toInt() and 255)}}
-    var hidden by remember(token){mutableStateOf(hiddenPrefs.getStringSet(hiddenKey,emptySet())?.toSet().orEmpty())}
+    val legacyHiddenKey=remember(token){java.security.MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).joinToString(""){"%02x".format(it.toInt() and 255)}}
+    val hiddenKey=if(actorId>0)"account_$actorId" else legacyHiddenKey
+    var hidden by remember(token,hiddenKey){mutableStateOf(hiddenPrefs.getStringSet(hiddenKey,emptySet())?.toSet().orEmpty()+hiddenPrefs.getStringSet(legacyHiddenKey,emptySet())?.toSet().orEmpty())}
+    LaunchedEffect(hiddenKey,legacyHiddenKey){if(actorId>0&&hiddenPrefs.contains(legacyHiddenKey)){hiddenPrefs.edit().putStringSet(hiddenKey,hidden).remove(legacyHiddenKey).apply()}}
     fun hide(ids:Set<String>){hidden=hidden+ids.filter{it.isNotBlank()};hiddenPrefs.edit().putStringSet(hiddenKey,hidden).apply()}
     val visibleRows=rows.filter{it.str("kind")=="staff_receipt"||it.str("id") !in hidden}
     val unread=visibleRows.count{!it.optBoolean("read")||it.str("kind")=="staff_receipt"}
