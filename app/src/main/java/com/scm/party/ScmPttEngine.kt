@@ -174,7 +174,9 @@ internal class ScmPttEngine(
         capture=scope.launch(Dispatchers.IO){
             previous?.join()
             var rec:AudioRecord?=null;var suppress:NoiseSuppressor?=null
+            val lease=Any()
             try{
+                check(ScmMicLease.acquire(lease)){"Микрофон занят голосовым сообщением"}
                 val buffer=max(AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT),4096)
                 val recorder=AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION,16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,buffer)
                 rec=recorder
@@ -190,7 +192,7 @@ internal class ScmPttEngine(
                     if(n>0&&captureEpoch.get()==epoch&&recording.get()){measureLevel(b,n);if(ws.queueSize()<32000&&!ws.send(b.toByteString(0,n)))break}
                 }
             }catch(e:CancellationException){throw e}catch(e:Exception){android.util.Log.w("SCMRadio","PTT capture failed",e);scope.launch{if(captureEpoch.get()==epoch){status="Микрофон: "+(e.message?.take(80)?:"ошибка записи");changed()}}}finally{
-                runCatching{rec?.stop()};suppress?.release();rec?.release()
+                runCatching{rec?.stop()};runCatching{suppress?.release()};runCatching{rec?.release()};ScmMicLease.release(lease)
                 scope.launch{if(captureEpoch.get()==epoch){recording.set(false);up();changed()}}
             }
         }
@@ -222,9 +224,11 @@ internal class ScmPttEngine(
                 previous?.join();oldPlayback?.join()
                 if(!testHeld){testStatus="Удерживайте микрофон дольше";changed();return@launch}
                 val clip=withContext(Dispatchers.IO){
-                    ScmMicLoopback.record({testHeld}) {
+                    val lease=Any()
+                    check(ScmMicLease.acquire(lease)){"Микрофон занят голосовым сообщением"}
+                    try { ScmMicLoopback.record({testHeld}) {
                         scope.launch{if(testMode&&testHeld){testStatus="Запись… отпустите для прослушивания";changed()}}
-                    }
+                    } } finally { ScmMicLease.release(lease) }
                 }
                 testHeld=false
                 if(clip.samples.size<clip.rate/5){testStatus="Слишком короткая запись. Повторите.";changed();return@launch}
