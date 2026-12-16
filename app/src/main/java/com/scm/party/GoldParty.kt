@@ -1079,7 +1079,11 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
                 val enabled=channel!=null&&channel.importance!=android.app.NotificationManager.IMPORTANCE_NONE
                 val detail=if(!enabled)"Отключено" else (if(channel?.sound!=null)"Звук включён" else "Без звука")+" · "+(if(channel?.shouldVibrate()==true)"Вибрация" else "Без вибрации")
                 NoirSettingRow(label,detail,R.drawable.scm_city_notification){runCatching{ctx.startActivity(GoldPush.channelSettings(ctx,kind))}}
-                ScmOutline({GoldPush.test(ctx,kind)},Modifier.fillMaxWidth()){Text(scmTr("Проверить уведомление"))}
+                val privacy=remember(tick,kind){GoldPush.privacy(ctx,kind)}
+                val modes=if(kind=="security")listOf(0,2,3) else listOf(0,1,2,3)
+                val labels=listOf("Общая настройка","Полный текст","Без содержимого","Скрыть")
+                ScmOutline({GoldPush.setPrivacy(ctx,kind,modes[(modes.indexOf(privacy)+1)%modes.size]);tick++},Modifier.fillMaxWidth()){Text(scmTr("Экран блокировки")+": "+scmTr(labels[privacy]))}
+                ScmOutline({GoldPush.test(ctx,kind,preview=false)},Modifier.fillMaxWidth()){Text(scmTr("Проверить уведомление"))}
             }
         }
     }
