@@ -65,6 +65,7 @@ internal class ScmDynamicOverlay:Service(){
     private var bubbleY=.04f
     private var editPosition=false
     private var pttFixJob:Job?=null
+    private var cancelPttGesture:(()->Unit)?=null
     private var volume=75
     private var size=42
     private var alphaPercent=90
@@ -163,7 +164,8 @@ internal class ScmDynamicOverlay:Service(){
         if(signature==viewportSignature)return
         val oldWidth=panelParams?.width?:handleParams?.width?:0
         viewportSignature=signature
-        // End a held touch when the input surface changes, not the radio connection.
+        // Cancel pending as well as active transmission before changing the input surface.
+        cancelPttGesture?.invoke()
         engine?.up()
         adjustingVolume=false;deferredRadioRender=false
         loadPosition()
@@ -350,6 +352,7 @@ internal class ScmDynamicOverlay:Service(){
             var startX=0f;var startY=0f;var originX=0f;var originY=0f
             var dragging=false;var pressed=false
             var talkJob:Job?=null
+            cancelPttGesture={pressed=false;dragging=false;talkJob?.cancel();talkJob=null;engine?.up()}
             val slop=android.view.ViewConfiguration.get(this).scaledTouchSlop
             ptt!!.setOnTouchListener{v,e->when(e.actionMasked){
                 MotionEvent.ACTION_DOWN->{
@@ -363,6 +366,7 @@ internal class ScmDynamicOverlay:Service(){
                     true
                 }
                 MotionEvent.ACTION_MOVE->{
+                    if(!pressed)return@setOnTouchListener true
                     if(!dragging&&(abs(e.rawX-startX)>slop||abs(e.rawY-startY)>slop)){
                         dragging=true;talkJob?.cancel();engine?.up()
                     }
@@ -885,7 +889,7 @@ internal class ScmDynamicOverlay:Service(){
             }
         }catch(e:CancellationException){throw e}catch(e:ApiError){if(e.status==401||e.status==403)restrict()else if(current()){val next=goldError(e);if(error!=next){error=next;render()}}}catch(e:Exception){if(current()){val next=goldError(e);if(error!=next){error=next;render()}}}finally{loading.unlock()}
     }
-    private fun removeWindows(){closePanel();removeBadge();closingPanel?.let{it.animate().cancel();runCatching{wm.removeViewImmediate(it)}};closingPanel=null;handle?.let{runCatching{wm.removeViewImmediate(it)}};ptt?.let{runCatching{wm.removeViewImmediate(it)}};handle=null;handleParams=null;ptt=null;pttParams=null}
+    private fun removeWindows(){cancelPttGesture?.invoke();cancelPttGesture=null;closePanel();removeBadge();closingPanel?.let{it.animate().cancel();runCatching{wm.removeViewImmediate(it)}};closingPanel=null;handle?.let{runCatching{wm.removeViewImmediate(it)}};ptt?.let{runCatching{wm.removeViewImmediate(it)}};handle=null;handleParams=null;ptt=null;pttParams=null}
     override fun onConfigurationChanged(newConfig:Configuration){super.onConfigurationChanged(newConfig);scheduleViewport()}
     override fun onDestroy(){running=false;runCatching{displayManager.unregisterDisplayListener(displayListener)};engine?.disconnect();engine=null;scope.cancel();removeWindows();runCatching{unregisterReceiver(screen)};stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy()}
 }
