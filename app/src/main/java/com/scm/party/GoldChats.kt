@@ -47,7 +47,7 @@ import org.json.JSONArray
     }
     var rooms by remember(token,supportOnly){mutableStateOf<List<JSONObject>>(emptyList())};var loaded by remember(token){mutableStateOf(false)};var active by remember(token,supportOnly){mutableStateOf<JSONObject?>(null)};var uid by remember(token,actorId){mutableLongStateOf(actorId.coerceAtLeast(0L))};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var create by remember{mutableStateOf(false)};var archived by remember{mutableStateOf<List<JSONObject>?>(null)};var deleteArchived by remember{mutableStateOf<JSONObject?>(null)};val scope=rememberCoroutineScope()
     suspend fun load(){val r=goldAction(token,"chat","rooms").rows("rooms");if(rooms.toString()!=r.toString())rooms=r;loaded=true;active?.let{a->val next=r.firstOrNull{it.str("id")==a.str("id")};if(a.toString()!=next?.toString())active=next}}
-    LaunchedEffect(token,foreground){if(!foreground)return@LaunchedEffect;while(true){try{if(actorId>0)uid=actorId else if(uid<=0)uid=goldAction(token,"chat","profile").optLong("uid");load();goldAction(token,"chat","heartbeat");error=""}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)};delay(15000)}}
+    LaunchedEffect(token,foreground){if(!foreground)return@LaunchedEffect;while(true){try{if(actorId>0)uid=actorId else if(uid<=0)uid=goldAction(token,"chat","profile").optLong("uid");load();goldAction(token,"chat","heartbeat");error=""}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)};delay(5000)}}
     var noticeHandled by remember(noticeRoom,noticeMessage){mutableStateOf(false)}
     LaunchedEffect(loaded,noticeRoom,noticeMessage){if(loaded&&!noticeHandled&&noticeRoom.isNotBlank()){noticeHandled=true;active=rooms.firstOrNull{it.str("kind")=="support"&&it.str("id")==noticeRoom}}}
     BackHandler(active!=null){active=null}
@@ -318,7 +318,7 @@ import org.json.JSONArray
                 liveConnected=socket?.connected==true
                 if(liveConnected)reconnectFailures=0
                 if(socket!=null){
-                    val signal=kotlinx.coroutines.withTimeoutOrNull(if(liveConnected)12000L else 1200L){socket!!.changes.receiveCatching()}
+                    val signal=kotlinx.coroutines.withTimeoutOrNull(if(liveConnected)5000L else 1200L){socket!!.changes.receiveCatching()}
                     if(signal?.isClosed==true){socket?.close();socket=null;liveConnected=false;reconnectAt=android.os.SystemClock.elapsedRealtime()+chatReconnectDelay(reconnectFailures);reconnectFailures=(reconnectFailures+1).coerceAtMost(3)}
                 }else delay(if(query.isBlank()&&before==0L)1200 else 5000)
             }
