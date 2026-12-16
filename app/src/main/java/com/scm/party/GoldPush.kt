@@ -82,7 +82,7 @@ internal object GoldPush {
         enqueue(ctx)
     }
     fun enqueueRegistration(ctx:Context){
-        if(goldVault(ctx).read()==null||!firebaseTransportAvailable(ctx))return
+        if(goldVault(ctx).read()==null||availableProviders(ctx).isEmpty())return
         val work=OneTimeWorkRequestBuilder<GoldPushRegisterWorker>().setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).addTag(PUSH_TAG).build()
         WorkManager.getInstance(ctx).enqueueUniqueWork("gold_register",ExistingWorkPolicy.KEEP,work)
     }
