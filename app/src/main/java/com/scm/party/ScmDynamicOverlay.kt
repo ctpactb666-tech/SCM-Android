@@ -65,6 +65,7 @@ internal class ScmDynamicOverlay:Service(){
     private var bubbleY=.04f
     private var closeTap:Job?=null
     private var editPosition=false
+    private var pttFixJob:Job?=null
     private var volume=75
     private var size=42
     private var alphaPercent=90
@@ -347,12 +348,46 @@ internal class ScmDynamicOverlay:Service(){
         if(ptt==null){
             ptt=ImageView(this).apply{scaleType=ImageView.ScaleType.FIT_CENTER;setImageResource(R.drawable.ic_scm_radio_mic);setPadding(dp(10),dp(10),dp(10),dp(10));contentDescription="Удерживайте для передачи голоса";background=shape(ink,50,emerald)}
             pttParams=layoutParams(dp(size),dp(size));placePtt();add(ptt!!,pttParams!!)
+            var startX=0f;var startY=0f;var originX=0f;var originY=0f
+            var dragging=false;var pressed=false
+            var talkJob:Job?=null
+            val slop=android.view.ViewConfiguration.get(this).scaledTouchSlop
             ptt!!.setOnTouchListener{v,e->when(e.actionMasked){
-                MotionEvent.ACTION_DOWN->{if(!editPosition)engine?.down();true}
-                MotionEvent.ACTION_MOVE->{if(editPosition){val(w,h)=metrics();val bounds=safeBounds();px=((e.rawX-bounds.left)/w).coerceIn(0f,1f);py=((e.rawY-bounds.top)/h).coerceIn(0f,1f);placePtt()};true}
-                MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{engine?.up();if(editPosition)savePosition();if(e.actionMasked==MotionEvent.ACTION_UP)v.performClick();true}
-                else->false
+                MotionEvent.ACTION_DOWN->{
+                    talkJob?.cancel();engine?.up()
+                    startX=e.rawX;startY=e.rawY;originX=px;originY=py
+                    dragging=editPosition;pressed=true
+                    if(!dragging&&pttFixJob?.isActive!=true)talkJob=scope.launch{
+                        delay(450)
+                        if(pressed&&!dragging&&ptt===v&&!hiding)engine?.down()
+                    }
+                    true
+                }
+                MotionEvent.ACTION_MOVE->{
+                    if(!dragging&&(abs(e.rawX-startX)>slop||abs(e.rawY-startY)>slop)){
+                        dragging=true;talkJob?.cancel();engine?.up()
+                    }
+                    if(dragging){
+                        val(w,h)=metrics()
+                        px=(originX+(e.rawX-startX)/w).coerceIn(0f,1f)
+                        py=(originY+(e.rawY-startY)/h).coerceIn(0f,1f)
+                        placePtt()
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{
+                    pressed=false;talkJob?.cancel();engine?.up()
+                    if(dragging){
+                        savePosition()
+                        pttFixJob?.cancel()
+                        pttFixJob=scope.launch{delay(2000);if(ptt===v)radioChanged()}
+                    }else if(e.actionMasked==MotionEvent.ACTION_UP)v.performClick()
+                    dragging=false;true
+                }
+                MotionEvent.ACTION_POINTER_DOWN->{pressed=false;talkJob?.cancel();engine?.up();true}
+                else->true
             }}
+
         }
         radioChanged()
     }
@@ -664,7 +699,7 @@ internal class ScmDynamicOverlay:Service(){
     }
     private fun renderSettings(area:LinearLayout){
         area.addView(label("Плавающий микрофон",14f,gold))
-        area.addView(button(if(editPosition)"✓ Завершить перемещение" else "Переместить микрофон"){editPosition=!editPosition;engine?.up();radioChanged();render()})
+        area.addView(label("Чтобы переместить микрофон, зажмите и потяните его прямо на экране.",11f,dim))
         slider(area,"Размер микрофона (32–64 dp)",size-32,32,32){size=it+32;placePtt();store()}
         slider(area,"Прозрачность микрофона (%)",alphaPercent-25,75,25){alphaPercent=it+25;placePtt();store()}
         area.addView(button(if(engine?.noise==true)"Шумоподавление ✓" else "Шумоподавление ×"){engine?.let{it.noise=!it.noise};render()})
