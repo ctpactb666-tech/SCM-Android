@@ -9,6 +9,12 @@ internal val LocalScmLanguage=compositionLocalOf{ScmLanguage.RU}
 internal val LocalScmLanguageChange=compositionLocalOf<(ScmLanguage)->Unit>{{}}
 internal object ScmTranslation{
     private val words=mapOf(
+        "Действия с сообщением" to ("Message actions" to "Дії з повідомленням"),
+        "Пол" to ("Gender" to "Стать"),
+        "Мужской" to ("Male" to "Чоловіча"),
+        "Женский" to ("Female" to "Жіноча"),
+        "Настройка профиля" to ("Profile setup" to "Налаштування профілю"),
+        "Выберите ваш пол" to ("Choose your gender" to "Виберіть свою стать"),
         "Главная" to ("Home" to "Головна"),
         "Сборы" to ("Collections" to "Збори"),
         "Чаты" to ("Chats" to "Чати"),
