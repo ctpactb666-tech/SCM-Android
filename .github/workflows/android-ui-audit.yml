@@ -148,6 +148,42 @@ jobs:
             case: notificationCardOpensExactReceipt
           - screen: large_text
             case: permissionRowsAndFixedFooter
+          - screen: fold_cover_narrow
+            case: collectionDashboardRoles
+          - screen: fold_cover_narrow
+            case: floatingNavigationAndBurger
+          - screen: fold_cover_narrow
+            case: viewportTransitionRetainsContent
+          - screen: fold_cover_standard
+            case: collectionDashboardRoles
+          - screen: fold_cover_standard
+            case: floatingNavigationAndBurger
+          - screen: fold_cover_standard
+            case: viewportTransitionRetainsContent
+          - screen: fold_inner_square
+            case: collectionDashboardRoles
+          - screen: fold_inner_square
+            case: floatingNavigationAndBurger
+          - screen: fold_inner_square
+            case: viewportTransitionRetainsContent
+          - screen: fold_inner_landscape
+            case: collectionDashboardRoles
+          - screen: fold_inner_landscape
+            case: floatingNavigationAndBurger
+          - screen: fold_inner_landscape
+            case: viewportTransitionRetainsContent
+          - screen: trifold
+            case: collectionDashboardRoles
+          - screen: trifold
+            case: floatingNavigationAndBurger
+          - screen: trifold
+            case: viewportTransitionRetainsContent
+          - screen: flip_half
+            case: collectionDashboardRoles
+          - screen: flip_half
+            case: floatingNavigationAndBurger
+          - screen: flip_half
+            case: viewportTransitionRetainsContent
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
