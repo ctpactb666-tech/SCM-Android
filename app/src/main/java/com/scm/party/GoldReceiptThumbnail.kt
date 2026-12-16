@@ -43,7 +43,7 @@ internal fun receiptCardKey(row:JSONObject):String=json(
     "id" to row.str("id"),"proof" to row.str("view_token").ifBlank{row.str("receipt_token")},
     "status" to row.str("status")).toString()
 
-@Composable internal fun GoldReceiptThumbnail(row:JSONObject,token:String?,cache:LruCache<String,Bitmap>?,enabled:Boolean,onOpen:()->Unit,width:androidx.compose.ui.unit.Dp=90.dp,mediaCache:ReceiptMediaCache?=null,large:Boolean=false){
+@Composable internal fun GoldReceiptThumbnail(row:JSONObject,token:String?,cache:LruCache<String,Bitmap>?,enabled:Boolean,onOpen:()->Unit,width:androidx.compose.ui.unit.Dp=90.dp,mediaCache:ReceiptMediaCache?=null,large:Boolean=false,onReady:(Boolean)->Unit={}){
     val ctx=LocalContext.current
     val args=applicationMediaArgs(row)
     val mediaKey=args.toString()
@@ -52,14 +52,17 @@ internal fun receiptCardKey(row:JSONObject):String=json(
     var visible by remember{mutableStateOf(false)}
     var preview by remember(token,key,cache,eligible){mutableStateOf(if(eligible)cache?.get(key) else null)}
     var loading by remember(token,key,cache){mutableStateOf(false)}
-    LaunchedEffect(token,key,cache,visible,eligible){
+    var failed by remember(token,key){mutableStateOf(false)}
+    var retry by remember(token,key){mutableIntStateOf(0)}
+    LaunchedEffect(preview,eligible){onReady(preview!=null&&eligible)}
+    LaunchedEffect(token,key,cache,visible,eligible,retry){
         if(!eligible){preview=null;loading=false;return@LaunchedEffect}
         // Temporary disabling of action buttons must not cancel an in-flight thumbnail.
         if(!visible){preview=null;loading=false;return@LaunchedEffect}
         val stored=cache?.get(key)
         if(stored!=null){preview=stored;return@LaunchedEffect}
         if(preview!=null)return@LaunchedEffect
-        loading=true
+        loading=true;failed=false
         try{
             thumbnailPermit.withPermit{
                 val existing=cache?.get(key)
@@ -69,7 +72,7 @@ internal fun receiptCardKey(row:JSONObject):String=json(
                 cache?.put(key,page.image)
                 preview=page.image
             }
-        }catch(e:CancellationException){throw e}catch(_:Exception){/* keep document icon; full preview remains available */}
+        }catch(e:CancellationException){throw e}catch(_:Exception){failed=true}
         finally{loading=false}
     }
     val shape=RoundedCornerShape(12.dp)
@@ -79,8 +82,9 @@ internal fun receiptCardKey(row:JSONObject):String=json(
     }.clip(shape).background(MaterialTheme.colorScheme.surfaceVariant).border(1.dp,MaterialTheme.colorScheme.secondary.copy(alpha=.9f),shape).clickable(enabled=enabled,onClick=onOpen),
         contentAlignment=Alignment.Center){
         val bitmap=preview
-        if(bitmap!=null)Image(bitmap.asImageBitmap(),"Миниатюра чека",Modifier.fillMaxSize().padding(3.dp),contentScale=ContentScale.Fit)
-        else if(loading)CircularProgressIndicator(Modifier.size(24.dp),strokeWidth=2.dp)
+        if(bitmap!=null)Image(bitmap.asImageBitmap(),if(large)"Чек оплаты" else "Миниатюра чека",Modifier.fillMaxSize().padding(3.dp),contentScale=ContentScale.Fit)
+        else if(loading)Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){CircularProgressIndicator(Modifier.size(24.dp),strokeWidth=2.dp);if(large)Text("Загрузка чека…",style=MaterialTheme.typography.bodySmall)}
+        else if(failed&&large)Column(horizontalAlignment=Alignment.CenterHorizontally){Text("Не удалось загрузить чек");TextButton(onClick={retry++}){Text("Повторить")}}
         else ScmGoldMedallion(if(row.str("role")=="ruby")R.drawable.ic_scm_diamond else R.drawable.ic_scm_receipt,diameter=40)
         Surface(Modifier.align(Alignment.BottomEnd).padding(3.dp),shape=RoundedCornerShape(7.dp),color=MaterialTheme.colorScheme.surface.copy(alpha=.94f)){
             Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_scm_receipt_zoom),"Открыть чек",Modifier.padding(5.dp).size(18.dp),tint=MaterialTheme.colorScheme.secondary)
