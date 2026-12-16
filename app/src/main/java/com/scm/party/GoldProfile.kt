@@ -52,7 +52,7 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
     val side=minOf(src.width,src.height);val cropped=Bitmap.createBitmap(src,(src.width-side)/2,(src.height-side)/2,side,side);val scaled=Bitmap.createScaledBitmap(cropped,256,256,true)
     val out=ByteArrayOutputStream();scaled.compress(Bitmap.CompressFormat.JPEG,85,out);val bytes=out.toByteArray();require(bytes.size<=256*1024);Base64.encodeToString(bytes,Base64.NO_WRAP)
 }
-@Composable internal fun GoldAvatar(token:String,version:String,uid:Long?=null,room:String?=null,size:Dp=44.dp){
+@Composable internal fun GoldAvatar(token:String,version:String,uid:Long?=null,room:String?=null,size:Dp=44.dp,gender:String=""){
     val ctx=LocalContext.current
     var bitmap by remember(token,version,uid,room){mutableStateOf<Bitmap?>(null)}
     LaunchedEffect(token,version,uid,room){
@@ -69,7 +69,7 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
             kotlinx.coroutines.delay(1500)
         }
     }
-    Box(Modifier.size(size).clip(CircleShape).border(2.dp,metalEdge(),CircleShape),contentAlignment=Alignment.Center){val b=bitmap;if(b!=null)Image(b.asImageBitmap(),"Аватар",Modifier.fillMaxSize().then(scmReveal(version,0f)),contentScale=ContentScale.Crop)else Image(painterResource(R.drawable.scm_avatar_default),"Аватар по умолчанию",Modifier.fillMaxSize(),contentScale=ContentScale.Crop)}
+    Box(Modifier.size(size).clip(CircleShape).border(2.dp,metalEdge(),CircleShape),contentAlignment=Alignment.Center){val b=bitmap;if(b!=null)Image(b.asImageBitmap(),"Аватар",Modifier.fillMaxSize().then(scmReveal(version,0f)),contentScale=ContentScale.Crop)else if(gender in listOf("male","female"))ScmGenderPortrait(gender,Modifier.fillMaxSize()) else Image(painterResource(R.drawable.scm_avatar_default),scmTr("Аватар по умолчанию"),Modifier.fillMaxSize(),contentScale=ContentScale.Crop)}
 }
 @Composable internal fun GoldIdentity(token:String,home:JSONObject,user:JSONObject?,editable:Boolean=false,onChanged:(JSONObject)->Unit={}){
     val ctx=LocalContext.current;val scope=rememberCoroutineScope()
@@ -96,7 +96,7 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
     val profile=home.optJSONObject("profile")?:JSONObject()
     @Composable fun identityDetails(modifier:Modifier=Modifier){
         Row(modifier,verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-            GoldAvatar(token,user?.str("avatar_version").orEmpty(),size=68.dp)
+            GoldAvatar(token,user?.str("avatar_version").orEmpty(),size=68.dp,gender=user?.str("gender").orEmpty())
             Column(Modifier.weight(1f)){
                 ScmName(profile.str("nickname"),profile.str("role"))
                 ScmCopyText(profile.str("tag"),"Игровой тег")
@@ -135,6 +135,16 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
             }
         }
         if(editable){
+            ScmGenderChoice(user?.str("gender").orEmpty(),enabled=!busy){gender->
+                scope.launch {
+                    busy=true;error=""
+                    try {
+                        val saved=goldAction(token,"chat","gender_set",json("gender" to gender))
+                        check(saved.str("gender")==gender)
+                        onChanged(JSONObject((user?:JSONObject()).toString()).put("gender",gender))
+                    }catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}
+                }
+            }
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(status.isNotBlank())ScmBanner(status)
         }
