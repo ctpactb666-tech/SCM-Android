@@ -137,7 +137,10 @@ internal object GoldPush {
             } catch(e:kotlinx.coroutines.CancellationException){throw e}
             catch(e:Exception){if(goldVault(ctx).read()!=token)return@withLock}
         }
-        if(goldVault(ctx).read()==token)p.edit().putBoolean("server_push",false).apply()
+        if(goldVault(ctx).read()==token){
+            p.edit().putBoolean("server_push",false).apply()
+            if(ordered.isNotEmpty())throw IllegalStateException("Push registration unavailable")
+        }
     }
     private var lastReleaseCheck=-1L
     private var releaseSession:String?=null
@@ -225,9 +228,8 @@ class GoldBootReceiver:android.content.BroadcastReceiver(){
         GoldPush.schedule(context)
         if(intent.action in listOf(Intent.ACTION_BOOT_COMPLETED,Intent.ACTION_MY_PACKAGE_REPLACED)){
             GoldPush.enqueue(context,urgent=true)
-            if(GoldBackgroundDelivery.enabled(context)&&!GoldPush.pushAvailable(context)){
-                GoldBackgroundDelivery.startIfEnabled(context)
-            }
+            // Boot recovery uses constrained WorkManager jobs. Foreground fallback starts from visible UI.
+            GoldPush.enqueueRegistration(context)
         }
         ScmLiveIcon.reconcile(context)
     }
