@@ -198,11 +198,12 @@ internal fun ratingMetricLabel(category:String)=when(category){"donat"->"Бил�
     val needle=query.trim()
     val rows=items.filter{item->listOf("name","nickname","tag").any{item.str(it).contains(needle,ignoreCase=true)}}
     val top=if(needle.isBlank())rows.filter{it.optInt("rank") in 1..3}.associateBy{it.optInt("rank")} else emptyMap()
-    val rest=if(needle.isBlank())rows.filter{it.optInt("rank") !in 1..3} else rows
+    val rest=if(needle.isBlank()&&section!=2)rows.filter{it.optInt("rank") !in 1..3} else rows
     val colors=listOf(Color(0xFFEAC65A),Color(0xFFCED3DC),Color(0xFFC78949))
     if(top.isNotEmpty()&&section!=2){
         BoxWithConstraints(Modifier.fillMaxWidth()){
             val compactPodium=maxWidth<360.dp
+            val stackedPodium=maxWidth<300.dp||androidx.compose.ui.platform.LocalDensity.current.fontScale>1.3f
             @Composable fun Podium(rank:Int,modifier:Modifier=Modifier){
                 val item=top[rank]
                 val color=colors[rank-1]
@@ -254,7 +255,7 @@ internal fun ratingMetricLabel(category:String)=when(category){"donat"->"Бил�
                                 GoldRatingAvatar(token,item.str("avatar_version"),Modifier.fillMaxSize())
                             }
                         }
-                        Box(Modifier.offset(y=(-13).dp).size(if(rank==1)42.dp else 36.dp),contentAlignment=Alignment.Center){
+                        Box(Modifier.offset(y=(-20).dp).size(if(rank==1)42.dp else 36.dp),contentAlignment=Alignment.Center){
                             Canvas(Modifier.fillMaxSize()){
                                 val shield=androidx.compose.ui.graphics.Path().apply{moveTo(size.width*.5f,1f);lineTo(size.width*.94f,size.height*.23f);lineTo(size.width*.82f,size.height*.73f);lineTo(size.width*.5f,size.height*.97f);lineTo(size.width*.18f,size.height*.73f);lineTo(size.width*.06f,size.height*.23f);close()}
                                 drawPath(shield,Brush.verticalGradient(listOf(color,Color(0xFF34291B),Color(0xFF101A15))))
@@ -280,7 +281,7 @@ internal fun ratingMetricLabel(category:String)=when(category){"donat"->"Бил�
                     }
                 }
             }
-            if(maxWidth<300.dp||androidx.compose.ui.platform.LocalDensity.current.fontScale>1.3f)Column(Modifier.fillMaxWidth()){listOf(1,2,3).filter{top.containsKey(it)}.forEach{Podium(it,Modifier.fillMaxWidth())}}
+            if(stackedPodium)Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)){listOf(1,2,3).filter{top.containsKey(it)}.forEach{Podium(it,Modifier.fillMaxWidth())}}
             else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Bottom){listOf(2,1,3).forEach{Podium(it,Modifier.weight(1f))}}
         }
         Canvas(Modifier.fillMaxWidth().height(22.dp)){
