@@ -222,21 +222,21 @@ internal fun scmStackHeaderActions(widthDp:Int,fontScale:Float,hasOverlay:Boolea
 }
 
 @Composable
-private fun ScmHeaderButton(onClick:()->Unit, description:String, icon:Int, framed:Boolean = true){
+private fun ScmHeaderButton(onClick:()->Unit, description:String, icon:Int, framed:Boolean = true,alert:Boolean=false){
     val shape=RoundedCornerShape(11.dp)
     IconButton(onClick=onClick,modifier=Modifier.size(48.dp)){
         Box(Modifier.size(36.dp).then(if(framed) Modifier.clip(shape)
-            .background(Brush.verticalGradient(listOf(Color(0xFF075239),Color(0xFF031C12))))
+            .background(Brush.verticalGradient(listOf(if(alert)Color(0xFF902525) else Color(0xFF075239),if(alert)Color(0xFF350909) else Color(0xFF031C12))))
             .border(1.dp,metalEdge(),shape) else Modifier),contentAlignment=Alignment.Center){
-            Icon(painterResource(icon),description,Modifier.size(24.dp),tint=MaterialTheme.colorScheme.secondary)
+            Icon(painterResource(icon),description,Modifier.size(24.dp),tint=if(alert)Color(0xFFFF7777) else MaterialTheme.colorScheme.secondary)
         }
     }
 }
 
-@Composable internal fun ScmHeaderActions(onTelegram:()->Unit,onNotifications:()->Unit,onOverlay:(()->Unit)?=null){
+@Composable internal fun ScmHeaderActions(onTelegram:()->Unit,onNotifications:()->Unit,onOverlay:(()->Unit)?=null,unreadNotices:Boolean=false){
     if(onOverlay!=null)ScmHeaderButton(onOverlay,"Оверлей",R.drawable.ic_scm_header_overlay,framed=false)
     ScmHeaderButton(onTelegram,"Основной чат SCM в Telegram",R.drawable.ic_scm_telegram)
-    ScmHeaderButton(onNotifications,"Уведомления и разрешения",R.drawable.ic_scm_notification)
+    ScmHeaderButton(onNotifications,if(unreadNotices)"Есть непрочитанные уведомления" else "Уведомления",R.drawable.ic_scm_notification,alert=unreadNotices)
 }
 
 @Composable
@@ -298,7 +298,7 @@ internal fun ScmFloatingNavigation(page:ScmPage,busy:Boolean,unreadChats:Int,onP
 @Composable
 internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Boolean, canRefresh: Boolean, serverOnline: Boolean,
                       onPage: (ScmPage) -> Unit, onRefresh: () -> Unit, onNotifications: () -> Unit,
-                      unreadChats: Int = 0, onStaffMode:(Boolean)->Unit={onPage(ScmPage.STAFF)}, routeKey: Any? = page, onBack: (() -> Unit)? = null, screenTitle: String? = null, onOverlay:(()->Unit)?=null, content: @Composable ColumnScope.() -> Unit) {
+                      unreadChats: Int = 0, onStaffMode:(Boolean)->Unit={onPage(ScmPage.STAFF)}, routeKey: Any? = page, onBack: (() -> Unit)? = null, screenTitle: String? = null, onOverlay:(()->Unit)?=null, unreadNotices:Boolean=false, content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
     val ctx=LocalContext.current
     val configuration = LocalConfiguration.current
@@ -323,14 +323,14 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
                     if(onBack!=null)IconButton(onClick=onBack,modifier=Modifier.size(44.dp)){Icon(painterResource(R.drawable.ic_scm_back),"Назад",tint=colors.secondary)}
                     else if(staffMenu)ScmBurgerMenu(page,role,busy,canRefresh,unreadChats,onPage,onRefresh,onStaffMode) else Spacer(Modifier.size(44.dp))
                     Box(Modifier.weight(1f),contentAlignment=Alignment.Center){ScmServerStatus(serverOnline)}
-                    if(connected && !stackActions)ScmHeaderActions({openScmMainTopic(ctx)},onNotifications,onOverlay)
+                    if(connected && !stackActions)ScmHeaderActions({openScmMainTopic(ctx)},onNotifications,onOverlay,unreadNotices)
                     if(staffMenu&&onBack!=null)ScmBurgerMenu(page,role,busy,canRefresh,unreadChats,onPage,onRefresh,onStaffMode)
                     if(!connected)IconButton(enabled = !busy && canRefresh, onClick = onRefresh) {
                         Icon(painterResource(R.drawable.ic_scm_refresh), "Обновить данные", tint = if (!busy && canRefresh) colors.secondary else colors.onSurface.copy(alpha = .38f))
                     }
                 }
                 if(stackActions) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,verticalAlignment=Alignment.CenterVertically){
-                    ScmHeaderActions({openScmMainTopic(ctx)},onNotifications,onOverlay)
+                    ScmHeaderActions({openScmMainTopic(ctx)},onNotifications,onOverlay,unreadNotices)
                 }
                 if(screenTitle!=null)Text(scmTr(screenTitle),Modifier.fillMaxWidth().padding(bottom=4.dp),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=colors.onSurface,textAlign=TextAlign.Center,maxLines=2)
             }
