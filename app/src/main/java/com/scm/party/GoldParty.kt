@@ -156,7 +156,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
         if(securityPrefs.edit().putBoolean("${actorId}_biometric",value).commit())biometricEnabled=value
     }
     val priorityReceipt=notice?.kind=="staff_receipt"||pendingStaffNotice!=null
-    fun clear(){homeCache.clear(token);cachedHome=null;runCatching{GoldArtworkCache(ctx).clearAll()};if(actorId>0){val old=actorId;GoldChatOutbox.clear(ctx,old);runCatching{GoldChatCache(ctx).use{it.clear(old)}}};notice?.let{consumeNotice(it.sequence)};chatFocus=null;ctx.stopService(Intent(ctx,GoldRosterOverlay::class.java));ctx.stopService(Intent(ctx,ScmDynamicOverlay::class.java));artworkRequest=null;artworkSelection=null;lockStaff();actorId=0;unreadChats=0;vault.clear();ScmAvatarCache.clear(ctx);GoldPush.clear(ctx);token=null;home=null;verified=false;challenge=null;page=ScmPage.HOME;sub="";slot=0;error=""}
+    fun clear(){GoldVoiceStore.clearAll(ctx);homeCache.clear(token);cachedHome=null;runCatching{GoldArtworkCache(ctx).clearAll()};if(actorId>0){val old=actorId;GoldChatOutbox.clear(ctx,old);runCatching{GoldChatCache(ctx).use{it.clear(old)}}};notice?.let{consumeNotice(it.sequence)};chatFocus=null;ctx.stopService(Intent(ctx,GoldRosterOverlay::class.java));ctx.stopService(Intent(ctx,ScmDynamicOverlay::class.java));artworkRequest=null;artworkSelection=null;lockStaff();actorId=0;unreadChats=0;vault.clear();ScmAvatarCache.clear(ctx);GoldPush.clear(ctx);token=null;home=null;verified=false;challenge=null;page=ScmPage.HOME;sub="";slot=0;error=""}
     LaunchedEffect(token){
         val current=token?:return@LaunchedEffect
         goldRejectedSessions.collect{rejected->
