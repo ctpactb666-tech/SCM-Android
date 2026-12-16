@@ -121,13 +121,35 @@ import org.json.JSONObject
                 }
                 if(pending){
                     var documentReady by remember(token,receiptCardKey(row)){mutableStateOf(false)}
-                    info()
-                    GoldReceiptThumbnail(row,token,thumbnailCache,canOpen,open,cardWidth,mediaCache,large=true,onReady={documentReady=it})
-                    Text("Нажмите на чек для увеличения",style=MaterialTheme.typography.labelSmall,color=palette.secondary)
                     val requiresPreview=token!=null&&row.optBoolean("has_receipt")&&!row.optBoolean("legacy")&&row.str("view_token").matches(Regex("[a-f0-9]{64}"))
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                        ReceiptAction("Принять",R.drawable.ic_scm_check,Color(0xFF176B36),Modifier.weight(1f).heightIn(min=56.dp),enabled&&(!requiresPreview||documentReady)){decision(true)}
-                        ReceiptAction("Отклонить",R.drawable.ic_scm_close,Color(0xFFA42B27),Modifier.weight(1f).heightIn(min=56.dp),enabled){decision(false)}
+                    val controls:@Composable ()->Unit={
+                        Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                            if(cardWidth<300.dp||fontScale>1.3f){
+                                ReceiptAction("Принять",R.drawable.ic_scm_check,Color(0xFF176B36),Modifier.fillMaxWidth().heightIn(min=56.dp),enabled&&(!requiresPreview||documentReady)){decision(true)}
+                                ReceiptAction("Отклонить",R.drawable.ic_scm_close,Color(0xFFA42B27),Modifier.fillMaxWidth().heightIn(min=56.dp),enabled){decision(false)}
+                            }else Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                ReceiptAction("Принять",R.drawable.ic_scm_check,Color(0xFF176B36),Modifier.weight(1f).heightIn(min=56.dp),enabled&&(!requiresPreview||documentReady)){decision(true)}
+                                ReceiptAction("Отклонить",R.drawable.ic_scm_close,Color(0xFFA42B27),Modifier.weight(1f).heightIn(min=56.dp),enabled){decision(false)}
+                            }
+                        }
+                    }
+                    val document:@Composable (androidx.compose.ui.unit.Dp)->Unit={width->
+                        Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
+                            GoldReceiptThumbnail(row,token,thumbnailCache,canOpen,open,width,mediaCache,large=true,onReady={documentReady=it})
+                            Text("Нажмите на чек для увеличения",style=MaterialTheme.typography.labelSmall,color=palette.secondary)
+                        }
+                    }
+                    if(cardWidth>=640.dp&&fontScale<=1.15f){
+                        val documentWidth=(cardWidth*.56f).coerceAtMost(560.dp)
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.Top){
+                            document(documentWidth)
+                            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)){info()}
+                        }
+                        controls()
+                    }else{
+                        info()
+                        document(cardWidth)
+                        controls()
                     }
                 }else if(small){
                     GoldReceiptThumbnail(row,token,thumbnailCache,canOpen,open,thumbWidth,mediaCache)
