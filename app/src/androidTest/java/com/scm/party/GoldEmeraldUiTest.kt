@@ -621,9 +621,9 @@ class GoldEmeraldUiTest {
         rule.onNodeWithText("Telegram: Игрок").assertExists()
         rule.onNodeWithText("Принять").assertExists()
         rule.onNodeWithText("Отклонить").assertExists()
-        rule.onNodeWithText("Открыть").performScrollTo()
+        rule.onNodeWithContentDescription("Открыть чек").performScrollTo()
         shot("receipt-review-pending")
-        rule.onNodeWithText("Открыть").performClick()
+        rule.onNodeWithContentDescription("Открыть чек").performClick()
         rule.runOnIdle{assertEquals("review",clicked)}
         rule.onNodeWithText("Принять").performScrollTo().performClick()
         rule.runOnIdle{assertEquals("approve",clicked)}
@@ -812,8 +812,8 @@ class GoldEmeraldUiTest {
         rule.onNodeWithText("Уведомления").assertExists()
         rule.onNodeWithText("Релизы приложения").assertDoesNotExist()
         rule.onNodeWithText("Режим суперадминистратора").performScrollTo().performClick()
-        rule.onNodeWithText("Статистика гостей").performScrollTo().performClick()
-        rule.runOnIdle{assertEquals("guest_stats",selected)}
+        rule.onNodeWithText("Дисциплина").performScrollTo().performClick()
+        rule.runOnIdle{assertEquals("discipline",selected)}
         rule.onNodeWithText("Релизы приложения").performScrollTo()
         shot("10-staff-modes")
         rule.onNodeWithText("Релизы приложения").performClick()
