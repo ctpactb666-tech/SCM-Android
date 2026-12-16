@@ -52,14 +52,14 @@ internal suspend fun downloadReceipt(server: String, token: String, snapshot: JS
     } finally { connection.disconnect() }
 }
 
-internal suspend fun renderReceipt(context: Context, proof: ReceiptBytes, index: Int, thumbnail:Boolean=false): ReceiptPage = withContext(Dispatchers.IO) {
+internal suspend fun renderReceipt(context: Context, proof: ReceiptBytes, index: Int, thumbnail:Boolean=false,inlinePreview:Boolean=false): ReceiptPage = withContext(Dispatchers.IO) {
     if (proof.mime != "application/pdf") {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(proof.bytes, 0, proof.bytes.size, bounds)
         require(bounds.outWidth > 0 && bounds.outHeight > 0)
         var sample = 1
-        val maxW=if(thumbnail) 192 else 2400
-        val maxH=if(thumbnail) 256 else 4800
+        val maxW=if(thumbnail) 192 else if(inlinePreview) 1080 else 2400
+        val maxH=if(thumbnail) 256 else if(inlinePreview) 1800 else 4800
         while (bounds.outWidth / sample > maxW || bounds.outHeight / sample > maxH) sample *= 2
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
         ReceiptPage(requireNotNull(BitmapFactory.decodeByteArray(proof.bytes, 0, proof.bytes.size, opts)), 1)
@@ -72,7 +72,7 @@ internal suspend fun renderReceipt(context: Context, proof: ReceiptBytes, index:
             renderer.use { pdf ->
                 require(pdf.pageCount in 1..100 && index in 0 until pdf.pageCount)
                 pdf.openPage(index).use { page ->
-                    val scale = minOf((if(thumbnail)192f else 1800f) / page.width, (if(thumbnail)256f else 3000f) / page.height, 3f)
+                    val scale = minOf((if(thumbnail)192f else if(inlinePreview)1080f else 1800f) / page.width, (if(thumbnail)256f else if(inlinePreview)1800f else 3000f) / page.height, 3f)
                     val bitmap = Bitmap.createBitmap((page.width * scale).toInt().coerceAtLeast(1), (page.height * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
                     bitmap.eraseColor(android.graphics.Color.WHITE)
                     page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
