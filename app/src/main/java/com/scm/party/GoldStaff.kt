@@ -103,7 +103,8 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     var settingsGeneration by remember(token){mutableLongStateOf(0L)}
     var cardPreview by remember(token,section,slot){mutableStateOf<ReceiptBytes?>(null)}
     val thumbnailCache=remember(token,role){object:android.util.LruCache<String,android.graphics.Bitmap>(8*1024*1024){override fun sizeOf(key:String,value:android.graphics.Bitmap)=value.allocationByteCount.coerceAtLeast(1)}}
-    DisposableEffect(thumbnailCache){onDispose{thumbnailCache.evictAll()}}
+    val mediaCache=remember(token,role){ReceiptMediaCache()}
+    DisposableEffect(thumbnailCache,mediaCache){onDispose{thumbnailCache.evictAll();mediaCache.evictAll()}}
     suspend fun load(background:Boolean=false){val epoch=refreshGeneration;val selectedSection=section;val selectedSlot=slot;val fetched=when(section){"inbox","current_receipts","receipts","topup"->loadApplications();"roster"->goldAction(token,"collections","roster",base());"settings"->goldAction(token,"collections","settings",base());"live"->goldAction(token,"collections","live_settings",base());"staff_directory"->if(role=="superadmin")goldAction(token,"collections","staff_list",JSONObject()) else null;"users","security"->goldAction(token,"collections","users",json("section" to if(noRegistration)"no_registration" else "telegram","page" to page).apply{if(query.isNotBlank())put("query",query.trim())});"archive"->goldAction(token,"receipts","archive");"discipline"->goldAction(token,"receipts","discipline");"audit"->goldAction(token,"collections","audit");else->null};if(epoch!=refreshGeneration||selectedSection!=section||selectedSlot!=slot||(background&&busy))return;if(fetched?.toString()!=data?.toString())data=fetched;if(section in listOf("inbox","current_receipts","receipts","topup"))receiptReady=true;if(selectedSection=="roster"){
             val info=try{goldAction(token,"collections","round_details",json("slot" to selectedSlot))}catch(e:ApiError){if(!e.isMissingApi())throw e;null}
             if(epoch==refreshGeneration&&selectedSection==section&&selectedSlot==slot&&(!background||!busy))roundInfo=info
@@ -189,13 +190,15 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             visible.distinctBy(::receiptCardKey).forEach{r->key(receiptCardKey(r)){
                 val prefix=if(r.optLong("topup_id")>0)"topup_" else ""
                 fun openMedia(){scope.launch{task{
+                    val mediaKey=applicationMediaArgs(r).toString()
+                    if(!r.optBoolean("legacy"))mediaCache.get(mediaKey)?.let{cardPreview=it;return@task}
                     val media=if(!r.optBoolean("legacy")){
                         goldHttp("/receipts/application_media",token,applicationMediaArgs(r),max=20*1024*1024)
                     }else if(r.str("status")=="pending"){
                         val p=staffCardReviewRequest(r){action,args->goldAction(token,"receipts",action,args)}
                         goldHttp("/receipts/"+prefix+"media",token,p,max=20*1024*1024)
                     }else goldHttp("/receipts/current_media",token,applicationMediaArgs(r),max=20*1024*1024)
-                    cardPreview=ReceiptBytes(media.bytes,media.mime)
+                    cardPreview=ReceiptBytes(media.bytes,media.mime).also{if(!r.optBoolean("legacy"))mediaCache.put(mediaKey,it)}
                 }}}
                 fun decide(approve:Boolean){scope.launch{task{
                     try{
@@ -221,7 +224,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
                     review={openMedia()},
                     preview={openMedia()},
                     warn={command=StaffCommand("receipts","warn",json("approval_id" to r.optLong("approval_id"),"confirm" to true),"Вынести выговор модератору ${r.str("reviewer_name")}? Третье взыскание снимает должность и аннулирует Е.")},
-                    token=token,thumbnailCache=thumbnailCache,decision={choice->decide(choice)}
+                    token=token,thumbnailCache=thumbnailCache,decision={choice->decide(choice)},mediaCache=mediaCache
                 )
             }}
         }
