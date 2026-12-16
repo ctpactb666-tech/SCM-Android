@@ -7,6 +7,13 @@ import java.io.File
 internal class GoldVoicePlayer(private val context: Context) : AutoCloseable {
     private var player: MediaPlayer? = null
     private var file: File? = null
+    private var prepared = false
+    var speed = 1f
+        private set
+    fun positionMs(): Int = if(prepared) runCatching { player?.currentPosition ?: 0 }.getOrDefault(0) else 0
+    fun durationMs(): Int = if(prepared) runCatching { player?.duration ?: 0 }.getOrDefault(0) else 0
+    fun seek(ms: Int) { if(prepared) player?.seekTo(ms.coerceIn(0,durationMs())) }
+    fun changeSpeed(value: Float) { require(value in listOf(1f,1.5f,2f)); speed=value; if(prepared) player?.let { it.playbackParams=it.playbackParams.setSpeed(value) } }
 
     fun play(audio: ByteArray, onEnd: () -> Unit, onError: () -> Unit) {
         close()
@@ -18,7 +25,7 @@ internal class GoldVoicePlayer(private val context: Context) : AutoCloseable {
             val p = MediaPlayer()
             player = p
             p.setDataSource(target.absolutePath)
-            p.setOnPreparedListener { if (player === it) it.start() }
+            p.setOnPreparedListener { if (player === it) { try { prepared=true; it.start(); changeSpeed(speed) } catch(e: Exception) { close(); onError() } } }
             p.setOnCompletionListener { if (player === it) { close(); onEnd() } }
             p.setOnErrorListener { source, _, _ ->
                 if (player === source) { close(); onError() }
@@ -34,6 +41,7 @@ internal class GoldVoicePlayer(private val context: Context) : AutoCloseable {
     override fun close() {
         val p = player
         player = null
+        prepared = false
         if (p != null) runCatching { p.release() }
         file?.delete()
         file = null
