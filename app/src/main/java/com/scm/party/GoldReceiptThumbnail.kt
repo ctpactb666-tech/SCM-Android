@@ -68,7 +68,7 @@ internal fun receiptCardKey(row:JSONObject):String=json(
                 val existing=cache?.get(key)
                 if(existing!=null){preview=existing;return@withPermit}
                 val proof=mediaCache?.get(mediaKey)?:goldHttp("/receipts/application_media",token,args,max=20*1024*1024,connectMs=6000,readMs=30000).let{ReceiptBytes(it.bytes,it.mime).also{bytes->mediaCache?.put(mediaKey,bytes)}}
-                val page=renderReceipt(ctx,proof,0,thumbnail=!large)
+                val page=renderReceipt(ctx,proof,0,thumbnail=!large,inlinePreview=large)
                 cache?.put(key,page.image)
                 preview=page.image
             }
