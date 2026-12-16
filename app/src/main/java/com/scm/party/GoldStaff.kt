@@ -132,7 +132,10 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
         }
     }
     fun open(s:String){if(collectionOnly&&!collectionWorkAllowed(role,s)){back();return};if(s=="moderation"){moderation();return};if(s=="notifications"){notifications();return};section=s;onSectionChanged(s);page=0;data=null;error=""}
-    if(section.isBlank())ScmSection("Рабочая панель");ScmCard(Modifier.fillMaxWidth()){Row(Modifier.fillMaxWidth().padding(10.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGoldMedallion(if(role=="superadmin")R.drawable.ic_scm_crown else R.drawable.ic_scm_staff,diameter=38);Column(Modifier.weight(1f)){Text(staffRoleLabel(role),color=GoldLight,fontWeight=androidx.compose.ui.text.font.FontWeight.Bold);Text(scmTr("Управление SCM Party"),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}};if(error.isNotBlank())ScmBanner(error,true)
+    val receiptSection=section in listOf("inbox","current_receipts","receipts","topup")
+    if(!receiptSection){
+    if(section.isBlank())ScmSection("Рабочая панель");ScmCard(Modifier.fillMaxWidth()){Row(Modifier.fillMaxWidth().padding(10.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGoldMedallion(if(role=="superadmin")R.drawable.ic_scm_crown else R.drawable.ic_scm_staff,diameter=38);Column(Modifier.weight(1f)){Text(staffRoleLabel(role),color=GoldLight,fontWeight=androidx.compose.ui.text.font.FontWeight.Bold);Text(scmTr("Управление SCM Party"),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}}
+    };if(error.isNotBlank())ScmBanner(error,true)
     if(section.isBlank()){
         GoldStaffMenu(role, false, {open(it)}, back)
     }else if(section=="super"&&role=="superadmin"){
@@ -165,9 +168,11 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
         ScmOutline({open("")},Modifier.fillMaxWidth()){Text(scmTr("Назад в панель"))}
     }else{
         val parent=staffParentSection(section,role)
+        if(!receiptSection){
         ScmOutline({if(collectionOnly){if(section in listOf("receipts","topup")||notice!=null)open("inbox") else back()}else open(parent)},Modifier.fillMaxWidth()){ScmGlyph(R.drawable.ic_scm_back);Spacer(Modifier.width(6.dp));Text(scmTr(if(collectionOnly&&(section in listOf("receipts","topup")||notice!=null))"Назад к заявкам" else "Назад в раздел"))}
+        }
         if((!collectionOnly||notice==null)&&section in listOf("roster","settings","live","receipts","current_receipts"))ScmTabStrip(listOf("Сбор №1","Сбор №2"),slot-1,!busy){slot=it+1}
-        if(section !in listOf("artwork","releases","shortlists","staff_settings","points","recovery_admin","app_review_admin"))ScmOutline({scope.launch{task{snapshots?.invalidate();load()}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Обновить"))}
+        if(!receiptSection&&section !in listOf("artwork","releases","shortlists","staff_settings","points","recovery_admin","app_review_admin"))ScmOutline({scope.launch{task{snapshots?.invalidate();load()}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Обновить"))}
     }
     Column(Modifier.fillMaxWidth().then(scmReveal(section,6f)),verticalArrangement=Arrangement.spacedBy(9.dp)){
     when(section){
@@ -178,8 +183,9 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             val fresh=tasks.count{it.str("status")=="pending"}
             val approved=tasks.count{it.str("status")=="approved"}
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp),verticalAlignment=Alignment.CenterVertically){
-                ScmGlyph(R.drawable.ic_scm_receipt,Modifier.size(30.dp))
+                IconButton(onClick={if(collectionOnly){if(section in listOf("receipts","topup")||notice!=null)open("inbox") else back()}else open(staffParentSection(section,role))},modifier=Modifier.size(44.dp)){Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_scm_back),"Назад",Modifier.size(22.dp),tint=MaterialTheme.colorScheme.secondary)}
                 Text(when{notice!=null->"Заявка на сбор";section=="topup"->"Докупки №2";single->"Чеки текущего сбора";else->"Чеки на проверку"},Modifier.weight(1f),style=MaterialTheme.typography.titleLarge,fontWeight=androidx.compose.ui.text.font.FontWeight.Bold,color=MaterialTheme.colorScheme.secondary)
+                TextButton(onClick={scope.launch{task{snapshots?.invalidate();load()}}},enabled=!busy){Text("Обновить",style=MaterialTheme.typography.labelSmall)}
             }
             if(!receiptReady)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(legacyApplications)ScmBanner("Старый сервер: сведения о проверяющих и выговорах могут быть недоступны.")
