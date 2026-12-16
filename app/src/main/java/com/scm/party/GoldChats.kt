@@ -396,7 +396,7 @@ import org.json.JSONArray
             val bubbleMax=(maxWidth * if(own) .80f else .76f).coerceAtMost(420.dp)
             Row(Modifier.fillMaxWidth().then(scmReveal(m.optLong("id"),4f)).background(if(m.optLong("id") in selection)MaterialTheme.colorScheme.primary.copy(alpha=.14f) else Color.Transparent),horizontalArrangement=if(own)Arrangement.End else Arrangement.Start,verticalAlignment=Alignment.Top){
                 if(selection.isNotEmpty()&&m.optLong("id")>0)Checkbox(checked=m.optLong("id") in selection,onCheckedChange={toggleSelection(m.optLong("id"))},modifier=Modifier.size(36.dp))
-                if(!own){if(grouped)Spacer(Modifier.width(34.dp)) else GoldAvatar(token,m.str("avatar_version"),m.optLong("uid"),id,34.dp);Spacer(Modifier.width(5.dp))}
+                if(!own){if(grouped)Spacer(Modifier.width(34.dp)) else GoldAvatar(token,m.str("avatar_version"),m.optLong("uid"),id,34.dp,gender=m.str("gender"));Spacer(Modifier.width(5.dp))}
                 GoldMessageGesture(enabled=selection.isEmpty()&&!busy&&!m.optBoolean("pending")&&m.optLong("id")>0,onMenu={selected=m},onReply={startReply(m)},modifier=Modifier.widthIn(max=bubbleMax)){
                 Surface(Modifier.width(IntrinsicSize.Max),shape=shape,color=Color.Transparent,contentColor=MaterialTheme.colorScheme.onSurface){
                     Column(Modifier.background(chatBubbleFill(own)).padding(horizontal=8.dp,vertical=4.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
