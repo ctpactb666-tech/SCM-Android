@@ -39,6 +39,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import org.json.JSONObject
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import android.Manifest
+import android.media.MediaPlayer
+import kotlinx.coroutines.delay
 
 @Composable internal fun GoldMessageGesture(enabled:Boolean,onMenu:()->Unit,onReply:()->Unit,modifier:Modifier=Modifier,content:@Composable ()->Unit){
     val density=LocalDensity.current
@@ -142,6 +148,46 @@ import org.json.JSONObject
 }
 
 @Composable internal fun GoldChatComposer(input:String,onInput:(String)->Unit,textSize:Float,compactHeight:Boolean,canSend:Boolean,focus:FocusRequester,onSend:()->Unit){
+    val ctx=LocalContext.current
+    val recorder=remember(ctx){ScmVoiceRecorder(ctx)}
+    var recording by remember{mutableStateOf(false)}
+    var elapsed by remember{mutableIntStateOf(0)}
+    var preview by remember{mutableStateOf<java.io.File?>(null)}
+    var voiceError by remember{mutableStateOf(false)}
+    var player by remember{mutableStateOf<MediaPlayer?>(null)}
+    fun finish(){
+        preview=recorder.finish()
+        recording=false
+        voiceError=preview==null
+    }
+    fun start(){
+        try{elapsed=0;voiceError=false;recorder.start{finish()};recording=true}
+        catch(_:Exception){voiceError=true;recording=false}
+    }
+    val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->if(granted)start()else voiceError=true}
+    DisposableEffect(recorder){onDispose{player?.release();recorder.close()}}
+    LaunchedEffect(recording){
+        if(recording){
+            val began=android.os.SystemClock.elapsedRealtime()
+            while(recording){elapsed=((android.os.SystemClock.elapsedRealtime()-began)/1000).toInt();if(elapsed>=180){finish();break};delay(200)}
+        }
+    }
+    if(recording||preview!=null){
+        Column(Modifier.fillMaxWidth().padding(8.dp)){
+            Text(if(recording)scmTr("Запись голосового сообщения")+" · "+String.format(java.util.Locale.ROOT,"%d:%02d",elapsed/60,elapsed%60) else scmTr("Предварительное прослушивание"))
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                TextButton(onClick={player?.release();player=null;recorder.discard();preview=null;recording=false}){Text(scmTr("Отмена"))}
+                if(recording)TextButton(onClick={finish()}){Text(scmTr("Остановить"))}
+                else TextButton(onClick={
+                    player?.release();player=null
+                    try{val p=MediaPlayer();player=p;p.setDataSource(requireNotNull(preview).absolutePath);p.prepare();p.start()}catch(_:Exception){player?.release();player=null;voiceError=true}
+                }){Text(scmTr("Прослушать"))}
+            }
+            if(!recording)Text(scmTr("Отправка голосовых сообщений пока недоступна"),style=MaterialTheme.typography.labelSmall)
+        }
+        return
+    }
+    if(voiceError)Text(scmTr("Не удалось записать голосовое сообщение"),color=MaterialTheme.colorScheme.error)
     val shape=RoundedCornerShape(24.dp)
     val color=MaterialTheme.colorScheme.onSurface
     Surface(Modifier.fillMaxWidth().testTag("scm_chat_composer").border(1.dp,GoldMid.copy(alpha=.52f),shape),shape=shape,color=Color.Transparent){
@@ -154,10 +200,10 @@ import org.json.JSONObject
                     if(input.isEmpty())Text(scmTr("Сообщение…"),fontSize=textSize.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     inner()
                 }})
-            IconButton(modifier=Modifier.size(48.dp),enabled=canSend&&input.isNotBlank(),onClick=onSend,
+            IconButton(modifier=Modifier.size(48.dp),enabled=canSend,onClick={if(input.isNotBlank())onSend()else permission.launch(Manifest.permission.RECORD_AUDIO)},
                 colors=IconButtonDefaults.iconButtonColors(contentColor=MaterialTheme.colorScheme.secondary,disabledContentColor=MaterialTheme.colorScheme.secondary.copy(alpha=.35f))){
                 Box(Modifier.size(34.dp).background(if(canSend&&input.isNotBlank())GoldMid else GoldMid.copy(alpha=.22f),RoundedCornerShape(50)),contentAlignment=Alignment.Center){
-                    Icon(painterResource(R.drawable.ic_scm_send),scmTr("Отправить"),Modifier.size(20.dp),tint=if(canSend&&input.isNotBlank())Color(0xFF10251A) else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(painterResource(if(input.isNotBlank())R.drawable.ic_scm_send else android.R.drawable.ic_btn_speak_now),scmTr(if(input.isNotBlank())"Отправить" else "Записать голосовое сообщение"),Modifier.size(20.dp),tint=if(canSend&&input.isNotBlank())Color(0xFF10251A) else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
