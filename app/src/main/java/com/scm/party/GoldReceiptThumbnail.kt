@@ -32,6 +32,10 @@ internal fun applicationMediaArgs(row:JSONObject)=json(
 // Keep receipt media concurrency bounded while allowing a second visible card to load.
 private val thumbnailPermit=Semaphore(2)
 
+internal class ReceiptMediaCache: LruCache<String,ReceiptBytes>(24*1024*1024){
+    override fun sizeOf(key:String,value:ReceiptBytes)=value.bytes.size
+}
+
 /** Stable composition identity, including the exact document and the signed game profile. */
 internal fun receiptCardKey(row:JSONObject):String=json(
     "slot" to row.optInt("slot"),"round" to row.str("round"),"uid" to row.optLong("uid"),
@@ -39,7 +43,7 @@ internal fun receiptCardKey(row:JSONObject):String=json(
     "id" to row.str("id"),"proof" to row.str("view_token").ifBlank{row.str("receipt_token")},
     "status" to row.str("status")).toString()
 
-@Composable internal fun GoldReceiptThumbnail(row:JSONObject,token:String?,cache:LruCache<String,Bitmap>?,enabled:Boolean,onOpen:()->Unit,width:androidx.compose.ui.unit.Dp=90.dp){
+@Composable internal fun GoldReceiptThumbnail(row:JSONObject,token:String?,cache:LruCache<String,Bitmap>?,enabled:Boolean,onOpen:()->Unit,width:androidx.compose.ui.unit.Dp=90.dp,mediaCache:ReceiptMediaCache?=null){
     val ctx=LocalContext.current
     val args=applicationMediaArgs(row)
     val key=args.toString()
@@ -59,8 +63,8 @@ internal fun receiptCardKey(row:JSONObject):String=json(
             thumbnailPermit.withPermit{
                 val existing=cache?.get(key)
                 if(existing!=null){preview=existing;return@withPermit}
-                val res=goldHttp("/receipts/application_media",token,args,max=20*1024*1024,connectMs=6000,readMs=30000)
-                val page=renderReceipt(ctx,ReceiptBytes(res.bytes,res.mime),0,thumbnail=true)
+                val proof=mediaCache?.get(key)?:goldHttp("/receipts/application_media",token,args,max=20*1024*1024,connectMs=6000,readMs=30000).let{ReceiptBytes(it.bytes,it.mime).also{bytes->mediaCache?.put(key,bytes)}}
+                val page=renderReceipt(ctx,proof,0,thumbnail=true)
                 cache?.put(key,page.image)
                 preview=page.image
             }
