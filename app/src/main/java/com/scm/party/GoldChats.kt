@@ -160,7 +160,7 @@ import org.json.JSONArray
         try{
             val ids=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.ids(ctx,uid,id)}
             for(batch in ids.chunked(200)){
-                val result=readChat("voice_status",body("ids" to org.json.JSONArray(batch)))
+                val result=readChat("voice_status",JSONObject().put("room",id).put("ids",org.json.JSONArray(batch)))
                 val gone=result.getJSONArray("deleted")
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.remove(ctx,uid,id,(0 until gone.length()).map{gone.getLong(it)}.filter{it in batch})}
             }
