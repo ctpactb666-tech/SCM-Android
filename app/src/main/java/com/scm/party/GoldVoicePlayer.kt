@@ -21,6 +21,7 @@ internal class GoldVoicePlayer(private val context: Context) : AutoCloseable {
     fun changeSpeed(value: Float) { require(value in listOf(1f,1.5f,2f)); speed=value; if(prepared) player?.let { val wasPlaying=it.isPlaying; it.playbackParams=it.playbackParams.setSpeed(value); if(!wasPlaying)it.pause() } }
 
     fun play(audio: ByteArray, onEnd: () -> Unit, onError: () -> Unit) {
+        GoldVoiceStore.cleanInterruptedFiles(context)
         close()
         require(audio.isNotEmpty() && audio.size <= GoldVoiceApi.MAX_BYTES)
         try {
