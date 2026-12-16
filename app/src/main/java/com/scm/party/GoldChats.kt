@@ -1,6 +1,9 @@
 package com.scm.party
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.text.BasicTextField
@@ -94,24 +97,27 @@ import org.json.JSONArray
         if(!foreground||(playingVoice>0&&messages.none{it.optLong("id")==playingVoice&&!it.optBoolean("deleted")}))stopVoice()
     }
     var voiceRecording by remember(id,uid){mutableStateOf(false)}
+    var voiceLocked by remember(id,uid){mutableStateOf(false)}
+    var voiceSeconds by remember(id,uid){mutableIntStateOf(0)}
+    LaunchedEffect(voiceRecording){voiceSeconds=0;while(voiceRecording){delay(1000);voiceSeconds++}}
     var voiceDraft by remember(id,uid){mutableStateOf<GoldVoiceRecorder.Recording?>(null)}
     var voiceKey by remember(id,uid){mutableStateOf("")}
     var voiceReply by remember(id,uid){mutableStateOf<Long?>(null)}
     var voiceSending by remember(id,uid){mutableStateOf(false)}
     fun finishVoice(){
         if(!voiceRecording)return
-        voiceRecording=false
+        voiceRecording=false;voiceLocked=false
         try{voiceDraft=voiceRecorder.finish();voiceKey=java.util.UUID.randomUUID().toString().replace("-","")}
         catch(e:Exception){error="Не удалось сохранить запись"}
     }
     fun beginVoice(){
         if(!foreground||voiceRecording||voiceDraft!=null||voiceSending||uid<=0)return
-        try{stopVoice();voiceReply=reply?.optLong("id");voiceRecorder.start{finishVoice()};voiceRecording=true}
+        try{stopVoice();voiceReply=reply?.optLong("id");voiceRecorder.start{finishVoice()};voiceLocked=false;voiceRecording=true}
         catch(e:Exception){error="Не удалось включить микрофон"}
     }
     val voicePermission=androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
-    ){granted->if(granted)beginVoice() else error="Разрешите доступ к микрофону"}
+    ){granted->if(!granted)error="Разрешите доступ к микрофону" else error="Удерживайте микрофон для записи"}
     DisposableEffect(voiceRecorder){onDispose{voiceRecorder.close()}}
     LaunchedEffect(foreground){if(!foreground&&voiceRecording){voiceRecorder.close();voiceRecording=false}}
 
@@ -496,43 +502,74 @@ import org.json.JSONArray
         }
     }
     if(outbox.size>=GoldChatOutbox.LIMIT)Text(scmTr("Очередь заполнена. Дождитесь отправки или удалите неотправленные сообщения."),style=MaterialTheme.typography.bodySmall)
-    if(foreground&&uid>0&&edit==null){
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            when{
-                voiceRecording->{
-                    Text("Идёт запись…",Modifier.weight(1f))
-                    TextButton(onClick={voiceRecorder.close();voiceRecording=false}){Text("Отмена")}
-                    TextButton(onClick={finishVoice()}){Icon(painterResource(R.drawable.ic_scm_voice_stop),null,Modifier.size(24.dp),tint=GoldLight);Text("Стоп")}
-                }
-                voiceDraft!=null->{
-                    Text("Голосовое · ${voiceDraft!!.durationMs/1000} сек.",Modifier.weight(1f))
-                    TextButton(enabled=!voiceSending,onClick={voiceDraft=null;voiceKey=""}){Text("Удалить")}
-                    TextButton(enabled=!voiceSending,onClick={
-                        val draft=voiceDraft
-                        if(draft!=null){
-                            voiceSending=true
-                            scope.launch{
-                                try{
-                                    val result=GoldVoiceApi.send(token,id,draft.audio,draft.durationMs,voiceKey,voiceReply)
-                                    require(result.optLong("id")>0)
-                                    voiceDraft=null;voiceKey="";reply=null
-                                    runCatching{reload()}
-                                }catch(e:CancellationException){throw e}
-                                catch(e:Exception){error=goldError(e)}
-                                finally{voiceSending=false}
-                            }
-                        }
-                    }){Text(if(voiceSending)"Отправка…" else "Отправить")}
-                }
-                else->TextButton(enabled=!busy,onClick={
-                    if(androidx.core.content.ContextCompat.checkSelfPermission(ctx,android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED)beginVoice()
-                    else voicePermission.launch(android.Manifest.permission.RECORD_AUDIO)
-                }){Icon(painterResource(R.drawable.ic_scm_voice_mic),null,Modifier.size(24.dp),tint=GoldLight);Spacer(Modifier.width(6.dp));Text("Записать голосовое",color=GoldLight)}
-            }
+    fun sendVoiceDraft(){
+        val draft=voiceDraft?:return
+        if(voiceSending)return
+        voiceSending=true
+        scope.launch{
+            try{
+                val result=GoldVoiceApi.send(token,id,draft.audio,draft.durationMs,voiceKey,voiceReply)
+                require(result.optLong("id")>0)
+                voiceDraft=null;voiceKey="";reply=null
+                reload()
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){error=goldError(e)}
+            finally{voiceSending=false}
         }
     }
-    GoldChatComposer(input,{input=it.take(2000)},textSize,compactHeight,uid>0&&if(edit!=null)!busy else outbox.size<GoldChatOutbox.LIMIT,composerFocus){
-        val p=body("body" to input.trim());val a=if(edit!=null){p.put("id",edit!!.optLong("id"));"edit"}else{reply?.let{p.put("reply_to",it.optLong("id"))};"send"};if(a=="send")enqueueSend(p)else scope.launch{action(a,p)}
+    val startGesture by rememberUpdatedState(newValue={
+        if(androidx.core.content.ContextCompat.checkSelfPermission(ctx,android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED)beginVoice()
+        else voicePermission.launch(android.Manifest.permission.RECORD_AUDIO)
+    })
+    val cancelGesture by rememberUpdatedState(newValue={voiceRecorder.close();voiceRecording=false;voiceLocked=false})
+    val lockGesture by rememberUpdatedState(newValue={if(voiceRecording)voiceLocked=true})
+    val releaseGesture by rememberUpdatedState(newValue={if(voiceRecording&&!voiceLocked){finishVoice();sendVoiceDraft()}})
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+        Box(Modifier.weight(1f)){
+            when{
+                voiceRecording->Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    Text("● %d:%02d".format(voiceSeconds/60,voiceSeconds%60),color=GoldLight)
+                    if(voiceLocked){
+                        TextButton(onClick={cancelGesture()}){Text("Отмена")}
+                        TextButton(onClick={finishVoice()}){Text("Стоп")}
+                    }else Text("  ← Отмена   ↑ Замок",style=MaterialTheme.typography.bodySmall)
+                }
+                voiceDraft!=null->Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    Text("Голосовое · ${voiceDraft!!.durationMs/1000} сек.",Modifier.weight(1f))
+                    TextButton(enabled=!voiceSending,onClick={voiceDraft=null;voiceKey=""}){Text("Удалить")}
+                    TextButton(enabled=!voiceSending,onClick={sendVoiceDraft()}){Text("Отправить")}
+                }
+                else->GoldChatComposer(input,{input=it.take(2000)},textSize,compactHeight,uid>0&&if(edit!=null)!busy else outbox.size<GoldChatOutbox.LIMIT,composerFocus){
+                    val p=body("body" to input.trim());val a=if(edit!=null){p.put("id",edit!!.optLong("id"));"edit"}else{reply?.let{p.put("reply_to",it.optLong("id"))};"send"};if(a=="send")enqueueSend(p)else scope.launch{action(a,p)}
+                }
+            }
+        }
+        if(foreground&&uid>0&&edit==null&&input.isBlank()&&voiceDraft==null){
+            Box(Modifier.size(48.dp).background(Color(0xFF176044),RoundedCornerShape(24.dp))
+                .semantics{contentDescription="Удерживайте для записи голосового"}
+                .pointerInput(id,uid){
+                    awaitEachGesture{
+                        val down=awaitFirstDown(requireUnconsumed=false)
+                        down.consume()
+                        startGesture()
+                        var locked=false
+                        var cancelled=false
+                        try{
+                            do{
+                                val event=awaitPointerEvent()
+                                val change=event.changes.firstOrNull{it.id==down.id}?:break
+                                val offset=change.position-down.position
+                                if(!locked&&!cancelled&&offset.x < -80.dp.toPx()){cancelGesture();cancelled=true}
+                                else if(!locked&&!cancelled&&offset.y < -80.dp.toPx()){lockGesture();locked=true}
+                                change.consume()
+                            }while(change.pressed)
+                            if(!locked&&!cancelled)releaseGesture()
+                        }finally{if(!locked&&!cancelled)cancelGesture()}
+                    }
+                },contentAlignment=Alignment.Center){
+                Icon(painterResource(R.drawable.ic_scm_voice_mic),null,Modifier.size(26.dp),tint=GoldLight)
+            }
+        }
     }
     selected?.let{m->
         val mid=m.optLong("id");val own=m.optLong("uid")==uid
