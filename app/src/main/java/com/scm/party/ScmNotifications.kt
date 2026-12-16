@@ -35,7 +35,7 @@ internal object ScmNotifications {
     private const val PREFS = "scm_notifications"
     private const val UNIQUE_SYNC = "scm-notification-sync"
     private const val PERIODIC = "scm-notification-periodic"
-    private val offsets = listOf(30, 15, 10)
+    private val offsets = listOf(5)
     internal val workerLock = Any()
     fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     fun selected(ctx: Context) = offsets.filter { prefs(ctx).getBoolean("minutes_$it", it != 30) }
@@ -63,7 +63,7 @@ internal object ScmNotifications {
     private fun alarm(ctx: Context, slot: Int, offset: Int, flags: Int): PendingIntent? = PendingIntent.getBroadcast(ctx,slot*100+offset,Intent(ctx,ScmReminderReceiver::class.java),flags or PendingIntent.FLAG_IMMUTABLE)
     private fun cancelAlarms(ctx: Context) {
         val manager=ctx.getSystemService(AlarmManager::class.java)
-        for(slot in 1..2) for(offset in offsets) alarm(ctx,slot,offset,PendingIntent.FLAG_NO_CREATE)?.let { manager.cancel(it);it.cancel() }
+        for(slot in 1..2) for(offset in listOf(5,10,15,30)) alarm(ctx,slot,offset,PendingIntent.FLAG_NO_CREATE)?.let { manager.cancel(it);it.cancel() }
     }
     fun clear(ctx: Context) {
         cancelAlarms(ctx)
