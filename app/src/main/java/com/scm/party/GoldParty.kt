@@ -292,6 +292,31 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
         scmConsumeCollectionChanges(collectionChanges){refresh(collectionOnly=true)}
     }
     val viewingScmChat=page==ScmPage.CHAT&&sub!="support"
+    LaunchedEffect(token,foreground,ready,actorId){
+        val t=token?:return@LaunchedEffect
+        val uid=actorId
+        if(!foreground||!ready||uid<=0)return@LaunchedEffect
+        delay(5000)
+        while(true){
+            try{
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.cleanInterruptedFiles(ctx)}
+                if(kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.hasFiles(ctx,uid)}){
+                    val rooms=goldAction(t,"chat","rooms").rows("rooms")
+                    for(room in rooms){
+                        val rid=room.str("id")
+                        if(rid.isBlank())continue
+                        val ids=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.ids(ctx,uid,rid)}
+                        for(batch in ids.chunked(200)){
+                            val result=goldAction(t,"chat","voice_status",json("room" to rid,"ids" to org.json.JSONArray(batch)))
+                            val gone=result.getJSONArray("deleted")
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.remove(ctx,uid,rid,(0 until gone.length()).map{gone.getLong(it)}.filter{it in batch})}
+                        }
+                    }
+                }
+            }catch(e:CancellationException){throw e}catch(_:Exception){}
+            delay(300000)
+        }
+    }
     LaunchedEffect(token,foreground,ready,viewingScmChat){
         val t=token?:return@LaunchedEffect
         if(!foreground||!ready)return@LaunchedEffect
