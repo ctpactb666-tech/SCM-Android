@@ -53,7 +53,7 @@ internal object ScmUpdates {
         if(Build.VERSION.SDK_INT>=33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)return
         val prefs=ctx.getSharedPreferences("scm_update",Context.MODE_PRIVATE);val code=release.optLong("code")
         if(prefs.getLong("notified",0)>=code)return
-        ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL,"Обновления SCM Party",NotificationManager.IMPORTANCE_HIGH))
+        ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL,"Обновления SCM Party",NotificationManager.IMPORTANCE_HIGH).apply{setShowBadge(false)})
         val pending=PendingIntent.getActivity(ctx,702,Intent(ctx,MainActivity::class.java).putExtra("scm_open_updates",true),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         try {
             NotificationManagerCompat.from(ctx).notify(702,NotificationCompat.Builder(ctx,CHANNEL).setSmallIcon(R.drawable.ic_scm_notification).setContentTitle("Вышло обновление SCM Party!").setContentText("Версия ${release.optString("version")} · Обновить приложение").setContentIntent(pending).setAutoCancel(true).build())
