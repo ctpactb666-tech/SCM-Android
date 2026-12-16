@@ -43,10 +43,11 @@ internal fun receiptCardKey(row:JSONObject):String=json(
     "id" to row.str("id"),"proof" to row.str("view_token").ifBlank{row.str("receipt_token")},
     "status" to row.str("status")).toString()
 
-@Composable internal fun GoldReceiptThumbnail(row:JSONObject,token:String?,cache:LruCache<String,Bitmap>?,enabled:Boolean,onOpen:()->Unit,width:androidx.compose.ui.unit.Dp=90.dp,mediaCache:ReceiptMediaCache?=null){
+@Composable internal fun GoldReceiptThumbnail(row:JSONObject,token:String?,cache:LruCache<String,Bitmap>?,enabled:Boolean,onOpen:()->Unit,width:androidx.compose.ui.unit.Dp=90.dp,mediaCache:ReceiptMediaCache?=null,large:Boolean=false){
     val ctx=LocalContext.current
     val args=applicationMediaArgs(row)
-    val key=args.toString()
+    val mediaKey=args.toString()
+    val key=mediaKey+if(large)":large" else ":thumb"
     val eligible=token!=null&&cache!=null&&row.optBoolean("has_receipt")&&!row.optBoolean("legacy")&&row.str("view_token").matches(Regex("[a-f0-9]{64}"))
     var visible by remember{mutableStateOf(false)}
     var preview by remember(token,key,cache,eligible){mutableStateOf(if(eligible)cache?.get(key) else null)}
@@ -63,8 +64,8 @@ internal fun receiptCardKey(row:JSONObject):String=json(
             thumbnailPermit.withPermit{
                 val existing=cache?.get(key)
                 if(existing!=null){preview=existing;return@withPermit}
-                val proof=mediaCache?.get(key)?:goldHttp("/receipts/application_media",token,args,max=20*1024*1024,connectMs=6000,readMs=30000).let{ReceiptBytes(it.bytes,it.mime).also{bytes->mediaCache?.put(key,bytes)}}
-                val page=renderReceipt(ctx,proof,0,thumbnail=true)
+                val proof=mediaCache?.get(mediaKey)?:goldHttp("/receipts/application_media",token,args,max=20*1024*1024,connectMs=6000,readMs=30000).let{ReceiptBytes(it.bytes,it.mime).also{bytes->mediaCache?.put(mediaKey,bytes)}}
+                val page=renderReceipt(ctx,proof,0,thumbnail=!large)
                 cache?.put(key,page.image)
                 preview=page.image
             }
@@ -72,7 +73,7 @@ internal fun receiptCardKey(row:JSONObject):String=json(
         finally{loading=false}
     }
     val shape=RoundedCornerShape(12.dp)
-    Box(Modifier.width(width).height(width*1.16f).onGloballyPositioned{coordinates->
+    Box(Modifier.width(width).height(if(large)(width*1.18f).coerceIn(220.dp,460.dp) else width*1.16f).onGloballyPositioned{coordinates->
         val bounds=coordinates.boundsInWindow()
         visible=bounds.width>1f&&bounds.height>1f
     }.clip(shape).background(MaterialTheme.colorScheme.surfaceVariant).border(1.dp,MaterialTheme.colorScheme.secondary.copy(alpha=.9f),shape).clickable(enabled=enabled,onClick=onOpen),
