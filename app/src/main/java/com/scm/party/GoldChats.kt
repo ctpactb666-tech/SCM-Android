@@ -211,7 +211,7 @@ import org.json.JSONArray
                     reloadLocked(true);return
                 }
                 if(epoch!=generation||q!=query||b!=before)return
-                if(delta.optBoolean("reset")){reloadLocked(true);return}
+                if(delta.optBoolean("reset")){kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.clearRoom(ctx,uid,id)};reloadLocked(true);return}
                 val previousRevision=revision;val previousEpoch=cacheEpoch
                 val changes=delta.rows("messages")
                 val gone=delta.optJSONArray("deleted")
@@ -239,6 +239,7 @@ import org.json.JSONArray
             val rev=r.optLong("revision",-1)
             if(cache!=null&&q.isBlank()&&b==0L&&r.has("epoch")){
                 val ep=r.optLong("epoch");val pin=r.optLong("pinned")
+                if(cacheReady&&ep!=cacheEpoch)kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.clearRoom(ctx,uid,id)}
                 cacheReady=persistCache(rows,emptyList(),rev,ep,pin,reset=true)
                 cacheEpoch=ep
             }
