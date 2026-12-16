@@ -3,6 +3,7 @@ package com.scm.party
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -43,12 +44,12 @@ import java.util.Locale
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
                 if(prefix=="ticket") ScmCityIcon(R.drawable.scm_city_ticket,Modifier.size(24.dp))
                 else Text(prefix,color=MaterialTheme.colorScheme.secondary,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
-                Text(value,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold,maxLines=2)
+                Text(value,modifier=Modifier.weight(1f,fill=false),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold)
             }
         }
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if(maxWidth<300.dp||LocalDensity.current.fontScale>1.3f) Column { Metric("Баллы",balance,"E");Metric("Пропуска",passes,"ticket") }
+        if(maxWidth<340.dp||LocalDensity.current.fontScale>1.3f) Column { Metric("Баллы",balance,"E");Metric("Пропуска",passes,"ticket") }
         else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             Metric("Баллы",balance,"E",Modifier.weight(1.5f))
             Box(Modifier.width(1.dp).height(42.dp).background(MaterialTheme.colorScheme.secondary.copy(alpha=.35f)))
@@ -62,9 +63,9 @@ import java.util.Locale
     val actions=listOf(Triple("Мероприятия",R.drawable.scm_city_calendar,onEvents),Triple("Рейтинг",R.drawable.scm_city_ranking,onRating),Triple("Мой профиль",R.drawable.scm_city_profile,onProfile))
     val shape=RoundedCornerShape(topStart=48.dp,topEnd=28.dp,bottomEnd=48.dp,bottomStart=28.dp)
     BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical=10.dp).background(MaterialTheme.colorScheme.surface.copy(alpha=.88f),shape).padding(horizontal=4.dp,vertical=10.dp)) {
-        if(maxWidth<300.dp||LocalDensity.current.fontScale>1.3f) {
+        if(maxWidth<340.dp||LocalDensity.current.fontScale>1.3f) {
             Column { actions.forEach { (label,icon,click) ->
-                Row(Modifier.fillMaxWidth().heightIn(min=52.dp).clickable(onClick=click).padding(horizontal=16.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth().heightIn(min=52.dp).clickable(role=Role.Button,onClick=click).padding(horizontal=16.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     ScmCityIcon(icon,Modifier.size(30.dp));Text(scmTr(label),style=MaterialTheme.typography.labelLarge)
                 }
             } }
@@ -72,7 +73,7 @@ import java.util.Locale
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                 actions.forEachIndexed { index,(label,icon,click) ->
                     if(index>0)Box(Modifier.width(1.dp).height(42.dp).background(MaterialTheme.colorScheme.secondary.copy(alpha=.25f)))
-                    Column(Modifier.weight(1f).heightIn(min=72.dp).clickable(onClick=click).padding(horizontal=2.dp,vertical=8.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+                    Column(Modifier.weight(1f).heightIn(min=72.dp).clickable(role=Role.Button,onClick=click).padding(horizontal=2.dp,vertical=8.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
                         ScmCityIcon(icon,Modifier.size(32.dp));Spacer(Modifier.height(5.dp));Text(scmTr(label),style=MaterialTheme.typography.labelMedium,textAlign=TextAlign.Center,maxLines=2)
                     }
                 }
