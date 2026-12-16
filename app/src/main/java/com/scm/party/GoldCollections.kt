@@ -45,13 +45,13 @@ internal fun participationAmountLabel(data:JSONObject):String {
 }
 
 @Composable internal fun GoldCollection(token:String,row:JSONObject,role:String?,onStaffReceipts:(Int)->Unit={},autoResume:Boolean=false,changed:()->Unit){
-    val slot=row.optInt("slot");val ctx=LocalContext.current;val scope=rememberCoroutineScope();var offer by remember(token,slot){mutableStateOf<JSONObject?>(null)};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var confirm by remember{mutableStateOf<Pair<String,JSONObject>?>(null)};var paid by remember{mutableStateOf<Pair<String,Boolean>?>(null)};var draft by rememberSaveable(token,slot,stateSaver=Saver<JSONObject?,String>(save={it?.toString().orEmpty()},restore={it.takeIf(String::isNotEmpty)?.let(::JSONObject)})){mutableStateOf<JSONObject?>(null)};var quote by remember{mutableStateOf<JSONObject?>(null)};var quantity by rememberSaveable{mutableStateOf("")};var remaining by remember{mutableLongStateOf(0)};var roster by remember(token,slot){mutableStateOf<List<JSONObject>?>(null)};var topups by remember{mutableStateOf<List<JSONObject>?>(null)};var tab by rememberSaveable(slot){mutableIntStateOf(0)};var participation by remember(token,slot){mutableStateOf<JSONObject?>(null)};var ownProof by remember(token,slot){mutableStateOf<ReceiptBytes?>(null)}
+    val slot=row.optInt("slot");val ctx=LocalContext.current;val scope=rememberCoroutineScope();var offer by remember(token,slot){mutableStateOf<JSONObject?>(null)};var error by remember(token,slot){mutableStateOf("")};var busy by remember(token,slot){mutableStateOf(false)};var confirm by remember(token,slot){mutableStateOf<Pair<String,JSONObject>?>(null)};var paid by remember(token,slot){mutableStateOf<Pair<String,Boolean>?>(null)};var draft by rememberSaveable(token,slot,stateSaver=Saver<JSONObject?,String>(save={it?.toString().orEmpty()},restore={it.takeIf(String::isNotEmpty)?.let(::JSONObject)})){mutableStateOf<JSONObject?>(null)};var quote by remember(token,slot){mutableStateOf<JSONObject?>(null)};var quantity by rememberSaveable(token,slot){mutableStateOf("")};var remaining by remember(token,slot){mutableLongStateOf(0)};var roster by remember(token,slot){mutableStateOf<List<JSONObject>?>(null)};var topups by remember(token,slot){mutableStateOf<List<JSONObject>?>(null)};var tab by rememberSaveable(token,slot){mutableIntStateOf(0)};var participation by remember(token,slot){mutableStateOf<JSONObject?>(null)};var ownProof by remember(token,slot){mutableStateOf<ReceiptBytes?>(null)}
     var liveRound by remember(token,slot){mutableStateOf<JSONObject?>(null)}
     var selectedParticipant by remember(token,slot){mutableStateOf<JSONObject?>(null)}
     val currentRound=liveRound?:row
     val diamondsOnly=diamondOnlyRound(currentRound)
     var compatibility by remember(token,slot){mutableStateOf("")}
-    var loadGeneration by remember{mutableLongStateOf(0L)}
+    var loadGeneration by remember(token,slot){mutableLongStateOf(0L)}
     var receiptRefresh by remember(token,slot){mutableLongStateOf(0L)}
     var rosterError by remember(token,slot){mutableStateOf("")}
     var refreshError by remember(token,slot){mutableStateOf("")}
@@ -104,9 +104,9 @@ internal fun participationAmountLabel(data:JSONObject):String {
     var preview by remember(token,slot){mutableStateOf<ReceiptPage?>(null)}
     var proofError by rememberSaveable(token,slot){mutableStateOf("")}
     var proofNotice by rememberSaveable(token,slot){mutableStateOf("")}
-    var preparing by remember{mutableStateOf(false)}
-    var sending by remember{mutableStateOf(false)}
-    var checkingProof by remember{mutableStateOf(false)}
+    var preparing by remember(token,slot){mutableStateOf(false)}
+    var sending by remember(token,slot){mutableStateOf(false)}
+    var checkingProof by remember(token,slot){mutableStateOf(false)}
     var proofDiagnostic by rememberSaveable(token,slot){mutableStateOf("")}
     var resumedFromHome by remember(token,slot){mutableStateOf(false)}
     var uncertainProof by rememberSaveable(token,slot){mutableStateOf(false)}
