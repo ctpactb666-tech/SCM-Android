@@ -40,9 +40,6 @@ internal class ScmDynamicOverlay:Service(){
     private var engine:ScmPttEngine?=null
     private var authJob:Job?=null
     private var dataJob:Job?=null
-    private var chatLiveJob:Job?=null
-    private var chatSocketActive=false
-    private var lastChatRefresh=0L
     private var handle:DockTab?=null
     private var handleParams:WindowManager.LayoutParams?=null
     private var panel:LinearLayout?=null
@@ -82,14 +79,6 @@ internal class ScmDynamicOverlay:Service(){
     private var roster:JSONObject?=null
     private var applications:List<JSONObject>?=null
     private var applicationFilter=0
-    private var messages=emptyList<JSONObject>()
-    private var messageInput:EditText?=null
-    private var chatMessagesView:LinearLayout?=null
-    private var chatDraft=""
-    private var sendingChat=false
-    private var pendingChatBody=""
-    private var pendingChatKey=""
-    private var chatSendButton:View?=null
     private var error=""
     private var hiding=false
     private var restoreExpanded=false
@@ -233,7 +222,7 @@ internal class ScmDynamicOverlay:Service(){
                     val nextRole=identity.str("role")
                     val changedRole=role!=nextRole||!verified
                     actor=uid;role=nextRole;verified=true
-                    if(!staff){chatDraft="";roster=null;applications=null;messages=emptyList();if(tab in listOf("chat","roster","applications"))tab="radio"}
+                    if(!staff){roster=null;applications=null;if(tab in listOf("roster","applications"))tab="radio"}
                     if(initial){
                         volume=prefs.getInt("volume_$actor",75).coerceIn(0,100);size=prefs.getInt("size_$actor",42).coerceIn(32,64);alphaPercent=prefs.getInt("alpha_$actor",90).coerceIn(25,100);gestureWidth=prefs.getInt("gesture_width_$actor",0).coerceIn(0,100);gestureHeight=prefs.getInt("gesture_height_$actor",0).coerceIn(0,95);bubbleSize=prefs.getInt("bubble_size_$actor",48).coerceIn(32,80);bubbleAlpha=prefs.getInt("bubble_alpha_$actor",75).coerceIn(25,100);panelAlpha=prefs.getInt("panel_alpha_$actor",100).coerceIn(65,100);panelWidth=prefs.getInt("panel_width_$actor",100).coerceIn(70,100);panelHeight=prefs.getInt("panel_height_$actor",100).coerceIn(70,100);loadPosition()
                         engine=ScmPttEngine(this@ScmDynamicOverlay,token,scope,::radioChanged){stopSelf()}.also{it.volume(volume)}
@@ -245,15 +234,14 @@ internal class ScmDynamicOverlay:Service(){
             stopSelf()
         }
         dataJob=scope.launch{
-            while(isActive){delay(2000);if(!valid()){stopSelf();break};if(hiding)restoreWindows();if(expanded&&!dockOnly&&staff&&tab in listOf("roster","chat","applications")){
-                if(tab=="chat"&&chatSocketActive&&android.os.SystemClock.elapsedRealtime()-lastChatRefresh<12000L)continue
-                if(tab!="chat"){delay(2000);if(!expanded||dockOnly||!staff)continue}
+            while(isActive){delay(2000);if(!valid()){stopSelf();break};if(hiding)restoreWindows();if(expanded&&!dockOnly&&staff&&tab in listOf("roster","applications")){
+                delay(2000);if(!expanded||dockOnly||!staff)continue
                 loadData()
             }}
         }
         return START_NOT_STICKY
     }
-    private fun restrict(){cancelPttGesture?.invoke();engine?.up();panelRevision++;chatLiveJob?.cancel();chatLiveJob=null;chatSocketActive=false;pendingChatBody="";pendingChatKey="";verified=false;role="user";chatDraft="";messageInput=null;roster=null;applications=null;messages=emptyList();if(tab in listOf("chat","roster","applications"))tab="radio";if(expanded)render()}
+    private fun restrict(){cancelPttGesture?.invoke();engine?.up();panelRevision++;verified=false;role="user";roster=null;applications=null;if(tab in listOf("roster","applications"))tab="radio";if(expanded)render()}
     private fun safeBounds():Rect{
         if(Build.VERSION.SDK_INT>=30){
             val m=wm.currentWindowMetrics
@@ -313,7 +301,7 @@ internal class ScmDynamicOverlay:Service(){
     private fun divider(parent:LinearLayout){parent.addView(View(this).apply{setBackgroundColor(0xFF355141.toInt())},LinearLayout.LayoutParams(-1,dp(1)).apply{topMargin=dp(5);bottomMargin=dp(5)})}
     private fun navItem(key:String,name:String,stacked:Boolean=false):LinearLayout{
         val selected=tab==key;val tint=if(selected)0xFFE5FFE9.toInt() else textColor
-        val res=when(key){"radio"->R.drawable.ic_scm_radio_signal;"roster"->R.drawable.ic_scm_guests;"applications"->R.drawable.ic_scm_receipt;"chat"->R.drawable.ic_scm_chat;"identity"->R.drawable.ic_scm_moderation;else->R.drawable.ic_scm_settings}
+        val res=when(key){"radio"->R.drawable.ic_scm_radio_signal;"roster"->R.drawable.ic_scm_guests;"applications"->R.drawable.ic_scm_receipt;"identity"->R.drawable.ic_scm_moderation;else->R.drawable.ic_scm_settings}
         return row().apply{
             gravity=Gravity.CENTER;orientation=if(stacked)LinearLayout.VERTICAL else LinearLayout.HORIZONTAL;setPadding(dp(3),dp(3),dp(3),dp(3));background=if(selected)GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,intArrayOf(0xFF148B3D.toInt(),0xFF064B22.toInt())).apply{cornerRadius=dp(9).toFloat();setStroke(dp(1),emerald)}else shape(0xFF101D15.toInt(),9,0xFF29382D.toInt());contentDescription=name;isSelected=selected;isClickable=true;isFocusable=true
             addView(iconView(res,if(stacked)18 else 17,if(selected)0xFF94FFBA.toInt() else gold));addView(label(name,10f,tint).apply{gravity=Gravity.CENTER;setPadding(if(stacked)0 else dp(3),if(stacked)dp(1) else 0,0,0);maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
@@ -496,7 +484,7 @@ internal class ScmDynamicOverlay:Service(){
         if(!valid()||panel!=null)return
         closingPanel?.let{it.animate().cancel();runCatching{wm.removeViewImmediate(it)}};closingPanel=null
         val root=ResizePanel().apply{orientation=LinearLayout.VERTICAL;background=panelBackground();setPadding(dp(9),dp(9),dp(9),dp(9));clipChildren=true;clipToPadding=true}
-        panelRevision++;panel=root;expanded=true;dockOnly=false;removeBadge();handle?.invalidate();panelParams=layoutParams(dp(300),dp(350),staff&&tab=="chat");positionPanel();render();add(root,panelParams!!)
+        panelRevision++;panel=root;expanded=true;dockOnly=false;removeBadge();handle?.invalidate();panelParams=layoutParams(dp(300),dp(350),false);positionPanel();render();add(root,panelParams!!)
         root.translationX=when(edge){"left"->-dp(40).toFloat();"right"->dp(40).toFloat();else->0f};root.translationY=when(edge){"top"->-dp(40).toFloat();"bottom"->dp(40).toFloat();else->0f}
         root.alpha=0f;root.animate().alpha(1f).translationX(0f).translationY(0f).setDuration(180).start()
         if(!dockOnly)scope.launch{loadData(waitForLock=true)}
@@ -515,29 +503,24 @@ internal class ScmDynamicOverlay:Service(){
         p.width=pw;p.height=ph;p.x=(b.x+b.width/2-pw/2).coerceIn(0,w-pw)
         p.y=(if(down)b.y+b.height+gap else b.y-gap-ph).coerceIn(0,h-ph)
         panel?.background=panelBackground()
-        p.flags=WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or (if(staff&&tab=="chat"&&!dockOnly)0 else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        p.flags=WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or (if(false&&!dockOnly)0 else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
         place(panel,p);placePtt()
     }
     private fun closePanel(animate:Boolean=false){
         adjustingVolume=false;deferredRadioRender=false
-        chatLiveJob?.cancel();chatLiveJob=null;chatSocketActive=false
-        val old=panel?:return;panelRevision++;if(staff)chatDraft=messageInput?.text?.toString()?:chatDraft;chatMessagesView=null;chatSendButton=null;expanded=false;dockOnly=false;panel=null;panelParams=null;messageInput=null;bodyScroll=null;speakerStatus=null;connectionLabel=null;renderedTab="";renderedRadioKey="";scrollPosition=0;mutedTarget="";roster=null;applications=null;messages=emptyList()
+        
+        val old=panel?:return;panelRevision++;expanded=false;dockOnly=false;panel=null;panelParams=null;bodyScroll=null;speakerStatus=null;connectionLabel=null;renderedTab="";renderedRadioKey="";scrollPosition=0;mutedTarget="";roster=null;applications=null;
         handle?.invalidate();placePtt();updateBadge()
         if(animate){closingPanel=old;old.animate().alpha(0f).translationX(if(edge=="left")-dp(35).toFloat() else if(edge=="right")dp(35).toFloat() else 0f).translationY(if(edge=="top")-dp(35).toFloat() else if(edge=="bottom")dp(35).toFloat() else 0f).setDuration(150).withEndAction{runCatching{wm.removeViewImmediate(old)};if(closingPanel===old)closingPanel=null}.start()}else runCatching{wm.removeViewImmediate(old)}
     }
-    private fun select(name:String){if(name in listOf("chat","roster","applications")&&!staff)return;panelRevision++;chatLiveJob?.cancel();chatLiveJob=null;chatSocketActive=false;if(name!="radio")engine?.cancelTest();dockOnly=false;tab=name;error="";scrollPosition=0;mutedTarget="";positionPanel();render();scope.launch{loadData(waitForLock=true)}}
+    private fun select(name:String){if(name=="chat")return;if(name in listOf("roster","applications")&&!staff)return;panelRevision++;if(name!="radio")engine?.cancelTest();dockOnly=false;tab=name;error="";scrollPosition=0;mutedTarget="";positionPanel();render();scope.launch{loadData(waitForLock=true)}}
     private fun render(){
         val window=panel?:return
-        if(!staff&&tab in listOf("chat","roster","applications"))tab="radio"
-        val oldInput=messageInput
-        val hadFocus=oldInput?.hasFocus()==true
-        if(staff)chatDraft=oldInput?.text?.toString()?:chatDraft
-        val cursor=oldInput?.selectionStart?:chatDraft.length
-        val draft=if(staff)chatDraft else ""
+        if(tab=="chat"||(!staff&&tab in listOf("roster","applications")))tab="radio"
         val testing=engine?.testMode==true
         if(renderedTab==tab&&renderedTest==testing)scrollPosition=bodyScroll?.scrollY?:scrollPosition else scrollPosition=0
         renderedTab=tab;renderedTest=testing
-        window.removeAllViews();messageInput=null;chatMessagesView=null;chatSendButton=null
+        window.removeAllViews();
         val density=resources.displayMetrics.density
         val fontScale=resources.configuration.fontScale.coerceAtLeast(1f)
         val panelW=panelParams?.width?:dp(300)
@@ -564,7 +547,6 @@ internal class ScmDynamicOverlay:Service(){
         val tabs=mutableListOf("radio" to "Рация")
         if(staff){tabs.add("roster" to "Сборы");tabs.add("applications" to "Заявки")}
         tabs.add("identity" to "Авторизация")
-        if(staff)tabs.add("chat" to "Чат")
         run{
             val navRows=ScmOverlayGeometry.navigationRows(widthDp,heightDp,tabs.size,fontScale,dockOnly)
             val splitRows=navRows==2
@@ -602,14 +584,11 @@ internal class ScmDynamicOverlay:Service(){
             "identity"->renderIdentity(area)
             "roster"->if(staff)renderRoster(area)
             "applications"->if(staff)renderApplications(area)
-            "chat"->if(staff){renderChatMessages(area);val composer=column();renderChatComposer(composer,draft);if(!whole&&heightDp>=260*fontScale)root.addView(composer)else area.addView(composer)}
         }
         if(tab=="radio"&&pinRadio){
             val footer=column();renderRadioControls(footer);root.addView(footer,LinearLayout.LayoutParams(-1,-2))
         }
-        if(tab=="chat"&&staff&&chatLiveJob?.isActive!=true)startChatLive()
-        if(tab!="chat")sc.post{sc.scrollTo(0,scrollPosition)}
-        if(hadFocus&&tab=="chat")messageInput?.apply{requestFocus();setSelection(cursor.coerceIn(0,text.length))}
+        sc.post{sc.scrollTo(0,scrollPosition)}
     }
     private fun renderRadio(area:LinearLayout){
         val e=engine?:return
@@ -805,79 +784,9 @@ internal class ScmDynamicOverlay:Service(){
             area.addView(r,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(3)})
         }
     }
-    private fun renderChatMessages(area:LinearLayout){
-        chatMessagesView=column()
-        area.addView(chatMessagesView)
-        refreshChatMessages()
-    }
-    private fun refreshChatMessages(){
-        val area=chatMessagesView?:return
-        val sc=bodyScroll
-        val atBottom=sc==null||!sc.canScrollVertically(1)
-        val oldY=sc?.scrollY?:0
-        area.removeAllViews()
-        val title=row();title.addView(iconView(R.drawable.ic_scm_chat,20,gold));title.addView(label("SCM Чат",14f,gold));area.addView(title)
-        if(messages.isEmpty())area.addView(label("Нет сообщений",12f,dim))
-        for(m in messages.sortedBy{it.optLong("id")}){
-            val own=m.optLong("uid")==actor&&actor>0
-            val bubble=column().apply{background=shape(if(own)0xFF214C33.toInt() else 0xFF15251B.toInt(),9,0xFF354D3C.toInt());setPadding(dp(6),dp(4),dp(6),dp(4))}
-            bubble.addView(label(m.str("nickname"),11f,gold).apply{typeface=Typeface.DEFAULT_BOLD})
-            bubble.addView(label(m.str("body"),12f,textColor).apply{setTextIsSelectable(true)})
-            area.addView(bubble,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(4);if(own)leftMargin=dp(18)else rightMargin=dp(18)})
-        }
-        sc?.post{if(atBottom)sc.scrollTo(0,((sc.getChildAt(0)?.height?:0)-sc.height).coerceAtLeast(0))else sc.scrollTo(0,oldY)}
-    }
-    private fun renderChatComposer(area:LinearLayout,draft:String){
-        val compose=row().apply{background=shape(0xFF15291D.toInt(),9,0xFF41644A.toInt());setPadding(dp(4),dp(3),dp(4),dp(3))}
-        val input=EditText(this).apply{hint="Сообщение…";setTextColor(textColor);setHintTextColor(dim);textSize=13f;maxLines=3;setText(draft);background=null}
-        messageInput=input;compose.addView(input,LinearLayout.LayoutParams(0,-2,1f))
-        val send=iconView(R.drawable.ic_scm_send,40,emerald).apply{contentDescription="Отправить сообщение";isClickable=true;isEnabled=!sendingChat;setPadding(dp(8),dp(8),dp(8),dp(8));background=shape(0xFF164C30.toInt(),8,emerald)}
-        chatSendButton=send;compose.addView(send);area.addView(compose)
-        send.setOnClickListener{
-            val body=input.text.toString().trim();if(!staff||body.isBlank()||sendingChat)return@setOnClickListener
-            val submitted=input.text.toString()
-            if(pendingChatBody!=body||pendingChatKey.isBlank()){pendingChatBody=body;pendingChatKey=UUID.randomUUID().toString().replace("-","")}
-            val key=pendingChatKey
-            sendingChat=true;send.isEnabled=false
-            scope.launch{
-                try{
-                    goldAction(token,"chat","send",json("room" to "scm","body" to body,"client_key" to key))
-                    pendingChatBody="";pendingChatKey=""
-                    if(messageInput?.text?.toString()==submitted)messageInput?.setText("")
-                    if(chatDraft==submitted)chatDraft=""
-                    error=""
-                    loadData()
-                }
-                catch(e:CancellationException){throw e}
-                catch(e:Exception){error=goldError(e);if(expanded&&tab=="chat")render()}
-                finally{sendingChat=false;chatSendButton?.isEnabled=true}
-            }
-        }
-    }
-    private fun startChatLive(){
-        if(!expanded||!staff||tab!="chat")return
-        chatLiveJob=scope.launch{
-            var backoff=1500L
-            while(isActive&&expanded&&staff&&tab=="chat"){
-                val socket=runCatching{GoldChatLive(token)}.getOrNull()
-                if(socket!=null){
-                    try{
-                        for(signal in socket.changes){
-                            if(!expanded||!staff||tab!="chat")break
-                            backoff=1500L
-                            chatSocketActive=true
-                            loadData(waitForLock=true)
-                        }
-                    }finally{socket.close();chatSocketActive=false}
-                }
-                delay(backoff)
-                backoff=(backoff*2).coerceAtMost(15000L)
-            }
-        }
-    }
     private val loading=kotlinx.coroutines.sync.Mutex()
     private suspend fun loadData(waitForLock:Boolean=false){
-        if(!expanded||dockOnly||!staff||tab !in listOf("roster","applications","chat"))return
+        if(!expanded||dockOnly||!staff||tab !in listOf("roster","applications"))return
         val selected=tab;val selectedSlot=slot;val revision=panelRevision
         fun current()=ScmOverlayGeometry.acceptsRefresh(expanded,dockOnly,staff,tab,slot,panelRevision,selected,selectedSlot,revision)
         if(waitForLock)loading.lock()else if(!loading.tryLock())return
@@ -886,7 +795,6 @@ internal class ScmDynamicOverlay:Service(){
             when(selected){
                 "roster"->{val value=goldAction(token,"collections","shortlist",json("slot" to selectedSlot));if(current()&&(error.isNotBlank()||roster?.toString()!=value.toString())){error="";roster=value;render();if(expectedRound.isNotBlank()&&value.str("status")=="active"&&value.str("round")==expectedRound){GoldOverlayAuto.markOpened(this,actor,selectedSlot,expectedRound);expectedRound=""}}}
                 "applications"->{val value=goldAction(token,"receipts","applications").rows("tasks");if(current()&&(error.isNotBlank()||applications?.toString()!=value.toString())){error="";applications=value;render()}}
-                "chat"->{val value=goldAction(token,"chat","messages",json("room" to "scm","limit" to 30)).rows("messages");lastChatRefresh=android.os.SystemClock.elapsedRealtime();if(current()){if(error.isNotBlank()){error="";messages=value;render()}else if(messages.toString()!=value.toString()){messages=value;refreshChatMessages()}}}
             }
         }catch(e:CancellationException){throw e}catch(e:ApiError){if(e.status==401||e.status==403)restrict()else if(current()){val next=goldError(e);if(error!=next){error=next;render()}}}catch(e:Exception){if(current()){val next=goldError(e);if(error!=next){error=next;render()}}}finally{loading.unlock()}
     }
