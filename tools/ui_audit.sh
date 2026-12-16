@@ -31,7 +31,22 @@ case "$2" in
 esac
 mkdir -p ui-audit
 timeout 60s adb wait-for-device || exit 1
-if [ "$1" = wide ]; then timeout 30s adb shell wm size 1080x1200 || exit 1; timeout 30s adb shell wm density 160 || exit 1; fi
+case "$1" in
+  phone) ;;
+  wide) size=1080x1200; density=160 ;;
+  compact) size=720x1440; density=360 ;;
+  tall) size=1080x2520; density=480 ;;
+  landscape) size=1920x1080; density=320 ;;
+  tablet) size=1600x2560; density=320 ;;
+  tablet_landscape) size=2560x1600; density=320 ;;
+  large_text) size=1080x2400; density=480 ;;
+  *) echo "Unsupported screen: $1" >&2; exit 2 ;;
+esac
+if [ "$1" != phone ]; then
+  timeout 30s adb shell wm size "$size" || exit 1
+  timeout 30s adb shell wm density "$density" || exit 1
+fi
+if [ "$1" = large_text ]; then timeout 30s adb shell settings put system font_scale 1.5 || exit 1; fi
 timeout 20s adb logcat -c || true
 status=0
 timeout 90s adb install -r app/build/outputs/apk/debug/app-debug.apk || exit 1
