@@ -36,9 +36,12 @@ internal object ScmTrustedDeviceKey {
 
     /** Sign only a typed, server-issued challenge. Never sign arbitrary server text. */
     fun sign(uid: Long, generation: String, purpose: String, requestId: String, nonce: String): String {
-        val payload = scmDeviceChallengePayload(uid, generation, purpose, requestId, nonce, fingerprint())
+        val pair = keyPair()
+        val signerFingerprint = MessageDigest.getInstance("SHA-256").digest(pair.public.encoded)
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+        val payload = scmDeviceChallengePayload(uid, generation, purpose, requestId, nonce, signerFingerprint)
         return Base64.encodeToString(Signature.getInstance("SHA256withECDSA").run {
-            initSign(keyPair().private)
+            initSign(pair.private)
             update(payload)
             sign()
         }, FLAGS)
