@@ -61,6 +61,7 @@ internal class ScmPttEngine(
     private var generation=0
     private val captureEpoch=AtomicInteger()
     private val recording=AtomicBoolean(false)
+    var transmitting=false;private set
     private var frames:Channel<ByteArray>?=null
     private fun send(type:String,vararg fields:Pair<String,Any?>)=socket?.send(json("type" to type,*fields).toString())==true
     fun volume(value:Int){output=value.coerceIn(0,100)/100f}
@@ -190,7 +191,7 @@ internal class ScmPttEngine(
                 while(isActive&&captureEpoch.get()==epoch&&recording.get()){
                     val n=recorder.read(b,0,b.size)
                     if(n<0)break
-                    if(n>0&&captureEpoch.get()==epoch&&recording.get()){measureLevel(b,n);if(ws.queueSize()<32000&&!ws.send(b.toByteString(0,n)))break}
+                    if(n>0&&captureEpoch.get()==epoch&&recording.get()){measureLevel(b,n);if(ws.queueSize()<32000){if(!ws.send(b.toByteString(0,n)))break;if(!transmitting)scope.launch{if(captureEpoch.get()==epoch&&recording.get()&&!transmitting){transmitting=true;changed()}}}}
                 }
             }catch(e:CancellationException){throw e}catch(e:Exception){android.util.Log.w("SCMRadio","PTT capture failed",e);scope.launch{if(captureEpoch.get()==epoch){status="Микрофон: "+(e.message?.take(80)?:"ошибка записи");changed()}}}finally{
                 runCatching{rec?.stop()};runCatching{suppress?.release()};runCatching{rec?.release()};ScmMicLease.release(lease)
@@ -198,7 +199,7 @@ internal class ScmPttEngine(
             }
         }
     }
-    private fun stopCapture(){captureEpoch.incrementAndGet();recording.set(false);capture?.let{it.cancel();captureCleanup=it};capture=null}
+    private fun stopCapture(){transmitting=false;captureEpoch.incrementAndGet();recording.set(false);capture?.let{it.cancel();captureCleanup=it};capture=null}
     fun toggleTest(){
         if(testMode){cancelTest();return}
         up()
