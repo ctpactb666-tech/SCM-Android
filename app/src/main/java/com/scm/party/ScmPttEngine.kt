@@ -162,6 +162,7 @@ internal class ScmPttEngine(
         if(testJob?.isActive==true)return
         if(held||!connected||!mic||speakerId.isNotBlank()&&speakerId!=ownId)return
         if(ContextCompat.checkSelfPermission(context,Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)return
+        if(ScmMicLease.busy()){status="Микрофон занят голосовым сообщением";changed();return}
         held=true;if(!send("ptt_start"))held=false
     }
     fun up(){if(testMode){testHeld=false;return};val wasHeld=held;held=false;stopCapture();if(wasHeld||speakerId==ownId&&ownId.isNotBlank())send("ptt_stop")}
