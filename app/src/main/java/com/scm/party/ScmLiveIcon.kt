@@ -43,12 +43,8 @@ class ScmLiveIcon : AppWidgetProvider() {
                 if (current.isNotEmpty()) ScmLiveIcon().render(app, manager, current)
             }, 750L)
         }
-        private fun bindBadge(context: Context, views: RemoteViews) {
-            val count = context.getSystemService(NotificationManager::class.java).activeNotifications.count {
-                it.notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY == 0
-            }
-            views.setTextViewText(R.id.live_icon_badge, if (count > 99) "99+" else count.toString())
-            views.setViewVisibility(R.id.live_icon_badge, if (count > 0) View.VISIBLE else View.GONE)
+        private fun bindBadge(views: RemoteViews) {
+            views.setViewVisibility(R.id.live_icon_badge, View.GONE)
         }
     }
     private fun setLauncherVisible(context: Context, visible: Boolean) {
@@ -95,7 +91,7 @@ class ScmLiveIcon : AppWidgetProvider() {
             views.setTextViewText(R.id.live_icon_caption, scmLiveIconCaption(widthDp, context.resources.configuration.fontScale))
             views.setOnClickPendingIntent(R.id.live_icon_root, click)
             views.setOnClickPendingIntent(R.id.live_icon_flipper, click)
-            bindBadge(context, views)
+            bindBadge(views)
             manager.updateAppWidget(id, views)
         }
     }
