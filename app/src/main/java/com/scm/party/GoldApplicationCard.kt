@@ -119,7 +119,14 @@ import org.json.JSONObject
                         }
                     }
                 }
-                if(small){
+                if(pending){
+                    info()
+                    GoldReceiptThumbnail(row,token,thumbnailCache,canOpen,open,cardWidth,mediaCache,large=true)
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        ReceiptAction("Принять",R.drawable.ic_scm_check,Color(0xFF176B36),Modifier.weight(1f).heightIn(min=56.dp),enabled){decision(true)}
+                        ReceiptAction("Отклонить",R.drawable.ic_scm_close,Color(0xFFA42B27),Modifier.weight(1f).heightIn(min=56.dp),enabled){decision(false)}
+                    }
+                }else if(small){
                     GoldReceiptThumbnail(row,token,thumbnailCache,canOpen,open,thumbWidth,mediaCache)
                     info()
                     actions()
