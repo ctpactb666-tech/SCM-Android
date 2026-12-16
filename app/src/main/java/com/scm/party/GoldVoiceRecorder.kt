@@ -23,9 +23,10 @@ internal class GoldVoiceRecorder(private val context: Context) : AutoCloseable {
     @Suppress("DEPRECATION")
     fun start(onLimit: () -> Unit) {
         close()
-        val target = File.createTempFile("scm_voice_", ".m4a", context.cacheDir)
-        file = target
+        check(ScmMicLease.acquire(this)) {"Микрофон занят рацией"}
         try {
+            val target = File.createTempFile("scm_voice_", ".m4a", context.cacheDir)
+            file = target
             val r = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(context) else MediaRecorder()
             recorder = r
             r.setAudioSource(MediaRecorder.AudioSource.MIC)
@@ -76,5 +77,6 @@ internal class GoldVoiceRecorder(private val context: Context) : AutoCloseable {
         started = 0L
         pausedAt = 0L
         pausedTotal = 0L
+        ScmMicLease.release(this)
     }
 }
