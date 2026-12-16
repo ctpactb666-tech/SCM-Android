@@ -2,11 +2,10 @@ package com.scm.party
 
 import android.content.Context
 import android.media.MediaPlayer
-import java.io.File
+import android.media.MediaDataSource
 
 internal class GoldVoicePlayer(private val context: Context) : AutoCloseable {
     private var player: MediaPlayer? = null
-    private var file: File? = null
     private var prepared = false
     var speed = 1f
         private set
@@ -25,12 +24,19 @@ internal class GoldVoicePlayer(private val context: Context) : AutoCloseable {
         close()
         require(audio.isNotEmpty() && audio.size <= GoldVoiceApi.MAX_BYTES)
         try {
-            val target = File.createTempFile("scm_play_", ".m4a", context.cacheDir)
-            file = target
-            target.writeBytes(audio)
             val p = MediaPlayer()
             player = p
-            p.setDataSource(target.absolutePath)
+            p.setDataSource(object : MediaDataSource() {
+                override fun getSize(): Long = audio.size.toLong()
+                override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
+                    if (size == 0) return 0
+                    if (position < 0 || position >= audio.size.toLong()) return -1
+                    val count = minOf(size, audio.size - position.toInt())
+                    audio.copyInto(buffer, offset, position.toInt(), position.toInt() + count)
+                    return count
+                }
+                override fun close() = Unit
+            })
             p.setOnPreparedListener { if (player === it) { try { prepared=true; it.start(); changeSpeed(speed) } catch(e: Exception) { close(); onError() } } }
             p.setOnCompletionListener { if (player === it) { close(); onEnd() } }
             p.setOnErrorListener { source, _, _ ->
@@ -49,7 +55,5 @@ internal class GoldVoicePlayer(private val context: Context) : AutoCloseable {
         player = null
         prepared = false
         if (p != null) runCatching { p.release() }
-        file?.delete()
-        file = null
     }
 }
