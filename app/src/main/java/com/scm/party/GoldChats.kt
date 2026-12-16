@@ -95,7 +95,10 @@ import org.json.JSONArray
         playingVoice=mid
         voiceLoadJob=scope.launch{
             try{
-                val audio=GoldVoiceApi.receive(token,id,mid)
+                val audio=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.read(ctx,uid,id,mid)}
+                    ?:GoldVoiceApi.receive(token,id,mid).also{bytes->
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){runCatching{GoldVoiceStore.write(ctx,uid,id,mid,bytes)}}
+                    }
                 if(playingVoice==mid)voicePlayer.play(audio,{playingVoice=0},{playingVoice=0;error="Не удалось воспроизвести запись"})
             }catch(e:CancellationException){throw e}
             catch(e:Exception){if(playingVoice==mid){playingVoice=0;error=goldError(e)}}
@@ -213,6 +216,7 @@ import org.json.JSONArray
                 val changes=delta.rows("messages")
                 val gone=delta.optJSONArray("deleted")
                 val deleted=(0 until (gone?.length()?:0)).map{gone!!.optLong(it)}
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.remove(ctx,uid,id,deleted+changes.filter{it.optBoolean("deleted")}.map{it.optLong("id")})}
                 val rev=delta.optLong("revision");val ep=delta.optLong("epoch");val pin=delta.optLong("pinned")
                 if(changes.isNotEmpty()||deleted.isNotEmpty()||rev!=revision||ep!=cacheEpoch||pin!=pinned){
                     cacheReady=persistCache(changes,deleted,rev,ep,pin)
@@ -332,9 +336,11 @@ import org.json.JSONArray
             goldAction(token,"chat",a,p);selected=null
             if(a=="delete_many"||a=="delete"){
                 val ids=if(a=="delete")setOf(p.optLong("id")) else (0 until (p.optJSONArray("ids")?.length()?:0)).map{p.optJSONArray("ids")!!.optLong(it)}.toSet()
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.remove(ctx,uid,id,ids)}
                 messages=messages.filter{it.optLong("id") !in ids}
                 selection=emptySet()
             }
+            if(a in listOf("clear","delete_room"))kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.clearRoom(ctx,uid,id)}
             if(a in listOf("archive","delete_room")){back();changed();return}
             if(a=="edit"){input="";reply=null;edit=null}
             if(!cacheReady)revision=-1
@@ -537,6 +543,7 @@ import org.json.JSONArray
             try{
                 val result=GoldVoiceApi.send(token,id,draft.audio,draft.durationMs,voiceKey,voiceReply)
                 require(result.optLong("id")>0)
+                if(!result.optBoolean("cleared"))kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){runCatching{GoldVoiceStore.write(ctx,uid,id,result.optLong("id"),draft.audio)}}
                 voiceDraft=null;voiceKey="";reply=null
                 reload()
             }catch(e:CancellationException){throw e}
