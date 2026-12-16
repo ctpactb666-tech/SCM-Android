@@ -35,7 +35,7 @@ internal object ScmNotifications {
     private const val PREFS = "scm_notifications"
     private const val UNIQUE_SYNC = "scm-notification-sync"
     private const val PERIODIC = "scm-notification-periodic"
-    private val offsets = listOf(30,5)
+    private val offsets = listOf(30,10)
     internal val workerLock = Any()
     fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     fun selected(ctx: Context) = offsets.filter { prefs(ctx).getBoolean("minutes_$it", true) }
