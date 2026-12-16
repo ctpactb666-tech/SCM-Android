@@ -51,9 +51,11 @@ import org.json.JSONObject
     var dragging by remember{mutableStateOf(false)}
     var crossed by remember{mutableStateOf(false)}
     val shift by animateFloatAsState(drag,tween(if(dragging)0 else 140),label="chatReplySwipe")
+    val menuLabel=scmTr("Действия с сообщением")
+    val replyLabel=scmTr("Ответить")
     val gestures=if(enabled)Modifier.semantics {
-        onLongClick(label="Действия с сообщением"){menu();true}
-        customActions=listOf(CustomAccessibilityAction("Ответить"){respond();true})
+        onLongClick(label=menuLabel){menu();true}
+        customActions=listOf(CustomAccessibilityAction(replyLabel){respond();true})
     }.pointerInput(threshold,maxDrag){
         detectHorizontalDragGestures(
             onDragStart={dragging=true;drag=0f;crossed=false},
@@ -126,7 +128,7 @@ import org.json.JSONObject
 
 @Composable internal fun chatBubbleFill(own:Boolean):Brush {
     val style=LocalScmStyle.current
-    return Brush.verticalGradient(if(style!=ScmStyle.EMERALD)listOf(if(own)style.own else style.panel,if(own)style.own else style.panel) else if(own)listOf(Color(0xC9215436),Color(0xC010321F)) else listOf(Color(0xCE173A25),Color(0xBD091C11)))
+    return Brush.verticalGradient(if(style!=ScmStyle.EMERALD)listOf(if(own)style.own else style.panel,if(own)style.own else style.panel) else if(own)listOf(Color(0xFF184B36),Color(0xFF174735)) else listOf(Color(0xFF1C2D25),Color(0xFF192923)))
 }
 
 @Composable internal fun GoldMessageHeader(own:Boolean,name:String,role:String,online:Boolean,textSize:Float){
@@ -154,8 +156,8 @@ import org.json.JSONObject
                 }})
             IconButton(modifier=Modifier.size(48.dp),enabled=canSend&&input.isNotBlank(),onClick=onSend,
                 colors=IconButtonDefaults.iconButtonColors(contentColor=MaterialTheme.colorScheme.secondary,disabledContentColor=MaterialTheme.colorScheme.secondary.copy(alpha=.35f))){
-                Box(Modifier.size(34.dp).background(Color(0x604B5730),RoundedCornerShape(50)),contentAlignment=Alignment.Center){
-                    Icon(painterResource(R.drawable.ic_scm_send),"Отправить",Modifier.size(20.dp))
+                Box(Modifier.size(34.dp).background(if(canSend&&input.isNotBlank())GoldMid else GoldMid.copy(alpha=.22f),RoundedCornerShape(50)),contentAlignment=Alignment.Center){
+                    Icon(painterResource(R.drawable.ic_scm_send),scmTr("Отправить"),Modifier.size(20.dp),tint=if(canSend&&input.isNotBlank())Color(0xFF10251A) else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
