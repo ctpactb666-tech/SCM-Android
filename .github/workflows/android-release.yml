@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_test_release:
-        description: 'Publish signed Android 218 as a GitHub pre-release (not mass rollout)'
+        description: 'Publish signed Android 219 as a GitHub pre-release (not mass rollout)'
         type: boolean
         default: false
   workflow_call:
@@ -91,14 +91,14 @@ jobs:
           name: SCM-Party-Android-signed-release
           path: dist/
           if-no-files-found: error
-      - name: Publish verified 218 test release
+      - name: Publish verified 219 test release
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_test_release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          grep -Eq 'versionCode = 218$' app/build.gradle.kts
+          grep -Eq 'versionCode = 219$' app/build.gradle.kts
           apk="$(find dist -maxdepth 1 -name '*.apk' -print -quit)"
           test -n "$apk"
           cp "$apk" "$RUNNER_TEMP/SCM-Party-Android.apk"
-          gh release create android-v218 "$RUNNER_TEMP/SCM-Party-Android.apk" --target "$GITHUB_SHA" --prerelease --title "SCM Party 218" --notes "Тестовое обновление: детализация рейтинга и настройки Emerald Noir. Массовый выпуск отдельно подтверждает владелец."
+          gh release create android-v219 "$RUNNER_TEMP/SCM-Party-Android.apk" --target "$GITHUB_SHA" --prerelease --title "SCM Party 219" --notes "Тестовое обновление: крупные чеки, адаптация Fold, кеширование документов, уведомления и стабильность чатов. Массовый выпуск отдельно подтверждает владелец."
