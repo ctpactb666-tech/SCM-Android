@@ -38,7 +38,7 @@ internal object GoldOverlayAuto {
         if(!ScmNotifications.allowed(ctx))return
         ScmNotifications.channels(ctx)
         val pi=PendingIntent.getForegroundService(ctx,8500+slot,openIntent(ctx,actor,slot,round),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val n=NotificationCompat.Builder(ctx,ScmNotifications.CHANNEL).setSmallIcon(R.drawable.ic_scm_notification).setContentTitle("SCM Party · "+ScmTranslation.text(ctx,"Сбор №")+slot).setContentText(ScmTranslation.text(ctx,"До сбора не более 10 минут")).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setAutoCancel(true).setTimeoutAfter((start-System.currentTimeMillis()).coerceAtLeast(1L)).setContentIntent(pi).addAction(R.drawable.ic_scm_overlay_launch,ScmTranslation.text(ctx,"Открыть игровой список"),pi).build()
+        val n=NotificationCompat.Builder(ctx,ScmNotifications.CHANNEL).setSmallIcon(R.drawable.ic_scm_notification).setContentTitle("SCM Party · "+ScmTranslation.text(ctx,"Сбор №")+slot).setContentText(ScmTranslation.text(ctx,"До сбора не более 5 минут")).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setAutoCancel(true).setTimeoutAfter((start-System.currentTimeMillis()).coerceAtLeast(1L)).setContentIntent(pi).addAction(R.drawable.ic_scm_overlay_launch,ScmTranslation.text(ctx,"Открыть игровой список"),pi).build()
         if(android.os.Build.VERSION.SDK_INT>=33&&ContextCompat.checkSelfPermission(ctx,android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return
         try{NotificationManagerCompat.from(ctx).notify("overlay:$round",8500+slot,n)}
         catch(_:SecurityException){/* Permission may be revoked between check and delivery. */}
@@ -54,8 +54,8 @@ internal object GoldOverlayAuto {
         edit.apply()
         pending.entries.removeAll{now-it.value>600000L}
         for(row in schedule!!.rows("events").sortedBy{it.optLong("start_ms")}){
-            val slot=row.optInt("slot");val round=row.str("round");val due=row.optLong("due_ms");val start=row.optLong("start_ms")
-            if(slot !in 1..2||round.isBlank()||round.length>128||start<=now||start-due!=600000L||(onlySlot!=0&&slot!=onlySlot))continue
+            val slot=row.optInt("slot");val round=row.str("round");val serverDue=row.optLong("due_ms");val start=row.optLong("start_ms");val due=start-300000L
+            if(slot !in 1..2||round.isBlank()||round.length>128||start<=now||serverDue<=0L||serverDue>=start||(onlySlot!=0&&slot!=onlySlot))continue
             val k=key(actor,slot,round)
             if(p.contains(k))continue
             if(due>now){
