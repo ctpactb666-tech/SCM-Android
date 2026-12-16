@@ -32,7 +32,6 @@ import org.json.JSONObject
                 }
             }
         }
-        Text(scmTr("Дневной и вечерний"),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
         val rounds=rows.filter{it.optInt("slot") in 1..2}.sortedBy{it.optInt("slot")}
         if(rounds.isEmpty())ScmBanner("Данные сборов пока недоступны")
         BoxWithConstraints(Modifier.fillMaxWidth()){
@@ -83,15 +82,15 @@ internal fun diamondMinimumLabel(row:JSONObject):String{
         BoxWithConstraints(Modifier.fillMaxWidth().padding(if(compact)9.dp else 11.dp)){
             val scale=LocalDensity.current.fontScale
             val availableWidth=maxWidth
-            val thumbnail=availableWidth>=244.dp&&scale<=1.35f
-            val inline=compact&&availableWidth>=310.dp&&scale<=1.10f
+            val thumbnail=false
+            val inline=false
             val combineMeta=thumbnail&&availableWidth>=302.dp&&scale<=1.1f&&active&&!diamondsOnly
             Column(verticalArrangement=Arrangement.spacedBy(if(compact)6.dp else 9.dp)){
-                if(!thumbnail)ScmRoundArtwork(slot,Modifier.fillMaxWidth().height(104.dp),showLabel=false,token=token)
+                ScmRoundArtwork(slot,Modifier.fillMaxWidth().aspectRatio(if(active)1.9f else 2.8f),showLabel=false,token=token)
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
                     if(thumbnail)ScmRoundArtwork(slot,Modifier.width(if(compact)66.dp else 80.dp).height(if(compact)73.dp else 88.dp),showLabel=false,token=token)
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                        Text(scmTr("Сбор №")+"$slot · ${if(slot==1)"Дневной" else "Вечерний"}",color=MaterialTheme.colorScheme.secondary,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleSmall)
+                        Text(scmTr("Сбор №")+"$slot · ${if(slot==1)"Дневной" else "Вечерний"}",color=MaterialTheme.colorScheme.secondary,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleLarge)
                         ScmRoundStatus(active,full)
                         if(active){
                             Text(if(count=="—")"Занятые места: —" else "Занято мест: $count",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -123,7 +122,7 @@ internal fun diamondMinimumLabel(row:JSONObject):String{
                                 Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
                                     ScmGlyph(icon,Modifier.size(if(compact)19.dp else 24.dp))
                                     Text(scmTr(label),style=MaterialTheme.typography.labelSmall,textAlign=TextAlign.Center)
-                                    Text(cap.optJSONObject(key)?.takeIf{it.has("free")&&!it.isNull("free")}?.optInt("free")?.toString()?:"—",color=MaterialTheme.colorScheme.secondary,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
+                                    Text(cap.optJSONObject(key)?.takeIf{it.has("free")&&!it.isNull("free")}?.optInt("free")?.toString()?:"—",color=MaterialTheme.colorScheme.secondary,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.headlineMedium)
                                 }
                             }
                         }
