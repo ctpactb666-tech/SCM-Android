@@ -12,6 +12,13 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 internal object GoldVoiceStore {
+    private var startupCleaned=false
+    @Synchronized fun cleanInterruptedFiles(ctx:Context){
+        if(startupCleaned)return
+        startupCleaned=true
+        ctx.cacheDir.listFiles()?.filter{it.isFile&&it.extension=="m4a"&&(it.name.startsWith("scm_voice_")||it.name.startsWith("scm_play_"))}?.forEach{it.delete()}
+        root(ctx).walkTopDown().filter{it.isFile&&it.extension=="tmp"&&it.name.startsWith("voice_")}.forEach{it.delete()}
+    }
     private const val ALIAS = "scm_voice_store_v1"
     private fun root(ctx: Context) = File(ctx.noBackupFilesDir,"voice_v1")
     private fun hash(value: String) = MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it.toInt() and 255) }
