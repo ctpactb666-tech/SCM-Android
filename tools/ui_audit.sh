@@ -34,6 +34,12 @@ timeout 60s adb wait-for-device || exit 1
 case "$1" in
   phone) ;;
   wide) size=1080x1200; density=160 ;;
+  fold_cover_narrow) size=720x1800; density=400 ;;
+  fold_cover_standard) size=1080x2376; density=440 ;;
+  fold_inner_square) size=2160x2160; density=440 ;;
+  fold_inner_landscape) size=2400x2000; density=400 ;;
+  trifold) size=3184x2232; density=400 ;;
+  flip_half) size=1080x1200; density=480 ;;
   compact) size=720x1440; density=360 ;;
   tall) size=1080x2520; density=480 ;;
   landscape) size=1920x1080; density=320 ;;
