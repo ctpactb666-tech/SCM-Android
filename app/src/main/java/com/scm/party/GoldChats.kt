@@ -27,6 +27,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -381,7 +383,8 @@ import org.json.JSONArray
     if(pinned>0)Text(scmTr("Закреплено: сообщение №")+"$pinned",color=MaterialTheme.colorScheme.secondary)
     if(next>0)TextButton(onClick={before=next}){Text(scmTr("Предыдущие сообщения"))}
     if(!messagesLoaded&&displayMessages.isEmpty()&&connectionError.isBlank())LinearProgressIndicator(Modifier.fillMaxWidth())
-    LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=list,verticalArrangement=Arrangement.spacedBy(4.dp),contentPadding=PaddingValues(vertical=4.dp)){
+    Box(Modifier.weight(1f).fillMaxWidth()){
+    LazyColumn(Modifier.fillMaxSize(),state=list,verticalArrangement=Arrangement.spacedBy(4.dp),contentPadding=PaddingValues(vertical=4.dp)){
         if(messagesLoaded&&displayMessages.isEmpty())item(key="empty-chat"){Column(Modifier.fillMaxWidth().padding(vertical=24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){Icon(painterResource(R.drawable.ic_scm_chat),null,Modifier.size(36.dp),tint=GoldMid);Text(if(query.isNotBlank())scmTr("Ничего не найдено") else scmTr("Пока нет сообщений"),style=MaterialTheme.typography.titleSmall);Text(if(query.isNotBlank())scmTr("Попробуйте другой запрос") else scmTr("Напишите первое сообщение"),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}
         items(displayMessages,key={it.optLong("id")}){m->
             val own=uid>0&&m.optLong("uid")==uid
@@ -411,6 +414,22 @@ import org.json.JSONArray
                         }
                     }
                 }
+                }
+            }
+        }
+    }
+    }
+    if(query.isBlank()&&before==0L&&displayMessages.isNotEmpty()&&list.canScrollForward){
+        Surface(onClick={scope.launch{list.scrollToItem(displayMessages.lastIndex)}},
+            modifier=Modifier.align(Alignment.BottomEnd).padding(end=10.dp,bottom=8.dp).size(44.dp),
+            shape=androidx.compose.foundation.shape.CircleShape,color=Color(0xFF12372B),
+            contentColor=GoldLight,border=androidx.compose.foundation.BorderStroke(1.dp,GoldLight.copy(alpha=.8f)),shadowElevation=4.dp){
+            Box(contentAlignment=Alignment.Center){
+                androidx.compose.foundation.Canvas(Modifier.size(18.dp).then(Modifier.semantics{contentDescription="К последнему сообщению"})){
+                    val w=size.width;val h=size.height;val stroke=2.dp.toPx()
+                    drawLine(GoldLight,androidx.compose.ui.geometry.Offset(w*.5f,h*.12f),androidx.compose.ui.geometry.Offset(w*.5f,h*.84f),strokeWidth=stroke,cap=androidx.compose.ui.graphics.StrokeCap.Round)
+                    drawLine(GoldLight,androidx.compose.ui.geometry.Offset(w*.18f,h*.52f),androidx.compose.ui.geometry.Offset(w*.5f,h*.84f),strokeWidth=stroke,cap=androidx.compose.ui.graphics.StrokeCap.Round)
+                    drawLine(GoldLight,androidx.compose.ui.geometry.Offset(w*.82f,h*.52f),androidx.compose.ui.geometry.Offset(w*.5f,h*.84f),strokeWidth=stroke,cap=androidx.compose.ui.graphics.StrokeCap.Round)
                 }
             }
         }
