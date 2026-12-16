@@ -457,11 +457,11 @@ internal fun ownPaymentState(row:JSONObject):String{
     GoldPersonalCollections(token,rounds,slot,false,onOpen)
 }
 
-@Composable internal fun GoldNoticeSettings(token:String,staff:Boolean=false,openNotice:(GoldNoticeRoute)->Unit={},openTask:(StaffNoticeTarget)->Unit={}){
+@Composable internal fun GoldNoticeSettings(token:String,staff:Boolean=false,openNotice:(GoldNoticeRoute)->Unit={},settingsOnly:Boolean=false,openTask:(StaffNoticeTarget)->Unit={}){
     var data by remember(token){mutableStateOf<JSONObject?>(null)}
     var error by remember(token){mutableStateOf("")}
     var busy by remember(token){mutableStateOf(false)}
-    var tab by androidx.compose.runtime.saveable.rememberSaveable{mutableIntStateOf(0)}
+    val tab=if(settingsOnly)1 else 0
     val scope=rememberCoroutineScope();val ctx=LocalContext.current
     var noticeGeneration by remember(token){mutableLongStateOf(0L)}
     val noticeChanges=LocalScmCollectionChanges.current
@@ -474,7 +474,6 @@ internal fun ownPaymentState(row:JSONObject):String{
     val rows=data?.rows("notifications").orEmpty().filter{goldNoticeVisible(it,BuildConfig.VERSION_CODE.toLong(),staff,System.currentTimeMillis()/1000)}
     val unread=rows.count{!it.optBoolean("read")||it.str("kind")=="staff_receipt"}
     ScmSection("Уведомления")
-    ScmTabStrip(listOf("Входящие","Настройки"),tab){tab=it}
     if(error.isNotBlank())ScmBanner(error,true)
     if(busy||(data==null&&error.isBlank()))LinearProgressIndicator(Modifier.fillMaxWidth())
     if(tab==0){
@@ -483,6 +482,7 @@ internal fun ownPaymentState(row:JSONObject):String{
             Column(Modifier.weight(1f)){Text(scmTr("Центр уведомлений"),color=GoldLight,style=MaterialTheme.typography.titleMedium);Text(scmTr("Непрочитанных: ")+"$unread",style=MaterialTheme.typography.bodySmall)}
             IconButton(enabled=!busy,onClick={scope.launch{task{load()}}}){Icon(painterResource(R.drawable.ic_scm_refresh),"Обновить уведомления",tint=GoldLight)}
         }}
+        if(rows.any{!it.optBoolean("read")&&it.str("kind")!="staff_receipt"})ScmOutline({scope.launch{task{rows.filter{!it.optBoolean("read")&&it.str("kind")!="staff_receipt"}.forEach{GoldPush.acknowledge(ctx,token,it.str("id"))};load()}}},Modifier.fillMaxWidth()){Text("Прочитать все")}
         val pending=rows.filter{staff&&it.str("kind")=="staff_receipt"}
         val rest=rows.filterNot{staff&&it.str("kind")=="staff_receipt"}
         if(pending.isNotEmpty()){
@@ -497,7 +497,7 @@ internal fun ownPaymentState(row:JSONObject):String{
     }else{
         ScmSection("Доставка уведомлений")
         ScmBanner(GoldPush.deliveryStatus(ctx,serverPush))
-        listOf("chat" to "Новые сообщения","support" to "Поддержка","receipts" to "Статусы чеков","collection_opened" to "Открытие сборов","reminder_30" to "За 30 минут","reminder_15" to "За 15 минут","reminder_10" to "За 10 и 5 минут","updates" to "Новые версии","sound" to "Звук","lockscreen_preview" to "Текст на заблокированном экране").forEach{(k,label)->
+        listOf("chat" to "Новые сообщения","support" to "Поддержка","receipts" to "Статусы чеков","collection_opened" to "Открытие сборов","reminder_30" to "За 30 минут","reminder_10" to "За 10 минут","updates" to "Новые версии","sound" to "Звук","lockscreen_preview" to "Текст на заблокированном экране").forEach{(k,label)->
             if(settings!=null)ScmSettingSwitch(label,"",settings.optBoolean(k)){v->scope.launch{task{goldAction(token,"chat","notification_settings_set",json(k to v));load()}}}
         }
         ScmSection("Звуки и вибрация","Отдельно для каждого типа")
