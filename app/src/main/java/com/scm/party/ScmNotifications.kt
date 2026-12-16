@@ -46,7 +46,7 @@ internal object ScmNotifications {
     }
     fun channels(ctx: Context) {
         val audio = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT).build()
-        val channel = NotificationChannel(CHANNEL, ScmTranslation.text(ctx,"Напоминания SCM Party"), NotificationManager.IMPORTANCE_HIGH).apply {
+        val channel = NotificationChannel(CHANNEL, ScmTranslation.text(ctx,"Напоминания SCM Party"), NotificationManager.IMPORTANCE_HIGH).apply { setShowBadge(false);
             description = "Звуковые напоминания о подтверждённых сборах"
             enableVibration(true)
             setSound(Uri.parse("android.resource://${ctx.packageName}/${R.raw.scm_reminder}"), audio)
@@ -162,7 +162,7 @@ class ScmNotificationWorker(context: Context, params: WorkerParameters): Worker(
     override fun getForegroundInfo(): ForegroundInfo {
         val ctx=applicationContext
         val id="scm_background_sync_v1"
-        ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(id,ScmTranslation.text(ctx,"Фоновая синхронизация SCM"),NotificationManager.IMPORTANCE_LOW))
+        ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(id,ScmTranslation.text(ctx,"Фоновая синхронизация SCM"),NotificationManager.IMPORTANCE_LOW).apply{setShowBadge(false)})
         val notification=NotificationCompat.Builder(ctx,id).setSmallIcon(R.drawable.ic_scm_notification)
             .setContentTitle("SCM Party").setContentText(ScmTranslation.text(ctx,"Проверяем время сборов")).setSilent(true).setOngoing(true).build()
         return ForegroundInfo(901,notification)
