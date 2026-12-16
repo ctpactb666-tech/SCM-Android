@@ -9,6 +9,11 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import androidx.compose.animation.core.*
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -281,17 +286,19 @@ private suspend fun downloadReleaseFile(ctx:Context,token:String,r:Release,progr
         if(foreground&&waitingPermission&&ScmUpdates.permission(ctx)){waitingPermission=false;start()}
     }
     ScmDialog(onDismissRequest={if(!running)onLater()},title={
-        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-            ScmGoldMedallion(R.drawable.ic_scm_crown,diameter=44)
-            Column(Modifier.weight(1f)){Text("SCM Party",color=MaterialTheme.colorScheme.secondary,style=MaterialTheme.typography.titleLarge);Text("Новое обновление",style=MaterialTheme.typography.titleSmall)}
+        val pulse=rememberInfiniteTransition(label="release-logo")
+        val glow by pulse.animateFloat(initialValue=.94f,targetValue=1.04f,animationSpec=infiniteRepeatable(tween(1800),RepeatMode.Reverse),label="logo-pulse")
+        Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Image(painterResource(R.drawable.scm_logo),contentDescription="SCM Party",modifier=Modifier.size(100.dp).graphicsLayer{scaleX=glow;scaleY=glow})
+            Text("Официальное обновление",color=GoldMid,style=MaterialTheme.typography.titleLarge,textAlign=TextAlign.Center)
+            Text("Версия "+release.name.removePrefix("SCM Android ").removePrefix("android-v"),style=MaterialTheme.typography.headlineSmall)
         }
     },text={
         Column(Modifier.fillMaxWidth().heightIn(max=340.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            Text("Пожалуйста, обновите приложение",style=MaterialTheme.typography.titleMedium)
-            Text("Версия ${release.name} · ${"%.1f".format(java.util.Locale.US,release.size/1048576.0)} МБ",style=MaterialTheme.typography.bodySmall)
             HorizontalDivider()
-            GoldReleaseNotes(release.notes,role)
-            if(progress>=0){LinearProgressIndicator(progress={progress/100f},modifier=Modifier.fillMaxWidth());Text("Загрузка и проверка: $progress%")}
+            Text("Что нового",color=GoldMid,style=MaterialTheme.typography.titleMedium)
+            if(release.notes.startsWith("Verified candidate."))Text("Улучшения стабильности и интерфейса SCM Party.") else GoldReleaseNotes(release.notes,role)
+            if(progress>=0){Text(if(progress==100)"Проверка обновления" else "Загрузка обновления: $progress%",color=GoldMid,style=MaterialTheme.typography.titleMedium);LinearProgressIndicator(progress={progress/100f},modifier=Modifier.fillMaxWidth().height(8.dp),color=GoldMid);Text("%.1f / %.1f МБ".format(java.util.Locale.US,release.size/1048576.0*progress/100,release.size/1048576.0),style=MaterialTheme.typography.bodySmall)}
             if(message.isNotBlank())Text(message,color=if(failed)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
             Text("Авторизация и данные сохраняются. Android может попросить подтвердить установку.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
