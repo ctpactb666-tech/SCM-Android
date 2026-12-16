@@ -152,6 +152,20 @@ import org.json.JSONArray
     var retryConnection by remember(id,uid){mutableIntStateOf(0)}
     var deltaRetryAt by remember(id,uid){mutableLongStateOf(0L)}
     suspend fun readChat(action:String,p:JSONObject)=goldHttp("/chat/$action",token,p,connectMs=7000,readMs=12000).json()
+    var voiceReconciledAt by remember(id,uid){mutableLongStateOf(-60000L)}
+    suspend fun reconcileVoice(){
+        val now=android.os.SystemClock.elapsedRealtime()
+        if(now-voiceReconciledAt<60000L)return
+        voiceReconciledAt=now
+        try{
+            val ids=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.ids(ctx,uid,id)}
+            for(batch in ids.chunked(200)){
+                val result=readChat("voice_status",body("ids" to org.json.JSONArray(batch)))
+                val gone=result.getJSONArray("deleted")
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.remove(ctx,uid,id,(0 until gone.length()).map{gone.getLong(it)}.filter{it in batch})}
+            }
+        }catch(e:CancellationException){throw e}catch(_:Exception){}
+    }
     val reloadLock=remember(id,uid){Mutex()}
     var serverOffset by remember(id){mutableDoubleStateOf(0.0)}
     var outbox by remember(id,uid){mutableStateOf(GoldChatOutbox.load(ctx,uid,id))}
@@ -211,7 +225,7 @@ import org.json.JSONArray
                     reloadLocked(true);return
                 }
                 if(epoch!=generation||q!=query||b!=before)return
-                if(delta.optBoolean("reset")){kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.clearRoom(ctx,uid,id)};reloadLocked(true);return}
+                if(delta.optBoolean("reset")){voiceReconciledAt=-60000L;reloadLocked(true);return}
                 val previousRevision=revision;val previousEpoch=cacheEpoch
                 val changes=delta.rows("messages")
                 val gone=delta.optJSONArray("deleted")
@@ -239,7 +253,7 @@ import org.json.JSONArray
             val rev=r.optLong("revision",-1)
             if(cache!=null&&q.isBlank()&&b==0L&&r.has("epoch")){
                 val ep=r.optLong("epoch");val pin=r.optLong("pinned")
-                if(cacheReady&&ep!=cacheEpoch)kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.clearRoom(ctx,uid,id)}
+                if(cacheReady&&ep!=cacheEpoch)voiceReconciledAt=-60000L
                 cacheReady=persistCache(rows,emptyList(),rev,ep,pin,reset=true)
                 cacheEpoch=ep
             }
@@ -248,6 +262,7 @@ import org.json.JSONArray
             messagesLoaded=true;pinned=r.optLong("pinned");next=r.optLong("next_before");revision=rev
             serverOffset=r.optDouble("server_time",System.currentTimeMillis()/1000.0)-System.currentTimeMillis()/1000.0
         }
+        if(foreground&&q.isBlank()&&b==0L)reconcileVoice()
         val mid=messages.lastOrNull()?.optLong("id")?:0
         if(foreground&&q.isBlank()&&b==0L){
             val incoming=messages.any{it.optLong("id")>latestHeard&&it.optLong("uid")!=uid}
