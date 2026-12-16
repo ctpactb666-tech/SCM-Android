@@ -472,7 +472,12 @@ internal fun ownPaymentState(row:JSONObject):String{
     LaunchedEffect(token,tab){if(tab==1){serverPush=try{gold("/health").optBoolean("push_configured")}catch(e:CancellationException){throw e}catch(_:Exception){null};GoldPush.schedule(ctx)}}
     val settings=data?.optJSONObject("settings")
     val rows=data?.rows("notifications").orEmpty().filter{goldNoticeVisible(it,BuildConfig.VERSION_CODE.toLong(),staff,System.currentTimeMillis()/1000)}
-    val unread=rows.count{!it.optBoolean("read")||it.str("kind")=="staff_receipt"}
+    val hiddenPrefs=remember(token){ctx.getSharedPreferences("scm_notice_hidden",0)}
+    val hiddenKey=remember(token){java.security.MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).joinToString(""){"%02x".format(it.toInt() and 255)}}
+    var hidden by remember(token){mutableStateOf(hiddenPrefs.getStringSet(hiddenKey,emptySet())?.toSet().orEmpty())}
+    fun hide(ids:Set<String>){hidden=hidden+ids.filter{it.isNotBlank()};hiddenPrefs.edit().putStringSet(hiddenKey,hidden).apply()}
+    val visibleRows=rows.filter{it.str("kind")=="staff_receipt"||it.str("id") !in hidden}
+    val unread=visibleRows.count{!it.optBoolean("read")||it.str("kind")=="staff_receipt"}
     ScmSection("Уведомления")
     if(error.isNotBlank())ScmBanner(error,true)
     if(busy||(data==null&&error.isBlank()))LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -482,18 +487,19 @@ internal fun ownPaymentState(row:JSONObject):String{
             Column(Modifier.weight(1f)){Text(scmTr("Центр уведомлений"),color=GoldLight,style=MaterialTheme.typography.titleMedium);Text(scmTr("Непрочитанных: ")+"$unread",style=MaterialTheme.typography.bodySmall)}
             IconButton(enabled=!busy,onClick={scope.launch{task{load()}}}){Icon(painterResource(R.drawable.ic_scm_refresh),"Обновить уведомления",tint=GoldLight)}
         }}
-        if(rows.any{!it.optBoolean("read")&&it.str("kind")!="staff_receipt"})ScmOutline({scope.launch{task{rows.filter{!it.optBoolean("read")&&it.str("kind")!="staff_receipt"}.forEach{GoldPush.acknowledge(ctx,token,it.str("id"))};load()}}},Modifier.fillMaxWidth()){Text("Прочитать все")}
-        val pending=rows.filter{staff&&it.str("kind")=="staff_receipt"}
-        val rest=rows.filterNot{staff&&it.str("kind")=="staff_receipt"}
+        if(visibleRows.any{!it.optBoolean("read")&&it.str("kind")!="staff_receipt"})ScmOutline({scope.launch{task{visibleRows.filter{!it.optBoolean("read")&&it.str("kind")!="staff_receipt"}.forEach{GoldPush.acknowledge(ctx,token,it.str("id"))};load()}}},Modifier.fillMaxWidth()){Text("Прочитать все")}
+        val pending=visibleRows.filter{staff&&it.str("kind")=="staff_receipt"}
+        val rest=visibleRows.filterNot{staff&&it.str("kind")=="staff_receipt"}
         if(pending.isNotEmpty()){
             ScmSection("Требуют проверки","Заявки и чеки")
             pending.forEach{n->GoldNoticeCard(n,true,openTask){}}
         }
         if(rest.isNotEmpty()){
             ScmSection("Сообщения")
-            rest.forEach{n->val route=goldNoticeRoute(n.str("kind"),n.optInt("slot"),n.str("room"),n.str("id"),0,0,(n.str("id").hashCode()));GoldNoticeCard(n,false,openTask,openDestination=route?.let{target->{openNotice(target)}}){scope.launch{task{GoldPush.acknowledge(ctx,token,n.str("id"));load()}}}}
+            ScmOutline({scope.launch{task{rest.filter{!it.optBoolean("read")}.forEach{GoldPush.acknowledge(ctx,token,it.str("id"))};hide(rest.map{it.str("id")}.toSet());load()}}},Modifier.fillMaxWidth()){Text("Очистить сообщения")}
+            rest.forEach{n->val route=goldNoticeRoute(n.str("kind"),n.optInt("slot"),n.str("room"),n.str("id"),0,0,(n.str("id").hashCode()));GoldNoticeCard(n,false,openTask,openDestination=route?.let{target->{openNotice(target)}},remove={scope.launch{task{if(!n.optBoolean("read"))GoldPush.acknowledge(ctx,token,n.str("id"));hide(setOf(n.str("id")));load()}}}){scope.launch{task{GoldPush.acknowledge(ctx,token,n.str("id"));load()}}}}
         }
-        if(data!=null&&rows.isEmpty())ScmCard(Modifier.fillMaxWidth()){Column(Modifier.fillMaxWidth().padding(18.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)){ScmGoldMedallion(R.drawable.ic_scm_check,diameter=48);Text(scmTr("Новых уведомлений нет"),color=GoldLight);Text(scmTr("Здесь появятся сообщения о сборах и статусах заявок."),style=MaterialTheme.typography.bodySmall)}}
+        if(data!=null&&visibleRows.isEmpty())ScmCard(Modifier.fillMaxWidth()){Column(Modifier.fillMaxWidth().padding(18.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)){ScmGoldMedallion(R.drawable.ic_scm_check,diameter=48);Text(scmTr("Новых уведомлений нет"),color=GoldLight);Text(scmTr("Здесь появятся сообщения о сборах и статусах заявок."),style=MaterialTheme.typography.bodySmall)}}
     }else{
         ScmSection("Доставка уведомлений")
         ScmBanner(GoldPush.deliveryStatus(ctx,serverPush))
@@ -513,7 +519,7 @@ internal fun ownPaymentState(row:JSONObject):String{
     }
 }
 
-@Composable internal fun GoldNoticeCard(n:JSONObject,staffTask:Boolean,openTask:(StaffNoticeTarget)->Unit,openDestination:(()->Unit)?=null,ack:()->Unit){
+@Composable internal fun GoldNoticeCard(n:JSONObject,staffTask:Boolean,openTask:(StaffNoticeTarget)->Unit,openDestination:(()->Unit)?=null,remove:(()->Unit)?=null,ack:()->Unit){
     val kind=n.str("kind")
     val unread=!n.optBoolean("read")
     val icon=when(kind){
@@ -538,7 +544,10 @@ internal fun ownPaymentState(row:JSONObject):String{
         if(staffTask)ScmButton({openTask(staffApplicationTarget(n))},Modifier.fillMaxWidth()){Text(scmTr("Перейти к проверке"))}
         else {
             if(openDestination!=null)ScmOutline(openDestination,Modifier.fillMaxWidth()){Text(scmTr("Открыть"))}
-            if(unread)TextButton(onClick=ack,modifier=Modifier.align(Alignment.End)){Text(scmTr("Прочитано"))}
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
+                if(unread)TextButton(onClick=ack){Text(scmTr("Прочитано"))}
+                if(remove!=null)TextButton(onClick=remove){Text("Удалить")}
+            }
         }
     }}
 }
