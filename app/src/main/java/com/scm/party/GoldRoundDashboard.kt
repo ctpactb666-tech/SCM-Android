@@ -79,7 +79,7 @@ internal fun diamondMinimumLabel(row:JSONObject):String{
     val breakdown=counters.size==roles.size&&counters.all{it.has("confirmed")&&!it.isNull("confirmed")&&it.has("pending")&&!it.isNull("pending")}
     val mode=when(row.str("guest_mode")){"e","legacy"->"За ебалы";"random"->"Рандомайзер";"none"->"Без гостей";else->"Не указан"}
     ScmCard(Modifier.fillMaxWidth().testTag("round_card_$slot")){
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(if(compact)9.dp else 11.dp)){
+        Box(Modifier.fillMaxWidth().padding(if(compact)9.dp else 11.dp)){
             Column(verticalArrangement=Arrangement.spacedBy(if(compact)6.dp else 9.dp)){
                 ScmRoundArtwork(slot,Modifier.fillMaxWidth().aspectRatio(if(active)1.9f else 2.8f),showLabel=false,token=token)
                 Text(scmTr("Сбор №")+"$slot · ${if(slot==1)"Дневной" else "Вечерний"}",color=MaterialTheme.colorScheme.secondary,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleLarge)
