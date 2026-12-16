@@ -13,6 +13,8 @@ import javax.crypto.spec.GCMParameterSpec
 
 internal object GoldVoiceStore {
     private var startupCleaned=false
+    private var generation=0L
+    @Synchronized fun sessionGeneration():Long = generation
     @Synchronized fun cleanInterruptedFiles(ctx:Context){
         if(startupCleaned)return
         startupCleaned=true
@@ -43,7 +45,8 @@ internal object GoldVoiceStore {
             c.doFinal(bytes,12,bytes.size-12)
         }catch(e:Exception){f.delete();null}
     }
-    @Synchronized fun write(ctx:Context,uid:Long,room:String,id:Long,audio:ByteArray){
+    @Synchronized fun write(ctx:Context,uid:Long,room:String,id:Long,audio:ByteArray,expectedGeneration:Long){
+        if(expectedGeneration!=generation)return
         require(uid>0&&id>0&&audio.size in 1..GoldVoiceApi.MAX_BYTES)
         val dir=roomDir(ctx,uid,room);dir.mkdirs()
         val c=Cipher.getInstance("AES/GCM/NoPadding");c.init(Cipher.ENCRYPT_MODE,key());c.updateAAD(aad(uid,room,id))
@@ -54,5 +57,5 @@ internal object GoldVoiceStore {
     @Synchronized fun ids(ctx:Context,uid:Long,room:String):List<Long> = roomDir(ctx,uid,room).listFiles()?.mapNotNull{if(it.extension=="bin")it.nameWithoutExtension.toLongOrNull() else null} ?: emptyList()
     @Synchronized fun remove(ctx:Context,uid:Long,room:String,ids:Collection<Long>){ids.forEach{File(roomDir(ctx,uid,room),"$it.bin").delete()}}
     @Synchronized fun clearRoom(ctx:Context,uid:Long,room:String){roomDir(ctx,uid,room).deleteRecursively()}
-    @Synchronized fun clearAll(ctx:Context){root(ctx).deleteRecursively()}
+    @Synchronized fun clearAll(ctx:Context){generation++;root(ctx).deleteRecursively()}
 }
