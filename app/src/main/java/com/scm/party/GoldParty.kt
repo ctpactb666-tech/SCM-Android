@@ -586,8 +586,8 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                         }
                         GoldTrustedDeviceSettings(t,actorId,vault)
                     }
-                    "notice_inbox"->{GoldNoticeSettings(t,isStaffRole(role),openNotice={target->openNotice(target)}){target->openApplication(target)}}
-                    "notifications"->{NoirDeliveryDiagnostics();GoldNoticeSettings(t,isStaffRole(role),settingsOnly=true,openNotice={target->openNotice(target)}){target->openApplication(target)}}
+                    "notice_inbox"->{GoldNoticeSettings(t,isStaffRole(role),actorId=actorId,openNotice={target->openNotice(target)}){target->openApplication(target)}}
+                    "notifications"->{NoirDeliveryDiagnostics();GoldNoticeSettings(t,isStaffRole(role),settingsOnly=true,actorId=actorId,openNotice={target->openNotice(target)}){target->openApplication(target)}}
                     "appearance"->{ScmSection("Оформление","Выберите тему приложения");ScmStyleChoices(style,changeStyle);ScmSettingSwitch("Анимации интерфейса","Переходы, золотые блики и эффекты нажатия",motion,onMotion);ScmCitySettings()}
                     "language"->{
                         val language=LocalScmLanguage.current
