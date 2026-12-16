@@ -84,7 +84,10 @@ import org.json.JSONArray
         while(playingVoice>0){playbackPosition=voicePlayer.positionMs();playbackDuration=voicePlayer.durationMs();delay(150)}
     }
     var playbackPaused by remember(id,uid){mutableStateOf(false)}
+    var previewVoice by remember(id,uid){mutableStateOf(false)}
+    val voiceGeneration=remember(token,uid){GoldVoiceStore.sessionGeneration()}
     fun stopVoice(){
+        previewVoice=false
         playbackPaused=false
         voiceLoadJob?.cancel();voiceLoadJob=null;voicePlayer.close();playingVoice=0
     }
@@ -97,7 +100,7 @@ import org.json.JSONArray
             try{
                 val audio=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.read(ctx,uid,id,mid)}
                     ?:GoldVoiceApi.receive(token,id,mid).also{bytes->
-                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){runCatching{GoldVoiceStore.write(ctx,uid,id,mid,bytes)}}
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){runCatching{GoldVoiceStore.write(ctx,uid,id,mid,bytes,voiceGeneration)}}
                     }
                 if(playingVoice==mid)voicePlayer.play(audio,{playingVoice=0},{playingVoice=0;error="Не удалось воспроизвести запись"})
             }catch(e:CancellationException){throw e}
@@ -113,7 +116,6 @@ import org.json.JSONArray
     var voiceSeconds by remember(id,uid){mutableIntStateOf(0)}
     var voicePaused by remember(id,uid){mutableStateOf(false)}
     var voiceWave by remember(id,uid){mutableStateOf(List(24){0f})}
-    var previewVoice by remember(id,uid){mutableStateOf(false)}
     LaunchedEffect(voiceRecording){
         voiceSeconds=0;voiceWave=List(24){0f}
         while(voiceRecording){
@@ -559,7 +561,7 @@ import org.json.JSONArray
             try{
                 val result=GoldVoiceApi.send(token,id,draft.audio,draft.durationMs,voiceKey,voiceReply)
                 require(result.optLong("id")>0)
-                if(!result.optBoolean("cleared"))kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){runCatching{GoldVoiceStore.write(ctx,uid,id,result.optLong("id"),draft.audio)}}
+                if(!result.optBoolean("cleared"))kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){runCatching{GoldVoiceStore.write(ctx,uid,id,result.optLong("id"),draft.audio,voiceGeneration)}}
                 voiceDraft=null;voiceKey="";reply=null
                 reload()
             }catch(e:CancellationException){throw e}
