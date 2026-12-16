@@ -21,9 +21,9 @@ class ScmRoundWidget : AppWidgetProvider() {
             if(row == null) return "Сбор №$slot • Нет данных"
             if(!row.optBoolean("open")) return "Сбор №$slot • Закрыт"
             val cap = row.optJSONObject("capacity")
-            fun free(role: String): String = cap?.optJSONObject(role)?.takeIf { it.has("free") }?.optInt("free")?.toString() ?: "—"
+            fun free(role: String): String = cap?.optJSONObject(role)?.takeIf { it.has("free") && !it.isNull("free") }?.optInt("free")?.toString() ?: "—"
             val heading = "Сбор №$slot • ${if(roundRecruitmentFull(row)) "Мест нет" else "Открыт"}"
-            if(diamondOnlyRound(row)) return "$heading\nСбор за алмазы"
+            if(diamondOnlyRound(row)) return "$heading\nСбор за алмазы\n${diamondMinimumLabel(row)}"
             return "$heading\nДилеры: ${free("dealer")} · Спонсоры: ${free("sponsor")}\nГости: ${free("guest")} · Билеты: ${free("ticket")}"
         }
     }
@@ -68,15 +68,15 @@ class ScmRoundWidget : AppWidgetProvider() {
                 val diamondsOnly = row?.let(::diamondOnlyRound) == true
                 val dealerGroup = if(slot==1) R.id.round_1_dealer_group else R.id.round_2_dealer_group
                 val guestGroup = if(slot==1) R.id.round_1_guest_group else R.id.round_2_guest_group
-                views.setViewVisibility(dealerGroup, if(diamondsOnly) android.view.View.GONE else android.view.View.VISIBLE)
-                views.setViewVisibility(guestGroup, if(diamondsOnly) android.view.View.GONE else android.view.View.VISIBLE)
+                views.setViewVisibility(dealerGroup, if(diamondsOnly || (row!=null && !roundRoleEnabled(row,"dealer"))) android.view.View.GONE else android.view.View.VISIBLE)
+                views.setViewVisibility(guestGroup, if(diamondsOnly || (row!=null && !roundRoleEnabled(row,"guest"))) android.view.View.GONE else android.view.View.VISIBLE)
                 val labels = if(slot==1) intArrayOf(R.id.round_1_dealer_label,R.id.round_1_sponsor_label,R.id.round_1_guest_label) else intArrayOf(R.id.round_2_dealer_label,R.id.round_2_sponsor_label,R.id.round_2_guest_label)
                 val progress = if(slot==1) intArrayOf(R.id.round_1_dealer_bar,R.id.round_1_sponsor_bar,R.id.round_1_guest_bar) else intArrayOf(R.id.round_2_dealer_bar,R.id.round_2_sponsor_bar,R.id.round_2_guest_bar)
                 listOf("dealer","sponsor","guest").forEachIndexed { index, role ->
                     val entry = row?.optJSONObject("capacity")?.optJSONObject(role)
                     val limit = entry?.optInt("limit") ?: 0
                     val name = listOf("Дилеры","Спонсоры","Гости")[index]
-                    val free = entry?.takeIf { it.has("free") }?.optInt("free")
+                    val free = entry?.takeIf { it.has("free") && !it.isNull("free") }?.optInt("free")
                     views.setTextViewText(labels[index], if(free==null || limit<=0) "$name: —" else if(diamondsOnly && role=="sponsor") "Спонсоры · свободно: $free / $limit" else "$name: $free / $limit")
                     views.setProgressBar(progress[index], limit.coerceAtLeast(1), if(free==null) 0 else (limit-free).coerceIn(0,limit.coerceAtLeast(0)), false)
                 }
