@@ -102,7 +102,8 @@ internal fun receiptDate(raw:String):String{
     var index by remember(proof){mutableIntStateOf(0)}
     var rendered by remember(proof){mutableStateOf<ReceiptPage?>(null)}
     var failed by remember(proof){mutableStateOf(false)}
-    LaunchedEffect(proof,index){
+    var retry by remember(proof){mutableIntStateOf(0)}
+    LaunchedEffect(proof,index,retry){
         rendered=null;failed=false
         try{rendered=renderReceipt(context,proof,index)}
         catch(e:kotlinx.coroutines.CancellationException){throw e}
@@ -126,7 +127,7 @@ internal fun receiptDate(raw:String):String{
                         TextButton(onClick={index++},enabled=index+1<page.pages){Text("Далее")}
                     }
                 }else Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){
-                    if(failed)Text("Не удалось открыть чек",color=Color.White)else CircularProgressIndicator()
+                    if(failed)Column(horizontalAlignment=Alignment.CenterHorizontally){Text(scmTr("Не удалось открыть чек"),color=Color.White);TextButton(onClick={retry++}){Text(scmTr("Повторить"))}}else CircularProgressIndicator()
                 }
             }
         }
