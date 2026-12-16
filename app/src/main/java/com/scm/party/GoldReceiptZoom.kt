@@ -103,13 +103,13 @@ internal fun receiptDate(raw:String):String{
     var rendered by remember(proof){mutableStateOf<ReceiptPage?>(null)}
     var failed by remember(proof){mutableStateOf(false)}
     var retry by remember(proof){mutableIntStateOf(0)}
+    LaunchedEffect(proof,index,retry){
+        rendered=null;failed=false
+        try{rendered=renderReceipt(context,proof,index)}
+        catch(e:kotlinx.coroutines.CancellationException){throw e}
+        catch(_:Exception){failed=true}
+    }
     Dialog(onDismissRequest=onClose,properties=DialogProperties(usePlatformDefaultWidth=false)){
-        LaunchedEffect(proof,index,retry){
-            rendered=null;failed=false
-            try{rendered=renderReceipt(context,proof,index)}
-            catch(e:kotlinx.coroutines.CancellationException){throw e}
-            catch(_:Exception){failed=true}
-        }
         Surface(Modifier.fillMaxSize(),color=Color(0xFF060C08)){
             Column(Modifier.fillMaxSize().padding(8.dp)){
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
