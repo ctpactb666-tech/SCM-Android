@@ -300,18 +300,12 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
         while(true){
             try{
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.cleanInterruptedFiles(ctx)}
-                if(kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.hasFiles(ctx,uid)}){
-                    val rooms=goldAction(t,"chat","rooms").rows("rooms")
-                    for(room in rooms){
-                        val rid=room.str("id")
-                        if(rid.isBlank())continue
-                        val ids=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.ids(ctx,uid,rid)}
-                        for(batch in ids.chunked(200)){
-                            val result=goldAction(t,"chat","voice_status",json("room" to rid,"ids" to org.json.JSONArray(batch)))
-                            val gone=result.getJSONArray("deleted")
-                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.remove(ctx,uid,rid,(0 until gone.length()).map{gone.getLong(it)}.filter{it in batch})}
-                        }
-                    }
+                val rid="scm"
+                val ids=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.ids(ctx,uid,rid)}
+                for(batch in ids.chunked(200)){
+                    val result=goldAction(t,"chat","voice_status",json("room" to rid,"ids" to org.json.JSONArray(batch)))
+                    val gone=result.getJSONArray("deleted")
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.remove(ctx,uid,rid,(0 until gone.length()).map{gone.getLong(it)}.filter{it in batch})}
                 }
             }catch(e:CancellationException){throw e}catch(_:Exception){}
             delay(300000)
