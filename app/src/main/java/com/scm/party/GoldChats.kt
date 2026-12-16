@@ -69,6 +69,29 @@ import org.json.JSONArray
 @Composable private fun ColumnScope.GoldRoom(token:String,room:JSONObject,uid:Long,role:String?,foreground:Boolean,back:()->Unit,changed:()->Unit,focusMessage:Long=0,onApplications:()->Unit={},pendingApplications:Int=0,openModeration:Boolean=false){
     val id=room.str("id");val scope=rememberCoroutineScope();var messages by remember{mutableStateOf<List<JSONObject>>(emptyList())};var pinned by remember{mutableLongStateOf(0)};var input by rememberSaveable(id){mutableStateOf("")};var reply by remember{mutableStateOf<JSONObject?>(null)};var edit by remember{mutableStateOf<JSONObject?>(null)};var selected by remember{mutableStateOf<JSONObject?>(null)};var search by remember{mutableStateOf("")};var searchOpen by rememberSaveable(id){mutableStateOf(false)};var query by remember{mutableStateOf("")};var before by remember{mutableLongStateOf(0)};var next by remember{mutableLongStateOf(0)};var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var confirm by remember{mutableStateOf<Pair<String,JSONObject>?>(null)};var manage by remember{mutableStateOf(false)};var audit by remember{mutableStateOf<List<JSONObject>?>(null)};var moderation by remember(id,openModeration){mutableStateOf(openModeration&&isStaffRole(role))};var moderationTab by remember{mutableIntStateOf(0)};val list=rememberLazyListState()
     val ctx=LocalContext.current
+    val voiceRecorder=remember(id,uid){GoldVoiceRecorder(ctx)}
+    var voiceRecording by remember(id,uid){mutableStateOf(false)}
+    var voiceDraft by remember(id,uid){mutableStateOf<GoldVoiceRecorder.Recording?>(null)}
+    var voiceKey by remember(id,uid){mutableStateOf("")}
+    var voiceReply by remember(id,uid){mutableStateOf<Long?>(null)}
+    var voiceSending by remember(id,uid){mutableStateOf(false)}
+    fun finishVoice(){
+        if(!voiceRecording)return
+        voiceRecording=false
+        try{voiceDraft=voiceRecorder.finish();voiceKey=java.util.UUID.randomUUID().toString().replace("-","")}
+        catch(e:Exception){error="Не удалось сохранить запись"}
+    }
+    fun beginVoice(){
+        if(!foreground||voiceRecording||voiceDraft!=null||voiceSending||uid<=0)return
+        try{voiceReply=reply?.optLong("id");voiceRecorder.start{finishVoice()};voiceRecording=true}
+        catch(e:Exception){error="Не удалось включить микрофон"}
+    }
+    val voicePermission=androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ){granted->if(granted)beginVoice() else error="Разрешите доступ к микрофону"}
+    DisposableEffect(voiceRecorder){onDispose{voiceRecorder.close()}}
+    LaunchedEffect(foreground){if(!foreground&&voiceRecording){voiceRecorder.close();voiceRecording=false}}
+
     val cache=remember(ctx,id,uid){if(id=="scm"&&uid>0)GoldChatCache(ctx) else null}
     DisposableEffect(cache){onDispose{cache?.close()}}
     var cacheEpoch by remember(id,uid){mutableLongStateOf(0)}
@@ -443,6 +466,41 @@ import org.json.JSONArray
         }
     }
     if(outbox.size>=GoldChatOutbox.LIMIT)Text(scmTr("Очередь заполнена. Дождитесь отправки или удалите неотправленные сообщения."),style=MaterialTheme.typography.bodySmall)
+    if(foreground&&uid>0&&edit==null){
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            when{
+                voiceRecording->{
+                    Text("Идёт запись…",Modifier.weight(1f))
+                    TextButton(onClick={voiceRecorder.close();voiceRecording=false}){Text("Отмена")}
+                    TextButton(onClick={finishVoice()}){Text("Стоп")}
+                }
+                voiceDraft!=null->{
+                    Text("Голосовое · ${voiceDraft!!.durationMs/1000} сек.",Modifier.weight(1f))
+                    TextButton(enabled=!voiceSending,onClick={voiceDraft=null;voiceKey=""}){Text("Удалить")}
+                    TextButton(enabled=!voiceSending,onClick={
+                        val draft=voiceDraft
+                        if(draft!=null){
+                            voiceSending=true
+                            scope.launch{
+                                try{
+                                    val result=GoldVoiceApi.send(token,id,draft.audio,draft.durationMs,voiceKey,voiceReply)
+                                    require(result.optLong("id")>0)
+                                    voiceDraft=null;voiceKey="";reply=null
+                                    runCatching{reload()}
+                                }catch(e:CancellationException){throw e}
+                                catch(e:Exception){error=goldError(e)}
+                                finally{voiceSending=false}
+                            }
+                        }
+                    }){Text(if(voiceSending)"Отправка…" else "Отправить")}
+                }
+                else->TextButton(enabled=!busy,onClick={
+                    if(androidx.core.content.ContextCompat.checkSelfPermission(ctx,android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED)beginVoice()
+                    else voicePermission.launch(android.Manifest.permission.RECORD_AUDIO)
+                }){Text("🎙 Записать голосовое")}
+            }
+        }
+    }
     GoldChatComposer(input,{input=it.take(2000)},textSize,compactHeight,uid>0&&if(edit!=null)!busy else outbox.size<GoldChatOutbox.LIMIT,composerFocus){
         val p=body("body" to input.trim());val a=if(edit!=null){p.put("id",edit!!.optLong("id"));"edit"}else{reply?.let{p.put("reply_to",it.optLong("id"))};"send"};if(a=="send")enqueueSend(p)else scope.launch{action(a,p)}
     }
