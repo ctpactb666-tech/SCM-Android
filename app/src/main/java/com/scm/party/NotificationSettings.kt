@@ -36,7 +36,7 @@ internal fun NotificationSettingsScreen(context: Context) {
         Text(if(exact) "Точные напоминания: разрешены" else "Точные напоминания: не разрешены")
         if(!exact && Build.VERSION.SDK_INT>=31) ScmOutline(onClick={runCatching{context.startActivity(ScmNotifications.exactSettings(context))}}) { Text("Разрешить точные напоминания") }
         ScmSection("Напоминания о сборе")
-        for(offset in listOf(5)) ScmSettingSwitch("За $offset минут", "До начала сбора", offset in selected) { ScmNotifications.set(context,offset,it);revision++ }
+        for(offset in listOf(30,5)) ScmSettingSwitch("За $offset минут", "До начала сбора", offset in selected) { ScmNotifications.set(context,offset,it);revision++ }
         Text(if(fcm) "Firebase: клиент настроен" else "Firebase не настроен: доступен локальный механизм")
         Text(status,style=MaterialTheme.typography.bodySmall)
         ScmButton(modifier=Modifier.fillMaxWidth(),enabled=enabled,onClick={ScmNotifications.test(context)}) { Text("Проверить звук и уведомление") }
