@@ -812,8 +812,6 @@ private fun scmContourShape(kind:Int,own:Boolean):androidx.compose.ui.graphics.S
 }
 
 @Composable private fun ScmContourPicker(initial:Int,onDismiss:()->Unit,onApply:(Int)->Unit){
-    var tab by remember{mutableIntStateOf(initialTab.coerceIn(0,1))}
-    var darkness by remember{mutableFloatStateOf(initialDarkness)}
     var chosen by remember{mutableIntStateOf(initial)}
     ScmDialog(onDismissRequest=onDismiss,title={Text("Художественные формы")},text={
         Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -896,6 +894,8 @@ private fun Modifier.scmThemeOrnament(kind:Int):Modifier=drawWithContent{
 }
 
 @Composable private fun ScmChatStudio(initial:Int,initialHue:Float,initialTab:Int,favorites:Set<Int>,initialMode:Int,foreground:Boolean,initialTuning:ScmChatTuning,initialDarkness:Float,onDismiss:()->Unit,onFavorites:(Set<Int>)->Unit,onApply:(Int,Float,Int,ScmChatTuning,Float)->Unit){
+    var tab by remember{mutableIntStateOf(initialTab.coerceIn(0,1))}
+    var darkness by remember{mutableFloatStateOf(initialDarkness)}
     var chosen by remember{mutableIntStateOf(initial)}
     var hue by remember{mutableFloatStateOf(initialHue)}
     var tuning by remember{mutableStateOf(initialTuning)}
