@@ -533,7 +533,7 @@ import org.json.JSONArray
                 if(!own){GoldAvatar(token,m.str("avatar_version"),m.optLong("uid"),id,28.dp);Spacer(Modifier.width(5.dp))}
                 GoldMessageGesture(enabled=selection.isEmpty()&&!busy&&!m.optBoolean("pending")&&m.optLong("id")>0,onMenu={selected=m},onReply={startReply(m)},modifier=Modifier.widthIn(max=bubbleMax)){
                 Surface((if(GoldVoiceApi.isVoice(m))Modifier.width(bubbleMax) else Modifier.width(IntrinsicSize.Max)).border(1.dp,if(own)Color(0xA6AA8A38)else Color(0x8065562E),shape),shape=shape,color=Color.Transparent,contentColor=MaterialTheme.colorScheme.onSurface){
-                    Column((if(id=="scm"&&paletteHue>=0f)Modifier.background(scmPaletteColor(paletteHue,own,m.optLong("uid"))) else if(id=="scm"&&contour==9)Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(if(own)listOf(Color(0xFF542B3B),Color(0xFF281923)) else listOf(Color(0xFF235C48),Color(0xFF0A2624)))) else Modifier.background(chatBubbleFill(own))).then(if(id=="scm"&&contour==9)Modifier.scmWinterOrnament(m.optLong("id"),animationMode){winterPhase.floatValue} else Modifier).padding(horizontal=if(id=="scm"&&contour!=0)24.dp else 8.dp,vertical=if(id=="scm"&&contour==9)16.dp else if(id=="scm"&&contour!=0)10.dp else 4.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                    Column((if(id=="scm"&&paletteHue>=0f)Modifier.background(scmPaletteColor(paletteHue,own,m.optLong("uid"))) else if(id=="scm"&&contour==9)Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(if(own)listOf(Color(0xFF542B3B),Color(0xFF281923)) else listOf(Color(0xFF235C48),Color(0xFF0A2624)))) else if(id=="scm"&&contour>0)Modifier.background(scmThemeBrush(contour,own,m.optLong("uid"))) else Modifier.background(chatBubbleFill(own))).then(if(id=="scm"&&contour==9)Modifier.scmWinterOrnament(m.optLong("id"),animationMode){winterPhase.floatValue} else if(id=="scm"&&contour>0)Modifier.scmThemeOrnament(contour) else Modifier).padding(horizontal=if(id=="scm"&&contour!=0)24.dp else 8.dp,vertical=if(id=="scm"&&contour!=0)16.dp else 4.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
                         GoldMessageHeader(own,m.str("nickname"),m.str("current_role"),m.optBoolean("online"),textSize)
                         if(!m.isNull("reply_to")){
                             val target=messages.firstOrNull{it.optLong("id")==m.optLong("reply_to")}
@@ -760,7 +760,7 @@ private fun scmPaletteColor(hue:Float,own:Boolean,sender:Long):Color =
     },confirmButton={TextButton(onClick={onApply(hue)}){Text("Сохранить")}},dismissButton={TextButton(onClick=onDismiss){Text("Отмена")}})
 }
 
-private val scmContourNames=listOf("Классическая","Ледяной кристалл","Императорская","Киберпанк","Морской бриз","Древний свиток","Чёрный бриллиант","Ар-деко","Лунная ночь","Новогодняя сказка")
+private val scmContourNames=listOf("Классическая","Ледяной кристалл","Императорская","Киберпанк","Морской бриз","Древний свиток","Чёрный бриллиант","Ар-деко","Лунная ночь","Новогодняя сказка","Золотая осень","Сакура","Огненная стихия","Северное сияние","Тропический рай","Лаванда","Галактика","Красный бархат","Изумрудный дракон","Голограмма","Хэллоуин","Весенний сад","Грозовое небо","Жемчужина","SCM Legendary")
 
 private fun scmContourShape(kind:Int,own:Boolean):androidx.compose.ui.graphics.Shape {
     if(kind==0)return RoundedCornerShape(topStart=12.dp,topEnd=12.dp,bottomStart=if(own)12.dp else 4.dp,bottomEnd=if(own)4.dp else 12.dp)
@@ -775,6 +775,27 @@ private fun scmContourShape(kind:Int,own:Boolean):androidx.compose.ui.graphics.S
             5->{moveTo(d,0f);lineTo(w-d,0f);quadraticBezierTo(w,d*.5f,w-d*.35f,d*1.4f);lineTo(w-d*.35f,h-d);quadraticBezierTo(w,h-d*.4f,w-d,h);lineTo(d,h);quadraticBezierTo(0f,h-d*.4f,d*.35f,h-d);lineTo(d*.35f,d*1.4f);quadraticBezierTo(0f,d*.5f,d,0f)}
             6->{moveTo(d*2,0f);lineTo(w-d*2,0f);lineTo(w,h*.5f);lineTo(w-d*2,h);lineTo(d*2,h);lineTo(0f,h*.5f)}
             7->{moveTo(d,0f);lineTo(w-d,0f);lineTo(w-d,d*.5f);lineTo(w,d*.5f);lineTo(w,h-d*.5f);lineTo(w-d,h-d*.5f);lineTo(w-d,h);lineTo(d,h);lineTo(d,h-d*.5f);lineTo(0f,h-d*.5f);lineTo(0f,d*.5f);lineTo(d,d*.5f)}
+            in 10..24->{
+                val top=if(kind%3==0)d*.45f else 0f
+                moveTo(d,top)
+                for(i in 1..6){
+                    val x=d+(w-2*d)*i/6f
+                    val prev=d+(w-2*d)*(i-1)/6f
+                    val lift=when(kind%5){0->d*.55f;1->d*.25f;2->0f;3->d*.75f;else->d*.12f}
+                    quadraticBezierTo((x+prev)/2,if(i%2==0)top else top+lift,x,top)
+                }
+                quadraticBezierTo(w,top,w-d*.15f,d)
+                lineTo(w-d*.15f,h-d)
+                quadraticBezierTo(w,h,w-d,h)
+                for(i in 5 downTo 0){
+                    val x=d+(w-2*d)*i/6f
+                    val prev=d+(w-2*d)*(i+1)/6f
+                    quadraticBezierTo((x+prev)/2,h-if(i%2==0)d*.35f else 0f,x,h)
+                }
+                quadraticBezierTo(0f,h,d*.15f,h-d)
+                lineTo(d*.15f,d)
+                quadraticBezierTo(0f,top,d,top)
+            }
             else->{moveTo(d*2,0f);lineTo(w-d,0f);quadraticBezierTo(w,0f,w,d);lineTo(w,h-d);quadraticBezierTo(w,h,w-d*2,h);lineTo(d,h);quadraticBezierTo(0f,h,0f,h-d);lineTo(0f,d*2);quadraticBezierTo(0f,0f,d*2,0f)}
         }
         close()
@@ -789,8 +810,8 @@ private fun scmContourShape(kind:Int,own:Boolean):androidx.compose.ui.graphics.S
             for(own in listOf(false,true)){
                 Box(Modifier.fillMaxWidth(),contentAlignment=if(own)Alignment.CenterEnd else Alignment.CenterStart){
                     val shape=scmContourShape(chosen,own)
-                    Surface(shape=shape,color=if(own)Color(0xFF17583F) else Color(0xFF263B35),modifier=Modifier.border(1.dp,GoldLight,shape)){
-                        Text(if(own)"Всем привет!" else "Доброе утро!",modifier=(if(chosen==9)Modifier.scmWinterOrnament(17L,0){0f} else Modifier).padding(horizontal=24.dp,vertical=16.dp),color=Color.White)
+                    Surface(shape=shape,color=Color.Transparent,modifier=Modifier.border(1.dp,GoldLight,shape)){
+                        Text(if(own)"Всем привет!" else "Доброе утро!",modifier=Modifier.background(scmThemeBrush(chosen,own,17L)).then(if(chosen==9)Modifier.scmWinterOrnament(17L,0){0f} else if(chosen>0)Modifier.scmThemeOrnament(chosen) else Modifier).padding(horizontal=24.dp,vertical=16.dp),color=Color.White)
                     }
                 }
             }
@@ -834,4 +855,31 @@ private fun Modifier.scmWinterOrnament(seed:Long,mode:Int,phase:()->Float):Modif
         val v=Offset(kotlin.math.cos(a),kotlin.math.sin(a))*3.dp.toPx()
         drawLine(Color(0xFFB8D5CC).copy(alpha=.65f),corner-v,corner+v,.7.dp.toPx())
     }
+}
+
+private val scmThemeHues=listOf(150f,195f,42f,280f,185f,32f,215f,45f,235f,155f,24f,330f,8f,165f,95f,265f,250f,350f,145f,290f,22f,110f,220f,205f,48f)
+private fun scmThemeBrush(kind:Int,own:Boolean,sender:Long):androidx.compose.ui.graphics.Brush{
+    val hue=(scmThemeHues[kind.coerceIn(0,scmThemeHues.lastIndex)]+if(own)0f else ((sender%7+7)%7).toFloat()*3f)%360f
+    return androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.hsv(hue,.56f,if(own).38f else .29f),Color.hsv((hue+12f)%360f,.48f,.12f)))
+}
+private fun Modifier.scmThemeOrnament(kind:Int):Modifier=drawWithContent{
+    drawContent()
+    val inset=15.dp.toPx()
+    if(size.width<=inset*2||size.height<24.dp.toPx())return@drawWithContent
+    val accent=Color.hsv(scmThemeHues[kind.coerceIn(0,scmThemeHues.lastIndex)],.38f,.9f)
+    val y=7.dp.toPx()
+    val count=((size.width-2*inset)/22.dp.toPx()).toInt().coerceIn(2,18)
+    val radius=2.4.dp.toPx()
+    for(i in 0 until count){
+        val x=inset+(size.width-2*inset)*i/(count-1)
+        val p=Offset(x,y)
+        when(kind%5){
+            0->{drawCircle(accent.copy(alpha=.45f),radius,p);drawCircle(Color.White.copy(alpha=.5f),radius*.35f,p)}
+            1->{for(k in 0..2){val a=k*1.0471976f;val v=Offset(kotlin.math.cos(a),kotlin.math.sin(a))*radius;drawLine(accent,p-v,p+v,.7.dp.toPx())}}
+            2->{val path=androidx.compose.ui.graphics.Path().apply{moveTo(x,y-radius);lineTo(x+radius,y);lineTo(x,y+radius);lineTo(x-radius,y);close()};drawPath(path,accent.copy(alpha=.65f))}
+            3->{drawLine(accent.copy(alpha=.7f),p-Offset(radius,radius),p+Offset(radius,radius),.8.dp.toPx());drawLine(accent.copy(alpha=.7f),p-Offset(radius,-radius),p+Offset(radius,-radius),.8.dp.toPx())}
+            else->{for(k in 0..4){val a=k*1.256637f;drawCircle(accent.copy(alpha=.55f),radius*.65f,p+Offset(kotlin.math.cos(a),kotlin.math.sin(a))*radius)}}
+        }
+    }
+    drawLine(accent.copy(alpha=.25f),Offset(inset,size.height-6.dp.toPx()),Offset(size.width-inset,size.height-6.dp.toPx()),.7.dp.toPx())
 }
