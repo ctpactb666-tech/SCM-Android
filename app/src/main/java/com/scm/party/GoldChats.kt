@@ -926,49 +926,50 @@ private fun Modifier.scmThemeOrnament(kind:Int):Modifier=drawWithContent{
                         Slider(value=darkness,onValueChange={darkness=it},valueRange=0f..1f)
                         Text("Фотографии будут доступны после добавления каталога обоев.")
                     }
-                }else
-                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                    Text(scmContourNames[chosen],style=MaterialTheme.typography.titleMedium,color=GoldLight)
-                    Column(Modifier.fillMaxWidth().background(Color(0xFF0A201B),RoundedCornerShape(20.dp)).pointerInput(choices,chosen){
-                        var drag=0f
-                        detectHorizontalDragGestures(onDragStart={drag=0f},onDragEnd={if(drag>65.dp.toPx())step(-1) else if(drag< -65.dp.toPx())step(1)}){change,amount->change.consume();drag+=amount}
-                    }.padding(14.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-                        for(i in 0..2){
-                            val own=i==1
-                            val shape=scmContourShape(chosen,own)
-                            Box(Modifier.fillMaxWidth(),contentAlignment=if(own)Alignment.CenterEnd else Alignment.CenterStart){
-                                Surface(shape=shape,color=Color.Transparent,modifier=Modifier.fillMaxWidth(.85f).border(1.dp,scmTunedBorder(tuning,hue,chosen),shape)){
-                                    Column((if(hue>=0f||tuning.brightness>=0f)Modifier.background(scmTunedFill(hue,chosen,own,17L+i,tuning)) else Modifier.background(scmThemeBrush(chosen,own,17L+i))).then(if(chosen==9)Modifier.scmWinterOrnament(i.toLong(),mode){phase.floatValue} else if(chosen>0)Modifier.scmThemeOrnament(chosen) else Modifier).padding(horizontal=24.dp,vertical=16.dp)){
-                                        Text(if(own)"Вы" else if(i==0)"SCM Alex" else "SCM Chat",color=scmTunedInk(tuning),fontSize=12.sp)
-                                        Text(listOf("Доброе утро!","Всем привет!","▶  ━━━━━  0:12")[i],color=scmTunedInk(tuning))
-                                        Text("08:30",Modifier.align(Alignment.End),color=scmTunedInk(tuning).copy(alpha=.85f),fontSize=10.sp)
+                }else{
+                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                        Text(scmContourNames[chosen],style=MaterialTheme.typography.titleMedium,color=GoldLight)
+                        Column(Modifier.fillMaxWidth().background(Color(0xFF0A201B),RoundedCornerShape(20.dp)).pointerInput(choices,chosen){
+                            var drag=0f
+                            detectHorizontalDragGestures(onDragStart={drag=0f},onDragEnd={if(drag>65.dp.toPx())step(-1) else if(drag< -65.dp.toPx())step(1)}){change,amount->change.consume();drag+=amount}
+                        }.padding(14.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                            for(i in 0..2){
+                                val own=i==1
+                                val shape=scmContourShape(chosen,own)
+                                Box(Modifier.fillMaxWidth(),contentAlignment=if(own)Alignment.CenterEnd else Alignment.CenterStart){
+                                    Surface(shape=shape,color=Color.Transparent,modifier=Modifier.fillMaxWidth(.85f).border(1.dp,scmTunedBorder(tuning,hue,chosen),shape)){
+                                        Column((if(hue>=0f||tuning.brightness>=0f)Modifier.background(scmTunedFill(hue,chosen,own,17L+i,tuning)) else Modifier.background(scmThemeBrush(chosen,own,17L+i))).then(if(chosen==9)Modifier.scmWinterOrnament(i.toLong(),mode){phase.floatValue} else if(chosen>0)Modifier.scmThemeOrnament(chosen) else Modifier).padding(horizontal=24.dp,vertical=16.dp)){
+                                            Text(if(own)"Вы" else if(i==0)"SCM Alex" else "SCM Chat",color=scmTunedInk(tuning),fontSize=12.sp)
+                                            Text(listOf("Доброе утро!","Всем привет!","▶  ━━━━━  0:12")[i],color=scmTunedInk(tuning))
+                                            Text("08:30",Modifier.align(Alignment.End),color=scmTunedInk(tuning).copy(alpha=.85f),fontSize=10.sp)
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
-                    Column{
-                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
-                            TextButton(onClick={step(-1)}){Text("‹ Назад")}
-                            Text("${chosen+1} / ${scmContourNames.size}")
-                            TextButton(onClick={step(1)}){Text("Далее ›")}
+                        Column{
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
+                                TextButton(onClick={step(-1)}){Text("‹ Назад")}
+                                Text("${chosen+1} / ${scmContourNames.size}")
+                                TextButton(onClick={step(1)}){Text("Далее ›")}
+                            }
+                            Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=onlyFavorites,onCheckedChange={onlyFavorites=it;if(it&&favorites.isNotEmpty()&&chosen !in favorites)chosen=favorites.minOrNull()?:chosen});Text("Избранное")}
+                            if(onlyFavorites&&favorites.isEmpty())Text("Избранных тем пока нет")
+                            Text("Анимация")
+                            ScmTabStrip(listOf("Выкл.","Мягкая","Праздничная"),mode){mode=it}
                         }
-                        Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=onlyFavorites,onCheckedChange={onlyFavorites=it;if(it&&favorites.isNotEmpty()&&chosen !in favorites)chosen=favorites.minOrNull()?:chosen});Text("Избранное")}
-                        if(onlyFavorites&&favorites.isEmpty())Text("Избранных тем пока нет")
-                        Text("Анимация")
-                        ScmTabStrip(listOf("Выкл.","Мягкая","Праздничная"),mode){mode=it}
-                    }
-                    Column{
-                        Text("Личная настройка темы")
-                        Box(Modifier.fillMaxWidth().height(10.dp).background(androidx.compose.ui.graphics.Brush.horizontalGradient((0..6).map{Color.hsv((it*60f).coerceAtMost(359f),.85f,.9f)}),RoundedCornerShape(8.dp)))
-                        Slider(value=if(hue>=0f)hue else 145f,onValueChange={hue=it},valueRange=0f..359f)
-                        Text("Яркость сообщений")
-                        Slider(value=if(tuning.brightness<0f).38f else tuning.brightness,onValueChange={tuning=tuning.copy(brightness=it)},valueRange=0.12f..0.85f)
-                        Text("Обводка")
-                        ScmTabStrip(listOf("Золото","Серебро","Цвет","Нет"),tuning.border){tuning=tuning.copy(border=it)}
-                        Text("Выраженность обводки")
-                        Slider(value=tuning.opacity,onValueChange={tuning=tuning.copy(opacity=it)},valueRange=0f..1f)
-                        TextButton(onClick={hue=-1f;tuning=ScmChatTuning();mode=1}){Text("Восстановить оригинал")}
+                        Column{
+                            Text("Личная настройка темы")
+                            Box(Modifier.fillMaxWidth().height(10.dp).background(androidx.compose.ui.graphics.Brush.horizontalGradient((0..6).map{Color.hsv((it*60f).coerceAtMost(359f),.85f,.9f)}),RoundedCornerShape(8.dp)))
+                            Slider(value=if(hue>=0f)hue else 145f,onValueChange={hue=it},valueRange=0f..359f)
+                            Text("Яркость сообщений")
+                            Slider(value=if(tuning.brightness<0f).38f else tuning.brightness,onValueChange={tuning=tuning.copy(brightness=it)},valueRange=0.12f..0.85f)
+                            Text("Обводка")
+                            ScmTabStrip(listOf("Золото","Серебро","Цвет","Нет"),tuning.border){tuning=tuning.copy(border=it)}
+                            Text("Выраженность обводки")
+                            Slider(value=tuning.opacity,onValueChange={tuning=tuning.copy(opacity=it)},valueRange=0f..1f)
+                            TextButton(onClick={hue=-1f;tuning=ScmChatTuning();mode=1}){Text("Восстановить оригинал")}
+                        }
                     }
                 }
                 Button(onClick={onApply(chosen,hue,mode,tuning,darkness)},modifier=Modifier.fillMaxWidth()){Text("Применить оформление")}
