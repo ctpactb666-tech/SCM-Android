@@ -197,7 +197,7 @@ private fun ScmNavIcon(page:ScmPage,unreadChats:Int,selected:Boolean){
             ScmPage.SETTINGS->R.drawable.scm_city_settings
             else->null
         }
-        if(cityIcon!=null)ScmCityIcon(cityIcon,Modifier.size(27.dp).then(scmSelectedIcon(selected)))
+        if(cityIcon!=null)ScmCityIcon(cityIcon,Modifier.size(23.dp).then(scmSelectedIcon(selected)))
         else Icon(painterResource(pageIcon(page)),null,Modifier.size(23.dp))
     }
 }
@@ -222,13 +222,13 @@ internal fun scmStackHeaderActions(widthDp:Int,fontScale:Float,hasOverlay:Boolea
 }
 
 @Composable
-private fun ScmHeaderButton(onClick:()->Unit, description:String, icon:Int, framed:Boolean = true,alert:Boolean=false){
+private fun ScmHeaderButton(onClick:()->Unit, description:String, icon:Int, framed:Boolean = false,alert:Boolean=false){
     val shape=RoundedCornerShape(11.dp)
     IconButton(onClick=onClick,modifier=Modifier.size(48.dp)){
-        Box(Modifier.size(36.dp).then(if(framed) Modifier.clip(shape)
+        Box(Modifier.size(28.dp).then(if(framed) Modifier.clip(shape)
             .background(Brush.verticalGradient(listOf(if(alert)Color(0xFF902525) else Color(0xFF075239),if(alert)Color(0xFF350909) else Color(0xFF031C12))))
             .border(1.dp,metalEdge(),shape) else Modifier),contentAlignment=Alignment.Center){
-            Icon(painterResource(icon),description,Modifier.size(24.dp),tint=if(alert)Color(0xFFFF7777) else MaterialTheme.colorScheme.secondary)
+            Icon(painterResource(icon),description,Modifier.size(22.dp),tint=if(alert)Color(0xFFFF7777) else MaterialTheme.colorScheme.secondary)
         }
     }
 }
@@ -242,9 +242,9 @@ private fun ScmHeaderButton(onClick:()->Unit, description:String, icon:Int, fram
 @Composable
 internal fun ScmServerStatus(online:Boolean){
     val glow=if(online)Color(0xFF35D477) else Color(0xFFFF595E)
-    Box(Modifier.size(62.dp).background(Brush.radialGradient(listOf(glow.copy(alpha=.45f),Color.Transparent)),CircleShape)
+    Box(Modifier.size(44.dp).background(Brush.radialGradient(listOf(glow.copy(alpha=.45f),Color.Transparent)),CircleShape)
         .semantics { contentDescription=if(online)"Сервер подключён" else "Сервер отключён" },contentAlignment=Alignment.Center){
-        Image(painterResource(R.drawable.scm_logo),null,Modifier.size(48.dp).clip(CircleShape).border(1.dp,glow,CircleShape))
+        Image(painterResource(R.drawable.scm_logo),null,Modifier.size(34.dp).clip(CircleShape).border(1.dp,glow,CircleShape))
     }
 }
 
@@ -255,7 +255,7 @@ private fun ScmBurgerMenu(page:ScmPage,role:String?,busy:Boolean,canRefresh:Bool
     Box {
         IconButton(onClick={menuOpen=true}){
             BadgedBox(badge={if(unreadChats>0)Badge(containerColor=GoldMid,contentColor=Color(0xFF211600)){Text(if(unreadChats>99)"99+" else unreadChats.toString())}}){
-                Icon(painterResource(R.drawable.ic_scm_header_menu),"Меню",Modifier.size(28.dp),tint=colors.secondary)
+                Icon(painterResource(R.drawable.ic_scm_header_menu),"Меню",Modifier.size(22.dp),tint=colors.secondary)
             }
         }
         DropdownMenu(expanded=menuOpen,onDismissRequest={menuOpen=false},containerColor=colors.surface){
@@ -272,10 +272,10 @@ internal fun ScmFloatingNavigation(page:ScmPage,busy:Boolean,unreadChats:Int,onP
     val colors=MaterialTheme.colorScheme
     val light=LocalScmLight.current
     val shape=RoundedCornerShape(14.dp)
-    Box(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=4.dp),contentAlignment=Alignment.Center){
+    Box(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=2.dp),contentAlignment=Alignment.Center){
         Row(Modifier.widthIn(max=480.dp).fillMaxWidth().testTag("scm_floating_navigation")
             .clip(shape).background(Brush.verticalGradient(if(light)listOf(colors.surface.copy(alpha=.88f),colors.surfaceVariant.copy(alpha=.78f)) else listOf(Color(0xE0123021),Color(0xD0081B11))))
-            .padding(horizontal=4.dp,vertical=3.dp).selectableGroup(),
+            .padding(horizontal=4.dp,vertical=1.dp).selectableGroup(),
             horizontalArrangement=Arrangement.spacedBy(3.dp),verticalAlignment=Alignment.CenterVertically){
             mainNavigation().forEach{item->
                 val selected=page==item||(page==ScmPage.NOTIFICATIONS&&item==ScmPage.SETTINGS)
@@ -284,7 +284,7 @@ internal fun ScmFloatingNavigation(page:ScmPage,busy:Boolean,unreadChats:Int,onP
                 Column(Modifier.weight(1f).clip(cellShape)
                     .background(if(selected)colors.secondary.copy(alpha=if(light).16f else .14f) else Color.Transparent)
                     .selectable(selected=selected,enabled=!busy,role=Role.Tab,onClick={onPage(item)})
-                    .testTag("scm_nav_"+item.name).heightIn(min=49.dp).padding(horizontal=2.dp,vertical=4.dp),
+                    .testTag("scm_nav_"+item.name).heightIn(min=48.dp).padding(horizontal=2.dp,vertical=2.dp),
                     horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
                     CompositionLocalProvider(LocalContentColor provides tint){ScmNavIcon(item,unreadChats,selected)}
                     Text(scmTr(item.label),color=if(selected)colors.secondary else colors.onSurfaceVariant,style=MaterialTheme.typography.labelSmall,
@@ -315,12 +315,12 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
         if(!compactChat) Surface(color = Color.Transparent,contentColor=colors.onSurface) {
-            BoxWithConstraints(Modifier.fillMaxWidth().background(if(LocalScmLight.current)Brush.verticalGradient(listOf(colors.surface.copy(alpha=.97f),colors.surface.copy(alpha=.93f))) else Brush.verticalGradient(listOf(Color(0xF010291D),Color(0xE606150D))))){
+            BoxWithConstraints(Modifier.fillMaxWidth().testTag("scm_transparent_header")){
             val staffMenu=connected&&isStaffRole(role)
             val stackActions=connected&&maxWidth.value < if(onBack!=null&&staffMenu) 330 else 280
-            Column(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=4.dp)){
+            Column(Modifier.fillMaxWidth().padding(horizontal=6.dp)){
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    if(onBack!=null)IconButton(onClick=onBack,modifier=Modifier.size(44.dp)){Icon(painterResource(R.drawable.ic_scm_back),"Назад",tint=colors.secondary)}
+                    if(onBack!=null)IconButton(onClick=onBack,modifier=Modifier.size(48.dp)){Icon(painterResource(R.drawable.ic_scm_back),"Назад",Modifier.size(22.dp),tint=colors.secondary)}
                     else if(staffMenu)ScmBurgerMenu(page,role,busy,canRefresh,unreadChats,onPage,onRefresh,onStaffMode) else Spacer(Modifier.size(44.dp))
                     Box(Modifier.weight(1f),contentAlignment=Alignment.Center){ScmServerStatus(serverOnline)}
                     if(connected && !stackActions)ScmHeaderActions({openScmMainTopic(ctx)},onNotifications,onOverlay,unreadNotices)
@@ -332,7 +332,7 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
                 if(stackActions) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,verticalAlignment=Alignment.CenterVertically){
                     ScmHeaderActions({openScmMainTopic(ctx)},onNotifications,onOverlay,unreadNotices)
                 }
-                if(screenTitle!=null)Text(scmTr(screenTitle),Modifier.fillMaxWidth().padding(bottom=4.dp),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=colors.onSurface,textAlign=TextAlign.Center,maxLines=2)
+                if(screenTitle!=null)Text(scmTr(screenTitle),Modifier.fillMaxWidth().padding(bottom=2.dp),style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold,color=colors.onSurface,textAlign=TextAlign.Center,maxLines=2)
             }
             }
         }
