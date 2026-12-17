@@ -101,7 +101,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          grep -Eq 'versionCode = 220$' app/build.gradle.kts
+          grep -Eq 'versionCode = 221$' app/build.gradle.kts
           apk="$(find dist -maxdepth 1 -name '*.apk' -print -quit)"
           test -n "$apk"
           cp "$apk" "$RUNNER_TEMP/SCM-Party-Android.apk"
