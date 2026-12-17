@@ -926,8 +926,30 @@ private fun Modifier.scmThemeOrnament(kind:Int):Modifier=drawWithContent{
     var photo by remember{mutableStateOf(initialWallpaper)}
     var loadingPhoto by remember{mutableStateOf(false)}
     var photoError by remember{mutableStateOf("")}
+    var standardIndex by remember{mutableIntStateOf(-1)}
+    val standardNames=listOf("Рассвет","День","Закат","Ночь")
+    val standardFiles=listOf("dawn.jpg","day.jpg","sunset.jpg","night.jpg")
     val context=LocalContext.current
     val photoScope=rememberCoroutineScope()
+    fun chooseStandard(delta:Int){
+        if(loadingPhoto)return
+        val index=if(standardIndex<0){if(delta<0)standardFiles.lastIndex else 0}else (standardIndex+delta+standardFiles.size)%standardFiles.size
+        photoScope.launch{
+            loadingPhoto=true;photoError=""
+            try{
+                val bitmap=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){
+                    val asset="scm_city_photos/"+standardFiles[index]
+                    val bounds=android.graphics.BitmapFactory.Options().apply{inJustDecodeBounds=true}
+                    context.assets.open(asset).use{android.graphics.BitmapFactory.decodeStream(it,null,bounds)}
+                    require(bounds.outWidth>0&&bounds.outHeight>0)
+                    var sample=1
+                    while(maxOf(bounds.outWidth,bounds.outHeight)/sample>2048)sample*=2
+                    context.assets.open(asset).use{android.graphics.BitmapFactory.decodeStream(it,null,android.graphics.BitmapFactory.Options().apply{inSampleSize=sample})}?:error("Invalid wallpaper")
+                }
+                photo=bitmap;standardIndex=index
+            }catch(e:CancellationException){throw e}catch(e:Exception){photoError="Встроенная фотография недоступна"}finally{loadingPhoto=false}
+        }
+    }
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->
         if(uri!=null)photoScope.launch{
             loadingPhoto=true;photoError=""
@@ -941,6 +963,7 @@ private fun Modifier.scmThemeOrnament(kind:Int):Modifier=drawWithContent{
                     val options=android.graphics.BitmapFactory.Options().apply{inSampleSize=sample}
                     context.contentResolver.openInputStream(uri)?.use{android.graphics.BitmapFactory.decodeStream(it,null,options)}?:error("Invalid image")
                 }
+                standardIndex=-1
             }catch(e:CancellationException){throw e}catch(e:Exception){photoError="Не удалось открыть фотографию"}finally{loadingPhoto=false}
         }
     }
@@ -966,8 +989,11 @@ private fun Modifier.scmThemeOrnament(kind:Int):Modifier=drawWithContent{
                 ScmTabStrip(listOf("Темы","Обои"),tab){tab=it}
                 if(tab==1){
                     Column(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)){
-                        Text("Затемнение фона чата")
-                        Box(Modifier.weight(1f).fillMaxWidth().background(Color(0xFF0A201B),RoundedCornerShape(20.dp))){
+                        Text(if(standardIndex>=0)standardNames[standardIndex] else "Обои чата")
+                        Box(Modifier.weight(1f).fillMaxWidth().background(Color(0xFF0A201B),RoundedCornerShape(20.dp)).pointerInput(standardIndex,loadingPhoto){
+                            var drag=0f
+                            detectHorizontalDragGestures(onDragStart={drag=0f},onDragEnd={if(drag>65.dp.toPx())chooseStandard(-1) else if(drag< -65.dp.toPx())chooseStandard(1)}){change,amount->change.consume();drag+=amount}
+                        }){
                             photo?.let{Image(it.asImageBitmap(),null,Modifier.matchParentSize(),contentScale=ContentScale.Crop)}
                             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=darkness)))
                             Text("Предпросмотр затемнения",Modifier.align(Alignment.Center).padding(end=56.dp),color=Color.White)
@@ -984,9 +1010,14 @@ private fun Modifier.scmThemeOrnament(kind:Int):Modifier=drawWithContent{
                                 Text("${((1f-darkness)*100).toInt()}%",color=Color.White,fontSize=11.sp)
                             }
                         }
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
+                            TextButton(onClick={chooseStandard(-1)},enabled=!loadingPhoto){Text("‹")}
+                            Text(if(standardIndex>=0)"${standardIndex+1} / ${standardFiles.size}" else "Встроенные фото")
+                            TextButton(onClick={chooseStandard(1)},enabled=!loadingPhoto){Text("›")}
+                        }
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                             Button(onClick={picker.launch("image/*")},enabled=!loadingPhoto){Text("Из галереи")}
-                            TextButton(onClick={photo=null},enabled=!loadingPhoto&&photo!=null){Text("Убрать")}
+                            TextButton(onClick={photo=null;standardIndex=-1},enabled=!loadingPhoto&&photo!=null){Text("Убрать")}
                         }
                         if(loadingPhoto)LinearProgressIndicator(Modifier.fillMaxWidth())
                         if(photoError.isNotBlank())Text(photoError,color=MaterialTheme.colorScheme.error)
