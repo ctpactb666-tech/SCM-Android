@@ -314,7 +314,7 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
         ScmCityBackground(Modifier.matchParentSize().testTag("scm_app_city_background"),city=true,animate=true)
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-        if(!compactChat) Surface(color = Color.Transparent,contentColor=colors.onSurface) {
+        if(!compactChat && !(connected && page==ScmPage.CHAT && (routeKey as? Triple<*,*,*>)?.second!="support")) Surface(color = Color.Transparent,contentColor=colors.onSurface) {
             BoxWithConstraints(Modifier.fillMaxWidth().testTag("scm_transparent_header")){
             val staffMenu=connected&&isStaffRole(role)
             val stackActions=connected&&maxWidth.value < if(onBack!=null&&staffMenu) 330 else 280
