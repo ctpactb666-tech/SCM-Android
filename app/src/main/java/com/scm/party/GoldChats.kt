@@ -1,5 +1,8 @@
 package com.scm.party
 
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -535,12 +538,33 @@ import org.json.JSONArray
                                     val peaks=voicePeaks[m.optLong("id")]
                                     if(!peaks.isNullOrEmpty()){
                                         val ink=customInk?:GoldLight
-                                        androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(20.dp)){
-                                            val step=size.width/peaks.size
-                                            peaks.forEachIndexed{i,p->val h=size.height*(.08f+.92f*kotlin.math.sqrt(p));drawLine(if(active&&i.toFloat()/peaks.size<position.toFloat()/duration)GoldLight else ink.copy(alpha=.45f),Offset((i+.5f)*step,(size.height-h)/2),Offset((i+.5f)*step,(size.height+h)/2),strokeWidth=minOf(2.dp.toPx(),step*.65f),cap=androidx.compose.ui.graphics.StrokeCap.Round)}
+                                        val seekEnabled=active&&playbackDuration>0
+                                        Box(Modifier.fillMaxWidth().height(28.dp).semantics{
+                                            contentDescription="Звуковая волна"
+                                            if(seekEnabled){
+                                                progressBarRangeInfo=androidx.compose.ui.semantics.ProgressBarRangeInfo(position.toFloat(),0f..duration.toFloat())
+                                                setProgress{value->playbackPosition=value.toInt().coerceIn(0,duration);voicePlayer.seek(playbackPosition);true}
+                                            }
+                                        }.pointerInput(m.optLong("id"),seekEnabled,duration){
+                                            if(seekEnabled) detectTapGestures{offset->
+                                                playbackPosition=(offset.x/size.width.coerceAtLeast(1)*duration).toInt().coerceIn(0,duration)
+                                                voicePlayer.seek(playbackPosition)
+                                            }
+                                        }.pointerInput(m.optLong("id"),seekEnabled,duration){
+                                            if(seekEnabled) detectHorizontalDragGestures{change,_->
+                                                change.consume()
+                                                playbackPosition=(change.position.x/size.width.coerceAtLeast(1)*duration).toInt().coerceIn(0,duration)
+                                                voicePlayer.seek(playbackPosition)
+                                            }
+                                        },contentAlignment=Alignment.Center){
+                                            androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(22.dp)){
+                                                val step=size.width/peaks.size
+                                                peaks.forEachIndexed{i,p->val h=size.height*(.08f+.92f*kotlin.math.sqrt(p));drawLine(if(active&&i.toFloat()/peaks.size<position.toFloat()/duration)GoldLight else ink.copy(alpha=.45f),Offset((i+.5f)*step,(size.height-h)/2),Offset((i+.5f)*step,(size.height+h)/2),strokeWidth=minOf(2.dp.toPx(),step*.65f),cap=androidx.compose.ui.graphics.StrokeCap.Round)}
+                                            }
                                         }
+                                    }else{
+                                        Slider(value=position.toFloat(),onValueChange={if(active){playbackPosition=it.toInt();voicePlayer.seek(playbackPosition)}},valueRange=0f..duration.toFloat(),enabled=active&&playbackDuration>0,modifier=Modifier.fillMaxWidth().height(28.dp),colors=SliderDefaults.colors(thumbColor=customInk?:GoldLight,activeTrackColor=customInk?:GoldLight,inactiveTrackColor=(customInk?:MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha=.45f)))
                                     }
-                                    Slider(value=position.toFloat(),onValueChange={if(active){playbackPosition=it.toInt();voicePlayer.seek(playbackPosition)}},valueRange=0f..duration.toFloat(),enabled=active&&playbackDuration>0,modifier=Modifier.fillMaxWidth().height(28.dp),colors=SliderDefaults.colors(thumbColor=customInk?:GoldLight,activeTrackColor=customInk?:GoldLight,inactiveTrackColor=(customInk?:MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha=.45f)))
                                     Text(if(active)"%d:%02d / %d:%02d".format(position/60000,position/1000%60,duration/60000,duration/1000%60) else "%d:%02d".format(duration/60000,duration/1000%60),color=customInk?:GoldLight,fontSize=10.sp,maxLines=1)
                                 }
                                 TextButton(enabled=active,onClick={val speed=when(playbackSpeed){1f->1.5f;1.5f->2f;else->1f};try{voicePlayer.changeSpeed(speed);playbackSpeed=speed}catch(e:Exception){error="Не удалось изменить скорость"}},modifier=Modifier.width(44.dp),contentPadding=PaddingValues(0.dp)){Text(if(active)"${playbackSpeed}×" else "1×",fontSize=12.sp)}
