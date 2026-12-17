@@ -603,7 +603,7 @@ import org.json.JSONArray
                 }
             }
         }
-        if(foreground&&uid>0&&edit==null&&input.isBlank()&&voiceDraft==null){
+        if(foreground&&uid>0&&edit==null&&input.isBlank()&&voiceDraft==null&&!voiceLocked){
             Box(Modifier.size(48.dp).background(Color(0xFF176044),RoundedCornerShape(24.dp))
                 .semantics{contentDescription="Удерживайте для записи голосового"}
                 .pointerInput(id,uid){
@@ -613,16 +613,19 @@ import org.json.JSONArray
                         startGesture()
                         var locked=false
                         var cancelled=false
+                        var released=false
                         try{
                             do{
                                 val event=awaitPointerEvent()
                                 val change=event.changes.firstOrNull{it.id==down.id}?:break
+                                if(change.isConsumed){cancelGesture();cancelled=true;break}
                                 val offset=change.position-down.position
                                 if(!locked&&!cancelled&&offset.x < -80.dp.toPx()){cancelGesture();cancelled=true}
                                 else if(!locked&&!cancelled&&offset.y < -80.dp.toPx()){lockGesture();locked=true}
+                                released=!change.pressed
                                 change.consume()
                             }while(change.pressed)
-                            if(!locked&&!cancelled)releaseGesture()
+                            if(released&&!locked&&!cancelled)releaseGesture()
                         }finally{if(!locked&&!cancelled)cancelGesture()}
                     }
                 },contentAlignment=Alignment.Center){
