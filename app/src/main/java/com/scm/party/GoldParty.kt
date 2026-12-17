@@ -863,8 +863,11 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
     Text(scmTr("Вход через Telegram"),Modifier.fillMaxWidth(),textAlign=TextAlign.Center,color=MaterialTheme.colorScheme.onSurface,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleLarge)
     ScmCard(Modifier.fillMaxWidth()){
         Column(Modifier.padding(horizontal=12.dp,vertical=9.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
-            for((icon,label) in listOf(R.drawable.ic_scm_profile to "Авторизация через SCM Bot",R.drawable.ic_scm_coins to "Проверка регистрации",R.drawable.ic_scm_staff to "Определение вашей роли",R.drawable.ic_scm_refresh to "Загрузка профиля и данных")){
-                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){ScmGlyph(icon);Text(scmTr(label),Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)}
+            for((index,entry) in listOf(R.drawable.ic_scm_profile to "Авторизация через SCM Bot",R.drawable.ic_scm_coins to "Проверка регистрации",R.drawable.ic_scm_staff to "Определение вашей роли",R.drawable.ic_scm_refresh to "Загрузка профиля и данных").withIndex()){
+                val (icon,label)=entry
+                val rowProgress=remember{androidx.compose.animation.core.Animatable(0f)}
+                LaunchedEffect(Unit){kotlinx.coroutines.delay(100L+index*90L);rowProgress.animateTo(1f,androidx.compose.animation.core.tween(350))}
+                Row(Modifier.graphicsLayer{alpha=rowProgress.value;translationY=(1f-rowProgress.value)*6.dp.toPx()},verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){ScmGlyph(icon);Text(scmTr(label),Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)}
             }
         }
     }
