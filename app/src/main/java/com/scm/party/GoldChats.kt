@@ -611,16 +611,16 @@ import org.json.JSONArray
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     Text("● %d:%02d".format(voiceSeconds/60,voiceSeconds%60),color=GoldLight)
                     if(voiceLocked){
-                        TextButton(onClick={cancelGesture()}){Text("Отмена")}
-                        TextButton(onClick={try{if(voicePaused)voiceRecorder.resume() else voiceRecorder.pause();voicePaused=!voicePaused}catch(e:Exception){error="Не удалось изменить запись"}}){Text(if(voicePaused)"Продолжить" else "Пауза")}
-                        TextButton(onClick={finishVoice()}){Text("Стоп")}
+                        IconButton(onClick={cancelGesture()},modifier=Modifier.size(44.dp)){Icon(painterResource(R.drawable.ic_scm_delete),"Удалить запись",Modifier.size(22.dp))}
+                        IconButton(onClick={try{if(voicePaused)voiceRecorder.resume() else voiceRecorder.pause();voicePaused=!voicePaused}catch(e:Exception){error="Не удалось изменить запись"}},modifier=Modifier.size(44.dp)){Icon(painterResource(if(voicePaused)R.drawable.ic_scm_voice_play else R.drawable.ic_scm_voice_pause),if(voicePaused)"Продолжить" else "Пауза",Modifier.size(22.dp))}
+                        IconButton(onClick={finishVoice()},modifier=Modifier.size(44.dp)){Icon(painterResource(R.drawable.ic_scm_voice_stop),"Завершить запись",Modifier.size(22.dp))}
                     }else Text("  ← Отмена   ↑ Замок",style=MaterialTheme.typography.bodySmall)
                     }
                 }
                 voiceDraft!=null->Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){
-                    Text("Голосовое · ${voiceDraft!!.durationMs/1000} сек.",Modifier.weight(1f))
+                    Text("%d:%02d".format(voiceDraft!!.durationMs/60000,voiceDraft!!.durationMs/1000%60),Modifier.weight(1f),maxLines=1)
                     TextButton(enabled=!voiceSending,onClick={if(previewVoice){voicePlayer.close();previewVoice=false}else{val draft=voiceDraft;if(draft!=null){stopVoice();try{previewVoice=true;voicePlayer.play(draft.audio,{previewVoice=false},{previewVoice=false;error="Не удалось прослушать запись"})}catch(e:Exception){previewVoice=false;error="Не удалось прослушать запись"}}}}){Icon(painterResource(if(previewVoice)R.drawable.ic_scm_voice_stop else R.drawable.ic_scm_voice_play),"Прослушать",Modifier.size(24.dp))}
-                    TextButton(enabled=!voiceSending,onClick={voicePlayer.close();previewVoice=false;voiceDraft=null;voiceKey=""}){Text("Удалить")}
+                    IconButton(enabled=!voiceSending,onClick={voicePlayer.close();previewVoice=false;voiceDraft=null;voiceKey=""},modifier=Modifier.size(44.dp)){Icon(painterResource(R.drawable.ic_scm_delete),"Удалить запись",Modifier.size(22.dp))}
                     TextButton(enabled=!voiceSending,onClick={sendVoiceDraft()}){Text("Отправить")}
                 }
                 else->BasicTextField(
