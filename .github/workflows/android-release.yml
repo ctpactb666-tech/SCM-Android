@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_test_release:
-        description: 'Publish signed Android 222 as a GitHub pre-release (not mass rollout)'
+        description: 'Publish signed Android 223 as a GitHub pre-release (not mass rollout)'
         type: boolean
         default: false
   workflow_call:
@@ -95,14 +95,14 @@ jobs:
           name: SCM-Party-Android-signed-release
           path: dist/
           if-no-files-found: error
-      - name: Publish verified 222 test release
+      - name: Publish verified 223 test release
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_test_release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          grep -Eq 'versionCode = 222$' app/build.gradle.kts
+          grep -Eq 'versionCode = 223$' app/build.gradle.kts
           apk="$(find dist -maxdepth 1 -name '*.apk' -print -quit)"
           test -n "$apk"
           cp "$apk" "$RUNNER_TEMP/SCM-Party-Android.apk"
-          gh release create android-v222 "$RUNNER_TEMP/SCM-Party-Android.apk" --target "$GITHUB_SHA" --prerelease --title "SCM Party 222" --notes "Тестовое обновление: диагностика FCM, персональные обои и оформление чата. Массовый выпуск отдельно подтверждает владелец."
+          gh release create android-v223 "$RUNNER_TEMP/SCM-Party-Android.apk" --target "$GITHUB_SHA" --prerelease --title "SCM Party 223" --notes "Тестовое обновление: диагностика FCM, персональные обои и оформление чата. Массовый выпуск отдельно подтверждает владелец."
