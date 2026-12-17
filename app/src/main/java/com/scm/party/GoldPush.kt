@@ -113,34 +113,36 @@ internal object GoldPush {
     fun test(ctx:Context,kind:String="",sound:Boolean=true,preview:Boolean=true){if(ScmNotifications.allowed(ctx)){ctx.getSystemService(NotificationManager::class.java).cancel("test:$kind","test:$kind".hashCode());show(ctx,"test:$kind",0,ScmTranslation.text(ctx,"Проверка уведомлений"),ScmTranslation.text(ctx,categories[kind]?:"SCM Party")+" · "+ScmTranslation.text(ctx,"Мелодия, вибрация и показ"),sound,preview,kind)}}
     private fun show(ctx:Context,id:String,slot:Int,title:String,text:String,sound:Boolean,preview:Boolean,kind:String="",targetUid:Long=0,topupId:Long=0,room:String="",timeoutMs:Long=0):Boolean{if(kind in listOf("chat","support")&&GoldChatPresence.visible(room))return true;if(!ScmNotifications.allowed(ctx))return false;if(Build.VERSION.SDK_INT>=33&&ContextCompat.checkSelfPermission(ctx,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)return false;channels(ctx);val intent=Intent(ctx,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("scm_notice_kind",kind).putExtra("scm_notice_event",id).putExtra("scm_notice_room",room).putExtra(ScmNotifications.EXTRA_SLOT,slot).putExtra("scm_open_updates",id.startsWith("update:")).putExtra("scm_staff_receipt",kind=="staff_receipt"&&targetUid!=0L).putExtra("scm_target_uid",targetUid).putExtra("scm_topup_id",topupId).putExtra("scm_staff_event",if(kind=="staff_receipt")id else "");intent.data=android.net.Uri.Builder().scheme("scm-notice").authority("event").appendPath(id).build();val pi=PendingIntent.getActivity(ctx,id.hashCode(),intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE);val manager=ctx.getSystemService(NotificationManager::class.java);val category=manager.getNotificationChannel(categoryChannel(kind));if(category?.importance==NotificationManager.IMPORTANCE_NONE)return true;val selectedChannel=categoryChannel(kind);val activeChannel=manager.getNotificationChannel(selectedChannel);if(activeChannel==null||activeChannel.importance==NotificationManager.IMPORTANCE_NONE)return false;val public=NotificationCompat.Builder(ctx,selectedChannel).setSmallIcon(R.drawable.ic_scm_notification).setContentTitle("SCM Party").setContentText(ScmTranslation.text(ctx,"Новое уведомление")).build();val n=NotificationCompat.Builder(ctx,selectedChannel).setSmallIcon(R.drawable.ic_scm_notification).setLargeIcon(android.graphics.BitmapFactory.decodeResource(ctx.resources,R.drawable.scm_logo)).setColor(0xFFC6A344.toInt()).setContentTitle(if(kind in listOf("chat","support"))title else ScmTranslation.text(ctx,title)).setContentText(if(kind in listOf("chat","support"))text else ScmTranslation.text(ctx,text)).setContentIntent(pi).setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_EVENT).setStyle(NotificationCompat.BigTextStyle().bigText(if(kind in listOf("chat","support"))text else ScmTranslation.text(ctx,text))).setDeleteIntent(ScmLiveIcon.dismissalIntent(ctx,id.hashCode())).setAutoCancel(kind!="staff_receipt").setSilent(!sound).setOnlyAlertOnce(true).setTimeoutAfter(timeoutMs).setVisibility(when{privacy(ctx,kind)==3||category?.lockscreenVisibility==Notification.VISIBILITY_SECRET->NotificationCompat.VISIBILITY_SECRET;kind=="security"||privacy(ctx,kind)==2->NotificationCompat.VISIBILITY_PRIVATE;privacy(ctx,kind)==1||preview->NotificationCompat.VISIBILITY_PUBLIC;else->NotificationCompat.VISIBILITY_PRIVATE}).setPublicVersion(public).build();return try { NotificationManagerCompat.from(ctx).notify(id,id.hashCode(),n);ScmLiveIcon.refreshBadge(ctx);true } catch (_:SecurityException) { false }}
     private val registrationLock=kotlinx.coroutines.sync.Mutex()
-    suspend fun register(ctx:Context)=registrationLock.withLock {
-        val token=goldVault(ctx).read()?:return@withLock
+    suspend fun register(ctx:Context,force:Boolean=false)=registrationLock.withLock {
+        val token=goldVault(ctx).read()?:throw IllegalStateException("Нет активной сессии")
         val p=prefs(ctx)
         val providers=availableProviders(ctx)
         val preferred=preferredProvider(ctx)
         val ordered=listOfNotNull(preferred)+providers.filter{it!=preferred}
         val installation=p.getString("installation",null)?:UUID.randomUUID().toString().replace("-","").also{p.edit().putString("installation",it).apply()}
+        var failure="Нет доступного Push-провайдера"
         for(provider in ordered){
             if(goldVault(ctx).read()!=token)return@withLock
             try {
                 val push=kotlinx.coroutines.withTimeoutOrNull(20000L){withContext(Dispatchers.IO){if(provider=="fcm") Tasks.await(FirebaseMessaging.getInstance().token,15,TimeUnit.SECONDS) else kotlinx.coroutines.runInterruptible { com.huawei.hms.aaid.HmsInstanceId.getInstance(ctx).getToken(BuildConfig.HMS_APP_ID,"HCM") }}}
-                if(push.isNullOrBlank())continue
+                if(push.isNullOrBlank()){failure="$provider: токен не получен";continue}
                 if(goldVault(ctx).read()!=token)return@withLock
                 val marker=java.security.MessageDigest.getInstance("SHA-256").digest((token+provider+push+BuildConfig.VERSION_CODE).toByteArray()).joinToString(""){"%02x".format(it.toInt() and 255)}
                 val now=System.currentTimeMillis()
-                if(registrationCurrent(ctx,provider)&&p.getBoolean("server_push",false)&&marker==p.getString("registered",null)&&now-p.getLong("registered_at",0L)<=6*60*60*1000L)return@withLock
+                if(!force&&registrationCurrent(ctx,provider)&&p.getBoolean("server_push",false)&&marker==p.getString("registered",null)&&now-p.getLong("registered_at",0L)<=6*60*60*1000L)return@withLock
                 val registration=goldAction(token,"chat","device_register",json("installation" to installation,"push_token" to push,"push_provider" to provider,"version_code" to BuildConfig.VERSION_CODE))
                 if(goldVault(ctx).read()!=token)return@withLock
                 val ready=registration.optString("push_delivery")==provider+"_configured"
                 p.edit().putBoolean("server_push",ready).putString("registered",marker).putLong("registered_at",now).putInt("registered_version",BuildConfig.VERSION_CODE).putString("registered_provider",provider).apply()
                 if(ready)return@withLock
+                failure="$provider: сервер не подтвердил конфигурацию"
             } catch(e:kotlinx.coroutines.CancellationException){throw e}
-            catch(e:ApiError){if(e.status==401||e.status==403)throw e;if(goldVault(ctx).read()!=token)return@withLock}
-            catch(e:Exception){if(goldVault(ctx).read()!=token)return@withLock}
+            catch(e:ApiError){failure="$provider: HTTP ${e.status}";if(e.status==401||e.status==403)throw e;if(goldVault(ctx).read()!=token)return@withLock}
+            catch(e:Exception){failure="$provider: ${e.javaClass.simpleName}";if(goldVault(ctx).read()!=token)return@withLock}
         }
         if(goldVault(ctx).read()==token){
             p.edit().putBoolean("server_push",false).apply()
-            if(ordered.isNotEmpty())throw IllegalStateException("Push registration unavailable")
+            if(force||ordered.isNotEmpty())throw IllegalStateException(failure)
         }
     }
     private var lastReleaseCheck=-1L
