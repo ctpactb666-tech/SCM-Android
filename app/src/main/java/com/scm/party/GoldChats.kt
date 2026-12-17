@@ -204,6 +204,12 @@ import org.json.JSONArray
     var textSize by remember{mutableFloatStateOf(chatPrefs.getFloat("size",15f).coerceIn(12f,24f))}
     var appearance by remember{mutableStateOf(false)}
     var backgroundMenu by remember{mutableStateOf(false)}
+    val wallpaperFile=remember(uid,id){java.io.File(ctx.filesDir,"chat_wallpaper_"+uid+"_"+id.hashCode()+".jpg")}
+    var wallpaper by remember(uid,id){mutableStateOf<android.graphics.Bitmap?>(null)}
+    var wallpaperDarkness by remember(uid,id){mutableFloatStateOf(chatPrefs.getFloat("darkness_"+uid+"_"+id,.35f).coerceIn(0f,1f))}
+    LaunchedEffect(wallpaperFile){
+        wallpaper=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){runCatching{android.graphics.BitmapFactory.decodeFile(wallpaperFile.absolutePath)}.getOrNull()}
+    }
     val contour=0
     val paletteHue=-1f
     val tuning=ScmChatTuning.decode("")
@@ -501,7 +507,22 @@ import org.json.JSONArray
         }
     }
     if(selection.isEmpty()&&id=="scm"&&isStaffRole(role)&&pendingApplications>0)ScmOutline(onApplications,Modifier.fillMaxWidth()){ScmGlyph(R.drawable.ic_scm_receipt);Spacer(Modifier.width(6.dp));Text(scmTr("Заявки на сборы")+" · "+pendingApplications)}
-    if(backgroundMenu)ScmDialog(onDismissRequest={backgroundMenu=false},title={Text(scmTr("Тема чата"))},text={Column{ScmStyleChoices(chatStyle){changeChatStyle(it);backgroundMenu=false};TextButton(onClick={changeChatStyle(null);backgroundMenu=false}){Text(scmTr("Как в приложении"))}}},confirmButton={TextButton(onClick={backgroundMenu=false}){Text(scmTr("Закрыть"))}})
+    if(backgroundMenu)ScmChatStudio(0,-1f,1,emptySet(),0,foreground,tuning,wallpaperDarkness,wallpaper,{backgroundMenu=false},{}){_,_,_,_,darkness,photo->
+        backgroundMenu=false
+        scope.launch{
+            try{
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){
+                    val atomic=android.util.AtomicFile(wallpaperFile)
+                    if(photo==null)atomic.delete() else {
+                        val stream=atomic.startWrite()
+                        try{check(photo.compress(android.graphics.Bitmap.CompressFormat.JPEG,90,stream));atomic.finishWrite(stream)}catch(e:Exception){atomic.failWrite(stream);throw e}
+                    }
+                }
+                wallpaper=photo;wallpaperDarkness=darkness
+                chatPrefs.edit().putFloat("darkness_"+uid+"_"+id,darkness).apply()
+            }catch(e:CancellationException){throw e}catch(e:Exception){error="Не удалось сохранить фон чата"}
+        }
+    }
     if(appearance)ScmDialog(onDismissRequest={appearance=false},title={Text(scmTr("Размер текста чата"))},text={Column{Text("${textSize.toInt()} sp");Slider(value=textSize,onValueChange={textSize=it},valueRange=12f..24f,steps=11,onValueChangeFinished={chatPrefs.edit().putFloat("size",textSize).apply()});Text(scmTr("Пример сообщения SCM"),fontSize=textSize.sp)}},confirmButton={TextButton(onClick={chatPrefs.edit().putFloat("size",textSize).apply();appearance=false}){Text(scmTr("Готово"))}})
     if(connectionError.isNotBlank())Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
         Text(if(messagesLoaded)"Нет связи · сохранённые сообщения" else "Не удалось загрузить чат",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -521,6 +542,7 @@ import org.json.JSONArray
     if(next>0)TextButton(onClick={before=next}){Text(scmTr("Предыдущие сообщения"))}
     if(!messagesLoaded&&displayMessages.isEmpty()&&connectionError.isBlank())LinearProgressIndicator(Modifier.fillMaxWidth())
     Box(Modifier.weight(1f).fillMaxWidth()){
+    wallpaper?.let{Image(it.asImageBitmap(),null,Modifier.matchParentSize(),contentScale=ContentScale.Crop);Box(Modifier.matchParentSize().background(Color.Black.copy(alpha=wallpaperDarkness)))}
     LazyColumn(Modifier.fillMaxSize(),state=list,verticalArrangement=Arrangement.spacedBy(4.dp),contentPadding=PaddingValues(vertical=4.dp)){
         if(messagesLoaded&&displayMessages.isEmpty())item(key="empty-chat"){Column(Modifier.fillMaxWidth().padding(vertical=24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){Icon(painterResource(R.drawable.ic_scm_chat),null,Modifier.size(36.dp),tint=GoldMid);Text(if(query.isNotBlank())scmTr("Ничего не найдено") else scmTr("Пока нет сообщений"),style=MaterialTheme.typography.titleSmall);Text(if(query.isNotBlank())scmTr("Попробуйте другой запрос") else scmTr("Напишите первое сообщение"),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}
         items(displayMessages,key={it.optLong("id")}){m->
