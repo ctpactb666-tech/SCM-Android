@@ -215,11 +215,14 @@ import org.json.JSONArray
     var favorites by remember(id,uid){mutableStateOf(chatPrefs.getStringSet(favoriteKey,emptySet()).orEmpty().mapNotNull{it.toIntOrNull()}.filter{it in scmContourNames.indices}.toSet())}
     val tuningKey="tuning_${uid}_${id}"
     var tuning by remember(id,uid){mutableStateOf(ScmChatTuning.decode(chatPrefs.getString(tuningKey,"").orEmpty()))}
+    val wallpaperKey="chat_wallpaper_darkness_${uid}_${id}"
+    var wallpaperDarkness by remember(id,uid){mutableFloatStateOf(chatPrefs.getFloat(wallpaperKey,.35f).takeIf{it.isFinite()}?.coerceIn(0f,1f)?:.35f)}
     var studioTab by remember(id,uid){mutableIntStateOf(0)}
-    if(contourOpen)ScmChatStudio(contour,paletteHue,studioTab,favorites,animationMode,foreground,tuning,{contourOpen=false},{next->
+    if(contourOpen)ScmChatStudio(contour,paletteHue,studioTab,favorites,animationMode,foreground,tuning,wallpaperDarkness,{contourOpen=false},{next->
         favorites=next
         chatPrefs.edit().putStringSet(favoriteKey,next.map{it.toString()}.toSet()).apply()
-    }){chosen,hue,mode,nextTuning->
+    }){chosen,hue,mode,nextTuning,nextDarkness->
+        wallpaperDarkness=nextDarkness;chatPrefs.edit().putFloat(wallpaperKey,nextDarkness).apply()
         tuning=nextTuning;chatPrefs.edit().putString(tuningKey,tuning.encode()).apply()
         contour=chosen;paletteHue=hue;animationMode=mode
         chatPrefs.edit().putInt(contourKey,chosen).putFloat(paletteKey,hue).putInt(animationKey,mode).apply()
@@ -525,6 +528,7 @@ import org.json.JSONArray
     if(next>0)TextButton(onClick={before=next}){Text(scmTr("Предыдущие сообщения"))}
     if(!messagesLoaded&&displayMessages.isEmpty()&&connectionError.isBlank())LinearProgressIndicator(Modifier.fillMaxWidth())
     Box(Modifier.weight(1f).fillMaxWidth()){
+    if(id=="scm")Box(Modifier.matchParentSize().background(Color.Black.copy(alpha=wallpaperDarkness)))
     LazyColumn(Modifier.fillMaxSize(),state=list,verticalArrangement=Arrangement.spacedBy(4.dp),contentPadding=PaddingValues(vertical=4.dp)){
         if(messagesLoaded&&displayMessages.isEmpty())item(key="empty-chat"){Column(Modifier.fillMaxWidth().padding(vertical=24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){Icon(painterResource(R.drawable.ic_scm_chat),null,Modifier.size(36.dp),tint=GoldMid);Text(if(query.isNotBlank())scmTr("Ничего не найдено") else scmTr("Пока нет сообщений"),style=MaterialTheme.typography.titleSmall);Text(if(query.isNotBlank())scmTr("Попробуйте другой запрос") else scmTr("Напишите первое сообщение"),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}
         items(displayMessages,key={it.optLong("id")}){m->
@@ -808,6 +812,8 @@ private fun scmContourShape(kind:Int,own:Boolean):androidx.compose.ui.graphics.S
 }
 
 @Composable private fun ScmContourPicker(initial:Int,onDismiss:()->Unit,onApply:(Int)->Unit){
+    var tab by remember{mutableIntStateOf(initialTab.coerceIn(0,1))}
+    var darkness by remember{mutableFloatStateOf(initialDarkness)}
     var chosen by remember{mutableIntStateOf(initial)}
     ScmDialog(onDismissRequest=onDismiss,title={Text("Художественные формы")},text={
         Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -889,7 +895,7 @@ private fun Modifier.scmThemeOrnament(kind:Int):Modifier=drawWithContent{
     drawLine(accent.copy(alpha=.25f),Offset(inset,size.height-6.dp.toPx()),Offset(size.width-inset,size.height-6.dp.toPx()),.7.dp.toPx())
 }
 
-@Composable private fun ScmChatStudio(initial:Int,initialHue:Float,initialTab:Int,favorites:Set<Int>,initialMode:Int,foreground:Boolean,initialTuning:ScmChatTuning,onDismiss:()->Unit,onFavorites:(Set<Int>)->Unit,onApply:(Int,Float,Int,ScmChatTuning)->Unit){
+@Composable private fun ScmChatStudio(initial:Int,initialHue:Float,initialTab:Int,favorites:Set<Int>,initialMode:Int,foreground:Boolean,initialTuning:ScmChatTuning,initialDarkness:Float,onDismiss:()->Unit,onFavorites:(Set<Int>)->Unit,onApply:(Int,Float,Int,ScmChatTuning,Float)->Unit){
     var chosen by remember{mutableIntStateOf(initial)}
     var hue by remember{mutableFloatStateOf(initialHue)}
     var tuning by remember{mutableStateOf(initialTuning)}
@@ -909,7 +915,18 @@ private fun Modifier.scmThemeOrnament(kind:Int):Modifier=drawWithContent{
                     Text("SCM Chat Studio",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge,color=GoldLight)
                     TextButton(onClick={onFavorites(if(chosen in favorites)favorites-chosen else favorites+chosen)}){Text(if(chosen in favorites)"♥" else "♡",fontSize=25.sp)}
                 }
-                Text("Темы",style=MaterialTheme.typography.titleMedium)
+                ScmTabStrip(listOf("Темы","Обои"),tab){tab=it}
+                if(tab==1){
+                    Column(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                        Text("Затемнение фона чата")
+                        Box(Modifier.weight(1f).fillMaxWidth().background(Color(0xFF0A201B),RoundedCornerShape(20.dp))){
+                            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=darkness)))
+                            Text("Предпросмотр затемнения",Modifier.align(Alignment.Center),color=Color.White)
+                        }
+                        Slider(value=darkness,onValueChange={darkness=it},valueRange=0f..1f)
+                        Text("Фотографии будут доступны после добавления каталога обоев.")
+                    }
+                }else
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
                     Text(scmContourNames[chosen],style=MaterialTheme.typography.titleMedium,color=GoldLight)
                     Column(Modifier.fillMaxWidth().background(Color(0xFF0A201B),RoundedCornerShape(20.dp)).pointerInput(choices,chosen){
@@ -954,7 +971,7 @@ private fun Modifier.scmThemeOrnament(kind:Int):Modifier=drawWithContent{
                         TextButton(onClick={hue=-1f;tuning=ScmChatTuning();mode=1}){Text("Восстановить оригинал")}
                     }
                 }
-                Button(onClick={onApply(chosen,hue,mode,tuning)},modifier=Modifier.fillMaxWidth()){Text("Применить оформление")}
+                Button(onClick={onApply(chosen,hue,mode,tuning,darkness)},modifier=Modifier.fillMaxWidth()){Text("Применить оформление")}
             }
         }
     }
