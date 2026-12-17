@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -921,9 +922,20 @@ private fun Modifier.scmThemeOrnament(kind:Int):Modifier=drawWithContent{
                         Text("Затемнение фона чата")
                         Box(Modifier.weight(1f).fillMaxWidth().background(Color(0xFF0A201B),RoundedCornerShape(20.dp))){
                             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=darkness)))
-                            Text("Предпросмотр затемнения",Modifier.align(Alignment.Center),color=Color.White)
+                            Text("Предпросмотр затемнения",Modifier.align(Alignment.Center).padding(end=56.dp),color=Color.White)
+                            Column(Modifier.align(Alignment.CenterEnd).padding(8.dp).width(48.dp),horizontalAlignment=Alignment.CenterHorizontally){
+                                Text("Свет",color=Color.White,fontSize=11.sp)
+                                Box(Modifier.width(48.dp).height(160.dp),contentAlignment=Alignment.Center){
+                                    Slider(value=1f-darkness,onValueChange={darkness=1f-it},valueRange=0f..1f,
+                                        modifier=Modifier.layout{measurable,constraints->
+                                            val p=measurable.measure(constraints.copy(minWidth=constraints.minHeight,maxWidth=constraints.maxHeight,minHeight=constraints.minWidth,maxHeight=constraints.maxWidth))
+                                            layout(p.height,p.width){p.placeRelativeWithLayer((p.height-p.width)/2,(p.width-p.height)/2){rotationZ=-90f}}
+                                        }.semantics{contentDescription="Яркость фона чата"})
+                                }
+                                Text("Тень",color=Color.White,fontSize=11.sp)
+                                Text("${((1f-darkness)*100).toInt()}%",color=Color.White,fontSize=11.sp)
+                            }
                         }
-                        Slider(value=darkness,onValueChange={darkness=it},valueRange=0f..1f)
                         Text("Фотографии будут доступны после добавления каталога обоев.")
                     }
                 }else{
