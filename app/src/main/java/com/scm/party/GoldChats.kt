@@ -87,6 +87,7 @@ import org.json.JSONArray
     var playingVoice by remember(id,uid){mutableLongStateOf(0)}
     var voiceLoadJob by remember(id,uid){mutableStateOf<kotlinx.coroutines.Job?>(null)}
     var playbackPosition by remember(id,uid){mutableIntStateOf(0)}
+    var voicePeaks by remember(id,uid){mutableStateOf<Map<Long,List<Float>>>(emptyMap())}
     var playbackDuration by remember(id,uid){mutableIntStateOf(0)}
     var playbackSpeed by remember(id,uid){mutableFloatStateOf(1f)}
     LaunchedEffect(playingVoice){
@@ -114,6 +115,7 @@ import org.json.JSONArray
                         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){runCatching{GoldVoiceStore.write(ctx,uid,id,mid,bytes,voiceGeneration)}}
                     }
                 if(playingVoice==mid)voicePlayer.play(audio,{playingVoice=0},{playingVoice=0;error="Не удалось воспроизвести запись"})
+                if(mid !in voicePeaks){val peaks=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){scmVoicePeaks(audio)};if(peaks.isNotEmpty())voicePeaks=(voicePeaks+ (mid to peaks)).entries.toList().takeLast(64).associate{it.key to it.value}}
             }catch(e:CancellationException){throw e}
             catch(e:Exception){if(playingVoice==mid){playingVoice=0;error=goldError(e)}}
         }
@@ -530,6 +532,14 @@ import org.json.JSONArray
                                     Icon(painterResource(if(active&&!playbackPaused)R.drawable.ic_scm_voice_pause else R.drawable.ic_scm_voice_play),if(active&&!playbackPaused)"Пауза" else "Воспроизвести",Modifier.size(24.dp),tint=customInk?:GoldLight)
                                 }
                                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.Center){
+                                    val peaks=voicePeaks[m.optLong("id")]
+                                    if(!peaks.isNullOrEmpty()){
+                                        val ink=customInk?:GoldLight
+                                        androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(20.dp)){
+                                            val step=size.width/peaks.size
+                                            peaks.forEachIndexed{i,p->val h=size.height*(.08f+.92f*kotlin.math.sqrt(p));drawLine(if(active&&i.toFloat()/peaks.size<position.toFloat()/duration)GoldLight else ink.copy(alpha=.45f),Offset((i+.5f)*step,(size.height-h)/2),Offset((i+.5f)*step,(size.height+h)/2),strokeWidth=minOf(2.dp.toPx(),step*.65f),cap=androidx.compose.ui.graphics.StrokeCap.Round)}
+                                        }
+                                    }
                                     Slider(value=position.toFloat(),onValueChange={if(active){playbackPosition=it.toInt();voicePlayer.seek(playbackPosition)}},valueRange=0f..duration.toFloat(),enabled=active&&playbackDuration>0,modifier=Modifier.fillMaxWidth().height(28.dp),colors=SliderDefaults.colors(thumbColor=customInk?:GoldLight,activeTrackColor=customInk?:GoldLight,inactiveTrackColor=(customInk?:MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha=.45f)))
                                     Text(if(active)"%d:%02d / %d:%02d".format(position/60000,position/1000%60,duration/60000,duration/1000%60) else "%d:%02d".format(duration/60000,duration/1000%60),color=customInk?:GoldLight,fontSize=10.sp,maxLines=1)
                                 }
