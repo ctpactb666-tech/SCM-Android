@@ -631,7 +631,7 @@ import org.json.JSONArray
                     Text("%d:%02d".format(voiceDraft!!.durationMs/60000,voiceDraft!!.durationMs/1000%60),Modifier.weight(1f),maxLines=1)
                     TextButton(enabled=!voiceSending,onClick={if(previewVoice){voicePlayer.close();previewVoice=false}else{val draft=voiceDraft;if(draft!=null){stopVoice();try{previewVoice=true;voicePlayer.play(draft.audio,{previewVoice=false},{previewVoice=false;error="Не удалось прослушать запись"})}catch(e:Exception){previewVoice=false;error="Не удалось прослушать запись"}}}}){Icon(painterResource(if(previewVoice)R.drawable.ic_scm_voice_stop else R.drawable.ic_scm_voice_play),"Прослушать",Modifier.size(24.dp))}
                     IconButton(enabled=!voiceSending,onClick={voicePlayer.close();previewVoice=false;voiceDraft=null;voiceKey=""},modifier=Modifier.size(44.dp)){Icon(painterResource(R.drawable.ic_scm_delete),"Удалить запись",Modifier.size(22.dp))}
-                    TextButton(enabled=!voiceSending,onClick={sendVoiceDraft()}){Text("Отправить")}
+                    IconButton(enabled=!voiceSending,onClick={sendVoiceDraft()},modifier=Modifier.size(48.dp).background(Color(0xFF176044),RoundedCornerShape(24.dp)).testTag("chat_voice_send")){GoldChatSendGlyph(!voiceSending)}
                 }
                 else->BasicTextField(
                     value=input,onValueChange={input=it.take(2000)},
@@ -652,11 +652,7 @@ import org.json.JSONArray
             IconButton(enabled=canSend,onClick={
                 val p=body("body" to input.trim());val a=if(edit!=null){p.put("id",edit!!.optLong("id"));"edit"}else{reply?.let{p.put("reply_to",it.optLong("id"))};"send"};if(a=="send")enqueueSend(p)else scope.launch{action(a,p)}
             },modifier=Modifier.size(48.dp).background(Color(0xFF176044),RoundedCornerShape(24.dp)).testTag("chat_send")){
-                androidx.compose.foundation.Canvas(Modifier.size(26.dp).semantics{contentDescription="Отправить"}){
-                    val p=androidx.compose.ui.graphics.Path().apply{moveTo(size.width*.12f,size.height*.12f);lineTo(size.width*.9f,size.height*.5f);lineTo(size.width*.12f,size.height*.88f);lineTo(size.width*.3f,size.height*.5f);close()}
-                    drawPath(p,GoldLight.copy(alpha=if(canSend)1f else .4f),style=androidx.compose.ui.graphics.drawscope.Stroke(width=2.dp.toPx(),join=androidx.compose.ui.graphics.StrokeJoin.Round))
-                    drawLine(GoldLight,androidx.compose.ui.geometry.Offset(size.width*.3f,size.height*.5f),androidx.compose.ui.geometry.Offset(size.width*.9f,size.height*.5f),strokeWidth=2.dp.toPx())
-                }
+                GoldChatSendGlyph(canSend)
             }
         }else if(foreground&&uid>0&&edit==null&&input.isBlank()&&voiceDraft==null&&!voiceLocked){
             Box(Modifier.size(48.dp).background(Color(0xFF176044),RoundedCornerShape(24.dp))
@@ -1054,3 +1050,13 @@ private fun scmTunedBorder(t:ScmChatTuning,hue:Float,kind:Int):Color=when(t.bord
     3->Color.Transparent
     else->Color(0xFFE0BE73)
 }.let{if(t.border==3)it else it.copy(alpha=t.opacity)}
+
+
+@Composable
+private fun GoldChatSendGlyph(enabled:Boolean){
+                androidx.compose.foundation.Canvas(Modifier.size(26.dp).semantics{contentDescription="Отправить"}){
+                    val p=androidx.compose.ui.graphics.Path().apply{moveTo(size.width*.12f,size.height*.12f);lineTo(size.width*.9f,size.height*.5f);lineTo(size.width*.12f,size.height*.88f);lineTo(size.width*.3f,size.height*.5f);close()}
+                    drawPath(p,GoldLight.copy(alpha=if(enabled)1f else .4f),style=androidx.compose.ui.graphics.drawscope.Stroke(width=2.dp.toPx(),join=androidx.compose.ui.graphics.StrokeJoin.Round))
+                    drawLine(GoldLight.copy(alpha=if(enabled)1f else .4f),androidx.compose.ui.geometry.Offset(size.width*.3f,size.height*.5f),androidx.compose.ui.geometry.Offset(size.width*.9f,size.height*.5f),strokeWidth=2.dp.toPx())
+                }
+}
