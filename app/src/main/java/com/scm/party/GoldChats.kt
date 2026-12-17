@@ -16,6 +16,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.SolidColor
@@ -445,6 +446,19 @@ import org.json.JSONArray
     val motion=LocalScmMotion.current
     val configuration=LocalConfiguration.current
     val compactHeight=configuration.screenHeightDp<480
+    var highlightedReply by remember(id){mutableLongStateOf(0L)}
+    var quoteJump by remember(id){mutableLongStateOf(0L)}
+    LaunchedEffect(highlightedReply){if(highlightedReply>0L){delay(2400);highlightedReply=0L}}
+    LaunchedEffect(quoteJump,displayMessages,before,query){
+        if(quoteJump<=0L)return@LaunchedEffect
+        val index=displayMessages.indexOfFirst{it.optLong("id")==quoteJump}
+        if(index>=0){
+            val target=quoteJump
+            list.animateScrollToItem(index)
+            highlightedReply=target
+            quoteJump=0L
+        }
+    }
     val last=displayMessages.lastOrNull()?.optLong("id")?:0
     var previousLast by remember(token,id){mutableLongStateOf(0)}
     var initialBottomReached by remember(token,id){mutableStateOf(false)}
@@ -515,7 +529,7 @@ import org.json.JSONArray
             val shape=if(id=="scm"&&contour!=0)scmContourShape(contour,own) else RoundedCornerShape(topStart=if(own)18.dp else 5.dp,topEnd=if(own)5.dp else 18.dp,bottomStart=18.dp,bottomEnd=18.dp)
             BoxWithConstraints(Modifier.fillMaxWidth()){
             val bubbleMax=(maxWidth * if(GoldVoiceApi.isVoice(m)) .86f else if(own) .80f else .76f).coerceAtMost(420.dp)
-            Row(Modifier.fillMaxWidth().then(scmReveal(m.optLong("id"),4f)).background(if(m.optLong("id") in selection)MaterialTheme.colorScheme.primary.copy(alpha=.14f) else Color.Transparent),horizontalArrangement=if(own)Arrangement.End else Arrangement.Start,verticalAlignment=Alignment.Top){
+            Row(Modifier.fillMaxWidth().then(scmReveal(m.optLong("id"),4f)).background(if(m.optLong("id")==highlightedReply)GoldLight.copy(alpha=.30f) else if(m.optLong("id") in selection)MaterialTheme.colorScheme.primary.copy(alpha=.14f) else Color.Transparent),horizontalArrangement=if(own)Arrangement.End else Arrangement.Start,verticalAlignment=Alignment.Top){
                 if(selection.isNotEmpty()&&m.optLong("id")>0)Checkbox(checked=m.optLong("id") in selection,onCheckedChange={toggleSelection(m.optLong("id"))},modifier=Modifier.size(36.dp))
                 if(!own&&!GoldVoiceApi.isVoice(m)){GoldAvatar(token,m.str("avatar_version"),m.optLong("uid"),id,28.dp);Spacer(Modifier.width(5.dp))}
                 GoldMessageGesture(enabled=selection.isEmpty()&&!busy&&!m.optBoolean("pending")&&m.optLong("id")>0,onMenu={selected=m},onReply={startReply(m)},modifier=Modifier.widthIn(max=bubbleMax)){
@@ -524,7 +538,15 @@ import org.json.JSONArray
                         GoldMessageHeader(own,m.str("nickname"),m.str("current_role"),m.optBoolean("online"),textSize)
                         if(!m.isNull("reply_to")){
                             val target=messages.firstOrNull{it.optLong("id")==m.optLong("reply_to")}
-                            GoldChatQuote(target?.str("nickname")?.ifBlank{"Участник"}?:"Ответ",target?.str("body")?:"Сообщение №${m.optLong("reply_to")}",Modifier.fillMaxWidth())
+                            GoldChatQuote(target?.str("nickname")?.ifBlank{"Участник"}?:"Ответ",target?.str("body")?:"Сообщение №${m.optLong("reply_to")}",Modifier.fillMaxWidth().clickable{
+                                val targetId=m.optLong("reply_to")
+                                if(displayMessages.any{it.optLong("id")==targetId}){
+                                    highlightedReply=0L;quoteJump=targetId
+                                }else if(targetId>0L&&targetId<Long.MAX_VALUE){
+                                    highlightedReply=0L;quoteJump=targetId
+                                    search="";searchOpen=false;query="";before=targetId+1L
+                                }
+                            })
                         }
                         if(GoldVoiceApi.isVoice(m)){
                             val active=playingVoice==m.optLong("id")
