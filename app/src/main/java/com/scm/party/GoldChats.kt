@@ -462,7 +462,7 @@ import org.json.JSONArray
         }
         if(!canDelete)Text(scmTr("Удалять можно свои сообщения не старше 48 часов."),style=MaterialTheme.typography.bodySmall)
     }else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
-        if(id!="scm"||imeVisible)IconButton(onClick={if(imeVisible)keyboard?.hide()else back()}){Icon(painterResource(R.drawable.ic_scm_back),"Назад",Modifier.size(20.dp),tint=MaterialTheme.colorScheme.secondary)}
+        IconButton(onClick={if(imeVisible)keyboard?.hide()else back()}){Icon(painterResource(R.drawable.ic_scm_back),"Назад",Modifier.size(20.dp),tint=MaterialTheme.colorScheme.secondary)}
         if(!compactHeight&&configuration.screenWidthDp>=340)ScmGoldMedallion(if(room.str("kind")=="support")R.drawable.ic_scm_support else R.drawable.ic_scm_chat,diameter=30)
         Column(Modifier.weight(1f)){
             Text(room.str("title"),style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.secondary,maxLines=1,overflow=TextOverflow.Ellipsis)
