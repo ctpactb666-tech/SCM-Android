@@ -197,61 +197,11 @@ import org.json.JSONArray
     var textSize by remember{mutableFloatStateOf(chatPrefs.getFloat("size",15f).coerceIn(12f,24f))}
     var appearance by remember{mutableStateOf(false)}
     var backgroundMenu by remember{mutableStateOf(false)}
-    val contourKey="contour_${uid}_${id}"
-    var contour by remember(uid,id){mutableIntStateOf(chatPrefs.getInt(contourKey,0).coerceIn(0,scmContourNames.lastIndex))}
-    var contourOpen by remember(uid,id){mutableStateOf(false)}
-    val animationKey="chat_animation_${uid}_${id}"
-    var animationMode by remember(uid,id){mutableIntStateOf(chatPrefs.getInt(animationKey,1).coerceIn(0,2))}
-    var animationOpen by remember(uid,id){mutableStateOf(false)}
-    if(animationOpen)ScmDialog(onDismissRequest={animationOpen=false},title={Text("Анимация чата")},text={
-        Column{listOf("Выключено","Мягкое мерцание","Праздничный режим").forEachIndexed{index,label->
-            Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=animationMode==index,onClick={animationMode=index;chatPrefs.edit().putInt(animationKey,index).apply()});Text(label)}
-        }}
-    },confirmButton={TextButton(onClick={animationOpen=false}){Text("Готово")}})
+    val contour=0
+    val paletteHue=-1f
+    val tuning=ScmChatTuning.decode("")
+    val animationMode=0
     val winterPhase=remember{mutableFloatStateOf(0f)}
-    LaunchedEffect(foreground,id,contour,animationMode){
-        if(foreground&&id=="scm"&&contour==9&&animationMode>0){
-            val start=android.os.SystemClock.elapsedRealtime()
-            while(true){winterPhase.floatValue=((android.os.SystemClock.elapsedRealtime()-start)%600000L)/1000f;delay(50)}
-        }else winterPhase.floatValue=0f
-    }
-    val paletteKey="palette_hue_${uid}_${id}"
-    var paletteHue by remember(id,uid){mutableFloatStateOf(chatPrefs.getFloat(paletteKey,-1f))}
-    val favoriteKey="chat_favorites_${uid}_${id}"
-    var favorites by remember(id,uid){mutableStateOf(chatPrefs.getStringSet(favoriteKey,emptySet()).orEmpty().mapNotNull{it.toIntOrNull()}.filter{it in scmContourNames.indices}.toSet())}
-    val tuningKey="tuning_${uid}_${id}"
-    var tuning by remember(id,uid){mutableStateOf(ScmChatTuning.decode(chatPrefs.getString(tuningKey,"").orEmpty()))}
-    val wallpaperKey="chat_wallpaper_darkness_${uid}_${id}"
-    var wallpaperDarkness by remember(id,uid){mutableFloatStateOf(chatPrefs.getFloat(wallpaperKey,.35f).takeIf{it.isFinite()}?.coerceIn(0f,1f)?:.35f)}
-    val wallpaperFile=remember(uid){java.io.File(ctx.noBackupFilesDir,"scm_chat_wallpaper_${uid}.jpg")}
-    var wallpaper by remember(uid,id){mutableStateOf<android.graphics.Bitmap?>(null)}
-    LaunchedEffect(uid,id){if(id=="scm")wallpaper=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){android.graphics.BitmapFactory.decodeFile(wallpaperFile.path)}}
-    var studioTab by remember(id,uid){mutableIntStateOf(0)}
-    if(contourOpen)ScmChatStudio(contour,paletteHue,studioTab,favorites,animationMode,foreground,tuning,wallpaperDarkness,wallpaper,{contourOpen=false},{next->
-        favorites=next
-        chatPrefs.edit().putStringSet(favoriteKey,next.map{it.toString()}.toSet()).apply()
-    }){chosen,hue,mode,nextTuning,nextDarkness,nextWallpaper->
-        scope.launch{
-            try{
-                if(id=="scm"&&nextWallpaper!==wallpaper){
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){
-                        val atomic=android.util.AtomicFile(wallpaperFile)
-                        if(nextWallpaper==null)atomic.delete() else {
-                            val stream=atomic.startWrite()
-                            try{check(nextWallpaper.compress(android.graphics.Bitmap.CompressFormat.JPEG,88,stream));atomic.finishWrite(stream)}
-                            catch(e:Exception){atomic.failWrite(stream);throw e}
-                        }
-                    }
-                    wallpaper=nextWallpaper
-                }
-            }catch(e:CancellationException){throw e}catch(e:Exception){error="Не удалось сохранить обои"}
-        }
-        wallpaperDarkness=nextDarkness;chatPrefs.edit().putFloat(wallpaperKey,nextDarkness).apply()
-        tuning=nextTuning;chatPrefs.edit().putString(tuningKey,tuning.encode()).apply()
-        contour=chosen;paletteHue=hue;animationMode=mode
-        chatPrefs.edit().putInt(contourKey,chosen).putFloat(paletteKey,hue).putInt(animationKey,mode).apply()
-        contourOpen=false
-    }
     val chatStyle=LocalScmStyle.current
     val changeChatStyle=LocalScmChatStyleChange.current
     var roomMenu by remember{mutableStateOf(false)}
@@ -522,8 +472,7 @@ import org.json.JSONArray
         Box{
             IconButton(onClick={roomMenu=true}){Icon(painterResource(R.drawable.ic_scm_more),"Меню чата",Modifier.size(21.dp),tint=MaterialTheme.colorScheme.secondary)}
             DropdownMenu(expanded=roomMenu,onDismissRequest={roomMenu=false}){
-                DropdownMenuItem(text={Text(scmTr("Сменить тему"))},onClick={roomMenu=false;if(id=="scm"){studioTab=0;contourOpen=true}else backgroundMenu=true})
-                if(id=="scm")DropdownMenuItem(text={Text("Анимация чата")},onClick={roomMenu=false;animationOpen=true})
+                DropdownMenuItem(text={Text(scmTr("Внешний вид чата"))},onClick={roomMenu=false;backgroundMenu=true})
                 DropdownMenuItem(text={Text(scmTr("Размер текста"))},leadingIcon={Text("Aa",color=MaterialTheme.colorScheme.secondary)},onClick={roomMenu=false;appearance=true})
                 if(isStaffRole(role)&&id=="scm")DropdownMenuItem(text={Text(scmTr("Заявки на сборы")+" · "+pendingApplications)},leadingIcon={Icon(painterResource(R.drawable.ic_scm_receipt),null,tint=MaterialTheme.colorScheme.secondary)},onClick={roomMenu=false;onApplications()})
                 if(isStaffRole(role))DropdownMenuItem(text={Text(scmTr("Модерация чата"))},leadingIcon={Icon(painterResource(R.drawable.ic_scm_staff),null,tint=MaterialTheme.colorScheme.secondary)},enabled=!busy,onClick={roomMenu=false;moderation=true;moderationTab=0})
@@ -552,10 +501,6 @@ import org.json.JSONArray
     if(next>0)TextButton(onClick={before=next}){Text(scmTr("Предыдущие сообщения"))}
     if(!messagesLoaded&&displayMessages.isEmpty()&&connectionError.isBlank())LinearProgressIndicator(Modifier.fillMaxWidth())
     Box(Modifier.weight(1f).fillMaxWidth()){
-    if(id=="scm"){
-        wallpaper?.let{Image(it.asImageBitmap(),null,Modifier.matchParentSize(),contentScale=ContentScale.Crop)}
-        Box(Modifier.matchParentSize().background(Color.Black.copy(alpha=wallpaperDarkness)))
-    }
     LazyColumn(Modifier.fillMaxSize(),state=list,verticalArrangement=Arrangement.spacedBy(4.dp),contentPadding=PaddingValues(vertical=4.dp)){
         if(messagesLoaded&&displayMessages.isEmpty())item(key="empty-chat"){Column(Modifier.fillMaxWidth().padding(vertical=24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){Icon(painterResource(R.drawable.ic_scm_chat),null,Modifier.size(36.dp),tint=GoldMid);Text(if(query.isNotBlank())scmTr("Ничего не найдено") else scmTr("Пока нет сообщений"),style=MaterialTheme.typography.titleSmall);Text(if(query.isNotBlank())scmTr("Попробуйте другой запрос") else scmTr("Напишите первое сообщение"),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}
         items(displayMessages,key={it.optLong("id")}){m->
@@ -590,7 +535,7 @@ import org.json.JSONArray
                         }else Text(m.str("body"),style=MaterialTheme.typography.bodyMedium,fontSize=textSize.sp,lineHeight=(textSize*1.32f).sp)
                         m.optJSONObject("reactions")?.takeIf{it.length()>0}?.let{r->r.keys().asSequence().toList().chunked(3).forEach{group->Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){group.forEach{emoji->Surface(shape=RoundedCornerShape(8.dp),color=MaterialTheme.colorScheme.surface,contentColor=MaterialTheme.colorScheme.secondary){Text("$emoji ${r.optInt(emoji)}",Modifier.padding(horizontal=6.dp,vertical=3.dp),style=MaterialTheme.typography.labelSmall)}}}}}
                         val time=m.optDouble("created",0.0)
-                        if(time>0&&time.isFinite())Text(java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).apply{timeZone=java.util.TimeZone.getTimeZone("Europe/Moscow")}.format(java.util.Date((time*1000).toLong()))+(if(!m.isNull("edited"))" · изм." else "")+(if(m.optBoolean("failed"))" · Не отправлено" else if(m.optBoolean("pending"))(if(m.str("client_key")==sendingKey)" · Отправка" else " · В очереди") else if(own)" · ✓" else ""),Modifier.align(Alignment.End),style=MaterialTheme.typography.labelSmall,color=customInk?:MaterialTheme.colorScheme.onSurfaceVariant,fontSize=(textSize*.75f).coerceIn(10f,16f).sp)
+                        if(time>0&&time.isFinite())Text(java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).apply{timeZone=java.util.TimeZone.getTimeZone("Europe/Moscow")}.format(java.util.Date((time*1000).toLong()))+(if(!m.isNull("edited"))" · изм." else "")+(if(m.optBoolean("failed"))" · Не отправлено" else if(m.optBoolean("pending"))(if(m.str("client_key")==sendingKey)" · Отправка" else " · В очереди") else ""),Modifier.align(Alignment.End),style=MaterialTheme.typography.labelSmall,color=customInk?:MaterialTheme.colorScheme.onSurfaceVariant,fontSize=(textSize*.75f).coerceIn(10f,16f).sp)
                         if(m.optBoolean("failed")){
                             Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
                                 if(!m.optBoolean("expired"))TextButton(onClick={saveOutbox(outbox.map{if(it.str("client_key")==m.str("client_key"))JSONObject(it.toString()).apply{remove("failed")} else it})}){Text(scmTr("Повторить"))}
