@@ -186,6 +186,14 @@ import org.json.JSONArray
     var textSize by remember{mutableFloatStateOf(chatPrefs.getFloat("size",15f).coerceIn(12f,24f))}
     var appearance by remember{mutableStateOf(false)}
     var backgroundMenu by remember{mutableStateOf(false)}
+    var paletteOpen by remember(id,uid){mutableStateOf(false)}
+    val paletteKey="palette_hue_${uid}_${id}"
+    var paletteHue by remember(id,uid){mutableFloatStateOf(chatPrefs.getFloat(paletteKey,-1f))}
+    if(paletteOpen)ScmChatPaletteDialog(paletteHue,onDismiss={paletteOpen=false},onApply={hue->
+        paletteHue=hue
+        chatPrefs.edit().putFloat(paletteKey,hue).apply()
+        paletteOpen=false
+    })
     val chatStyle=LocalScmStyle.current
     val changeChatStyle=LocalScmChatStyleChange.current
     var roomMenu by remember{mutableStateOf(false)}
@@ -457,6 +465,7 @@ import org.json.JSONArray
             IconButton(onClick={roomMenu=true}){Icon(painterResource(R.drawable.ic_scm_more),"Меню чата",Modifier.size(21.dp),tint=MaterialTheme.colorScheme.secondary)}
             DropdownMenu(expanded=roomMenu,onDismissRequest={roomMenu=false}){
                 DropdownMenuItem(text={Text(scmTr("Сменить тему"))},onClick={roomMenu=false;backgroundMenu=true})
+                if(id=="scm")DropdownMenuItem(text={Text("Моя палитра")},onClick={roomMenu=false;paletteOpen=true})
                 DropdownMenuItem(text={Text(scmTr("Размер текста"))},leadingIcon={Text("Aa",color=MaterialTheme.colorScheme.secondary)},onClick={roomMenu=false;appearance=true})
                 if(isStaffRole(role)&&id=="scm")DropdownMenuItem(text={Text(scmTr("Заявки на сборы")+" · "+pendingApplications)},leadingIcon={Icon(painterResource(R.drawable.ic_scm_receipt),null,tint=MaterialTheme.colorScheme.secondary)},onClick={roomMenu=false;onApplications()})
                 if(isStaffRole(role))DropdownMenuItem(text={Text(scmTr("Модерация чата"))},leadingIcon={Icon(painterResource(R.drawable.ic_scm_staff),null,tint=MaterialTheme.colorScheme.secondary)},enabled=!busy,onClick={roomMenu=false;moderation=true;moderationTab=0})
@@ -497,7 +506,7 @@ import org.json.JSONArray
                 if(!own){GoldAvatar(token,m.str("avatar_version"),m.optLong("uid"),id,28.dp);Spacer(Modifier.width(5.dp))}
                 GoldMessageGesture(enabled=selection.isEmpty()&&!busy&&!m.optBoolean("pending")&&m.optLong("id")>0,onMenu={selected=m},onReply={startReply(m)},modifier=Modifier.widthIn(max=bubbleMax)){
                 Surface((if(GoldVoiceApi.isVoice(m))Modifier.width(bubbleMax) else Modifier.width(IntrinsicSize.Max)).border(1.dp,if(own)Color(0xA6AA8A38)else Color(0x8065562E),shape),shape=shape,color=Color.Transparent,contentColor=MaterialTheme.colorScheme.onSurface){
-                    Column(Modifier.background(chatBubbleFill(own)).padding(horizontal=8.dp,vertical=4.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                    Column((if(id=="scm"&&paletteHue>=0f)Modifier.background(scmPaletteColor(paletteHue,own,m.optLong("uid"))) else Modifier.background(chatBubbleFill(own))).padding(horizontal=8.dp,vertical=4.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
                         GoldMessageHeader(own,m.str("nickname"),m.str("current_role"),m.optBoolean("online"),textSize)
                         if(!m.isNull("reply_to")){
                             val target=messages.firstOrNull{it.optLong("id")==m.optLong("reply_to")}
@@ -700,4 +709,26 @@ import org.json.JSONArray
         }
     },confirmButton={TextButton(onClick={moderation=false}){Text(scmTr("Закрыть"))}})
     if(manage){var name by remember{mutableStateOf(room.str("title"))};var desc by remember{mutableStateOf(room.str("description"))};var member by remember{mutableStateOf("")};ScmDialog(onDismissRequest={manage=false},title={Text(scmTr("Настройки комнаты"))},text={Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())){if(role=="superadmin"){OutlinedTextField(name,{name=it.take(100)},label={Text(scmTr("Название"))});TextButton(onClick={scope.launch{action("rename",body("title" to name))}}){Text(scmTr("Сохранить название"))};OutlinedTextField(desc,{desc=it.take(500)},label={Text(scmTr("Описание"))});TextButton(onClick={scope.launch{action("room_details",body("description" to desc))}}){Text(scmTr("Сохранить описание"))};OutlinedTextField(member,{member=it},label={Text(scmTr("Telegram ID участника"))});Row{TextButton(enabled=member.toLongOrNull()!=null,onClick={scope.launch{action("members",body("uid" to member.toLong(),"add" to true))}}){Text(scmTr("Добавить"))};TextButton(enabled=member.toLongOrNull()!=null,onClick={scope.launch{action("members",body("uid" to member.toLong(),"add" to false))}}){Text(scmTr("Исключить"))}};TextButton(onClick={manage=false;confirm="archive" to body()}){Text(scmTr("Скрыть комнату"))}};TextButton(onClick={manage=false;confirm="delete_room" to body("confirm" to true)}){Text(scmTr("Удалить комнату"),color=MaterialTheme.colorScheme.error)}}},confirmButton={TextButton(onClick={manage=false}){Text(scmTr("Закрыть"))}})}
+}
+
+private fun scmPaletteColor(hue:Float,own:Boolean,sender:Long):Color =
+    Color.hsv((hue.coerceIn(0f,359f)+if(own)0f else (sender%7).toFloat()*4f+12f)%360f,.55f,if(own).38f else .27f)
+
+@Composable private fun ScmChatPaletteDialog(initial:Float,onDismiss:()->Unit,onApply:(Float)->Unit){
+    var hue by remember{mutableFloatStateOf(if(initial>=0f)initial.coerceIn(0f,359f) else 145f)}
+    ScmDialog(onDismissRequest=onDismiss,title={Text("Моя палитра")},text={
+        Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
+            for(own in listOf(false,true)){
+                Box(Modifier.fillMaxWidth(),contentAlignment=if(own)Alignment.CenterEnd else Alignment.CenterStart){
+                    Column(Modifier.widthIn(max=240.dp).background(scmPaletteColor(hue,own,17L),RoundedCornerShape(14.dp)).padding(12.dp)){
+                        Text(if(own)"Вы" else "SCM Chat",color=Color(0xFFE5CA87),fontSize=12.sp)
+                        Text(if(own)"Всем привет!" else "Доброе утро!",color=Color.White)
+                    }
+                }
+            }
+            Box(Modifier.fillMaxWidth().height(10.dp).background(androidx.compose.ui.graphics.Brush.horizontalGradient((0..6).map{Color.hsv((it*60f).coerceAtMost(359f),.85f,.9f)}),RoundedCornerShape(8.dp)))
+            Slider(value=hue,onValueChange={hue=it},valueRange=0f..359f,modifier=Modifier.testTag("chat_palette_hue"))
+            TextButton(onClick={onApply(-1f)}){Text("Вернуть цвета темы")}
+        }
+    },confirmButton={TextButton(onClick={onApply(hue)}){Text("Сохранить")}},dismissButton={TextButton(onClick=onDismiss){Text("Отмена")}})
 }
