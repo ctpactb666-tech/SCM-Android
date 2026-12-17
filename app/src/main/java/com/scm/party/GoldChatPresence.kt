@@ -21,7 +21,7 @@ internal object GoldChatPresence {
         if(now-lastSound<650)return
         val manager=ctx.getSystemService(NotificationManager::class.java)
         if(manager.currentInterruptionFilter!=NotificationManager.INTERRUPTION_FILTER_ALL)return
-        val channel=manager.getNotificationChannel(GoldPush.categoryChannel(if(room=="scm")"chat" else "support"))?:return
+        val channel=manager.getNotificationChannel(GoldPush.categoryChannel(ctx,if(room=="scm")"chat" else "support"))?:return
         if(channel.importance==NotificationManager.IMPORTANCE_NONE||channel.sound==null)return
         lastSound=now
         runCatching{
