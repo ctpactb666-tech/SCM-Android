@@ -157,7 +157,6 @@ import org.json.JSONArray
     suspend fun reconcileVoice(){
         val now=android.os.SystemClock.elapsedRealtime()
         if(now-voiceReconciledAt<60000L)return
-        voiceReconciledAt=now
         try{
             val ids=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.ids(ctx,uid,id)}
             for(batch in ids.chunked(200)){
@@ -165,7 +164,8 @@ import org.json.JSONArray
                 val gone=result.getJSONArray("deleted")
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.remove(ctx,uid,id,(0 until gone.length()).map{gone.getLong(it)}.filter{it in batch})}
             }
-        }catch(e:CancellationException){throw e}catch(_:Exception){}
+            voiceReconciledAt=now
+        }catch(e:CancellationException){throw e}catch(_:Exception){voiceReconciledAt=now-45000L}
     }
     val reloadLock=remember(id,uid){Mutex()}
     var serverOffset by remember(id){mutableDoubleStateOf(0.0)}
