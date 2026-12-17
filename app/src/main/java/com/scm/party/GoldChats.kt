@@ -529,6 +529,7 @@ import org.json.JSONArray
         if(messagesLoaded&&displayMessages.isEmpty())item(key="empty-chat"){Column(Modifier.fillMaxWidth().padding(vertical=24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){Icon(painterResource(R.drawable.ic_scm_chat),null,Modifier.size(36.dp),tint=GoldMid);Text(if(query.isNotBlank())scmTr("Ничего не найдено") else scmTr("Пока нет сообщений"),style=MaterialTheme.typography.titleSmall);Text(if(query.isNotBlank())scmTr("Попробуйте другой запрос") else scmTr("Напишите первое сообщение"),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}
         items(displayMessages,key={it.optLong("id")}){m->
             val own=uid>0&&m.optLong("uid")==uid
+            val customInk=if(id=="scm"&&(paletteHue>=0f||tuning.brightness>=0f))scmTunedInk(tuning) else null
             val shape=scmContourShape(if(id=="scm")contour else 0,own)
             BoxWithConstraints(Modifier.fillMaxWidth()){
             val bubbleMax=(maxWidth * if(own) .80f else .76f).coerceAtMost(420.dp)
@@ -549,16 +550,16 @@ import org.json.JSONArray
                             val position=if(active)playbackPosition.coerceIn(0,duration) else 0
                             Row(Modifier.fillMaxWidth().height(44.dp),verticalAlignment=Alignment.CenterVertically){
                                 IconButton(enabled=foreground&&!voiceRecording,onClick={playVoice(m.optLong("id"))},modifier=Modifier.size(44.dp)){
-                                    Icon(painterResource(if(active&&!playbackPaused)R.drawable.ic_scm_voice_pause else R.drawable.ic_scm_voice_play),if(active&&!playbackPaused)"Пауза" else "Воспроизвести",Modifier.size(24.dp),tint=GoldLight)
+                                    Icon(painterResource(if(active&&!playbackPaused)R.drawable.ic_scm_voice_pause else R.drawable.ic_scm_voice_play),if(active&&!playbackPaused)"Пауза" else "Воспроизвести",Modifier.size(24.dp),tint=customInk?:GoldLight)
                                 }
-                                Slider(value=position.toFloat(),onValueChange={if(active){playbackPosition=it.toInt();voicePlayer.seek(playbackPosition)}},valueRange=0f..duration.toFloat(),enabled=active&&playbackDuration>0,modifier=Modifier.weight(1f).height(36.dp),colors=SliderDefaults.colors(thumbColor=GoldLight,activeTrackColor=GoldLight,inactiveTrackColor=MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=.45f)))
+                                Slider(value=position.toFloat(),onValueChange={if(active){playbackPosition=it.toInt();voicePlayer.seek(playbackPosition)}},valueRange=0f..duration.toFloat(),enabled=active&&playbackDuration>0,modifier=Modifier.weight(1f).height(36.dp),colors=SliderDefaults.colors(thumbColor=customInk?:GoldLight,activeTrackColor=customInk?:GoldLight,inactiveTrackColor=(customInk?:MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha=.45f)))
                                 TextButton(enabled=active,onClick={val speed=when(playbackSpeed){1f->1.5f;1.5f->2f;else->1f};try{voicePlayer.changeSpeed(speed);playbackSpeed=speed}catch(e:Exception){error="Не удалось изменить скорость"}},modifier=Modifier.width(52.dp),contentPadding=PaddingValues(0.dp)){Text(if(active)"${playbackSpeed}×" else "1×",fontSize=12.sp)}
                             }
-                            Text(if(active)"%d:%02d / %d:%02d".format(position/60000,position/1000%60,duration/60000,duration/1000%60) else "%d:%02d".format(duration/60000,duration/1000%60),color=GoldLight,fontSize=11.sp,maxLines=1)
+                            Text(if(active)"%d:%02d / %d:%02d".format(position/60000,position/1000%60,duration/60000,duration/1000%60) else "%d:%02d".format(duration/60000,duration/1000%60),color=customInk?:GoldLight,fontSize=11.sp,maxLines=1)
                         }else Text(m.str("body"),style=MaterialTheme.typography.bodyMedium,fontSize=textSize.sp,lineHeight=(textSize*1.32f).sp)
                         m.optJSONObject("reactions")?.takeIf{it.length()>0}?.let{r->r.keys().asSequence().toList().chunked(3).forEach{group->Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){group.forEach{emoji->Surface(shape=RoundedCornerShape(8.dp),color=MaterialTheme.colorScheme.surface,contentColor=MaterialTheme.colorScheme.secondary){Text("$emoji ${r.optInt(emoji)}",Modifier.padding(horizontal=6.dp,vertical=3.dp),style=MaterialTheme.typography.labelSmall)}}}}}
                         val time=m.optDouble("created",0.0)
-                        if(time>0&&time.isFinite())Text(java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).apply{timeZone=java.util.TimeZone.getTimeZone("Europe/Moscow")}.format(java.util.Date((time*1000).toLong()))+(if(!m.isNull("edited"))" · изм." else "")+(if(m.optBoolean("failed"))" · Не отправлено" else if(m.optBoolean("pending"))(if(m.str("client_key")==sendingKey)" · Отправка" else " · В очереди") else if(own)" · ✓" else ""),Modifier.align(Alignment.End),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=(textSize*.75f).coerceIn(10f,16f).sp)
+                        if(time>0&&time.isFinite())Text(java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).apply{timeZone=java.util.TimeZone.getTimeZone("Europe/Moscow")}.format(java.util.Date((time*1000).toLong()))+(if(!m.isNull("edited"))" · изм." else "")+(if(m.optBoolean("failed"))" · Не отправлено" else if(m.optBoolean("pending"))(if(m.str("client_key")==sendingKey)" · Отправка" else " · В очереди") else if(own)" · ✓" else ""),Modifier.align(Alignment.End),style=MaterialTheme.typography.labelSmall,color=customInk?:MaterialTheme.colorScheme.onSurfaceVariant,fontSize=(textSize*.75f).coerceIn(10f,16f).sp)
                         if(m.optBoolean("failed")){
                             Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
                                 if(!m.optBoolean("expired"))TextButton(onClick={saveOutbox(outbox.map{if(it.str("client_key")==m.str("client_key"))JSONObject(it.toString()).apply{remove("failed")} else it})}){Text(scmTr("Повторить"))}
@@ -921,9 +922,9 @@ private fun Modifier.scmThemeOrnament(kind:Int):Modifier=drawWithContent{
                             Box(Modifier.fillMaxWidth(),contentAlignment=if(own)Alignment.CenterEnd else Alignment.CenterStart){
                                 Surface(shape=shape,color=Color.Transparent,modifier=Modifier.fillMaxWidth(.85f).border(1.dp,scmTunedBorder(tuning,hue,chosen),shape)){
                                     Column((if(hue>=0f||tuning.brightness>=0f)Modifier.background(scmTunedFill(hue,chosen,own,17L+i,tuning)) else Modifier.background(scmThemeBrush(chosen,own,17L+i))).then(if(chosen==9)Modifier.scmWinterOrnament(i.toLong(),mode){phase.floatValue} else if(chosen>0)Modifier.scmThemeOrnament(chosen) else Modifier).padding(horizontal=24.dp,vertical=16.dp)){
-                                        Text(if(own)"Вы" else if(i==0)"SCM Alex" else "SCM Chat",color=GoldLight,fontSize=12.sp)
+                                        Text(if(own)"Вы" else if(i==0)"SCM Alex" else "SCM Chat",color=scmTunedInk(tuning),fontSize=12.sp)
                                         Text(listOf("Доброе утро!","Всем привет!","▶  ━━━━━  0:12")[i],color=scmTunedInk(tuning))
-                                        Text("08:30",Modifier.align(Alignment.End),color=Color.LightGray,fontSize=10.sp)
+                                        Text("08:30",Modifier.align(Alignment.End),color=scmTunedInk(tuning).copy(alpha=.85f),fontSize=10.sp)
                                     }
                                 }
                             }
