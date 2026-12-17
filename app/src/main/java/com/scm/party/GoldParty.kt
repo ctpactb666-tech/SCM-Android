@@ -1147,11 +1147,14 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
         if(expanded){
             LaunchedEffect(Unit){GoldPush.channels(ctx)}
             val manager=ctx.getSystemService(android.app.NotificationManager::class.java)
+            var selectedSound by remember{mutableStateOf<String?>(null)}
             GoldPush.soundCategories().forEach{(kind,label)->
                 val channel=remember(tick,kind){manager.getNotificationChannel(GoldPush.categoryChannel(kind))}
                 val enabled=channel!=null&&channel.importance!=android.app.NotificationManager.IMPORTANCE_NONE
                 val detail=if(!enabled)"Отключено" else (if(channel?.sound!=null)"Звук включён" else "Без звука")+" · "+(if(channel?.shouldVibrate()==true)"Вибрация" else "Без вибрации")
-                NoirSettingRow(label,detail,R.drawable.scm_city_notification){runCatching{ctx.startActivity(GoldPush.channelSettings(ctx,kind))}}
+                NoirSettingRow(label,detail,R.drawable.scm_city_notification){previewJob?.cancel();previewRingtone?.stop();previewRingtone=null;selectedSound=if(selectedSound==kind)null else kind}
+                if(selectedSound==kind){
+                ScmOutline({runCatching{ctx.startActivity(GoldPush.channelSettings(ctx,kind))}},Modifier.fillMaxWidth()){Text(scmTr("Изменить звук и вибрацию"))}
                 val privacy=remember(tick,kind){GoldPush.privacy(ctx,kind)}
                 val modes=if(kind=="security")listOf(0,2,3) else listOf(0,1,2,3)
                 val labels=listOf("Общая настройка","Полный текст","Без содержимого","Скрыть")
@@ -1172,6 +1175,7 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
                     }
                 },Modifier.fillMaxWidth()){Text(scmTr("Прослушать мелодию"))}
                 ScmOutline({previewJob?.cancel();previewRingtone?.stop();previewRingtone=null;GoldPush.test(ctx,kind,preview=false)},Modifier.fillMaxWidth()){Text(scmTr("Проверить уведомление и вибрацию"))}
+                }
             }
         }
     }
