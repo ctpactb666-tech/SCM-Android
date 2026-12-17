@@ -466,7 +466,7 @@ import org.json.JSONArray
         IconButton(onClick={if(imeVisible)keyboard?.hide()else back()}){Icon(painterResource(R.drawable.ic_scm_back),"Назад",Modifier.size(20.dp),tint=MaterialTheme.colorScheme.secondary)}
         if(!compactHeight&&configuration.screenWidthDp>=340)ScmGoldMedallion(if(room.str("kind")=="support")R.drawable.ic_scm_support else R.drawable.ic_scm_chat,diameter=30)
         Column(Modifier.weight(1f)){
-            Text(room.str("title"),style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.secondary,maxLines=1,overflow=TextOverflow.Ellipsis)
+            Text(if(id=="scm")"CHAT" else room.str("title"),style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.secondary,maxLines=1,overflow=TextOverflow.Ellipsis)
             if(!compactHeight&&id!="scm")Text(if(room.has("members_count"))scmTr("Участников: ")+room.optInt("members_count") else scmTr(if(connectionError.isNotBlank())"Восстановление связи" else if(id=="scm"&&liveConnected)"В реальном времени" else "Синхронизация"),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
         IconButton(onClick={if(searchOpen){search="";query="";before=0L;searchOpen=false}else searchOpen=true}){Icon(painterResource(R.drawable.ic_scm_search),"Поиск по чату",Modifier.size(20.dp),tint=MaterialTheme.colorScheme.secondary)}
