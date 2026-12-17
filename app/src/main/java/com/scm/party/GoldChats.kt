@@ -452,7 +452,7 @@ import org.json.JSONArray
             Text(room.str("title"),style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.secondary,maxLines=1,overflow=TextOverflow.Ellipsis)
             if(!compactHeight)Text(if(room.has("members_count"))scmTr("Участников: ")+room.optInt("members_count") else scmTr(if(connectionError.isNotBlank())"Восстановление связи" else if(id=="scm"&&liveConnected)"В реальном времени" else "Синхронизация"),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
-        IconButton(onClick={searchOpen=!searchOpen}){Icon(painterResource(R.drawable.ic_scm_search),"Поиск по чату",Modifier.size(20.dp),tint=MaterialTheme.colorScheme.secondary)}
+        IconButton(onClick={if(searchOpen){search="";query="";before=0L;searchOpen=false}else searchOpen=true}){Icon(painterResource(R.drawable.ic_scm_search),"Поиск по чату",Modifier.size(20.dp),tint=MaterialTheme.colorScheme.secondary)}
         Box{
             IconButton(onClick={roomMenu=true}){Icon(painterResource(R.drawable.ic_scm_more),"Меню чата",Modifier.size(21.dp),tint=MaterialTheme.colorScheme.secondary)}
             DropdownMenu(expanded=roomMenu,onDismissRequest={roomMenu=false}){
@@ -472,8 +472,15 @@ import org.json.JSONArray
         TextButton(onClick={retryConnection++;deltaRetryAt=0L;connectionError=""}){Text("Повторить")}
     }
     if(error.isNotBlank())Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(error,Modifier.weight(1f),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall);TextButton(onClick={error=""}){Text(scmTr("Закрыть"))}}
-    if(searchOpen||query.isNotBlank())Row(verticalAlignment=Alignment.CenterVertically){OutlinedTextField(search,{search=it.take(100)},modifier=Modifier.weight(1f),singleLine=true,placeholder={Text(scmTr("Поиск"))});TextButton(onClick={query=search.trim();before=0}){Text(scmTr("Найти"))}}
-    if(query.isNotBlank()||before>0)TextButton(onClick={query="";search="";before=0}){Text(scmTr("К новым сообщениям"))}
+    LaunchedEffect(search,searchOpen){
+        if(searchOpen){delay(350);val q=search.trim();if(q!=query){before=0L;query=q}}
+    }
+    if(searchOpen||query.isNotBlank())Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant,RoundedCornerShape(24.dp)).padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){
+        Icon(painterResource(R.drawable.ic_scm_search),null,Modifier.size(20.dp),tint=GoldLight)
+        BasicTextField(search,{search=it.take(100)},modifier=Modifier.weight(1f).padding(horizontal=8.dp,vertical=12.dp),singleLine=true,textStyle=MaterialTheme.typography.bodyMedium.copy(color=MaterialTheme.colorScheme.onSurface),cursorBrush=SolidColor(GoldLight),decorationBox={inner->Box{if(search.isEmpty())Text("Поиск сообщений",color=MaterialTheme.colorScheme.onSurfaceVariant);inner()}})
+        IconButton(onClick={search="";query="";before=0L;searchOpen=false;keyboard?.hide()},modifier=Modifier.size(44.dp)){Icon(painterResource(R.drawable.ic_scm_close_small),"Закрыть поиск",Modifier.size(20.dp),tint=GoldLight)}
+    }
+    if(before>0)TextButton(onClick={query="";search="";before=0;searchOpen=false}){Text(scmTr("К новым сообщениям"))}
     if(pinned>0)Text(scmTr("Закреплено: сообщение №")+"$pinned",color=MaterialTheme.colorScheme.secondary)
     if(next>0)TextButton(onClick={before=next}){Text(scmTr("Предыдущие сообщения"))}
     if(!messagesLoaded&&displayMessages.isEmpty()&&connectionError.isBlank())LinearProgressIndicator(Modifier.fillMaxWidth())
