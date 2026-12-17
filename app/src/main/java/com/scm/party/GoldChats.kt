@@ -19,6 +19,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.verticalScroll
@@ -187,8 +189,23 @@ import org.json.JSONArray
     var appearance by remember{mutableStateOf(false)}
     var backgroundMenu by remember{mutableStateOf(false)}
     val contourKey="contour_${uid}_${id}"
-    var contour by remember(uid,id){mutableIntStateOf(chatPrefs.getInt(contourKey,0).coerceIn(0,8))}
+    var contour by remember(uid,id){mutableIntStateOf(chatPrefs.getInt(contourKey,0).coerceIn(0,scmContourNames.lastIndex))}
     var contourOpen by remember(uid,id){mutableStateOf(false)}
+    val animationKey="chat_animation_${uid}_${id}"
+    var animationMode by remember(uid,id){mutableIntStateOf(chatPrefs.getInt(animationKey,1).coerceIn(0,2))}
+    var animationOpen by remember(uid,id){mutableStateOf(false)}
+    if(animationOpen)ScmDialog(onDismissRequest={animationOpen=false},title={Text("Анимация чата")},text={
+        Column{listOf("Выключено","Мягкое мерцание","Праздничный режим").forEachIndexed{index,label->
+            Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=animationMode==index,onClick={animationMode=index;chatPrefs.edit().putInt(animationKey,index).apply()});Text(label)}
+        }}
+    },confirmButton={TextButton(onClick={animationOpen=false}){Text("Готово")}})
+    val winterPhase=remember{mutableFloatStateOf(0f)}
+    LaunchedEffect(foreground,id,contour,animationMode){
+        if(foreground&&id=="scm"&&contour==9&&animationMode>0){
+            val start=android.os.SystemClock.elapsedRealtime()
+            while(true){winterPhase.floatValue=((android.os.SystemClock.elapsedRealtime()-start)%600000L)/1000f;delay(50)}
+        }else winterPhase.floatValue=0f
+    }
     if(contourOpen)ScmContourPicker(contour,{contourOpen=false}){chosen->
         contour=chosen
         chatPrefs.edit().putInt(contourKey,chosen).apply()
@@ -474,6 +491,7 @@ import org.json.JSONArray
             DropdownMenu(expanded=roomMenu,onDismissRequest={roomMenu=false}){
                 DropdownMenuItem(text={Text(scmTr("Сменить тему"))},onClick={roomMenu=false;backgroundMenu=true})
                 if(id=="scm")DropdownMenuItem(text={Text("Художественные формы")},onClick={roomMenu=false;contourOpen=true})
+                if(id=="scm")DropdownMenuItem(text={Text("Анимация чата")},onClick={roomMenu=false;animationOpen=true})
                 if(id=="scm")DropdownMenuItem(text={Text("Моя палитра")},onClick={roomMenu=false;paletteOpen=true})
                 DropdownMenuItem(text={Text(scmTr("Размер текста"))},leadingIcon={Text("Aa",color=MaterialTheme.colorScheme.secondary)},onClick={roomMenu=false;appearance=true})
                 if(isStaffRole(role)&&id=="scm")DropdownMenuItem(text={Text(scmTr("Заявки на сборы")+" · "+pendingApplications)},leadingIcon={Icon(painterResource(R.drawable.ic_scm_receipt),null,tint=MaterialTheme.colorScheme.secondary)},onClick={roomMenu=false;onApplications()})
@@ -515,7 +533,7 @@ import org.json.JSONArray
                 if(!own){GoldAvatar(token,m.str("avatar_version"),m.optLong("uid"),id,28.dp);Spacer(Modifier.width(5.dp))}
                 GoldMessageGesture(enabled=selection.isEmpty()&&!busy&&!m.optBoolean("pending")&&m.optLong("id")>0,onMenu={selected=m},onReply={startReply(m)},modifier=Modifier.widthIn(max=bubbleMax)){
                 Surface((if(GoldVoiceApi.isVoice(m))Modifier.width(bubbleMax) else Modifier.width(IntrinsicSize.Max)).border(1.dp,if(own)Color(0xA6AA8A38)else Color(0x8065562E),shape),shape=shape,color=Color.Transparent,contentColor=MaterialTheme.colorScheme.onSurface){
-                    Column((if(id=="scm"&&paletteHue>=0f)Modifier.background(scmPaletteColor(paletteHue,own,m.optLong("uid"))) else Modifier.background(chatBubbleFill(own))).padding(horizontal=if(id=="scm"&&contour!=0)24.dp else 8.dp,vertical=if(id=="scm"&&contour!=0)10.dp else 4.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                    Column((if(id=="scm"&&paletteHue>=0f)Modifier.background(scmPaletteColor(paletteHue,own,m.optLong("uid"))) else if(id=="scm"&&contour==9)Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(if(own)listOf(Color(0xFF542B3B),Color(0xFF281923)) else listOf(Color(0xFF235C48),Color(0xFF0A2624)))) else Modifier.background(chatBubbleFill(own))).then(if(id=="scm"&&contour==9)Modifier.scmWinterOrnament(m.optLong("id"),animationMode){winterPhase.floatValue} else Modifier).padding(horizontal=if(id=="scm"&&contour!=0)24.dp else 8.dp,vertical=if(id=="scm"&&contour==9)16.dp else if(id=="scm"&&contour!=0)10.dp else 4.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
                         GoldMessageHeader(own,m.str("nickname"),m.str("current_role"),m.optBoolean("online"),textSize)
                         if(!m.isNull("reply_to")){
                             val target=messages.firstOrNull{it.optLong("id")==m.optLong("reply_to")}
@@ -742,7 +760,7 @@ private fun scmPaletteColor(hue:Float,own:Boolean,sender:Long):Color =
     },confirmButton={TextButton(onClick={onApply(hue)}){Text("Сохранить")}},dismissButton={TextButton(onClick=onDismiss){Text("Отмена")}})
 }
 
-private val scmContourNames=listOf("Классическая","Ледяной кристалл","Императорская","Киберпанк","Морской бриз","Древний свиток","Чёрный бриллиант","Ар-деко","Лунная ночь")
+private val scmContourNames=listOf("Классическая","Ледяной кристалл","Императорская","Киберпанк","Морской бриз","Древний свиток","Чёрный бриллиант","Ар-деко","Лунная ночь","Новогодняя сказка")
 
 private fun scmContourShape(kind:Int,own:Boolean):androidx.compose.ui.graphics.Shape {
     if(kind==0)return RoundedCornerShape(topStart=12.dp,topEnd=12.dp,bottomStart=if(own)12.dp else 4.dp,bottomEnd=if(own)4.dp else 12.dp)
@@ -772,7 +790,7 @@ private fun scmContourShape(kind:Int,own:Boolean):androidx.compose.ui.graphics.S
                 Box(Modifier.fillMaxWidth(),contentAlignment=if(own)Alignment.CenterEnd else Alignment.CenterStart){
                     val shape=scmContourShape(chosen,own)
                     Surface(shape=shape,color=if(own)Color(0xFF17583F) else Color(0xFF263B35),modifier=Modifier.border(1.dp,GoldLight,shape)){
-                        Text(if(own)"Всем привет!" else "Доброе утро!",modifier=Modifier.padding(horizontal=24.dp,vertical=16.dp),color=Color.White)
+                        Text(if(own)"Всем привет!" else "Доброе утро!",modifier=(if(chosen==9)Modifier.scmWinterOrnament(17L,0){0f} else Modifier).padding(horizontal=24.dp,vertical=16.dp),color=Color.White)
                     }
                 }
             }
@@ -783,4 +801,37 @@ private fun scmContourShape(kind:Int,own:Boolean):androidx.compose.ui.graphics.S
             }
         }
     },confirmButton={TextButton(onClick={onApply(chosen)}){Text("Применить")}},dismissButton={TextButton(onClick=onDismiss){Text("Отмена")}})
+}
+
+private fun Modifier.scmWinterOrnament(seed:Long,mode:Int,phase:()->Float):Modifier=drawWithContent{
+    drawContent()
+    val inset=12.dp.toPx()
+    if(size.width<=inset*2||size.height<24.dp.toPx())return@drawWithContent
+    val y=7.dp.toPx()
+    val span=size.width-inset*2
+    val count=(span/17.dp.toPx()).toInt().coerceIn(2,22)
+    val colors=listOf(Color(0xFFFF7770),Color(0xFF7BFFC2),Color(0xFFFFDA86),Color(0xFF86C9FF),Color(0xFFE2AAFF))
+    val time=if(mode==0)0f else phase()
+    for(i in 0 until count){
+        val x=inset+span*i/(count-1)
+        val center=Offset(x,y+1.dp.toPx()*kotlin.math.sin(i*.8f))
+        for(k in -2..2){
+            drawLine(if(k%2==0)Color(0xFF719A7B) else Color(0xFF315D46),center+Offset(k*1.6.dp.toPx(),3.dp.toPx()),center+Offset(k*2.7.dp.toPx(),-3.dp.toPx()),strokeWidth=.8.dp.toPx())
+        }
+        val index=((seed%5+5+i)%5).toInt()
+        val c=colors[index]
+        val period=2.2f+(i*7%11)*.23f
+        val wave=(.5f+.5f*kotlin.math.sin(time*6.283185f/period+i*1.7f+index))
+        val brightness=when(mode){0->.8f;1->.65f+.35f*wave;else->.35f+.65f*wave}
+        drawCircle(c.copy(alpha=.12f*brightness),5.dp.toPx(),center)
+        drawCircle(c.copy(alpha=.25f*brightness),3.dp.toPx(),center)
+        drawCircle(c.copy(alpha=brightness),1.6.dp.toPx(),center)
+        drawCircle(Color.White.copy(alpha=.65f*brightness),.55.dp.toPx(),center-Offset(.4.dp.toPx(),.4.dp.toPx()))
+    }
+    val corner=Offset(size.width-inset,size.height-7.dp.toPx())
+    for(i in 0..2){
+        val a=i*1.0471976f
+        val v=Offset(kotlin.math.cos(a),kotlin.math.sin(a))*3.dp.toPx()
+        drawLine(Color(0xFFB8D5CC).copy(alpha=.65f),corner-v,corner+v,.7.dp.toPx())
+    }
 }
