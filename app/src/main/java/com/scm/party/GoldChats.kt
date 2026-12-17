@@ -598,12 +598,32 @@ import org.json.JSONArray
                     TextButton(enabled=!voiceSending,onClick={voicePlayer.close();previewVoice=false;voiceDraft=null;voiceKey=""}){Text("Удалить")}
                     TextButton(enabled=!voiceSending,onClick={sendVoiceDraft()}){Text("Отправить")}
                 }
-                else->GoldChatComposer(input,{input=it.take(2000)},textSize,compactHeight,uid>0&&if(edit!=null)!busy else outbox.size<GoldChatOutbox.LIMIT,composerFocus){
-                    val p=body("body" to input.trim());val a=if(edit!=null){p.put("id",edit!!.optLong("id"));"edit"}else{reply?.let{p.put("reply_to",it.optLong("id"))};"send"};if(a=="send")enqueueSend(p)else scope.launch{action(a,p)}
-                }
+                else->BasicTextField(
+                    value=input,onValueChange={input=it.take(2000)},
+                    modifier=Modifier.fillMaxWidth().focusRequester(composerFocus).testTag("chat_input"),
+                    textStyle=MaterialTheme.typography.bodyMedium.copy(color=MaterialTheme.colorScheme.onSurface,fontSize=textSize.sp),
+                    cursorBrush=SolidColor(GoldLight),maxLines=if(compactHeight)2 else 4,
+                    decorationBox={inner->
+                        Box(Modifier.fillMaxWidth().heightIn(min=48.dp).background(MaterialTheme.colorScheme.surfaceVariant,RoundedCornerShape(24.dp)).border(1.dp,GoldLight.copy(alpha=.55f),RoundedCornerShape(24.dp)).padding(horizontal=14.dp,vertical=12.dp),contentAlignment=Alignment.CenterStart){
+                            if(input.isEmpty())Text(scmTr("Сообщение…"),color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=textSize.sp)
+                            inner()
+                        }
+                    }
+                )
             }
         }
-        if(foreground&&uid>0&&edit==null&&input.isBlank()&&voiceDraft==null&&!voiceLocked){
+        if(!voiceRecording&&voiceDraft==null&&(input.isNotBlank()||edit!=null)){
+            val canSend=uid>0&&input.isNotBlank()&&(if(edit!=null)!busy else outbox.size<GoldChatOutbox.LIMIT)
+            IconButton(enabled=canSend,onClick={
+                val p=body("body" to input.trim());val a=if(edit!=null){p.put("id",edit!!.optLong("id"));"edit"}else{reply?.let{p.put("reply_to",it.optLong("id"))};"send"};if(a=="send")enqueueSend(p)else scope.launch{action(a,p)}
+            },modifier=Modifier.size(48.dp).background(Color(0xFF176044),RoundedCornerShape(24.dp)).testTag("chat_send")){
+                androidx.compose.foundation.Canvas(Modifier.size(26.dp).semantics{contentDescription="Отправить"}){
+                    val p=androidx.compose.ui.graphics.Path().apply{moveTo(size.width*.12f,size.height*.12f);lineTo(size.width*.9f,size.height*.5f);lineTo(size.width*.12f,size.height*.88f);lineTo(size.width*.3f,size.height*.5f);close()}
+                    drawPath(p,GoldLight.copy(alpha=if(canSend)1f else .4f),style=androidx.compose.ui.graphics.drawscope.Stroke(width=2.dp.toPx(),join=androidx.compose.ui.graphics.StrokeJoin.Round))
+                    drawLine(GoldLight,androidx.compose.ui.geometry.Offset(size.width*.3f,size.height*.5f),androidx.compose.ui.geometry.Offset(size.width*.9f,size.height*.5f),strokeWidth=2.dp.toPx())
+                }
+            }
+        }else if(foreground&&uid>0&&edit==null&&input.isBlank()&&voiceDraft==null&&!voiceLocked){
             Box(Modifier.size(48.dp).background(Color(0xFF176044),RoundedCornerShape(24.dp))
                 .semantics{contentDescription="Удерживайте для записи голосового"}
                 .pointerInput(id,uid){
