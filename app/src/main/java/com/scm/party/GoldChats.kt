@@ -186,6 +186,14 @@ import org.json.JSONArray
     var textSize by remember{mutableFloatStateOf(chatPrefs.getFloat("size",15f).coerceIn(12f,24f))}
     var appearance by remember{mutableStateOf(false)}
     var backgroundMenu by remember{mutableStateOf(false)}
+    val contourKey="contour_${uid}_${id}"
+    var contour by remember(uid,id){mutableIntStateOf(chatPrefs.getInt(contourKey,0).coerceIn(0,8))}
+    var contourOpen by remember(uid,id){mutableStateOf(false)}
+    if(contourOpen)ScmContourPicker(contour,{contourOpen=false}){chosen->
+        contour=chosen
+        chatPrefs.edit().putInt(contourKey,chosen).apply()
+        contourOpen=false
+    }
     var paletteOpen by remember(id,uid){mutableStateOf(false)}
     val paletteKey="palette_hue_${uid}_${id}"
     var paletteHue by remember(id,uid){mutableFloatStateOf(chatPrefs.getFloat(paletteKey,-1f))}
@@ -465,6 +473,7 @@ import org.json.JSONArray
             IconButton(onClick={roomMenu=true}){Icon(painterResource(R.drawable.ic_scm_more),"Меню чата",Modifier.size(21.dp),tint=MaterialTheme.colorScheme.secondary)}
             DropdownMenu(expanded=roomMenu,onDismissRequest={roomMenu=false}){
                 DropdownMenuItem(text={Text(scmTr("Сменить тему"))},onClick={roomMenu=false;backgroundMenu=true})
+                if(id=="scm")DropdownMenuItem(text={Text("Художественные формы")},onClick={roomMenu=false;contourOpen=true})
                 if(id=="scm")DropdownMenuItem(text={Text("Моя палитра")},onClick={roomMenu=false;paletteOpen=true})
                 DropdownMenuItem(text={Text(scmTr("Размер текста"))},leadingIcon={Text("Aa",color=MaterialTheme.colorScheme.secondary)},onClick={roomMenu=false;appearance=true})
                 if(isStaffRole(role)&&id=="scm")DropdownMenuItem(text={Text(scmTr("Заявки на сборы")+" · "+pendingApplications)},leadingIcon={Icon(painterResource(R.drawable.ic_scm_receipt),null,tint=MaterialTheme.colorScheme.secondary)},onClick={roomMenu=false;onApplications()})
@@ -498,7 +507,7 @@ import org.json.JSONArray
         if(messagesLoaded&&displayMessages.isEmpty())item(key="empty-chat"){Column(Modifier.fillMaxWidth().padding(vertical=24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){Icon(painterResource(R.drawable.ic_scm_chat),null,Modifier.size(36.dp),tint=GoldMid);Text(if(query.isNotBlank())scmTr("Ничего не найдено") else scmTr("Пока нет сообщений"),style=MaterialTheme.typography.titleSmall);Text(if(query.isNotBlank())scmTr("Попробуйте другой запрос") else scmTr("Напишите первое сообщение"),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}
         items(displayMessages,key={it.optLong("id")}){m->
             val own=uid>0&&m.optLong("uid")==uid
-            val shape=RoundedCornerShape(topStart=12.dp,topEnd=12.dp,bottomStart=if(own)12.dp else 4.dp,bottomEnd=if(own)4.dp else 12.dp)
+            val shape=scmContourShape(if(id=="scm")contour else 0,own)
             BoxWithConstraints(Modifier.fillMaxWidth()){
             val bubbleMax=(maxWidth * if(own) .80f else .76f).coerceAtMost(420.dp)
             Row(Modifier.fillMaxWidth().then(scmReveal(m.optLong("id"),4f)).background(if(m.optLong("id") in selection)MaterialTheme.colorScheme.primary.copy(alpha=.14f) else Color.Transparent),horizontalArrangement=if(own)Arrangement.End else Arrangement.Start,verticalAlignment=Alignment.Top){
@@ -506,7 +515,7 @@ import org.json.JSONArray
                 if(!own){GoldAvatar(token,m.str("avatar_version"),m.optLong("uid"),id,28.dp);Spacer(Modifier.width(5.dp))}
                 GoldMessageGesture(enabled=selection.isEmpty()&&!busy&&!m.optBoolean("pending")&&m.optLong("id")>0,onMenu={selected=m},onReply={startReply(m)},modifier=Modifier.widthIn(max=bubbleMax)){
                 Surface((if(GoldVoiceApi.isVoice(m))Modifier.width(bubbleMax) else Modifier.width(IntrinsicSize.Max)).border(1.dp,if(own)Color(0xA6AA8A38)else Color(0x8065562E),shape),shape=shape,color=Color.Transparent,contentColor=MaterialTheme.colorScheme.onSurface){
-                    Column((if(id=="scm"&&paletteHue>=0f)Modifier.background(scmPaletteColor(paletteHue,own,m.optLong("uid"))) else Modifier.background(chatBubbleFill(own))).padding(horizontal=8.dp,vertical=4.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                    Column((if(id=="scm"&&paletteHue>=0f)Modifier.background(scmPaletteColor(paletteHue,own,m.optLong("uid"))) else Modifier.background(chatBubbleFill(own))).padding(horizontal=if(id=="scm"&&contour!=0)24.dp else 8.dp,vertical=if(id=="scm"&&contour!=0)10.dp else 4.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
                         GoldMessageHeader(own,m.str("nickname"),m.str("current_role"),m.optBoolean("online"),textSize)
                         if(!m.isNull("reply_to")){
                             val target=messages.firstOrNull{it.optLong("id")==m.optLong("reply_to")}
@@ -731,4 +740,47 @@ private fun scmPaletteColor(hue:Float,own:Boolean,sender:Long):Color =
             TextButton(onClick={onApply(-1f)}){Text("Вернуть цвета темы")}
         }
     },confirmButton={TextButton(onClick={onApply(hue)}){Text("Сохранить")}},dismissButton={TextButton(onClick=onDismiss){Text("Отмена")}})
+}
+
+private val scmContourNames=listOf("Классическая","Ледяной кристалл","Императорская","Киберпанк","Морской бриз","Древний свиток","Чёрный бриллиант","Ар-деко","Лунная ночь")
+
+private fun scmContourShape(kind:Int,own:Boolean):androidx.compose.ui.graphics.Shape {
+    if(kind==0)return RoundedCornerShape(topStart=12.dp,topEnd=12.dp,bottomStart=if(own)12.dp else 4.dp,bottomEnd=if(own)4.dp else 12.dp)
+    return androidx.compose.foundation.shape.GenericShape { size,_ ->
+        val w=size.width;val h=size.height
+        val d=minOf(w*.10f,h*.23f,24f)
+        when(kind){
+            1->{moveTo(d,0f);lineTo(w-d*2,0f);lineTo(w,d*1.5f);lineTo(w-d*.35f,h-d);lineTo(w-d*1.4f,h);lineTo(d*.6f,h);lineTo(0f,h-d*1.3f);lineTo(0f,d)}
+            2->{moveTo(d,0f);lineTo(w-d,0f);quadraticBezierTo(w-d,d,w,d);lineTo(w,h-d);quadraticBezierTo(w-d,h-d,w-d,h);lineTo(d,h);quadraticBezierTo(d,h-d,0f,h-d);lineTo(0f,d);quadraticBezierTo(d,d,d,0f)}
+            3->{moveTo(d,0f);lineTo(w,0f);lineTo(w,h-d);lineTo(w-d,h);lineTo(0f,h);lineTo(0f,d)}
+            4->{moveTo(d,0f);lineTo(w-d,0f);quadraticBezierTo(w,0f,w,d);lineTo(w,h-d);quadraticBezierTo(w*.75f,h+d*.4f,w*.5f,h-d*.35f);quadraticBezierTo(w*.25f,h-d,0f,h-d*.4f);lineTo(0f,d);quadraticBezierTo(0f,0f,d,0f)}
+            5->{moveTo(d,0f);lineTo(w-d,0f);quadraticBezierTo(w,d*.5f,w-d*.35f,d*1.4f);lineTo(w-d*.35f,h-d);quadraticBezierTo(w,h-d*.4f,w-d,h);lineTo(d,h);quadraticBezierTo(0f,h-d*.4f,d*.35f,h-d);lineTo(d*.35f,d*1.4f);quadraticBezierTo(0f,d*.5f,d,0f)}
+            6->{moveTo(d*2,0f);lineTo(w-d*2,0f);lineTo(w,h*.5f);lineTo(w-d*2,h);lineTo(d*2,h);lineTo(0f,h*.5f)}
+            7->{moveTo(d,0f);lineTo(w-d,0f);lineTo(w-d,d*.5f);lineTo(w,d*.5f);lineTo(w,h-d*.5f);lineTo(w-d,h-d*.5f);lineTo(w-d,h);lineTo(d,h);lineTo(d,h-d*.5f);lineTo(0f,h-d*.5f);lineTo(0f,d*.5f);lineTo(d,d*.5f)}
+            else->{moveTo(d*2,0f);lineTo(w-d,0f);quadraticBezierTo(w,0f,w,d);lineTo(w,h-d);quadraticBezierTo(w,h,w-d*2,h);lineTo(d,h);quadraticBezierTo(0f,h,0f,h-d);lineTo(0f,d*2);quadraticBezierTo(0f,0f,d*2,0f)}
+        }
+        close()
+    }
+}
+
+@Composable private fun ScmContourPicker(initial:Int,onDismiss:()->Unit,onApply:(Int)->Unit){
+    var chosen by remember{mutableIntStateOf(initial)}
+    ScmDialog(onDismissRequest=onDismiss,title={Text("Художественные формы")},text={
+        Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Text(scmContourNames[chosen],style=MaterialTheme.typography.titleMedium)
+            for(own in listOf(false,true)){
+                Box(Modifier.fillMaxWidth(),contentAlignment=if(own)Alignment.CenterEnd else Alignment.CenterStart){
+                    val shape=scmContourShape(chosen,own)
+                    Surface(shape=shape,color=if(own)Color(0xFF17583F) else Color(0xFF263B35),modifier=Modifier.border(1.dp,GoldLight,shape)){
+                        Text(if(own)"Всем привет!" else "Доброе утро!",modifier=Modifier.padding(horizontal=24.dp,vertical=16.dp),color=Color.White)
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                TextButton(onClick={chosen=(chosen+scmContourNames.size-1)%scmContourNames.size}){Text("Назад")}
+                Text("${chosen+1} / ${scmContourNames.size}",modifier=Modifier.align(Alignment.CenterVertically))
+                TextButton(onClick={chosen=(chosen+1)%scmContourNames.size}){Text("Далее")}
+            }
+        }
+    },confirmButton={TextButton(onClick={onApply(chosen)}){Text("Применить")}},dismissButton={TextButton(onClick=onDismiss){Text("Отмена")}})
 }
