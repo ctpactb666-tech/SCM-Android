@@ -295,7 +295,7 @@ internal class ScmDynamicOverlay:Service(){
     private fun column()=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
     private fun iconView(res:Int,size:Int,color:Int)=ImageView(this).apply{setImageResource(res);imageTintList=ColorStateList.valueOf(color);scaleType=ImageView.ScaleType.FIT_CENTER;layoutParams=LinearLayout.LayoutParams(dp(size),dp(size))}
     private fun panelBackground():GradientDrawable{
-        val alpha=(255*panelAlpha/100).coerceIn(0,255)
+        val alpha=(255*(85f+15f*(panelAlpha-65)/35f)/100f).toInt().coerceIn(0,255)
         return GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf((alpha shl 24) or 0x102B18,(alpha shl 24) or 0x070E09)).apply{cornerRadius=dp(16).toFloat();setStroke(dp(1),gold)}
     }
     private fun space(parent:LinearLayout,height:Int=5){parent.addView(View(this),LinearLayout.LayoutParams(-1,dp(height)))}
@@ -336,7 +336,7 @@ internal class ScmDynamicOverlay:Service(){
             }}
         }
         if(ptt==null){
-            ptt=ImageView(this).apply{scaleType=ImageView.ScaleType.FIT_CENTER;setImageResource(R.drawable.ic_scm_radio_mic);setPadding(dp(10),dp(10),dp(10),dp(10));contentDescription="Удерживайте для передачи голоса";background=shape(ink,50,emerald)}
+            ptt=ImageView(this).apply{scaleType=ImageView.ScaleType.FIT_CENTER;setImageResource(R.drawable.ic_scm_radio_mic);setPadding(dp(6),dp(6),dp(6),dp(6));contentDescription="Удерживайте для передачи голоса";background=shape(ink,50,emerald)}
             pttParams=layoutParams(dp(size),dp(size));placePtt();add(ptt!!,pttParams!!)
             var startX=0f;var startY=0f;var originX=0f;var originY=0f
             var dragging=false;var pressed=false
@@ -649,9 +649,9 @@ internal class ScmDynamicOverlay:Service(){
         if(!e.testMode)area.addView(button("Проверка микрофона"){e.toggleTest()},LinearLayout.LayoutParams(-1,dp(34)))
     }
     private fun slider(area:LinearLayout,name:String,value:Int,max:Int,offset:Int=0,finished:()->Unit={},changed:(Int)->Unit){
-        val title=label("$name: "+(value+offset),12f,dim);area.addView(title)
-        val seek=SeekBar(this).apply{this.max=max;progress=value;contentDescription=name;progressTintList=ColorStateList.valueOf(emerald);thumbTintList=ColorStateList.valueOf(emerald);progressBackgroundTintList=ColorStateList.valueOf(0xFF30463A.toInt())}
-        seek.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{override fun onProgressChanged(bar:SeekBar?,p:Int,fromUser:Boolean){if(fromUser){title.text="$name: "+(p+offset);changed(p)}};override fun onStartTrackingTouch(bar:SeekBar?){};override fun onStopTrackingTouch(bar:SeekBar?){finished()} });area.addView(seek)
+        val title=label("$name: "+(value+offset),13f,textColor);area.addView(title)
+        val seek=SeekBar(this).apply{minimumHeight=dp(36);this.max=max;progress=value;contentDescription=name;progressTintList=ColorStateList.valueOf(emerald);thumbTintList=ColorStateList.valueOf(emerald);progressBackgroundTintList=ColorStateList.valueOf(0xFF30463A.toInt())}
+        seek.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{override fun onProgressChanged(bar:SeekBar?,p:Int,fromUser:Boolean){if(fromUser){title.text="$name: "+(p+offset);changed(p)}};override fun onStartTrackingTouch(bar:SeekBar?){};override fun onStopTrackingTouch(bar:SeekBar?){finished()} });area.addView(seek);space(area,4)
     }
     private fun renderRadioControls(area:LinearLayout){
         val e=engine?:return
