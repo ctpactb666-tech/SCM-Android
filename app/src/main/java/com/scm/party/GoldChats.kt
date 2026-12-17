@@ -213,11 +213,14 @@ import org.json.JSONArray
     var paletteHue by remember(id,uid){mutableFloatStateOf(chatPrefs.getFloat(paletteKey,-1f))}
     val favoriteKey="chat_favorites_${uid}_${id}"
     var favorites by remember(id,uid){mutableStateOf(chatPrefs.getStringSet(favoriteKey,emptySet()).orEmpty().mapNotNull{it.toIntOrNull()}.filter{it in scmContourNames.indices}.toSet())}
+    val tuningKey="tuning_${uid}_${id}"
+    var tuning by remember(id,uid){mutableStateOf(ScmChatTuning.decode(chatPrefs.getString(tuningKey,"").orEmpty()))}
     var studioTab by remember(id,uid){mutableIntStateOf(0)}
-    if(contourOpen)ScmChatStudio(contour,paletteHue,studioTab,favorites,animationMode,foreground,{contourOpen=false},{next->
+    if(contourOpen)ScmChatStudio(contour,paletteHue,studioTab,favorites,animationMode,foreground,tuning,{contourOpen=false},{next->
         favorites=next
         chatPrefs.edit().putStringSet(favoriteKey,next.map{it.toString()}.toSet()).apply()
-    }){chosen,hue,mode->
+    }){chosen,hue,mode,nextTuning->
+        tuning=nextTuning;chatPrefs.edit().putString(tuningKey,tuning.encode()).apply()
         contour=chosen;paletteHue=hue;animationMode=mode
         chatPrefs.edit().putInt(contourKey,chosen).putFloat(paletteKey,hue).putInt(animationKey,mode).apply()
         contourOpen=false
@@ -494,7 +497,6 @@ import org.json.JSONArray
             DropdownMenu(expanded=roomMenu,onDismissRequest={roomMenu=false}){
                 DropdownMenuItem(text={Text(scmTr("Сменить тему"))},onClick={roomMenu=false;if(id=="scm"){studioTab=0;contourOpen=true}else backgroundMenu=true})
                 if(id=="scm")DropdownMenuItem(text={Text("Анимация чата")},onClick={roomMenu=false;animationOpen=true})
-                if(id=="scm")DropdownMenuItem(text={Text("Моя палитра")},onClick={roomMenu=false;studioTab=1;contourOpen=true})
                 DropdownMenuItem(text={Text(scmTr("Размер текста"))},leadingIcon={Text("Aa",color=MaterialTheme.colorScheme.secondary)},onClick={roomMenu=false;appearance=true})
                 if(isStaffRole(role)&&id=="scm")DropdownMenuItem(text={Text(scmTr("Заявки на сборы")+" · "+pendingApplications)},leadingIcon={Icon(painterResource(R.drawable.ic_scm_receipt),null,tint=MaterialTheme.colorScheme.secondary)},onClick={roomMenu=false;onApplications()})
                 if(isStaffRole(role))DropdownMenuItem(text={Text(scmTr("Модерация чата"))},leadingIcon={Icon(painterResource(R.drawable.ic_scm_staff),null,tint=MaterialTheme.colorScheme.secondary)},enabled=!busy,onClick={roomMenu=false;moderation=true;moderationTab=0})
@@ -534,8 +536,8 @@ import org.json.JSONArray
                 if(selection.isNotEmpty()&&m.optLong("id")>0)Checkbox(checked=m.optLong("id") in selection,onCheckedChange={toggleSelection(m.optLong("id"))},modifier=Modifier.size(36.dp))
                 if(!own){GoldAvatar(token,m.str("avatar_version"),m.optLong("uid"),id,28.dp);Spacer(Modifier.width(5.dp))}
                 GoldMessageGesture(enabled=selection.isEmpty()&&!busy&&!m.optBoolean("pending")&&m.optLong("id")>0,onMenu={selected=m},onReply={startReply(m)},modifier=Modifier.widthIn(max=bubbleMax)){
-                Surface((if(GoldVoiceApi.isVoice(m))Modifier.width(bubbleMax) else Modifier.width(IntrinsicSize.Max)).border(1.dp,if(own)Color(0xA6AA8A38)else Color(0x8065562E),shape),shape=shape,color=Color.Transparent,contentColor=MaterialTheme.colorScheme.onSurface){
-                    Column((if(id=="scm"&&paletteHue>=0f)Modifier.background(scmPaletteColor(paletteHue,own,m.optLong("uid"))) else if(id=="scm"&&contour==9)Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(if(own)listOf(Color(0xFF542B3B),Color(0xFF281923)) else listOf(Color(0xFF235C48),Color(0xFF0A2624)))) else if(id=="scm"&&contour>0)Modifier.background(scmThemeBrush(contour,own,m.optLong("uid"))) else Modifier.background(chatBubbleFill(own))).then(if(id=="scm"&&contour==9)Modifier.scmWinterOrnament(m.optLong("id"),animationMode){winterPhase.floatValue} else if(id=="scm"&&contour>0)Modifier.scmThemeOrnament(contour) else Modifier).padding(horizontal=if(id=="scm"&&contour!=0)24.dp else 8.dp,vertical=if(id=="scm"&&contour!=0)16.dp else 4.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                Surface((if(GoldVoiceApi.isVoice(m))Modifier.width(bubbleMax) else Modifier.width(IntrinsicSize.Max)).border(1.dp,if(id=="scm")scmTunedBorder(tuning,paletteHue,contour) else if(own)Color(0xA6AA8A38)else Color(0x8065562E),shape),shape=shape,color=Color.Transparent,contentColor=if(id=="scm"&&(paletteHue>=0f||tuning.brightness>=0f))scmTunedInk(tuning) else MaterialTheme.colorScheme.onSurface){
+                    Column((if(id=="scm"&&(paletteHue>=0f||tuning.brightness>=0f))Modifier.background(scmTunedFill(paletteHue,contour,own,m.optLong("uid"),tuning)) else if(id=="scm"&&contour==9)Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(if(own)listOf(Color(0xFF542B3B),Color(0xFF281923)) else listOf(Color(0xFF235C48),Color(0xFF0A2624)))) else if(id=="scm"&&contour>0)Modifier.background(scmThemeBrush(contour,own,m.optLong("uid"))) else Modifier.background(chatBubbleFill(own))).then(if(id=="scm"&&contour==9)Modifier.scmWinterOrnament(m.optLong("id"),animationMode){winterPhase.floatValue} else if(id=="scm"&&contour>0)Modifier.scmThemeOrnament(contour) else Modifier).padding(horizontal=if(id=="scm"&&contour!=0)24.dp else 8.dp,vertical=if(id=="scm"&&contour!=0)16.dp else 4.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
                         GoldMessageHeader(own,m.str("nickname"),m.str("current_role"),m.optBoolean("online"),textSize)
                         if(!m.isNull("reply_to")){
                             val target=messages.firstOrNull{it.optLong("id")==m.optLong("reply_to")}
@@ -886,10 +888,10 @@ private fun Modifier.scmThemeOrnament(kind:Int):Modifier=drawWithContent{
     drawLine(accent.copy(alpha=.25f),Offset(inset,size.height-6.dp.toPx()),Offset(size.width-inset,size.height-6.dp.toPx()),.7.dp.toPx())
 }
 
-@Composable private fun ScmChatStudio(initial:Int,initialHue:Float,initialTab:Int,favorites:Set<Int>,initialMode:Int,foreground:Boolean,onDismiss:()->Unit,onFavorites:(Set<Int>)->Unit,onApply:(Int,Float,Int)->Unit){
+@Composable private fun ScmChatStudio(initial:Int,initialHue:Float,initialTab:Int,favorites:Set<Int>,initialMode:Int,foreground:Boolean,initialTuning:ScmChatTuning,onDismiss:()->Unit,onFavorites:(Set<Int>)->Unit,onApply:(Int,Float,Int,ScmChatTuning)->Unit){
     var chosen by remember{mutableIntStateOf(initial)}
     var hue by remember{mutableFloatStateOf(initialHue)}
-    var tab by remember{mutableIntStateOf(initialTab)}
+    var tuning by remember{mutableStateOf(initialTuning)}
     var mode by remember{mutableIntStateOf(initialMode)}
     var onlyFavorites by remember{mutableStateOf(false)}
     val choices=if(onlyFavorites&&favorites.isNotEmpty())favorites.sorted() else scmContourNames.indices.toList()
@@ -906,7 +908,7 @@ private fun Modifier.scmThemeOrnament(kind:Int):Modifier=drawWithContent{
                     Text("SCM Chat Studio",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge,color=GoldLight)
                     TextButton(onClick={onFavorites(if(chosen in favorites)favorites-chosen else favorites+chosen)}){Text(if(chosen in favorites)"♥" else "♡",fontSize=25.sp)}
                 }
-                ScmTabStrip(listOf("Темы","Моя палитра"),tab){tab=it}
+                Text("Темы",style=MaterialTheme.typography.titleMedium)
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
                     Text(scmContourNames[chosen],style=MaterialTheme.typography.titleMedium,color=GoldLight)
                     Column(Modifier.fillMaxWidth().background(Color(0xFF0A201B),RoundedCornerShape(20.dp)).pointerInput(choices,chosen){
@@ -917,17 +919,17 @@ private fun Modifier.scmThemeOrnament(kind:Int):Modifier=drawWithContent{
                             val own=i==1
                             val shape=scmContourShape(chosen,own)
                             Box(Modifier.fillMaxWidth(),contentAlignment=if(own)Alignment.CenterEnd else Alignment.CenterStart){
-                                Surface(shape=shape,color=Color.Transparent,modifier=Modifier.fillMaxWidth(.85f).border(1.dp,GoldLight.copy(alpha=.7f),shape)){
-                                    Column((if(hue>=0f)Modifier.background(scmPaletteColor(hue,own,17L+i)) else Modifier.background(scmThemeBrush(chosen,own,17L+i))).then(if(chosen==9)Modifier.scmWinterOrnament(i.toLong(),mode){phase.floatValue} else if(chosen>0)Modifier.scmThemeOrnament(chosen) else Modifier).padding(horizontal=24.dp,vertical=16.dp)){
+                                Surface(shape=shape,color=Color.Transparent,modifier=Modifier.fillMaxWidth(.85f).border(1.dp,scmTunedBorder(tuning,hue,chosen),shape)){
+                                    Column((if(hue>=0f||tuning.brightness>=0f)Modifier.background(scmTunedFill(hue,chosen,own,17L+i,tuning)) else Modifier.background(scmThemeBrush(chosen,own,17L+i))).then(if(chosen==9)Modifier.scmWinterOrnament(i.toLong(),mode){phase.floatValue} else if(chosen>0)Modifier.scmThemeOrnament(chosen) else Modifier).padding(horizontal=24.dp,vertical=16.dp)){
                                         Text(if(own)"Вы" else if(i==0)"SCM Alex" else "SCM Chat",color=GoldLight,fontSize=12.sp)
-                                        Text(listOf("Доброе утро!","Всем привет!","▶  ━━━━━  0:12")[i],color=Color.White)
+                                        Text(listOf("Доброе утро!","Всем привет!","▶  ━━━━━  0:12")[i],color=scmTunedInk(tuning))
                                         Text("08:30",Modifier.align(Alignment.End),color=Color.LightGray,fontSize=10.sp)
                                     }
                                 }
                             }
                         }
                     }
-                    if(tab==0){
+                    Column{
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
                             TextButton(onClick={step(-1)}){Text("‹ Назад")}
                             Text("${chosen+1} / ${scmContourNames.size}")
@@ -937,14 +939,45 @@ private fun Modifier.scmThemeOrnament(kind:Int):Modifier=drawWithContent{
                         if(onlyFavorites&&favorites.isEmpty())Text("Избранных тем пока нет")
                         Text("Анимация")
                         ScmTabStrip(listOf("Выкл.","Мягкая","Праздничная"),mode){mode=it}
-                    }else{
+                    }
+                    Column{
+                        Text("Личная настройка темы")
                         Box(Modifier.fillMaxWidth().height(10.dp).background(androidx.compose.ui.graphics.Brush.horizontalGradient((0..6).map{Color.hsv((it*60f).coerceAtMost(359f),.85f,.9f)}),RoundedCornerShape(8.dp)))
                         Slider(value=if(hue>=0f)hue else 145f,onValueChange={hue=it},valueRange=0f..359f)
-                        TextButton(onClick={hue=-1f}){Text("Вернуть цвета темы")}
+                        Text("Яркость сообщений")
+                        Slider(value=if(tuning.brightness<0f).38f else tuning.brightness,onValueChange={tuning=tuning.copy(brightness=it)},valueRange=0.12f..0.85f)
+                        Text("Обводка")
+                        ScmTabStrip(listOf("Золото","Серебро","Цвет","Нет"),tuning.border){tuning=tuning.copy(border=it)}
+                        Text("Выраженность обводки")
+                        Slider(value=tuning.opacity,onValueChange={tuning=tuning.copy(opacity=it)},valueRange=0f..1f)
+                        TextButton(onClick={hue=-1f;tuning=ScmChatTuning();mode=1}){Text("Восстановить оригинал")}
                     }
                 }
-                Button(onClick={onApply(chosen,hue,mode)},modifier=Modifier.fillMaxWidth()){Text("Применить оформление")}
+                Button(onClick={onApply(chosen,hue,mode,tuning)},modifier=Modifier.fillMaxWidth()){Text("Применить оформление")}
             }
         }
     }
 }
+
+private data class ScmChatTuning(val brightness:Float=-1f,val border:Int=0,val opacity:Float=.65f){
+    fun encode()="$brightness,$border,$opacity"
+    companion object{
+        fun decode(raw:String):ScmChatTuning{
+            val p=raw.split(",")
+            return ScmChatTuning(p.getOrNull(0)?.toFloatOrNull()?.takeIf{it.isFinite()&&it in 0.12f..0.85f}?:-1f,p.getOrNull(1)?.toIntOrNull()?.coerceIn(0,3)?:0,p.getOrNull(2)?.toFloatOrNull()?.takeIf{it.isFinite()}?.coerceIn(0f,1f)?:.65f)
+        }
+    }
+}
+private fun scmTunedFill(hue:Float,kind:Int,own:Boolean,sender:Long,t:ScmChatTuning):Color{
+    val base=if(hue>=0f)hue else scmThemeHues[kind.coerceIn(0,scmThemeHues.lastIndex)]
+    val h=(base+if(own)0f else ((sender%7+7)%7).toFloat()*4f+12f)%360f
+    val v=if(t.brightness<0f).38f else t.brightness
+    return Color.hsv(h,if(v>.65f).22f else .55f,(v-if(own)0f else .07f).coerceIn(.1f,.95f))
+}
+private fun scmTunedInk(t:ScmChatTuning)=if(t.brightness>.65f)Color(0xFF14251E) else Color.White
+private fun scmTunedBorder(t:ScmChatTuning,hue:Float,kind:Int):Color=when(t.border){
+    1->Color(0xFFD2E1E6)
+    2->Color.hsv(if(hue>=0f)hue.coerceIn(0f,359f) else scmThemeHues[kind.coerceIn(0,scmThemeHues.lastIndex)],.65f,.95f)
+    3->Color.Transparent
+    else->Color(0xFFE0BE73)
+}.let{if(t.border==3)it else it.copy(alpha=t.opacity)}
