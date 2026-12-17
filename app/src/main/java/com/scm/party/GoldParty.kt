@@ -1096,7 +1096,24 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
         NoirSettingRow("Разрешения Android",if(allowed)"Разрешены" else "Отключены",R.drawable.ic_scm_lock){runCatching{ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,ctx.packageName))}}
         NoirSettingRow("Энергосбережение",if(battery)"Исключение настроено" else "Возможны ограничения",R.drawable.ic_scm_battery){runCatching{ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))}}
         Text(if(last>0)scmTr("Последняя успешная синхронизация")+": "+java.text.DateFormat.getDateTimeInstance().format(java.util.Date(last)) else scmTr("Успешная синхронизация ещё не зарегистрирована"),style=MaterialTheme.typography.bodySmall,color=Color(0xFF9AB4A5))
-        ScmOutline({GoldPush.enqueueRegistration(ctx);GoldPush.enqueue(ctx,urgent=true);tick++},Modifier.fillMaxWidth()){Text(scmTr("Обновить состояние доставки"))}
+        var registrationBusy by remember{mutableStateOf(false)}
+        var registrationStatus by remember{mutableStateOf("")}
+        val registrationScope=rememberCoroutineScope()
+        ScmOutline({
+            if(!registrationBusy)registrationScope.launch{
+                registrationBusy=true
+                registrationStatus="Регистрация устройства…"
+                try{
+                    GoldPush.register(ctx.applicationContext,force=true)
+                    registrationStatus=GoldPush.deliveryStatus(ctx)
+                }catch(e:kotlinx.coroutines.CancellationException){throw e}
+                catch(e:ApiError){registrationStatus="Ошибка регистрации: HTTP ${e.status}"}
+                catch(e:IllegalStateException){registrationStatus=e.message.orEmpty()}
+                catch(e:Exception){registrationStatus="Ошибка регистрации: "+e.javaClass.simpleName}
+                finally{registrationBusy=false;tick++;GoldPush.enqueue(ctx,urgent=true)}
+            }
+        },Modifier.fillMaxWidth()){Text(if(registrationBusy)"Регистрация устройства…" else scmTr("Обновить состояние доставки"))}
+        if(registrationStatus.isNotBlank())Text(registrationStatus,style=MaterialTheme.typography.bodySmall)
         var fcmStatus by remember{mutableStateOf("")}
         var fcmBusy by remember{mutableStateOf(false)}
         val fcmScope=rememberCoroutineScope()
