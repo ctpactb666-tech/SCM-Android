@@ -1,6 +1,11 @@
 package com.scm.party
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.window.Dialog
@@ -218,11 +223,29 @@ import org.json.JSONArray
     var tuning by remember(id,uid){mutableStateOf(ScmChatTuning.decode(chatPrefs.getString(tuningKey,"").orEmpty()))}
     val wallpaperKey="chat_wallpaper_darkness_${uid}_${id}"
     var wallpaperDarkness by remember(id,uid){mutableFloatStateOf(chatPrefs.getFloat(wallpaperKey,.35f).takeIf{it.isFinite()}?.coerceIn(0f,1f)?:.35f)}
+    val wallpaperFile=remember(uid){java.io.File(ctx.noBackupFilesDir,"scm_chat_wallpaper_${uid}.jpg")}
+    var wallpaper by remember(uid,id){mutableStateOf<android.graphics.Bitmap?>(null)}
+    LaunchedEffect(uid,id){if(id=="scm")wallpaper=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){android.graphics.BitmapFactory.decodeFile(wallpaperFile.path)}}
     var studioTab by remember(id,uid){mutableIntStateOf(0)}
-    if(contourOpen)ScmChatStudio(contour,paletteHue,studioTab,favorites,animationMode,foreground,tuning,wallpaperDarkness,{contourOpen=false},{next->
+    if(contourOpen)ScmChatStudio(contour,paletteHue,studioTab,favorites,animationMode,foreground,tuning,wallpaperDarkness,wallpaper,{contourOpen=false},{next->
         favorites=next
         chatPrefs.edit().putStringSet(favoriteKey,next.map{it.toString()}.toSet()).apply()
-    }){chosen,hue,mode,nextTuning,nextDarkness->
+    }){chosen,hue,mode,nextTuning,nextDarkness,nextWallpaper->
+        scope.launch{
+            try{
+                if(id=="scm"&&nextWallpaper!==wallpaper){
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){
+                        val atomic=android.util.AtomicFile(wallpaperFile)
+                        if(nextWallpaper==null)atomic.delete() else {
+                            val stream=atomic.startWrite()
+                            try{check(nextWallpaper.compress(android.graphics.Bitmap.CompressFormat.JPEG,88,stream));atomic.finishWrite(stream)}
+                            catch(e:Exception){atomic.failWrite(stream);throw e}
+                        }
+                    }
+                    wallpaper=nextWallpaper
+                }
+            }catch(e:CancellationException){throw e}catch(e:Exception){error="Не удалось сохранить обои"}
+        }
         wallpaperDarkness=nextDarkness;chatPrefs.edit().putFloat(wallpaperKey,nextDarkness).apply()
         tuning=nextTuning;chatPrefs.edit().putString(tuningKey,tuning.encode()).apply()
         contour=chosen;paletteHue=hue;animationMode=mode
@@ -529,7 +552,10 @@ import org.json.JSONArray
     if(next>0)TextButton(onClick={before=next}){Text(scmTr("Предыдущие сообщения"))}
     if(!messagesLoaded&&displayMessages.isEmpty()&&connectionError.isBlank())LinearProgressIndicator(Modifier.fillMaxWidth())
     Box(Modifier.weight(1f).fillMaxWidth()){
-    if(id=="scm")Box(Modifier.matchParentSize().background(Color.Black.copy(alpha=wallpaperDarkness)))
+    if(id=="scm"){
+        wallpaper?.let{Image(it.asImageBitmap(),null,Modifier.matchParentSize(),contentScale=ContentScale.Crop)}
+        Box(Modifier.matchParentSize().background(Color.Black.copy(alpha=wallpaperDarkness)))
+    }
     LazyColumn(Modifier.fillMaxSize(),state=list,verticalArrangement=Arrangement.spacedBy(4.dp),contentPadding=PaddingValues(vertical=4.dp)){
         if(messagesLoaded&&displayMessages.isEmpty())item(key="empty-chat"){Column(Modifier.fillMaxWidth().padding(vertical=24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){Icon(painterResource(R.drawable.ic_scm_chat),null,Modifier.size(36.dp),tint=GoldMid);Text(if(query.isNotBlank())scmTr("Ничего не найдено") else scmTr("Пока нет сообщений"),style=MaterialTheme.typography.titleSmall);Text(if(query.isNotBlank())scmTr("Попробуйте другой запрос") else scmTr("Напишите первое сообщение"),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}
         items(displayMessages,key={it.optLong("id")}){m->
@@ -894,9 +920,30 @@ private fun Modifier.scmThemeOrnament(kind:Int):Modifier=drawWithContent{
     drawLine(accent.copy(alpha=.25f),Offset(inset,size.height-6.dp.toPx()),Offset(size.width-inset,size.height-6.dp.toPx()),.7.dp.toPx())
 }
 
-@Composable private fun ScmChatStudio(initial:Int,initialHue:Float,initialTab:Int,favorites:Set<Int>,initialMode:Int,foreground:Boolean,initialTuning:ScmChatTuning,initialDarkness:Float,onDismiss:()->Unit,onFavorites:(Set<Int>)->Unit,onApply:(Int,Float,Int,ScmChatTuning,Float)->Unit){
+@Composable private fun ScmChatStudio(initial:Int,initialHue:Float,initialTab:Int,favorites:Set<Int>,initialMode:Int,foreground:Boolean,initialTuning:ScmChatTuning,initialDarkness:Float,initialWallpaper:android.graphics.Bitmap?,onDismiss:()->Unit,onFavorites:(Set<Int>)->Unit,onApply:(Int,Float,Int,ScmChatTuning,Float,android.graphics.Bitmap?)->Unit){
     var tab by remember{mutableIntStateOf(initialTab.coerceIn(0,1))}
     var darkness by remember{mutableFloatStateOf(initialDarkness)}
+    var photo by remember{mutableStateOf(initialWallpaper)}
+    var loadingPhoto by remember{mutableStateOf(false)}
+    var photoError by remember{mutableStateOf("")}
+    val context=LocalContext.current
+    val photoScope=rememberCoroutineScope()
+    val picker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->
+        if(uri!=null)photoScope.launch{
+            loadingPhoto=true;photoError=""
+            try{
+                photo=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){
+                    val bounds=android.graphics.BitmapFactory.Options().apply{inJustDecodeBounds=true}
+                    context.contentResolver.openInputStream(uri)?.use{android.graphics.BitmapFactory.decodeStream(it,null,bounds)}
+                    require(bounds.outWidth>0&&bounds.outHeight>0)
+                    var sample=1
+                    while(maxOf(bounds.outWidth,bounds.outHeight)/sample>2048)sample*=2
+                    val options=android.graphics.BitmapFactory.Options().apply{inSampleSize=sample}
+                    context.contentResolver.openInputStream(uri)?.use{android.graphics.BitmapFactory.decodeStream(it,null,options)}?:error("Invalid image")
+                }
+            }catch(e:CancellationException){throw e}catch(e:Exception){photoError="Не удалось открыть фотографию"}finally{loadingPhoto=false}
+        }
+    }
     var chosen by remember{mutableIntStateOf(initial)}
     var hue by remember{mutableFloatStateOf(initialHue)}
     var tuning by remember{mutableStateOf(initialTuning)}
@@ -921,6 +968,7 @@ private fun Modifier.scmThemeOrnament(kind:Int):Modifier=drawWithContent{
                     Column(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)){
                         Text("Затемнение фона чата")
                         Box(Modifier.weight(1f).fillMaxWidth().background(Color(0xFF0A201B),RoundedCornerShape(20.dp))){
+                            photo?.let{Image(it.asImageBitmap(),null,Modifier.matchParentSize(),contentScale=ContentScale.Crop)}
                             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=darkness)))
                             Text("Предпросмотр затемнения",Modifier.align(Alignment.Center).padding(end=56.dp),color=Color.White)
                             Column(Modifier.align(Alignment.CenterEnd).padding(8.dp).width(48.dp),horizontalAlignment=Alignment.CenterHorizontally){
@@ -936,7 +984,12 @@ private fun Modifier.scmThemeOrnament(kind:Int):Modifier=drawWithContent{
                                 Text("${((1f-darkness)*100).toInt()}%",color=Color.White,fontSize=11.sp)
                             }
                         }
-                        Text("Фотографии будут доступны после добавления каталога обоев.")
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                            Button(onClick={picker.launch("image/*")},enabled=!loadingPhoto){Text("Из галереи")}
+                            TextButton(onClick={photo=null},enabled=!loadingPhoto&&photo!=null){Text("Убрать")}
+                        }
+                        if(loadingPhoto)LinearProgressIndicator(Modifier.fillMaxWidth())
+                        if(photoError.isNotBlank())Text(photoError,color=MaterialTheme.colorScheme.error)
                     }
                 }else{
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
@@ -984,7 +1037,7 @@ private fun Modifier.scmThemeOrnament(kind:Int):Modifier=drawWithContent{
                         }
                     }
                 }
-                Button(onClick={onApply(chosen,hue,mode,tuning,darkness)},modifier=Modifier.fillMaxWidth()){Text("Применить оформление")}
+                Button(onClick={onApply(chosen,hue,mode,tuning,darkness,photo)},enabled=!loadingPhoto,modifier=Modifier.fillMaxWidth()){Text("Применить оформление")}
             }
         }
     }
