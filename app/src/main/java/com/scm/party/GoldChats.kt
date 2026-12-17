@@ -2,6 +2,9 @@ package com.scm.party
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
@@ -206,19 +209,19 @@ import org.json.JSONArray
             while(true){winterPhase.floatValue=((android.os.SystemClock.elapsedRealtime()-start)%600000L)/1000f;delay(50)}
         }else winterPhase.floatValue=0f
     }
-    if(contourOpen)ScmContourPicker(contour,{contourOpen=false}){chosen->
-        contour=chosen
-        chatPrefs.edit().putInt(contourKey,chosen).apply()
-        contourOpen=false
-    }
-    var paletteOpen by remember(id,uid){mutableStateOf(false)}
     val paletteKey="palette_hue_${uid}_${id}"
     var paletteHue by remember(id,uid){mutableFloatStateOf(chatPrefs.getFloat(paletteKey,-1f))}
-    if(paletteOpen)ScmChatPaletteDialog(paletteHue,onDismiss={paletteOpen=false},onApply={hue->
-        paletteHue=hue
-        chatPrefs.edit().putFloat(paletteKey,hue).apply()
-        paletteOpen=false
-    })
+    val favoriteKey="chat_favorites_${uid}_${id}"
+    var favorites by remember(id,uid){mutableStateOf(chatPrefs.getStringSet(favoriteKey,emptySet()).orEmpty().mapNotNull{it.toIntOrNull()}.filter{it in scmContourNames.indices}.toSet())}
+    var studioTab by remember(id,uid){mutableIntStateOf(0)}
+    if(contourOpen)ScmChatStudio(contour,paletteHue,studioTab,favorites,animationMode,foreground,{contourOpen=false},{next->
+        favorites=next
+        chatPrefs.edit().putStringSet(favoriteKey,next.map{it.toString()}.toSet()).apply()
+    }){chosen,hue,mode->
+        contour=chosen;paletteHue=hue;animationMode=mode
+        chatPrefs.edit().putInt(contourKey,chosen).putFloat(paletteKey,hue).putInt(animationKey,mode).apply()
+        contourOpen=false
+    }
     val chatStyle=LocalScmStyle.current
     val changeChatStyle=LocalScmChatStyleChange.current
     var roomMenu by remember{mutableStateOf(false)}
@@ -489,10 +492,9 @@ import org.json.JSONArray
         Box{
             IconButton(onClick={roomMenu=true}){Icon(painterResource(R.drawable.ic_scm_more),"Меню чата",Modifier.size(21.dp),tint=MaterialTheme.colorScheme.secondary)}
             DropdownMenu(expanded=roomMenu,onDismissRequest={roomMenu=false}){
-                DropdownMenuItem(text={Text(scmTr("Сменить тему"))},onClick={roomMenu=false;backgroundMenu=true})
-                if(id=="scm")DropdownMenuItem(text={Text("Художественные формы")},onClick={roomMenu=false;contourOpen=true})
+                DropdownMenuItem(text={Text(scmTr("Сменить тему"))},onClick={roomMenu=false;if(id=="scm"){studioTab=0;contourOpen=true}else backgroundMenu=true})
                 if(id=="scm")DropdownMenuItem(text={Text("Анимация чата")},onClick={roomMenu=false;animationOpen=true})
-                if(id=="scm")DropdownMenuItem(text={Text("Моя палитра")},onClick={roomMenu=false;paletteOpen=true})
+                if(id=="scm")DropdownMenuItem(text={Text("Моя палитра")},onClick={roomMenu=false;studioTab=1;contourOpen=true})
                 DropdownMenuItem(text={Text(scmTr("Размер текста"))},leadingIcon={Text("Aa",color=MaterialTheme.colorScheme.secondary)},onClick={roomMenu=false;appearance=true})
                 if(isStaffRole(role)&&id=="scm")DropdownMenuItem(text={Text(scmTr("Заявки на сборы")+" · "+pendingApplications)},leadingIcon={Icon(painterResource(R.drawable.ic_scm_receipt),null,tint=MaterialTheme.colorScheme.secondary)},onClick={roomMenu=false;onApplications()})
                 if(isStaffRole(role))DropdownMenuItem(text={Text(scmTr("Модерация чата"))},leadingIcon={Icon(painterResource(R.drawable.ic_scm_staff),null,tint=MaterialTheme.colorScheme.secondary)},enabled=!busy,onClick={roomMenu=false;moderation=true;moderationTab=0})
@@ -882,4 +884,67 @@ private fun Modifier.scmThemeOrnament(kind:Int):Modifier=drawWithContent{
         }
     }
     drawLine(accent.copy(alpha=.25f),Offset(inset,size.height-6.dp.toPx()),Offset(size.width-inset,size.height-6.dp.toPx()),.7.dp.toPx())
+}
+
+@Composable private fun ScmChatStudio(initial:Int,initialHue:Float,initialTab:Int,favorites:Set<Int>,initialMode:Int,foreground:Boolean,onDismiss:()->Unit,onFavorites:(Set<Int>)->Unit,onApply:(Int,Float,Int)->Unit){
+    var chosen by remember{mutableIntStateOf(initial)}
+    var hue by remember{mutableFloatStateOf(initialHue)}
+    var tab by remember{mutableIntStateOf(initialTab)}
+    var mode by remember{mutableIntStateOf(initialMode)}
+    var onlyFavorites by remember{mutableStateOf(false)}
+    val choices=if(onlyFavorites&&favorites.isNotEmpty())favorites.sorted() else scmContourNames.indices.toList()
+    fun step(delta:Int){val index=choices.indexOf(chosen).coerceAtLeast(0);chosen=choices[(index+delta+choices.size)%choices.size]}
+    val phase=remember{mutableFloatStateOf(0f)}
+    LaunchedEffect(chosen,mode,foreground){
+        if(chosen==9&&mode>0&&foreground){val start=android.os.SystemClock.elapsedRealtime();while(true){phase.floatValue=((android.os.SystemClock.elapsedRealtime()-start)%600000L)/1000f;delay(50)}}else phase.floatValue=0f
+    }
+    Dialog(onDismissRequest=onDismiss,properties=DialogProperties(usePlatformDefaultWidth=false)){
+        Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
+            Column(Modifier.fillMaxSize().systemBarsPadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    TextButton(onClick=onDismiss){Text("Назад")}
+                    Text("SCM Chat Studio",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge,color=GoldLight)
+                    TextButton(onClick={onFavorites(if(chosen in favorites)favorites-chosen else favorites+chosen)}){Text(if(chosen in favorites)"♥" else "♡",fontSize=25.sp)}
+                }
+                ScmTabStrip(listOf("Темы","Моя палитра"),tab){tab=it}
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                    Text(scmContourNames[chosen],style=MaterialTheme.typography.titleMedium,color=GoldLight)
+                    Column(Modifier.fillMaxWidth().background(Color(0xFF0A201B),RoundedCornerShape(20.dp)).pointerInput(choices,chosen){
+                        var drag=0f
+                        detectHorizontalDragGestures(onDragStart={drag=0f},onDragEnd={if(drag>65.dp.toPx())step(-1) else if(drag< -65.dp.toPx())step(1)}){change,amount->change.consume();drag+=amount}
+                    }.padding(14.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                        for(i in 0..2){
+                            val own=i==1
+                            val shape=scmContourShape(chosen,own)
+                            Box(Modifier.fillMaxWidth(),contentAlignment=if(own)Alignment.CenterEnd else Alignment.CenterStart){
+                                Surface(shape=shape,color=Color.Transparent,modifier=Modifier.fillMaxWidth(.85f).border(1.dp,GoldLight.copy(alpha=.7f),shape)){
+                                    Column((if(hue>=0f)Modifier.background(scmPaletteColor(hue,own,17L+i)) else Modifier.background(scmThemeBrush(chosen,own,17L+i))).then(if(chosen==9)Modifier.scmWinterOrnament(i.toLong(),mode){phase.floatValue} else if(chosen>0)Modifier.scmThemeOrnament(chosen) else Modifier).padding(horizontal=24.dp,vertical=16.dp)){
+                                        Text(if(own)"Вы" else if(i==0)"SCM Alex" else "SCM Chat",color=GoldLight,fontSize=12.sp)
+                                        Text(listOf("Доброе утро!","Всем привет!","▶  ━━━━━  0:12")[i],color=Color.White)
+                                        Text("08:30",Modifier.align(Alignment.End),color=Color.LightGray,fontSize=10.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if(tab==0){
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
+                            TextButton(onClick={step(-1)}){Text("‹ Назад")}
+                            Text("${chosen+1} / ${scmContourNames.size}")
+                            TextButton(onClick={step(1)}){Text("Далее ›")}
+                        }
+                        Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=onlyFavorites,onCheckedChange={onlyFavorites=it;if(it&&favorites.isNotEmpty()&&chosen !in favorites)chosen=favorites.minOrNull()?:chosen});Text("Избранное")}
+                        if(onlyFavorites&&favorites.isEmpty())Text("Избранных тем пока нет")
+                        Text("Анимация")
+                        ScmTabStrip(listOf("Выкл.","Мягкая","Праздничная"),mode){mode=it}
+                    }else{
+                        Box(Modifier.fillMaxWidth().height(10.dp).background(androidx.compose.ui.graphics.Brush.horizontalGradient((0..6).map{Color.hsv((it*60f).coerceAtMost(359f),.85f,.9f)}),RoundedCornerShape(8.dp)))
+                        Slider(value=if(hue>=0f)hue else 145f,onValueChange={hue=it},valueRange=0f..359f)
+                        TextButton(onClick={hue=-1f}){Text("Вернуть цвета темы")}
+                    }
+                }
+                Button(onClick={onApply(chosen,hue,mode)},modifier=Modifier.fillMaxWidth()){Text("Применить оформление")}
+            }
+        }
+    }
 }
