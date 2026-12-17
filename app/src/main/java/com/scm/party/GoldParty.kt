@@ -1097,6 +1097,29 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
         NoirSettingRow("Энергосбережение",if(battery)"Исключение настроено" else "Возможны ограничения",R.drawable.ic_scm_battery){runCatching{ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))}}
         Text(if(last>0)scmTr("Последняя успешная синхронизация")+": "+java.text.DateFormat.getDateTimeInstance().format(java.util.Date(last)) else scmTr("Успешная синхронизация ещё не зарегистрирована"),style=MaterialTheme.typography.bodySmall,color=Color(0xFF9AB4A5))
         ScmOutline({GoldPush.enqueueRegistration(ctx);GoldPush.enqueue(ctx,urgent=true);tick++},Modifier.fillMaxWidth()){Text(scmTr("Обновить состояние доставки"))}
+        var fcmStatus by remember{mutableStateOf("")}
+        var fcmBusy by remember{mutableStateOf(false)}
+        val fcmScope=rememberCoroutineScope()
+        ScmOutline({
+            if(!fcmBusy)fcmScope.launch{
+                fcmBusy=true
+                try{
+                    val push=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){
+                        check(com.google.firebase.FirebaseApp.getApps(ctx).isNotEmpty()){"Firebase SDK не инициализирован"}
+                        com.google.android.gms.tasks.Tasks.await(com.google.firebase.messaging.FirebaseMessaging.getInstance().token,15,java.util.concurrent.TimeUnit.SECONDS)
+                    }
+                    check(push.isNotBlank()){"Пустой FCM-токен"}
+                    val clipboard=ctx.getSystemService(android.content.ClipboardManager::class.java)
+                    val clip=android.content.ClipData.newPlainText("FCM registration token",push)
+                    if(android.os.Build.VERSION.SDK_INT>=33)clip.description.extras=android.os.PersistableBundle().apply{putBoolean("android.content.extra.IS_SENSITIVE",true)}
+                    clipboard.setPrimaryClip(clip)
+                    fcmStatus="FCM-токен получен и скопирован. Вставьте его в Firebase Console."
+                }catch(e:kotlinx.coroutines.CancellationException){throw e}
+                catch(e:Exception){fcmStatus="Ошибка FCM: "+(e.cause?:e).javaClass.simpleName+" · "+((e.cause?:e).message.orEmpty().take(180))}
+                finally{fcmBusy=false}
+            }
+        },Modifier.fillMaxWidth()){Text(if(fcmBusy)"Проверка FCM…" else "Получить и скопировать FCM-токен")}
+        if(fcmStatus.isNotBlank())Text(fcmStatus,style=MaterialTheme.typography.bodySmall)
         var previewRingtone by remember{mutableStateOf<android.media.Ringtone?>(null)}
         var previewJob by remember{mutableStateOf<kotlinx.coroutines.Job?>(null)}
         val previewScope=rememberCoroutineScope()
