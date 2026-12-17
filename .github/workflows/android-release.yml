@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_test_release:
-        description: 'Publish signed Android 220 as a GitHub pre-release (not mass rollout)'
+        description: 'Publish signed Android 221 as a GitHub pre-release (not mass rollout)'
         type: boolean
         default: false
   workflow_call:
@@ -95,7 +95,7 @@ jobs:
           name: SCM-Party-Android-signed-release
           path: dist/
           if-no-files-found: error
-      - name: Publish verified 220 test release
+      - name: Publish verified 221 test release
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_test_release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -105,4 +105,4 @@ jobs:
           apk="$(find dist -maxdepth 1 -name '*.apk' -print -quit)"
           test -n "$apk"
           cp "$apk" "$RUNNER_TEMP/SCM-Party-Android.apk"
-          gh release create android-v220 "$RUNNER_TEMP/SCM-Party-Android.apk" --target "$GITHUB_SHA" --prerelease --title "SCM Party 220" --notes "Тестовое обновление: центр уведомлений, адаптация экранов, Overplay, защита обновлений и подготовка Huawei Push. Массовый выпуск отдельно подтверждает владелец."
+          gh release create android-v221 "$RUNNER_TEMP/SCM-Party-Android.apk" --target "$GITHUB_SHA" --prerelease --title "SCM Party 221" --notes "Тестовое обновление: голосовые сообщения, защищённый аудиокеш, рация и Overplay. Массовый выпуск отдельно подтверждает владелец."
