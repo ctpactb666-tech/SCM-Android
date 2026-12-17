@@ -924,7 +924,7 @@ private fun Modifier.scmThemeOrnament(kind:Int):Modifier=drawWithContent{
 }
 
 @Composable private fun ScmChatStudio(initial:Int,initialHue:Float,initialTab:Int,favorites:Set<Int>,initialMode:Int,foreground:Boolean,initialTuning:ScmChatTuning,initialDarkness:Float,initialWallpaper:android.graphics.Bitmap?,onDismiss:()->Unit,onFavorites:(Set<Int>)->Unit,onApply:(Int,Float,Int,ScmChatTuning,Float,android.graphics.Bitmap?)->Unit){
-    var tab by remember{mutableIntStateOf(initialTab.coerceIn(0,1))}
+    var tab by remember{mutableIntStateOf(1)}
     var darkness by remember{mutableFloatStateOf(initialDarkness)}
     var photo by remember{mutableStateOf(initialWallpaper)}
     var loadingPhoto by remember{mutableStateOf(false)}
@@ -970,26 +970,13 @@ private fun Modifier.scmThemeOrnament(kind:Int):Modifier=drawWithContent{
             }catch(e:CancellationException){throw e}catch(e:Exception){photoError="Не удалось открыть фотографию"}finally{loadingPhoto=false}
         }
     }
-    var chosen by remember{mutableIntStateOf(initial)}
-    var hue by remember{mutableFloatStateOf(initialHue)}
-    var tuning by remember{mutableStateOf(initialTuning)}
-    var mode by remember{mutableIntStateOf(initialMode)}
-    var onlyFavorites by remember{mutableStateOf(false)}
-    val choices=if(onlyFavorites&&favorites.isNotEmpty())favorites.sorted() else scmContourNames.indices.toList()
-    fun step(delta:Int){val index=choices.indexOf(chosen).coerceAtLeast(0);chosen=choices[(index+delta+choices.size)%choices.size]}
-    val phase=remember{mutableFloatStateOf(0f)}
-    LaunchedEffect(chosen,mode,foreground){
-        if(chosen==9&&mode>0&&foreground){val start=android.os.SystemClock.elapsedRealtime();while(true){phase.floatValue=((android.os.SystemClock.elapsedRealtime()-start)%600000L)/1000f;delay(50)}}else phase.floatValue=0f
-    }
     Dialog(onDismissRequest=onDismiss,properties=DialogProperties(usePlatformDefaultWidth=false)){
         Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
             Column(Modifier.fillMaxSize().systemBarsPadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     TextButton(onClick=onDismiss){Text("Назад")}
-                    Text("SCM Chat Studio",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge,color=GoldLight)
-                    TextButton(onClick={onFavorites(if(chosen in favorites)favorites-chosen else favorites+chosen)}){Text(if(chosen in favorites)"♥" else "♡",fontSize=25.sp)}
+                    Text("Оформление чата",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge,color=GoldLight)
                 }
-                ScmTabStrip(listOf("Темы","Обои"),tab){tab=it}
                 if(tab==1){
                     Column(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)){
                         Text(if(standardIndex>=0)standardNames[standardIndex] else "Обои чата")
@@ -1025,53 +1012,8 @@ private fun Modifier.scmThemeOrnament(kind:Int):Modifier=drawWithContent{
                         if(loadingPhoto)LinearProgressIndicator(Modifier.fillMaxWidth())
                         if(photoError.isNotBlank())Text(photoError,color=MaterialTheme.colorScheme.error)
                     }
-                }else{
-                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                        Text(scmContourNames[chosen],style=MaterialTheme.typography.titleMedium,color=GoldLight)
-                        Column(Modifier.fillMaxWidth().background(Color(0xFF0A201B),RoundedCornerShape(20.dp)).pointerInput(choices,chosen){
-                            var drag=0f
-                            detectHorizontalDragGestures(onDragStart={drag=0f},onDragEnd={if(drag>65.dp.toPx())step(-1) else if(drag< -65.dp.toPx())step(1)}){change,amount->change.consume();drag+=amount}
-                        }.padding(14.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-                            for(i in 0..2){
-                                val own=i==1
-                                val shape=scmContourShape(chosen,own)
-                                Box(Modifier.fillMaxWidth(),contentAlignment=if(own)Alignment.CenterEnd else Alignment.CenterStart){
-                                    Surface(shape=shape,color=Color.Transparent,modifier=Modifier.fillMaxWidth(.85f).border(1.dp,scmTunedBorder(tuning,hue,chosen),shape)){
-                                        Column((if(hue>=0f||tuning.brightness>=0f)Modifier.background(scmTunedFill(hue,chosen,own,17L+i,tuning)) else Modifier.background(scmThemeBrush(chosen,own,17L+i))).then(if(chosen==9)Modifier.scmWinterOrnament(i.toLong(),mode){phase.floatValue} else if(chosen>0)Modifier.scmThemeOrnament(chosen) else Modifier).padding(horizontal=24.dp,vertical=16.dp)){
-                                            Text(if(own)"Вы" else if(i==0)"SCM Alex" else "SCM Chat",color=scmTunedInk(tuning),fontSize=12.sp)
-                                            Text(listOf("Доброе утро!","Всем привет!","▶  ━━━━━  0:12")[i],color=scmTunedInk(tuning))
-                                            Text("08:30",Modifier.align(Alignment.End),color=scmTunedInk(tuning).copy(alpha=.85f),fontSize=10.sp)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        Column{
-                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
-                                TextButton(onClick={step(-1)}){Text("‹ Назад")}
-                                Text("${chosen+1} / ${scmContourNames.size}")
-                                TextButton(onClick={step(1)}){Text("Далее ›")}
-                            }
-                            Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=onlyFavorites,onCheckedChange={onlyFavorites=it;if(it&&favorites.isNotEmpty()&&chosen !in favorites)chosen=favorites.minOrNull()?:chosen});Text("Избранное")}
-                            if(onlyFavorites&&favorites.isEmpty())Text("Избранных тем пока нет")
-                            Text("Анимация")
-                            ScmTabStrip(listOf("Выкл.","Мягкая","Праздничная"),mode){mode=it}
-                        }
-                        Column{
-                            Text("Личная настройка темы")
-                            Box(Modifier.fillMaxWidth().height(10.dp).background(androidx.compose.ui.graphics.Brush.horizontalGradient((0..6).map{Color.hsv((it*60f).coerceAtMost(359f),.85f,.9f)}),RoundedCornerShape(8.dp)))
-                            Slider(value=if(hue>=0f)hue else 145f,onValueChange={hue=it},valueRange=0f..359f)
-                            Text("Яркость сообщений")
-                            Slider(value=if(tuning.brightness<0f).38f else tuning.brightness,onValueChange={tuning=tuning.copy(brightness=it)},valueRange=0.12f..0.85f)
-                            Text("Обводка")
-                            ScmTabStrip(listOf("Золото","Серебро","Цвет","Нет"),tuning.border){tuning=tuning.copy(border=it)}
-                            Text("Выраженность обводки")
-                            Slider(value=tuning.opacity,onValueChange={tuning=tuning.copy(opacity=it)},valueRange=0f..1f)
-                            TextButton(onClick={hue=-1f;tuning=ScmChatTuning();mode=1}){Text("Восстановить оригинал")}
-                        }
-                    }
                 }
-                Button(onClick={onApply(chosen,hue,mode,tuning,darkness,photo)},enabled=!loadingPhoto,modifier=Modifier.fillMaxWidth()){Text("Применить оформление")}
+                Button(onClick={onApply(0,-1f,0,ScmChatTuning(),darkness,photo)},enabled=!loadingPhoto,modifier=Modifier.fillMaxWidth()){Text("Применить оформление")}
             }
         }
     }
