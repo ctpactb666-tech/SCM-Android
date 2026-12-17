@@ -31,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -849,7 +850,16 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
 }
 
 @Composable internal fun GoldAuthContent(busy:Boolean,error:String,challengeCode:String?,onEnter:()->Unit,onReset:()->Unit){
-    ScmHeroMark(R.drawable.ic_scm_telegram)
+    val entrance=remember{androidx.compose.animation.core.Animatable(0f)}
+    LaunchedEffect(Unit){
+        entrance.animateTo(1f,androidx.compose.animation.core.tween(650))
+    }
+    Box(Modifier.fillMaxWidth().graphicsLayer{
+        alpha=entrance.value
+        translationY=(1f-entrance.value)*8.dp.toPx()
+    },contentAlignment=Alignment.Center){
+        ScmHeroMark(R.drawable.ic_scm_telegram)
+    }
     Text(scmTr("Вход через Telegram"),Modifier.fillMaxWidth(),textAlign=TextAlign.Center,color=MaterialTheme.colorScheme.onSurface,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleLarge)
     ScmCard(Modifier.fillMaxWidth()){
         Column(Modifier.padding(horizontal=12.dp,vertical=9.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
