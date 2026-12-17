@@ -1148,13 +1148,17 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
             LaunchedEffect(Unit){GoldPush.channels(ctx)}
             val manager=ctx.getSystemService(android.app.NotificationManager::class.java)
             var selectedSound by remember{mutableStateOf<String?>(null)}
+            var confirmSoundReset by remember{mutableStateOf(false)}
+            ScmOutline({confirmSoundReset=true},Modifier.fillMaxWidth()){Text(scmTr("Восстановить все фирменные мелодии"))}
+            if(confirmSoundReset)AlertDialog(onDismissRequest={confirmSoundReset=false},title={Text("Восстановить мелодии SCM?")},text={Text("Все индивидуальные звуки будут заменены фирменными. Системные ограничения уведомлений сохраняются по возможности.")},confirmButton={TextButton(onClick={previewJob?.cancel();previewRingtone?.stop();previewRingtone=null;GoldPush.soundCategories().keys.forEach{GoldPush.resetSound(ctx,it)};tick++;confirmSoundReset=false}){Text("Восстановить")}},dismissButton={TextButton(onClick={confirmSoundReset=false}){Text("Отмена")}})
             GoldPush.soundCategories().forEach{(kind,label)->
-                val channel=remember(tick,kind){manager.getNotificationChannel(GoldPush.categoryChannel(kind))}
+                val channel=remember(tick,kind){manager.getNotificationChannel(GoldPush.categoryChannel(ctx,kind))}
                 val enabled=channel!=null&&channel.importance!=android.app.NotificationManager.IMPORTANCE_NONE
                 val detail=if(!enabled)"Отключено" else (if(channel?.sound!=null)"Звук включён" else "Без звука")+" · "+(if(channel?.shouldVibrate()==true)"Вибрация" else "Без вибрации")
                 NoirSettingRow(label,detail,R.drawable.scm_city_notification){previewJob?.cancel();previewRingtone?.stop();previewRingtone=null;selectedSound=if(selectedSound==kind)null else kind}
                 if(selectedSound==kind){
                 ScmOutline({runCatching{ctx.startActivity(GoldPush.channelSettings(ctx,kind))}},Modifier.fillMaxWidth()){Text(scmTr("Изменить звук и вибрацию"))}
+                ScmOutline({previewJob?.cancel();previewRingtone?.stop();previewRingtone=null;GoldPush.resetSound(ctx,kind);tick++},Modifier.fillMaxWidth()){Text(scmTr("Вернуть фирменную мелодию"))}
                 val privacy=remember(tick,kind){GoldPush.privacy(ctx,kind)}
                 val modes=if(kind=="security")listOf(0,2,3) else listOf(0,1,2,3)
                 val labels=listOf("Общая настройка","Полный текст","Без содержимого","Скрыть")

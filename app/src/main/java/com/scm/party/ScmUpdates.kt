@@ -56,7 +56,7 @@ internal object ScmUpdates {
         GoldPush.channels(ctx)
         val pending=PendingIntent.getActivity(ctx,702,Intent(ctx,MainActivity::class.java).putExtra("scm_open_updates",true),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         try {
-            NotificationManagerCompat.from(ctx).notify(702,NotificationCompat.Builder(ctx,GoldPush.categoryChannel("update")).setSmallIcon(R.drawable.ic_scm_notification).setContentTitle("Вышло обновление SCM Party!").setContentText("Версия ${release.optString("version")} · Обновить приложение").setContentIntent(pending).setAutoCancel(true).build())
+            NotificationManagerCompat.from(ctx).notify(702,NotificationCompat.Builder(ctx,GoldPush.categoryChannel(ctx,"update")).setSmallIcon(R.drawable.ic_scm_notification).setContentTitle("Вышло обновление SCM Party!").setContentText("Версия ${release.optString("version")} · Обновить приложение").setContentIntent(pending).setAutoCancel(true).build())
             prefs.edit().putLong("notified",code).apply()
         } catch (_: SecurityException) { /* Permission can be revoked while posting. Do not mark delivered. */ }
     }
