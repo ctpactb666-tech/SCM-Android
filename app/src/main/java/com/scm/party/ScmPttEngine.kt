@@ -61,6 +61,7 @@ internal class ScmPttEngine(
     private var generation=0
     private val captureEpoch=AtomicInteger()
     private val recording=AtomicBoolean(false)
+    var transmitting=false;private set
     private var frames:Channel<ByteArray>?=null
     private fun send(type:String,vararg fields:Pair<String,Any?>)=socket?.send(json("type" to type,*fields).toString())==true
     fun volume(value:Int){output=value.coerceIn(0,100)/100f}
@@ -162,9 +163,10 @@ internal class ScmPttEngine(
         if(testJob?.isActive==true)return
         if(held||!connected||!mic||speakerId.isNotBlank()&&speakerId!=ownId)return
         if(ContextCompat.checkSelfPermission(context,Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)return
+        if(ScmMicLease.busy()){status="Микрофон занят голосовым сообщением";changed();return}
         held=true;if(!send("ptt_start"))held=false
     }
-    fun up(){if(testMode){testHeld=false;return};val wasHeld=held;held=false;stopCapture();if(wasHeld||speakerId==ownId&&ownId.isNotBlank())send("ptt_stop")}
+    fun up(){if(testMode){testHeld=false;return};val wasHeld=held;held=false;stopCapture();if(wasHeld||speakerId==ownId&&ownId.isNotBlank())send("ptt_stop");changed()}
     @SuppressLint("MissingPermission")
     private fun captureStart(){
         if(testMode||testJob?.isActive==true||recording.getAndSet(true))return
@@ -174,7 +176,9 @@ internal class ScmPttEngine(
         capture=scope.launch(Dispatchers.IO){
             previous?.join()
             var rec:AudioRecord?=null;var suppress:NoiseSuppressor?=null
+            val lease=Any()
             try{
+                check(ScmMicLease.acquire(lease)){"Микрофон занят голосовым сообщением"}
                 val buffer=max(AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT),4096)
                 val recorder=AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION,16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,buffer)
                 rec=recorder
@@ -187,15 +191,15 @@ internal class ScmPttEngine(
                 while(isActive&&captureEpoch.get()==epoch&&recording.get()){
                     val n=recorder.read(b,0,b.size)
                     if(n<0)break
-                    if(n>0&&captureEpoch.get()==epoch&&recording.get()){measureLevel(b,n);if(ws.queueSize()<32000&&!ws.send(b.toByteString(0,n)))break}
+                    if(n>0&&captureEpoch.get()==epoch&&recording.get()){measureLevel(b,n);if(ws.queueSize()<32000){if(!ws.send(b.toByteString(0,n)))break;if(!transmitting)scope.launch{if(captureEpoch.get()==epoch&&recording.get()&&!transmitting){transmitting=true;changed()}}}}
                 }
             }catch(e:CancellationException){throw e}catch(e:Exception){android.util.Log.w("SCMRadio","PTT capture failed",e);scope.launch{if(captureEpoch.get()==epoch){status="Микрофон: "+(e.message?.take(80)?:"ошибка записи");changed()}}}finally{
-                runCatching{rec?.stop()};suppress?.release();rec?.release()
+                runCatching{rec?.stop()};runCatching{suppress?.release()};runCatching{rec?.release()};ScmMicLease.release(lease)
                 scope.launch{if(captureEpoch.get()==epoch){recording.set(false);up();changed()}}
             }
         }
     }
-    private fun stopCapture(){captureEpoch.incrementAndGet();recording.set(false);capture?.let{it.cancel();captureCleanup=it};capture=null}
+    private fun stopCapture(){transmitting=false;captureEpoch.incrementAndGet();recording.set(false);capture?.let{it.cancel();captureCleanup=it};capture=null}
     fun toggleTest(){
         if(testMode){cancelTest();return}
         up()
@@ -222,9 +226,11 @@ internal class ScmPttEngine(
                 previous?.join();oldPlayback?.join()
                 if(!testHeld){testStatus="Удерживайте микрофон дольше";changed();return@launch}
                 val clip=withContext(Dispatchers.IO){
-                    ScmMicLoopback.record({testHeld}) {
+                    val lease=Any()
+                    check(ScmMicLease.acquire(lease)){"Микрофон занят голосовым сообщением"}
+                    try { ScmMicLoopback.record({testHeld}) {
                         scope.launch{if(testMode&&testHeld){testStatus="Запись… отпустите для прослушивания";changed()}}
-                    }
+                    } } finally { ScmMicLease.release(lease) }
                 }
                 testHeld=false
                 if(clip.samples.size<clip.rate/5){testStatus="Слишком короткая запись. Повторите.";changed();return@launch}

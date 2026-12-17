@@ -1,6 +1,9 @@
 package com.scm.party
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.text.BasicTextField
@@ -55,20 +58,92 @@ import org.json.JSONArray
     BackHandler(active!=null){active=null}
     if(active!=null){val r=active!!;key(token,uid,r.str("id")){GoldRoom(token,r,uid,role,foreground,{active=null},{scope.launch{try{load()}catch(e:Exception){error=goldError(e)}}},focusMessage=if(noticeRoom==r.str("id"))noticeMessage else 0L)};return}
     val ownSupport=rooms.firstOrNull{it.str("kind")=="support"&&it.optLong("owner")==uid}
-    val common=rooms.firstOrNull{it.str("id")=="scm"}
     LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=8.dp)){
-        item{ScmSection(if(supportOnly)"Поддержка" else "Чаты",if(supportOnly)"Личные обращения к администрации" else "Общение участников SCM")}
+        item{ScmSection("Поддержка","Личные обращения к администрации")}
         if(error.isNotBlank())item{ScmBanner(error,true)}
         if(!loaded)item{LinearProgressIndicator(Modifier.fillMaxWidth())}
-        if(!supportOnly&&common!=null)item(key="scm"){common?.let{r->ScmRoomTile("SCM CHAT","Общий чат участников",R.drawable.ic_scm_chat,r.optInt("unread"),!busy){active=r}}}
-        if(supportOnly)item(key="support"){ScmRoomTile("Поддержка","Личное обращение к администрации",R.drawable.ic_scm_support,ownSupport?.optInt("unread")?:0,!busy){scope.launch{busy=true;try{val id=goldAction(token,"chat","support").str("room");load();active=rooms.firstOrNull{it.str("id")==id}}catch(e:Exception){error=goldError(e)}finally{busy=false}}}}
-        items(rooms.filter{if(supportOnly)it.str("kind")=="support"&&it.str("id")!=ownSupport?.str("id") else it.str("id")!="scm"&&it.str("kind")!="support"},key={it.str("id")}){r->ScmRoomTile(if(r.str("kind")=="support")"Поддержка · ${r.optLong("owner")}" else r.str("title"),r.str("description").ifBlank{when(r.str("kind")){"closed"->"Закрытая комната";"private"->"Личная комната";"support"->"Обращение";else->"Общий чат"}},when(r.str("kind")){"support"->R.drawable.ic_scm_support;"private","closed"->R.drawable.ic_scm_lock;else->R.drawable.ic_scm_chat},r.optInt("unread"),!busy){active=r}}
+        item(key="support"){ScmRoomTile("Поддержка","Личное обращение к администрации",R.drawable.ic_scm_support,ownSupport?.optInt("unread")?:0,!busy){scope.launch{busy=true;try{val id=goldAction(token,"chat","support").str("room");load();active=rooms.firstOrNull{it.str("kind")=="support"&&it.str("id")==id}}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}}}
+        items(rooms.filter{it.str("kind")=="support"&&it.str("id")!=ownSupport?.str("id")},key={it.str("id")}){r->ScmRoomTile("Поддержка · ${r.optLong("owner")}",r.str("description").ifBlank{"Обращение"},R.drawable.ic_scm_support,r.optInt("unread"),!busy){active=r}}
     }
 
 }
 @Composable private fun ColumnScope.GoldRoom(token:String,room:JSONObject,uid:Long,role:String?,foreground:Boolean,back:()->Unit,changed:()->Unit,focusMessage:Long=0,onApplications:()->Unit={},pendingApplications:Int=0,openModeration:Boolean=false){
     val id=room.str("id");val scope=rememberCoroutineScope();var messages by remember{mutableStateOf<List<JSONObject>>(emptyList())};var pinned by remember{mutableLongStateOf(0)};var input by rememberSaveable(id){mutableStateOf("")};var reply by remember{mutableStateOf<JSONObject?>(null)};var edit by remember{mutableStateOf<JSONObject?>(null)};var selected by remember{mutableStateOf<JSONObject?>(null)};var search by remember{mutableStateOf("")};var searchOpen by rememberSaveable(id){mutableStateOf(false)};var query by remember{mutableStateOf("")};var before by remember{mutableLongStateOf(0)};var next by remember{mutableLongStateOf(0)};var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var confirm by remember{mutableStateOf<Pair<String,JSONObject>?>(null)};var manage by remember{mutableStateOf(false)};var audit by remember{mutableStateOf<List<JSONObject>?>(null)};var moderation by remember(id,openModeration){mutableStateOf(openModeration&&isStaffRole(role))};var moderationTab by remember{mutableIntStateOf(0)};val list=rememberLazyListState()
     val ctx=LocalContext.current
+    val voiceRecorder=remember(id,uid){GoldVoiceRecorder(ctx)}
+    val voicePlayer=remember(id,uid){GoldVoicePlayer(ctx)}
+    var playingVoice by remember(id,uid){mutableLongStateOf(0)}
+    var voiceLoadJob by remember(id,uid){mutableStateOf<kotlinx.coroutines.Job?>(null)}
+    var playbackPosition by remember(id,uid){mutableIntStateOf(0)}
+    var playbackDuration by remember(id,uid){mutableIntStateOf(0)}
+    var playbackSpeed by remember(id,uid){mutableFloatStateOf(1f)}
+    LaunchedEffect(playingVoice){
+        playbackPosition=0;playbackDuration=0
+        while(playingVoice>0){playbackPosition=voicePlayer.positionMs();playbackDuration=voicePlayer.durationMs();delay(150)}
+    }
+    var playbackPaused by remember(id,uid){mutableStateOf(false)}
+    var previewVoice by remember(id,uid){mutableStateOf(false)}
+    val voiceGeneration=remember(token,uid){GoldVoiceStore.sessionGeneration()}
+    fun stopVoice(){
+        previewVoice=false
+        playbackPaused=false
+        voiceLoadJob?.cancel();voiceLoadJob=null;voicePlayer.close();playingVoice=0
+    }
+    fun playVoice(mid:Long){
+        if(playingVoice==mid){try{voicePlayer.togglePause()?.let{playbackPaused=it}}catch(e:Exception){stopVoice();error="Не удалось продолжить воспроизведение"};return}
+        stopVoice()
+        if(!foreground||mid<=0)return
+        if(ScmMicLease.busy()){error="Микрофон занят";return}
+        playingVoice=mid
+        voiceLoadJob=scope.launch{
+            try{
+                val audio=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.read(ctx,uid,id,mid)}
+                    ?:GoldVoiceApi.receive(token,id,mid).also{bytes->
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){runCatching{GoldVoiceStore.write(ctx,uid,id,mid,bytes,voiceGeneration)}}
+                    }
+                if(playingVoice==mid)voicePlayer.play(audio,{playingVoice=0},{playingVoice=0;error="Не удалось воспроизвести запись"})
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){if(playingVoice==mid){playingVoice=0;error=goldError(e)}}
+        }
+    }
+    DisposableEffect(voicePlayer){onDispose{voicePlayer.close()}}
+    LaunchedEffect(foreground, messages, playingVoice){
+        if(!foreground||(playingVoice>0&&messages.none{it.optLong("id")==playingVoice&&!it.optBoolean("deleted")}))stopVoice()
+    }
+    var voiceRecording by remember(id,uid){mutableStateOf(false)}
+    var voiceLocked by remember(id,uid){mutableStateOf(false)}
+    var voiceSeconds by remember(id,uid){mutableIntStateOf(0)}
+    var voicePaused by remember(id,uid){mutableStateOf(false)}
+    var voiceWave by remember(id,uid){mutableStateOf(List(24){0f})}
+    LaunchedEffect(voiceRecording){
+        voiceSeconds=0;voiceWave=List(24){0f}
+        while(voiceRecording){
+            voiceSeconds=(voiceRecorder.elapsedMs()/1000).toInt()
+            if(!voicePaused)voiceWave=(voiceWave+ (voiceRecorder.amplitude()/32767f).coerceIn(0f,1f)).takeLast(24)
+            delay(100)
+        }
+    }
+    var voiceDraft by remember(id,uid){mutableStateOf<GoldVoiceRecorder.Recording?>(null)}
+    var voiceKey by remember(id,uid){mutableStateOf("")}
+    var voiceReply by remember(id,uid){mutableStateOf<Long?>(null)}
+    var voiceSending by remember(id,uid){mutableStateOf(false)}
+    fun finishVoice(){
+        if(!voiceRecording)return
+        voiceRecording=false;voiceLocked=false;voicePaused=false
+        try{voiceDraft=voiceRecorder.finish();voiceKey=java.util.UUID.randomUUID().toString().replace("-","")}
+        catch(e:Exception){error="Не удалось сохранить запись"}
+    }
+    fun beginVoice(){
+        if(!foreground||voiceRecording||voiceDraft!=null||voiceSending||uid<=0)return
+        try{stopVoice();voiceReply=reply?.optLong("id");voiceRecorder.start{finishVoice()};voiceLocked=false;voicePaused=false;voiceRecording=true}
+        catch(e:Exception){error="Не удалось включить микрофон"}
+    }
+    val voicePermission=androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ){granted->if(!granted)error="Разрешите доступ к микрофону" else error="Удерживайте микрофон для записи"}
+    DisposableEffect(voiceRecorder){onDispose{voiceRecorder.close()}}
+    LaunchedEffect(foreground){if(!foreground){if(voiceRecording){voiceRecorder.close();voiceRecording=false;voiceLocked=false;voicePaused=false};previewVoice=false}}
+
     val cache=remember(ctx,id,uid){if(id=="scm"&&uid>0)GoldChatCache(ctx) else null}
     DisposableEffect(cache){onDispose{cache?.close()}}
     var cacheEpoch by remember(id,uid){mutableLongStateOf(0)}
@@ -78,6 +153,20 @@ import org.json.JSONArray
     var retryConnection by remember(id,uid){mutableIntStateOf(0)}
     var deltaRetryAt by remember(id,uid){mutableLongStateOf(0L)}
     suspend fun readChat(action:String,p:JSONObject)=goldHttp("/chat/$action",token,p,connectMs=7000,readMs=12000).json()
+    var voiceReconciledAt by remember(id,uid){mutableLongStateOf(-60000L)}
+    suspend fun reconcileVoice(){
+        val now=android.os.SystemClock.elapsedRealtime()
+        if(now-voiceReconciledAt<60000L)return
+        try{
+            val ids=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.ids(ctx,uid,id)}
+            for(batch in ids.chunked(200)){
+                val result=readChat("voice_status",JSONObject().put("room",id).put("ids",org.json.JSONArray(batch)))
+                val gone=result.getJSONArray("deleted")
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.remove(ctx,uid,id,(0 until gone.length()).map{gone.getLong(it)}.filter{it in batch})}
+            }
+            voiceReconciledAt=now
+        }catch(e:CancellationException){throw e}catch(_:Exception){voiceReconciledAt=now-45000L}
+    }
     val reloadLock=remember(id,uid){Mutex()}
     var serverOffset by remember(id){mutableDoubleStateOf(0.0)}
     var outbox by remember(id,uid){mutableStateOf(GoldChatOutbox.load(ctx,uid,id))}
@@ -137,11 +226,12 @@ import org.json.JSONArray
                     reloadLocked(true);return
                 }
                 if(epoch!=generation||q!=query||b!=before)return
-                if(delta.optBoolean("reset")){reloadLocked(true);return}
+                if(delta.optBoolean("reset")){voiceReconciledAt=-60000L;reloadLocked(true);return}
                 val previousRevision=revision;val previousEpoch=cacheEpoch
                 val changes=delta.rows("messages")
                 val gone=delta.optJSONArray("deleted")
                 val deleted=(0 until (gone?.length()?:0)).map{gone!!.optLong(it)}
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.remove(ctx,uid,id,deleted+changes.filter{it.optBoolean("deleted")}.map{it.optLong("id")})}
                 val rev=delta.optLong("revision");val ep=delta.optLong("epoch");val pin=delta.optLong("pinned")
                 if(changes.isNotEmpty()||deleted.isNotEmpty()||rev!=revision||ep!=cacheEpoch||pin!=pinned){
                     cacheReady=persistCache(changes,deleted,rev,ep,pin)
@@ -164,6 +254,7 @@ import org.json.JSONArray
             val rev=r.optLong("revision",-1)
             if(cache!=null&&q.isBlank()&&b==0L&&r.has("epoch")){
                 val ep=r.optLong("epoch");val pin=r.optLong("pinned")
+                if(cacheReady&&ep!=cacheEpoch)voiceReconciledAt=-60000L
                 cacheReady=persistCache(rows,emptyList(),rev,ep,pin,reset=true)
                 cacheEpoch=ep
             }
@@ -172,6 +263,7 @@ import org.json.JSONArray
             messagesLoaded=true;pinned=r.optLong("pinned");next=r.optLong("next_before");revision=rev
             serverOffset=r.optDouble("server_time",System.currentTimeMillis()/1000.0)-System.currentTimeMillis()/1000.0
         }
+        if(foreground&&q.isBlank()&&b==0L)reconcileVoice()
         val mid=messages.lastOrNull()?.optLong("id")?:0
         if(foreground&&q.isBlank()&&b==0L){
             val incoming=messages.any{it.optLong("id")>latestHeard&&it.optLong("uid")!=uid}
@@ -261,9 +353,11 @@ import org.json.JSONArray
             goldAction(token,"chat",a,p);selected=null
             if(a=="delete_many"||a=="delete"){
                 val ids=if(a=="delete")setOf(p.optLong("id")) else (0 until (p.optJSONArray("ids")?.length()?:0)).map{p.optJSONArray("ids")!!.optLong(it)}.toSet()
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.remove(ctx,uid,id,ids)}
                 messages=messages.filter{it.optLong("id") !in ids}
                 selection=emptySet()
             }
+            if(a in listOf("clear","delete_room"))kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.clearRoom(ctx,uid,id)}
             if(a in listOf("archive","delete_room")){back();changed();return}
             if(a=="edit"){input="";reply=null;edit=null}
             if(!cacheReady)revision=-1
@@ -402,7 +496,21 @@ import org.json.JSONArray
                             val target=messages.firstOrNull{it.optLong("id")==m.optLong("reply_to")}
                             GoldChatQuote(target?.str("nickname")?.ifBlank{"Участник"}?:"Ответ",target?.str("body")?:"Сообщение №${m.optLong("reply_to")}",Modifier.fillMaxWidth())
                         }
-                        Text(m.str("body"),style=MaterialTheme.typography.bodyMedium,fontSize=textSize.sp,lineHeight=(textSize*1.32f).sp)
+                        if(GoldVoiceApi.isVoice(m)){
+                            val seconds=m.optInt("voice_duration_ms")/1000
+                            TextButton(enabled=foreground&&!voiceRecording,onClick={playVoice(m.optLong("id"))}){
+                                Icon(painterResource(if(playingVoice==m.optLong("id")&&!playbackPaused)R.drawable.ic_scm_voice_pause else R.drawable.ic_scm_voice_play),if(playingVoice==m.optLong("id")&&!playbackPaused)"Пауза" else "Воспроизвести",Modifier.size(24.dp),tint=GoldLight)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Голосовое · "+(seconds/60)+":"+ (seconds%60).toString().padStart(2,'0'),color=GoldLight)
+                            }
+                            if(playingVoice==m.optLong("id")){
+                                Slider(value=playbackPosition.toFloat().coerceIn(0f,playbackDuration.coerceAtLeast(1).toFloat()),onValueChange={playbackPosition=it.toInt();voicePlayer.seek(playbackPosition)},valueRange=0f..playbackDuration.coerceAtLeast(1).toFloat(),enabled=playbackDuration>0,modifier=Modifier.fillMaxWidth())
+                                Row(verticalAlignment=Alignment.CenterVertically){
+                                    Text("%d:%02d".format(playbackPosition/60000,playbackPosition/1000%60),color=GoldLight,modifier=Modifier.weight(1f))
+                                    TextButton(onClick={val speed=when(playbackSpeed){1f->1.5f;1.5f->2f;else->1f};try{voicePlayer.changeSpeed(speed);playbackSpeed=speed}catch(e:Exception){error="Не удалось изменить скорость"}}){Text("${playbackSpeed}×")}
+                                }
+                            }
+                        }else Text(m.str("body"),style=MaterialTheme.typography.bodyMedium,fontSize=textSize.sp,lineHeight=(textSize*1.32f).sp)
                         m.optJSONObject("reactions")?.takeIf{it.length()>0}?.let{r->r.keys().asSequence().toList().chunked(3).forEach{group->Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){group.forEach{emoji->Surface(shape=RoundedCornerShape(8.dp),color=MaterialTheme.colorScheme.surface,contentColor=MaterialTheme.colorScheme.secondary){Text("$emoji ${r.optInt(emoji)}",Modifier.padding(horizontal=6.dp,vertical=3.dp),style=MaterialTheme.typography.labelSmall)}}}}}
                         val time=m.optDouble("created",0.0)
                         if(time>0&&time.isFinite())Text(java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).apply{timeZone=java.util.TimeZone.getTimeZone("Europe/Moscow")}.format(java.util.Date((time*1000).toLong()))+(if(!m.isNull("edited"))" · изм." else "")+(if(m.optBoolean("failed"))" · Не отправлено" else if(m.optBoolean("pending"))(if(m.str("client_key")==sendingKey)" · Отправка" else " · В очереди") else if(own)" · ✓" else ""),Modifier.align(Alignment.End),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=(textSize*.75f).coerceIn(10f,16f).sp)
@@ -443,8 +551,87 @@ import org.json.JSONArray
         }
     }
     if(outbox.size>=GoldChatOutbox.LIMIT)Text(scmTr("Очередь заполнена. Дождитесь отправки или удалите неотправленные сообщения."),style=MaterialTheme.typography.bodySmall)
-    GoldChatComposer(input,{input=it.take(2000)},textSize,compactHeight,uid>0&&if(edit!=null)!busy else outbox.size<GoldChatOutbox.LIMIT,composerFocus){
-        val p=body("body" to input.trim());val a=if(edit!=null){p.put("id",edit!!.optLong("id"));"edit"}else{reply?.let{p.put("reply_to",it.optLong("id"))};"send"};if(a=="send")enqueueSend(p)else scope.launch{action(a,p)}
+    fun sendVoiceDraft(){
+        val draft=voiceDraft?:return
+        if(voiceSending)return
+        stopVoice()
+        voiceSending=true
+        scope.launch{
+            try{
+                val result=GoldVoiceApi.send(token,id,draft.audio,draft.durationMs,voiceKey,voiceReply)
+                require(result.optLong("id")>0)
+                if(!result.optBoolean("cleared"))kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){runCatching{GoldVoiceStore.write(ctx,uid,id,result.optLong("id"),draft.audio,voiceGeneration)}}
+                voiceDraft=null;voiceKey="";reply=null
+                try{reload()}catch(e:CancellationException){throw e}catch(e:Exception){error="Голосовое отправлено. Не удалось обновить чат"}
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){error=goldError(e)}
+            finally{voiceSending=false}
+        }
+    }
+    val startGesture by rememberUpdatedState(newValue={
+        if(androidx.core.content.ContextCompat.checkSelfPermission(ctx,android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED)beginVoice()
+        else voicePermission.launch(android.Manifest.permission.RECORD_AUDIO)
+    })
+    val cancelGesture by rememberUpdatedState(newValue={voiceRecorder.close();voiceRecording=false;voiceLocked=false;voicePaused=false})
+    val lockGesture by rememberUpdatedState(newValue={if(voiceRecording)voiceLocked=true})
+    val releaseGesture by rememberUpdatedState(newValue={if(voiceRecording&&!voiceLocked){finishVoice();sendVoiceDraft()}})
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+        Box(Modifier.weight(1f)){
+            when{
+                voiceRecording->Column(Modifier.fillMaxWidth()){
+                    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(28.dp)){
+                        val step=size.width/voiceWave.size
+                        voiceWave.forEachIndexed{i,a->val h=(size.height*(0.12f+0.88f*kotlin.math.sqrt(a))).coerceAtMost(size.height);drawLine(GoldLight,androidx.compose.ui.geometry.Offset((i+.5f)*step,(size.height-h)/2),androidx.compose.ui.geometry.Offset((i+.5f)*step,(size.height+h)/2),strokeWidth=2.dp.toPx(),cap=androidx.compose.ui.graphics.StrokeCap.Round)}
+                    }
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    Text("● %d:%02d".format(voiceSeconds/60,voiceSeconds%60),color=GoldLight)
+                    if(voiceLocked){
+                        TextButton(onClick={cancelGesture()}){Text("Отмена")}
+                        TextButton(onClick={try{if(voicePaused)voiceRecorder.resume() else voiceRecorder.pause();voicePaused=!voicePaused}catch(e:Exception){error="Не удалось изменить запись"}}){Text(if(voicePaused)"Продолжить" else "Пауза")}
+                        TextButton(onClick={finishVoice()}){Text("Стоп")}
+                    }else Text("  ← Отмена   ↑ Замок",style=MaterialTheme.typography.bodySmall)
+                    }
+                }
+                voiceDraft!=null->Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    Text("Голосовое · ${voiceDraft!!.durationMs/1000} сек.",Modifier.weight(1f))
+                    TextButton(enabled=!voiceSending,onClick={if(previewVoice){voicePlayer.close();previewVoice=false}else{val draft=voiceDraft;if(draft!=null){stopVoice();try{previewVoice=true;voicePlayer.play(draft.audio,{previewVoice=false},{previewVoice=false;error="Не удалось прослушать запись"})}catch(e:Exception){previewVoice=false;error="Не удалось прослушать запись"}}}}){Icon(painterResource(if(previewVoice)R.drawable.ic_scm_voice_stop else R.drawable.ic_scm_voice_play),"Прослушать",Modifier.size(24.dp))}
+                    TextButton(enabled=!voiceSending,onClick={voicePlayer.close();previewVoice=false;voiceDraft=null;voiceKey=""}){Text("Удалить")}
+                    TextButton(enabled=!voiceSending,onClick={sendVoiceDraft()}){Text("Отправить")}
+                }
+                else->GoldChatComposer(input,{input=it.take(2000)},textSize,compactHeight,uid>0&&if(edit!=null)!busy else outbox.size<GoldChatOutbox.LIMIT,composerFocus){
+                    val p=body("body" to input.trim());val a=if(edit!=null){p.put("id",edit!!.optLong("id"));"edit"}else{reply?.let{p.put("reply_to",it.optLong("id"))};"send"};if(a=="send")enqueueSend(p)else scope.launch{action(a,p)}
+                }
+            }
+        }
+        if(foreground&&uid>0&&edit==null&&input.isBlank()&&voiceDraft==null&&!voiceLocked){
+            Box(Modifier.size(48.dp).background(Color(0xFF176044),RoundedCornerShape(24.dp))
+                .semantics{contentDescription="Удерживайте для записи голосового"}
+                .pointerInput(id,uid){
+                    awaitEachGesture{
+                        val down=awaitFirstDown(requireUnconsumed=false)
+                        down.consume()
+                        startGesture()
+                        var locked=false
+                        var cancelled=false
+                        var released=false
+                        try{
+                            do{
+                                val event=awaitPointerEvent()
+                                val change=event.changes.firstOrNull{it.id==down.id}?:break
+                                if(change.isConsumed){cancelGesture();cancelled=true;break}
+                                val offset=change.position-down.position
+                                if(!locked&&!cancelled&&offset.x < -80.dp.toPx()){cancelGesture();cancelled=true}
+                                else if(!locked&&!cancelled&&offset.y < -80.dp.toPx()){lockGesture();locked=true}
+                                released=!change.pressed
+                                change.consume()
+                            }while(change.pressed)
+                            if(released&&!locked&&!cancelled)releaseGesture()
+                        }finally{if(!locked&&!cancelled)cancelGesture()}
+                    }
+                },contentAlignment=Alignment.Center){
+                Icon(painterResource(R.drawable.ic_scm_voice_mic),null,Modifier.size(26.dp),tint=GoldLight)
+            }
+        }
     }
     selected?.let{m->
         val mid=m.optLong("id");val own=m.optLong("uid")==uid

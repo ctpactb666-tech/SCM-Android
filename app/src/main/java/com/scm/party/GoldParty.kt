@@ -156,7 +156,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
         if(securityPrefs.edit().putBoolean("${actorId}_biometric",value).commit())biometricEnabled=value
     }
     val priorityReceipt=notice?.kind=="staff_receipt"||pendingStaffNotice!=null
-    fun clear(){homeCache.clear(token);cachedHome=null;runCatching{GoldArtworkCache(ctx).clearAll()};if(actorId>0){val old=actorId;GoldChatOutbox.clear(ctx,old);runCatching{GoldChatCache(ctx).use{it.clear(old)}}};notice?.let{consumeNotice(it.sequence)};chatFocus=null;ctx.stopService(Intent(ctx,GoldRosterOverlay::class.java));ctx.stopService(Intent(ctx,ScmDynamicOverlay::class.java));artworkRequest=null;artworkSelection=null;lockStaff();actorId=0;unreadChats=0;vault.clear();ScmAvatarCache.clear(ctx);GoldPush.clear(ctx);token=null;home=null;verified=false;challenge=null;page=ScmPage.HOME;sub="";slot=0;error=""}
+    fun clear(){GoldVoiceStore.clearAll(ctx);homeCache.clear(token);cachedHome=null;runCatching{GoldArtworkCache(ctx).clearAll()};if(actorId>0){val old=actorId;GoldChatOutbox.clear(ctx,old);runCatching{GoldChatCache(ctx).use{it.clear(old)}}};notice?.let{consumeNotice(it.sequence)};chatFocus=null;ctx.stopService(Intent(ctx,GoldRosterOverlay::class.java));ctx.stopService(Intent(ctx,ScmDynamicOverlay::class.java));artworkRequest=null;artworkSelection=null;lockStaff();actorId=0;unreadChats=0;vault.clear();ScmAvatarCache.clear(ctx);GoldPush.clear(ctx);token=null;home=null;verified=false;challenge=null;page=ScmPage.HOME;sub="";slot=0;error=""}
     LaunchedEffect(token){
         val current=token?:return@LaunchedEffect
         goldRejectedSessions.collect{rejected->
@@ -292,6 +292,25 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
         scmConsumeCollectionChanges(collectionChanges){refresh(collectionOnly=true)}
     }
     val viewingScmChat=page==ScmPage.CHAT&&sub!="support"
+    LaunchedEffect(token,foreground,ready,actorId){
+        val t=token?:return@LaunchedEffect
+        val uid=actorId
+        if(!foreground||!ready||uid<=0)return@LaunchedEffect
+        delay(5000)
+        while(true){
+            try{
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.cleanInterruptedFiles(ctx)}
+                val rid="scm"
+                val ids=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.ids(ctx,uid,rid)}
+                for(batch in ids.chunked(200)){
+                    val result=goldAction(t,"chat","voice_status",json("room" to rid,"ids" to org.json.JSONArray(batch)))
+                    val gone=result.getJSONArray("deleted")
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.remove(ctx,uid,rid,(0 until gone.length()).map{gone.getLong(it)}.filter{it in batch})}
+                }
+            }catch(e:CancellationException){throw e}catch(_:Exception){}
+            delay(300000)
+        }
+    }
     LaunchedEffect(token,foreground,ready,viewingScmChat){
         val t=token?:return@LaunchedEffect
         if(!foreground||!ready)return@LaunchedEffect
