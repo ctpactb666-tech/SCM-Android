@@ -489,7 +489,7 @@ import org.json.JSONArray
                 if(selection.isNotEmpty()&&m.optLong("id")>0)Checkbox(checked=m.optLong("id") in selection,onCheckedChange={toggleSelection(m.optLong("id"))},modifier=Modifier.size(36.dp))
                 if(!own){GoldAvatar(token,m.str("avatar_version"),m.optLong("uid"),id,28.dp);Spacer(Modifier.width(5.dp))}
                 GoldMessageGesture(enabled=selection.isEmpty()&&!busy&&!m.optBoolean("pending")&&m.optLong("id")>0,onMenu={selected=m},onReply={startReply(m)},modifier=Modifier.widthIn(max=bubbleMax)){
-                Surface(Modifier.width(IntrinsicSize.Max).border(1.dp,if(own)Color(0xA6AA8A38)else Color(0x8065562E),shape),shape=shape,color=Color.Transparent,contentColor=MaterialTheme.colorScheme.onSurface){
+                Surface((if(GoldVoiceApi.isVoice(m))Modifier.width(bubbleMax) else Modifier.width(IntrinsicSize.Max)).border(1.dp,if(own)Color(0xA6AA8A38)else Color(0x8065562E),shape),shape=shape,color=Color.Transparent,contentColor=MaterialTheme.colorScheme.onSurface){
                     Column(Modifier.background(chatBubbleFill(own)).padding(horizontal=8.dp,vertical=4.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
                         GoldMessageHeader(own,m.str("nickname"),m.str("current_role"),m.optBoolean("online"),textSize)
                         if(!m.isNull("reply_to")){
@@ -497,19 +497,17 @@ import org.json.JSONArray
                             GoldChatQuote(target?.str("nickname")?.ifBlank{"Участник"}?:"Ответ",target?.str("body")?:"Сообщение №${m.optLong("reply_to")}",Modifier.fillMaxWidth())
                         }
                         if(GoldVoiceApi.isVoice(m)){
-                            val seconds=m.optInt("voice_duration_ms")/1000
-                            TextButton(enabled=foreground&&!voiceRecording,onClick={playVoice(m.optLong("id"))}){
-                                Icon(painterResource(if(playingVoice==m.optLong("id")&&!playbackPaused)R.drawable.ic_scm_voice_pause else R.drawable.ic_scm_voice_play),if(playingVoice==m.optLong("id")&&!playbackPaused)"Пауза" else "Воспроизвести",Modifier.size(24.dp),tint=GoldLight)
-                                Spacer(Modifier.width(6.dp))
-                                Text("Голосовое · "+(seconds/60)+":"+ (seconds%60).toString().padStart(2,'0'),color=GoldLight)
-                            }
-                            if(playingVoice==m.optLong("id")){
-                                Slider(value=playbackPosition.toFloat().coerceIn(0f,playbackDuration.coerceAtLeast(1).toFloat()),onValueChange={playbackPosition=it.toInt();voicePlayer.seek(playbackPosition)},valueRange=0f..playbackDuration.coerceAtLeast(1).toFloat(),enabled=playbackDuration>0,modifier=Modifier.fillMaxWidth())
-                                Row(verticalAlignment=Alignment.CenterVertically){
-                                    Text("%d:%02d".format(playbackPosition/60000,playbackPosition/1000%60),color=GoldLight,modifier=Modifier.weight(1f))
-                                    TextButton(onClick={val speed=when(playbackSpeed){1f->1.5f;1.5f->2f;else->1f};try{voicePlayer.changeSpeed(speed);playbackSpeed=speed}catch(e:Exception){error="Не удалось изменить скорость"}}){Text("${playbackSpeed}×")}
+                            val active=playingVoice==m.optLong("id")
+                            val duration=m.optInt("voice_duration_ms").coerceAtLeast(1)
+                            val position=if(active)playbackPosition.coerceIn(0,duration) else 0
+                            Row(Modifier.fillMaxWidth().height(44.dp),verticalAlignment=Alignment.CenterVertically){
+                                IconButton(enabled=foreground&&!voiceRecording,onClick={playVoice(m.optLong("id"))},modifier=Modifier.size(44.dp)){
+                                    Icon(painterResource(if(active&&!playbackPaused)R.drawable.ic_scm_voice_pause else R.drawable.ic_scm_voice_play),if(active&&!playbackPaused)"Пауза" else "Воспроизвести",Modifier.size(24.dp),tint=GoldLight)
                                 }
+                                Slider(value=position.toFloat(),onValueChange={if(active){playbackPosition=it.toInt();voicePlayer.seek(playbackPosition)}},valueRange=0f..duration.toFloat(),enabled=active&&playbackDuration>0,modifier=Modifier.weight(1f).height(36.dp),colors=SliderDefaults.colors(thumbColor=GoldLight,activeTrackColor=GoldLight,inactiveTrackColor=MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=.45f)))
+                                TextButton(enabled=active,onClick={val speed=when(playbackSpeed){1f->1.5f;1.5f->2f;else->1f};try{voicePlayer.changeSpeed(speed);playbackSpeed=speed}catch(e:Exception){error="Не удалось изменить скорость"}},modifier=Modifier.width(52.dp),contentPadding=PaddingValues(0.dp)){Text(if(active)"${playbackSpeed}×" else "1×",fontSize=12.sp)}
                             }
+                            Text(if(active)"%d:%02d / %d:%02d".format(position/60000,position/1000%60,duration/60000,duration/1000%60) else "%d:%02d".format(duration/60000,duration/1000%60),color=GoldLight,fontSize=11.sp,maxLines=1)
                         }else Text(m.str("body"),style=MaterialTheme.typography.bodyMedium,fontSize=textSize.sp,lineHeight=(textSize*1.32f).sp)
                         m.optJSONObject("reactions")?.takeIf{it.length()>0}?.let{r->r.keys().asSequence().toList().chunked(3).forEach{group->Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){group.forEach{emoji->Surface(shape=RoundedCornerShape(8.dp),color=MaterialTheme.colorScheme.surface,contentColor=MaterialTheme.colorScheme.secondary){Text("$emoji ${r.optInt(emoji)}",Modifier.padding(horizontal=6.dp,vertical=3.dp),style=MaterialTheme.typography.labelSmall)}}}}}
                         val time=m.optDouble("created",0.0)
@@ -578,7 +576,7 @@ import org.json.JSONArray
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
         Box(Modifier.weight(1f)){
             when{
-                voiceRecording->Column(Modifier.fillMaxWidth()){
+                voiceRecording->Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant,RoundedCornerShape(24.dp)).padding(horizontal=10.dp)){
                     androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(28.dp)){
                         val step=size.width/voiceWave.size
                         voiceWave.forEachIndexed{i,a->val h=(size.height*(0.12f+0.88f*kotlin.math.sqrt(a))).coerceAtMost(size.height);drawLine(GoldLight,androidx.compose.ui.geometry.Offset((i+.5f)*step,(size.height-h)/2),androidx.compose.ui.geometry.Offset((i+.5f)*step,(size.height+h)/2),strokeWidth=2.dp.toPx(),cap=androidx.compose.ui.graphics.StrokeCap.Round)}
@@ -592,7 +590,7 @@ import org.json.JSONArray
                     }else Text("  ← Отмена   ↑ Замок",style=MaterialTheme.typography.bodySmall)
                     }
                 }
-                voiceDraft!=null->Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                voiceDraft!=null->Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){
                     Text("Голосовое · ${voiceDraft!!.durationMs/1000} сек.",Modifier.weight(1f))
                     TextButton(enabled=!voiceSending,onClick={if(previewVoice){voicePlayer.close();previewVoice=false}else{val draft=voiceDraft;if(draft!=null){stopVoice();try{previewVoice=true;voicePlayer.play(draft.audio,{previewVoice=false},{previewVoice=false;error="Не удалось прослушать запись"})}catch(e:Exception){previewVoice=false;error="Не удалось прослушать запись"}}}}){Icon(painterResource(if(previewVoice)R.drawable.ic_scm_voice_stop else R.drawable.ic_scm_voice_play),"Прослушать",Modifier.size(24.dp))}
                     TextButton(enabled=!voiceSending,onClick={voicePlayer.close();previewVoice=false;voiceDraft=null;voiceKey=""}){Text("Удалить")}
