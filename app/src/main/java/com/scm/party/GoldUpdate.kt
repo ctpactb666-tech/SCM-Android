@@ -286,10 +286,8 @@ private suspend fun downloadReleaseFile(ctx:Context,token:String,r:Release,progr
         if(foreground&&waitingPermission&&ScmUpdates.permission(ctx)){waitingPermission=false;start()}
     }
     ScmDialog(onDismissRequest={if(!running)onLater()},title={
-        val pulse=rememberInfiniteTransition(label="release-logo")
-        val glow by pulse.animateFloat(initialValue=.94f,targetValue=1.04f,animationSpec=infiniteRepeatable(tween(1800),RepeatMode.Reverse),label="logo-pulse")
         Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
-            Image(painterResource(R.drawable.scm_logo),contentDescription="SCM Party",modifier=Modifier.size(100.dp).graphicsLayer{scaleX=glow;scaleY=glow})
+            Image(painterResource(R.drawable.scm_logo),contentDescription="SCM Party",modifier=Modifier.size(100.dp))
             Text("Официальное обновление",color=GoldMid,style=MaterialTheme.typography.titleLarge,textAlign=TextAlign.Center)
             Text("Версия ${release.code}",style=MaterialTheme.typography.headlineSmall)
         }
