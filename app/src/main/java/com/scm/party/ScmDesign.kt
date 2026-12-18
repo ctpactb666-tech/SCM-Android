@@ -351,14 +351,14 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
         if(!compactChat && !(connected && page==ScmPage.CHAT && (routeKey as? Triple<*,*,*>)?.second!="support")) Surface(color = Color.Transparent,contentColor=colors.onSurface) {
-            BoxWithConstraints(Modifier.fillMaxWidth().testTag("scm_transparent_header").then(if(LocalScmStyle.current==ScmStyle.LIQUID_GLASS)Modifier.padding(horizontal=8.dp,vertical=2.dp).clip(RoundedCornerShape(18.dp)).then(scmGlassSurface()).border(1.dp,Color.White.copy(alpha=.28f),RoundedCornerShape(18.dp))else Modifier)){
+            BoxWithConstraints(Modifier.fillMaxWidth() .testTag("scm_transparent_header")){
             val staffMenu=connected&&isStaffRole(role)
             val stackActions=connected&&maxWidth.value < if(onBack!=null&&staffMenu) 330 else 280
             Column(Modifier.fillMaxWidth().padding(horizontal=6.dp)){
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     if(onBack!=null)IconButton(onClick=onBack,modifier=Modifier.size(48.dp)){Icon(painterResource(R.drawable.ic_scm_back),"Назад",Modifier.size(22.dp),tint=colors.secondary)}
                     else if(staffMenu)ScmBurgerMenu(page,role,busy,canRefresh,unreadChats,onPage,onRefresh,onStaffMode) else Spacer(Modifier.size(44.dp))
-                    Box(Modifier.weight(1f),contentAlignment=Alignment.Center){ScmServerStatus(serverOnline)}
+                    Box(Modifier.weight(1f),contentAlignment=Alignment.CenterStart){ScmServerStatus(serverOnline)}
                     if(connected && !stackActions)ScmHeaderActions({openScmMainTopic(ctx)},onNotifications,onOverlay,unreadNotices)
                     if(staffMenu&&onBack!=null)ScmBurgerMenu(page,role,busy,canRefresh,unreadChats,onPage,onRefresh,onStaffMode)
                     if(!connected)IconButton(enabled = !busy && canRefresh, onClick = onRefresh) {
@@ -368,7 +368,7 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
                 if(stackActions) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,verticalAlignment=Alignment.CenterVertically){
                     ScmHeaderActions({openScmMainTopic(ctx)},onNotifications,onOverlay,unreadNotices)
                 }
-                if(screenTitle!=null)Text(scmTr(screenTitle),Modifier.fillMaxWidth().padding(bottom=2.dp),style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold,color=colors.onSurface,textAlign=TextAlign.Center,maxLines=2)
+                if(screenTitle!=null&&(!connected||onBack!=null))Text(scmTr(screenTitle),Modifier.fillMaxWidth().padding(bottom=2.dp),style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold,color=colors.onSurface,textAlign=TextAlign.Center,maxLines=2)
             }
             }
         }

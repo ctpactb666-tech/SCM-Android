@@ -76,7 +76,7 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
 @Composable internal fun GoldIdentity(token:String,home:JSONObject,user:JSONObject?,editable:Boolean=false,onChanged:(JSONObject)->Unit={},onRating:(()->Unit)?=null){
     val ctx=LocalContext.current;val scope=rememberCoroutineScope()
     var error by remember(token){mutableStateOf("")};var status by remember(token){mutableStateOf("")}
-    var busy by remember(token){mutableStateOf(false)};var confirmRemove by remember(token){mutableStateOf(false)}
+    var busy by remember(token){mutableStateOf(false)};var confirmRemove by remember(token){mutableStateOf(false)};var photoMenu by remember(token){mutableStateOf(false)}
     suspend fun save(value:String?){
         busy=true;error="";status=""
         try{
@@ -116,18 +116,21 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
             Text(scmTr(if(remove)"Удалить аватарку" else if(user?.str("avatar_version").isNullOrBlank())"Выбрать аватарку" else "Заменить аватарку"),style=MaterialTheme.typography.labelMedium,maxLines=2)
         }
     }
-    Column(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+    Column(Modifier.fillMaxWidth().padding(vertical=2.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
         if(editable){
-            Column(Modifier.fillMaxWidth().padding(vertical=8.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Column(Modifier.fillMaxWidth().padding(vertical=2.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
                 Box(contentAlignment=Alignment.BottomEnd){
-                    GoldAvatar(token,user?.str("avatar_version").orEmpty(),size=108.dp)
-                    IconButton(onClick={picker.launch("image/*")},enabled=!busy,modifier=Modifier.size(40.dp).background(MaterialTheme.colorScheme.surface,CircleShape)){Icon(painterResource(R.drawable.ic_scm_edit),"Изменить фото",Modifier.size(20.dp))}
+                    GoldAvatar(token,user?.str("avatar_version").orEmpty(),size=96.dp)
+                    IconButton(onClick={photoMenu=true},enabled=!busy,modifier=Modifier.size(40.dp).background(MaterialTheme.colorScheme.surface,CircleShape)){Icon(painterResource(R.drawable.ic_scm_edit),"Изменить фото",Modifier.size(20.dp))}
+                    DropdownMenu(expanded=photoMenu,onDismissRequest={photoMenu=false}){
+                        DropdownMenuItem(text={Text("Выбрать фото")},onClick={photoMenu=false;picker.launch("image/*")})
+                        if(!user?.str("avatar_version").isNullOrBlank())DropdownMenuItem(text={Text("Удалить фото")},onClick={photoMenu=false;confirmRemove=true})
+                    }
                 }
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     Box(Modifier.weight(1f)){ScmProfileIdentity(profile.str("nickname"),profile.str("tag"),profile.str("role"),user!=null)}
                     if(onRating!=null)IconButton(onClick=onRating){ScmCityIcon(R.drawable.scm_city_ranking,Modifier.size(32.dp))}
                 }
-                if(!user?.str("avatar_version").isNullOrBlank())TextButton(onClick={confirmRemove=true},enabled=!busy){Text("Удалить фото",style=MaterialTheme.typography.labelSmall)}
             }
         }else identityDetails(Modifier.fillMaxWidth())
         if(editable){
@@ -498,7 +501,7 @@ internal fun ownPaymentState(row:JSONObject):String{
             ScmOutline({scope.launch{task{rest.filter{!it.optBoolean("read")}.forEach{GoldPush.acknowledge(ctx,token,it.str("id"))};hide(rest.map{it.str("id")}.toSet());load()}}},Modifier.fillMaxWidth()){Text("Очистить сообщения")}
             rest.forEach{n->val route=goldNoticeRoute(n.str("kind"),n.optInt("slot"),n.str("room"),n.str("id"),0,0,(n.str("id").hashCode()));GoldNoticeCard(n,false,openTask,openDestination=route?.let{target->{openNotice(target)}},remove={scope.launch{task{if(!n.optBoolean("read"))GoldPush.acknowledge(ctx,token,n.str("id"));hide(setOf(n.str("id")));load()}}}){scope.launch{task{GoldPush.acknowledge(ctx,token,n.str("id"));load()}}}}
         }
-        if(data!=null&&visibleRows.isEmpty())ScmCard(Modifier.fillMaxWidth()){Column(Modifier.fillMaxWidth().padding(18.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)){ScmGoldMedallion(R.drawable.ic_scm_check,diameter=48);Text(scmTr("Новых уведомлений нет"),color=GoldLight);Text(scmTr("Здесь появятся сообщения о сборах и статусах заявок."),style=MaterialTheme.typography.bodySmall)}}
+        if(data!=null&&visibleRows.isEmpty())ScmCard(Modifier.fillMaxWidth()){Column(Modifier.fillMaxWidth().padding(18.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){ScmGoldMedallion(R.drawable.ic_scm_check,diameter=48);Text(scmTr("Новых уведомлений нет"),color=GoldLight);Text(scmTr("Здесь появятся сообщения о сборах и статусах заявок."),style=MaterialTheme.typography.bodySmall)}}
     }else{
         ScmSection("Доставка уведомлений")
         ScmBanner(GoldPush.deliveryStatus(ctx,serverPush))
@@ -589,7 +592,7 @@ internal fun ownPaymentState(row:JSONObject):String{
     var bio by remember(uid){mutableStateOf(prefs.getString("bio","").orEmpty())}
     var edit by remember(uid){mutableStateOf(false)}
     var draft by remember(uid){mutableStateOf("")}
-    Row(Modifier.fillMaxWidth().clickable{draft=bio;edit=true}.padding(horizontal=12.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
+    Row(Modifier.fillMaxWidth().clickable{draft=bio;edit=true}.padding(horizontal=12.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically){
         Column(Modifier.weight(1f)){
             Text("О себе",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.secondary)
             Text(bio.ifBlank{"Добавить информацию о себе"},style=MaterialTheme.typography.bodyMedium)
