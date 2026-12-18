@@ -39,22 +39,21 @@ import java.util.Locale
 @Composable internal fun GoldHomeBalance(data:JSONObject?,failure:String) {
     val balance=data?.takeIf{it.has("balance")&&!it.isNull("balance")}?.let{NumberFormat.getIntegerInstance(Locale("ru","RU")).format(it.optLong("balance"))}?:if(failure.isBlank())"Загрузка…" else "Недоступно"
     val tickets=data?.takeIf{it.has("tickets")&&!it.isNull("tickets")}?.optLong("tickets")?.toString()?:"—"
-    @Composable fun Metric(label:String,value:String,prefix:String,modifier:Modifier=Modifier) {
-        Column(modifier.padding(horizontal=8.dp,vertical=8.dp)) {
-            Text(scmTr(label),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-                if(prefix=="ticket") ScmCityIcon(R.drawable.scm_city_ticket,Modifier.size(24.dp))
-                else Text(prefix,color=MaterialTheme.colorScheme.secondary,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
-                Text(value,modifier=Modifier.weight(1f,fill=false),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold)
-            }
+    @Composable fun Metric(label:String,value:String,icon:Int,modifier:Modifier=Modifier) {
+        Row(modifier.padding(horizontal=8.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+            ScmCityIcon(icon,Modifier.size(18.dp))
+            Text(scmTr(label),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value,style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.secondary,fontWeight=FontWeight.SemiBold)
         }
     }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if(maxWidth<340.dp||LocalDensity.current.fontScale>1.3f) Column { Metric("Баланс",balance,"E");Metric("Билеты",tickets,"ticket") }
-        else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            Metric("Баланс",balance,"E",Modifier.weight(1.5f))
-            Box(Modifier.width(1.dp).height(42.dp).background(MaterialTheme.colorScheme.secondary.copy(alpha=.35f)))
-            Metric("Билеты",tickets,"ticket",Modifier.weight(1f))
+    val shape=RoundedCornerShape(14.dp)
+    BoxWithConstraints(Modifier.fillMaxWidth().clip(shape).then(if(LocalScmStyle.current==ScmStyle.LIQUID_GLASS)Modifier.then(scmGlassSurface()).border(.75.dp,Color.White.copy(alpha=.28f),shape)else Modifier.background(MaterialTheme.colorScheme.surface.copy(alpha=.68f))).padding(horizontal=4.dp)){
+        if(maxWidth<300.dp||LocalDensity.current.fontScale>1.3f){
+            Column{Metric("Баланс Е",balance,R.drawable.scm_city_profile);Metric("Билеты",tickets,R.drawable.scm_city_ticket)}
+        }else Row(Modifier.fillMaxWidth().heightIn(min=36.dp),verticalAlignment=Alignment.CenterVertically){
+            Metric("Баланс Е",balance,R.drawable.scm_city_profile,Modifier.weight(1.2f))
+            Box(Modifier.width(1.dp).height(18.dp).background(MaterialTheme.colorScheme.secondary.copy(alpha=.3f)))
+            Metric("Билеты",tickets,R.drawable.scm_city_ticket,Modifier.weight(1f))
         }
     }
     if(failure.isNotBlank())ScmBanner(if(data!=null)"Последние полученные данные. Обновление временно недоступно." else failure,true)
