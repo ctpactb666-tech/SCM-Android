@@ -565,7 +565,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
             delay(12000)
         }
     }
-    ScmShell(if(page==ScmPage.STAFF&&staffFromCollections)ScmPage.COLLECTIONS else page,role,true,busy,true,!connectionLost,{openPage(it)},{scope.launch{refresh()}},{openPage(ScmPage.SETTINGS);sub="notice_inbox"},unreadChats=unreadChats,unreadNotices=unreadNotices,onOverlay=if(actorId>0)({overlayQuick=true})else null,onStaffMode={advanced->openPage(ScmPage.STAFF);staffSection=if(advanced&&role=="superadmin")"super" else ""},routeKey=Triple(page,sub,slot),onBack=if(page!=ScmPage.HOME||sub.isNotBlank()||slot!=0)({goBack()})else null,screenTitle=when{slot in 1..2&&page==ScmPage.COLLECTIONS->"Сбор №$slot";sub=="events"->"Мероприятия";sub=="settings"->"Настройки";sub=="account"->"Аккаунт";sub=="security"->"Вход и безопасность";sub=="notifications"->"Настройки уведомлений";sub=="privacy"->"Конфиденциальность";sub=="direct_data"->"Данные и память";sub=="notice_inbox"->"Уведомления";sub=="appearance"->"Оформление";sub=="updates"->"Обновления";sub=="permissions"->"Разрешения";sub=="rating"->"Рейтинг";sub=="receipts"->"Мои чеки";sub=="participation"->"Мои участия";sub=="personal_video"->"Личный видеофон";sub=="about"->"О приложении";sub=="support"->"Поддержка";sub=="language"->"Язык";sub=="moderation"->"Модерация чата";page==ScmPage.STAFF->when{staffFromCollections&&staffSection=="inbox"->"Заявки на сборы";staffFromCollections&&staffSection=="events_admin"->"Мероприятия";staffFromCollections&&staffSection=="create"->"Создать сбор";staffFromCollections->"Сборы · управление";staffSection=="super"->"Панель суперадмина";else->"Панель администратора"};page!=ScmPage.HOME->page.label;else->null}) {
+    ScmShell(if(page==ScmPage.STAFF&&staffFromCollections)ScmPage.COLLECTIONS else page,role,true,busy,true,!connectionLost,{openPage(it)},{scope.launch{refresh()}},{openPage(ScmPage.SETTINGS);sub="notice_inbox"},unreadChats=unreadChats,unreadNotices=unreadNotices,onOverlay=if(actorId>0)({overlayQuick=true})else null,onStaffMode={advanced->openPage(ScmPage.STAFF);staffSection=if(advanced&&role=="superadmin")"super" else ""},routeKey=Triple(page,sub,slot),onBack=if(page!=ScmPage.HOME||sub.isNotBlank()||slot!=0)({goBack()})else null,screenTitle=when{slot in 1..2&&page==ScmPage.COLLECTIONS->"Сбор №$slot";sub=="events"->"Мероприятия";sub=="settings"->"Настройки";sub=="account"->"Аккаунт";sub=="security"->"Вход и безопасность";sub=="notifications"->"Настройки уведомлений";sub=="privacy"->"Конфиденциальность";sub=="direct_data"->"Данные и память";sub=="notice_inbox"->"Уведомления";sub=="appearance"->"Оформление";sub=="updates"->"Обновления";sub=="permissions"->"Разрешения";sub=="rating"->"Рейтинг";sub=="receipts"->"Мои чеки";sub=="participation"->"Мои участия";sub=="personal_video"->"Личный видеофон";sub=="about"->"О приложении";sub=="support"->"Поддержка";sub=="language"->"Язык";sub=="moderation"->"Модерация чата";page==ScmPage.STAFF->when{staffFromCollections&&staffSection=="inbox"->"Заявки на сборы";staffFromCollections&&staffSection=="events_admin"->"Мероприятия";staffFromCollections&&staffSection=="create"->"Создать сбор";staffFromCollections->"Сборы · управление";staffSection=="super"->"Панель суперадмина";else->"Панель администратора"};page==ScmPage.HOME||page==ScmPage.PROFILE->"Профиль";else->page.label}) {
         if(connectionLost)ScmBanner("Нет связи с сервером. Отображаются последние полученные данные.",true)
         else if(error.isNotEmpty())ScmBanner(error,true)
         if(isStaffRole(role)&&((page==ScmPage.HOME&&sub.isBlank())||(page==ScmPage.COLLECTIONS&&slot==0&&sub.isBlank()))&&staffTasks.isNotEmpty()){
@@ -573,19 +573,32 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
             ScmActionTile("Новая заявка · Сбор №"+newest.optInt("slot"),newest.str("nickname").ifBlank{"Открыть заявку"}+" · Ожидают: "+staffTasks.size,R.drawable.ic_scm_receipt){openApplication(staffApplicationTarget(newest))}
         }
         when(page){
-            ScmPage.HOME->when(sub){
-                "events"->GoldEvents(t,h){scope.launch{refresh()}}
-                "rating"->GoldRating(t)
-                else->{GoldHomeIdentity(t,h,identityData);GoldHomeBalance(wallet,walletError)
-                    invites.filter(::goldInviteActive).forEach{row->GoldInviteCard(row){selectedInvite=row.str("id")}}
-                    GoldPersonalCollections(t,h.rows("collections"),home=true,onOpen={selected,resume->openPage(ScmPage.COLLECTIONS);slot=selected;sub=if(resume)"receipt" else ""})
-                    if(availableVersion.isNotBlank())ScmActionTile("Доступно обновление $availableVersion","Открыть сведения о выпуске",R.drawable.ic_scm_download){updateSnoozedUntil=0L;forceUpdateCheck++}
-                    GoldHomeActions(onEvents={sub="events"},onRating={sub="rating"},onProfile={openPage(ScmPage.PROFILE)})
+            ScmPage.HOME,ScmPage.PROFILE->{when(sub){
+                    "rating"->GoldRating(t)
+                    "receipts"->GoldMyReceipts(t,rounds=h.rows("collections"),onOpen={selected,resume->openPage(ScmPage.COLLECTIONS);slot=selected;sub=if(resume)"receipt" else ""})
+                    "participation"->{ScmSection("Мои участия","Текущие заявки и накопленная статистика");GoldMyReceipts(t,rounds=h.rows("collections"),onOpen={selected,resume->openPage(ScmPage.COLLECTIONS);slot=selected;sub=if(resume)"receipt" else ""});GoldOwnStats(t)}
+                    else->{
+                        GoldIdentity(t,h,identityData,editable=true,onChanged=::updateIdentity,onRating={sub="rating"})
+                        GoldHomeBalance(wallet,walletError)
+                        invites.filter(::goldInviteActive).forEach{row->GoldInviteCard(row){selectedInvite=row.str("id")}}
+                        GoldPersonalCollections(t,h.rows("collections"),home=true,onOpen={selected,resume->openPage(ScmPage.COLLECTIONS);slot=selected;sub=if(resume)"receipt" else ""})
+                        if(availableVersion.isNotBlank())ScmActionTile("Доступно обновление $availableVersion","Открыть сведения о выпуске",R.drawable.ic_scm_download){updateSnoozedUntil=0L;forceUpdateCheck++}
+                        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha=.88f),RoundedCornerShape(topStart=32.dp,topEnd=22.dp,bottomEnd=32.dp,bottomStart=22.dp)).padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                            var gamesExpanded by remember(t){mutableStateOf(false)}
+                            GoldProfileRow("Игровые профили",if(gamesExpanded)"Свернуть" else "Развернуть",R.drawable.scm_city_profile){gamesExpanded=!gamesExpanded}
+                            if(gamesExpanded)GoldGameProfiles(t){result->val selected=result.rows("profiles").firstOrNull{it.optInt("slot")==result.optInt("active")};if(selected!=null){home=JSONObject(h.toString()).apply{put("profile",JSONObject(h.optJSONObject("profile")!!.toString()).put("nickname",selected.str("nickname")).put("tag",selected.str("tag")))}};scope.launch{refresh()}}
+                            HorizontalDivider(color=MaterialTheme.colorScheme.onSurface.copy(alpha=.12f))
+                            GoldProfileRow("Мои участия и история","Текущие заявки и статистика",R.drawable.scm_city_calendar){sub="participation"}
+                            GoldProfileRow("Мои чеки","Статусы подтверждений",R.drawable.scm_city_receipt){sub="receipts"}
+                        }
+                        TextButton(onClick={scope.launch{logout()}},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=!busy,colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text(scmTr("Выйти из аккаунта"))}
+                    }
                 }
             }
             ScmPage.COLLECTIONS->{
-                if(slot==0){
+                if(sub=="events"){GoldEvents(t,h){scope.launch{refresh()}}}else if(slot==0){
                     GoldRoundDashboard(h.rows("collections"),t,role,staffPending,{slot=it},{openCollectionStaff("create")},{openCollectionStaff("inbox")},{openCollectionStaff("rounds")},{openCollectionStaff("events_admin")})
+                    ScmActionTile("Мероприятия","Открыть список и статус мероприятий",R.drawable.scm_city_calendar){sub="events"}
                 }else{h.rows("collections").firstOrNull{it.optInt("slot")==slot}?.let{GoldCollection(t,it,role,autoResume=sub=="receipt",onStaffReceipts={selected->openCollectionStaff("current_receipts");staffInitialSlot=selected}){receiptSnapshots.invalidate();collectionChanges.value++;scope.launch{refresh()}}}}
             }
             ScmPage.CHAT->key(sub,chatFocus?.sequence){GoldChats(t,role,foreground,supportOnly=sub=="support",actorId=actorId,onBack={goBack()},noticeRoom=chatFocus?.room.orEmpty(),noticeMessage=chatFocus?.messageId?:0L,onApplications={openCollectionStaff("inbox")},pendingApplications=staffPending?:0,openModeration=sub=="moderation")}
@@ -628,23 +641,6 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                             Spacer(Modifier.height(12.dp))
                             NoirSettingRow("Уведомления","Звук, вибрация, напоминания",R.drawable.scm_city_notification){sub="notifications"};NoirSettingRow("Вход и безопасность","PIN, биометрия и доверенные устройства",R.drawable.scm_city_lock){sub="security"};NoirSettingRow("Конфиденциальность","Личные сообщения и видимость профиля",R.drawable.scm_city_lock){sub="privacy"};NoirSettingRow("Данные и память","Автозагрузка и сохранение медиа",R.drawable.scm_city_permissions){sub="direct_data"};NoirSettingRow("Разрешения приложения","Системные доступы и работа в фоне",R.drawable.scm_city_permissions){sub="permissions"};NoirSettingRow("Оформление","Темы, видеофоны и анимации",R.drawable.scm_city_appearance){sub="appearance"};NoirSettingRow("Язык",LocalScmLanguage.current.title,R.drawable.scm_city_language){sub="language"};NoirSettingRow("Обновления приложения",if(availableVersion.isNotBlank())"Доступна $availableVersion" else "Версия ${BuildConfig.VERSION_NAME}",R.drawable.scm_city_updates){sub="updates"};NoirSettingRow("О приложении","Информация, команда и поддержка",R.drawable.scm_city_about){sub="about"}
                         }
-                    }
-                }
-            }
-            ScmPage.PROFILE->{when(sub){
-                    "receipts"->GoldMyReceipts(t,rounds=h.rows("collections"),onOpen={selected,resume->openPage(ScmPage.COLLECTIONS);slot=selected;sub=if(resume)"receipt" else ""})
-                    "participation"->{ScmSection("Мои участия","Текущие заявки и накопленная статистика");GoldMyReceipts(t,rounds=h.rows("collections"),onOpen={selected,resume->openPage(ScmPage.COLLECTIONS);slot=selected;sub=if(resume)"receipt" else ""});GoldOwnStats(t)}
-                    else->{
-                        GoldIdentity(t,h,identityData,editable=true,onChanged=::updateIdentity)
-                        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha=.88f),RoundedCornerShape(topStart=32.dp,topEnd=22.dp,bottomEnd=32.dp,bottomStart=22.dp)).padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                            var gamesExpanded by remember(t){mutableStateOf(false)}
-                            GoldProfileRow("Игровые профили",if(gamesExpanded)"Свернуть" else "Развернуть",R.drawable.scm_city_profile){gamesExpanded=!gamesExpanded}
-                            if(gamesExpanded)GoldGameProfiles(t){result->val selected=result.rows("profiles").firstOrNull{it.optInt("slot")==result.optInt("active")};if(selected!=null){home=JSONObject(h.toString()).apply{put("profile",JSONObject(h.optJSONObject("profile")!!.toString()).put("nickname",selected.str("nickname")).put("tag",selected.str("tag")))}};scope.launch{refresh()}}
-                            HorizontalDivider(color=MaterialTheme.colorScheme.onSurface.copy(alpha=.12f))
-                            GoldProfileRow("Мои участия и история","Текущие заявки и статистика",R.drawable.scm_city_calendar){sub="participation"}
-                            GoldProfileRow("Мои чеки","Статусы подтверждений",R.drawable.scm_city_receipt){sub="receipts"}
-                        }
-                        TextButton(onClick={scope.launch{logout()}},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=!busy,colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text(scmTr("Выйти из аккаунта"))}
                     }
                 }
             }

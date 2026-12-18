@@ -73,7 +73,7 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
     }
     Box(Modifier.size(size).clip(CircleShape).border(2.dp,metalEdge(),CircleShape),contentAlignment=Alignment.Center){val b=bitmap;if(b!=null)Image(b.asImageBitmap(),"Аватар",Modifier.fillMaxSize().then(scmReveal(version,0f)),contentScale=ContentScale.Crop)else Image(painterResource(R.drawable.scm_avatar_default),"Аватар по умолчанию",Modifier.fillMaxSize(),contentScale=ContentScale.Crop)}
 }
-@Composable internal fun GoldIdentity(token:String,home:JSONObject,user:JSONObject?,editable:Boolean=false,onChanged:(JSONObject)->Unit={}){
+@Composable internal fun GoldIdentity(token:String,home:JSONObject,user:JSONObject?,editable:Boolean=false,onChanged:(JSONObject)->Unit={},onRating:(()->Unit)?=null){
     val ctx=LocalContext.current;val scope=rememberCoroutineScope()
     var error by remember(token){mutableStateOf("")};var status by remember(token){mutableStateOf("")}
     var busy by remember(token){mutableStateOf(false)};var confirmRemove by remember(token){mutableStateOf(false)}
@@ -123,7 +123,10 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
                     GoldAvatar(token,user?.str("avatar_version").orEmpty(),size=108.dp)
                     IconButton(onClick={picker.launch("image/*")},enabled=!busy,modifier=Modifier.size(40.dp).background(MaterialTheme.colorScheme.surface,CircleShape)){Icon(painterResource(R.drawable.ic_scm_edit),"Изменить фото",Modifier.size(20.dp))}
                 }
-                ScmProfileIdentity(profile.str("nickname"),profile.str("tag"),profile.str("role"),user!=null)
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    Box(Modifier.weight(1f)){ScmProfileIdentity(profile.str("nickname"),profile.str("tag"),profile.str("role"),user!=null)}
+                    if(onRating!=null)IconButton(onClick=onRating){ScmCityIcon(R.drawable.scm_city_ranking,Modifier.size(32.dp))}
+                }
                 if(!user?.str("avatar_version").isNullOrBlank())TextButton(onClick={confirmRemove=true},enabled=!busy){Text("Удалить фото",style=MaterialTheme.typography.labelSmall)}
             }
         }else identityDetails(Modifier.fillMaxWidth())

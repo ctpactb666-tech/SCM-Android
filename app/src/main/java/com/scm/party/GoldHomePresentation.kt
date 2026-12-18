@@ -38,7 +38,7 @@ import java.util.Locale
 
 @Composable internal fun GoldHomeBalance(data:JSONObject?,failure:String) {
     val balance=data?.takeIf{it.has("balance")&&!it.isNull("balance")}?.let{NumberFormat.getIntegerInstance(Locale("ru","RU")).format(it.optLong("balance"))}?:if(failure.isBlank())"Загрузка…" else "Недоступно"
-    val passes=data?.optJSONArray("passes")?.length()?.toString()?:if(failure.isBlank())"Загрузка…" else "Недоступно"
+    val tickets=data?.takeIf{it.has("tickets")&&!it.isNull("tickets")}?.optLong("tickets")?.toString()?:"—"
     @Composable fun Metric(label:String,value:String,prefix:String,modifier:Modifier=Modifier) {
         Column(modifier.padding(horizontal=8.dp,vertical=8.dp)) {
             Text(scmTr(label),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -50,11 +50,11 @@ import java.util.Locale
         }
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if(maxWidth<340.dp||LocalDensity.current.fontScale>1.3f) Column { Metric("Баллы",balance,"E");Metric("Пропуска",passes,"ticket") }
+        if(maxWidth<340.dp||LocalDensity.current.fontScale>1.3f) Column { Metric("Баланс",balance,"E");Metric("Билеты",tickets,"ticket") }
         else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            Metric("Баллы",balance,"E",Modifier.weight(1.5f))
+            Metric("Баланс",balance,"E",Modifier.weight(1.5f))
             Box(Modifier.width(1.dp).height(42.dp).background(MaterialTheme.colorScheme.secondary.copy(alpha=.35f)))
-            Metric("Пропуска",passes,"ticket",Modifier.weight(1f))
+            Metric("Билеты",tickets,"ticket",Modifier.weight(1f))
         }
     }
     if(failure.isNotBlank())ScmBanner(if(data!=null)"Последние полученные данные. Обновление временно недоступно." else failure,true)
