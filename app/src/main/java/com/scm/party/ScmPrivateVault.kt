@@ -50,7 +50,15 @@ internal class ScmPrivateVault(context:Context,private val uid:Long){
         val target=file(room,record)
         if(!target.exists()&&!File(target.path+".bak").exists())return@synchronized null
         val bytes=AtomicFile(target).openRead().use{input->
-            val result=input.readBytes(MAX_RECORD+28)
+            val output=java.io.ByteArrayOutputStream()
+            val buffer=ByteArray(8192)
+            while(true){
+                val count=input.read(buffer)
+                if(count<0)break
+                require(output.size()+count<=MAX_RECORD+28){"Private record exceeds size limit"}
+                output.write(buffer,0,count)
+            }
+            val result=output.toByteArray()
             require(result.size in 29..(MAX_RECORD+28))
             result
         }
