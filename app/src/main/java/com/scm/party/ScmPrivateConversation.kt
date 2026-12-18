@@ -1,6 +1,8 @@
 package com.scm.party
 
 import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -26,6 +28,20 @@ import kotlinx.coroutines.withContext
     var loading by remember(uid,dialog.room){mutableStateOf(true)}
     var more by remember(uid,dialog.room){mutableStateOf(false)}
     var error by remember(uid,dialog.room){mutableStateOf(false)}
+    val drafts=remember(context,uid,dialog.room){ScmDirectDraft(context,uid,dialog.room)}
+    var draftNames by remember(uid,dialog.room){mutableStateOf<List<String>>(emptyList())}
+    var importing by remember(uid,dialog.room){mutableStateOf(false)}
+    var importError by remember(uid,dialog.room){mutableStateOf(false)}
+    LaunchedEffect(drafts){draftNames=withContext(Dispatchers.IO){drafts.names()}}
+    val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()){uris->
+        if(!importing&&uris.isNotEmpty())scope.launch{
+            importing=true;importError=false
+            try{withContext(Dispatchers.IO){uris.take(10).forEach{drafts.add(it)}}}
+            catch(e:CancellationException){throw e}catch(_:Exception){importError=true}
+            finally{importing=false}
+            draftNames=withContext(Dispatchers.IO){drafts.names()}
+        }
+    }
     suspend fun load(older:Boolean){
         loading=true;error=false
         try{
@@ -54,5 +70,15 @@ import kotlinx.coroutines.withContext
     }
     if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())
     if(error)Text("Не удалось прочитать локальную историю",color=MaterialTheme.colorScheme.error)
-    Text("Отправка сообщений пока недоступна: защищённая доставка не подключена.",Modifier.padding(12.dp),style=MaterialTheme.typography.bodySmall)
+    if(importing)LinearProgressIndicator(Modifier.fillMaxWidth())
+    if(importError)Text("Не удалось сохранить все вложения. Лимит: 20 МБ на файл, 100 МБ на переписку.",color=MaterialTheme.colorScheme.error)
+    if(draftNames.isNotEmpty()){
+        Text("Локальные вложения: "+draftNames.size,style=MaterialTheme.typography.labelLarge)
+        Text(draftNames.take(3).joinToString("\\n"),maxLines=3,style=MaterialTheme.typography.bodySmall)
+        TextButton(enabled=!importing,onClick={scope.launch{withContext(Dispatchers.IO){drafts.clear()};draftNames=emptyList()}}){Text("Очистить вложения")}
+    }
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+        TextButton(enabled=!importing,onClick={picker.launch(arrayOf("*/*"))}){Text("📎 Вложения")}
+        Text("SCM Direct: доставка пока не подключена",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
+    }
 }
