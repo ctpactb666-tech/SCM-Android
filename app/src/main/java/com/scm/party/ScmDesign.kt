@@ -242,7 +242,20 @@ private fun ScmHeaderButton(onClick:()->Unit, description:String, icon:Int, fram
 }
 
 @Composable internal fun ScmHeaderActions(onTelegram:()->Unit,onNotifications:()->Unit,onOverlay:(()->Unit)?=null,unreadNotices:Boolean=false){
-    if(onOverlay!=null)ScmHeaderButton(onOverlay,"Оверлей",R.drawable.ic_scm_header_overlay,framed=false)
+    if(onOverlay!=null){
+        var active by remember{mutableStateOf(ScmDynamicOverlay.running)}
+        LaunchedEffect(Unit){while(true){active=ScmDynamicOverlay.running;kotlinx.coroutines.delay(750)}}
+        val interaction=remember{MutableInteractionSource()}
+        val shape=RoundedCornerShape(10.dp)
+        IconButton(onClick=onOverlay,modifier=Modifier.size(48.dp),interactionSource=interaction){
+            Box(Modifier.size(32.dp).then(scmPress(interaction)).clip(shape)
+                .background(if(active)Color(0xFF176345) else Color.Transparent)
+                .border(1.dp,if(active)Color(0xFF66DCA0) else MaterialTheme.colorScheme.secondary.copy(alpha=.45f),shape),contentAlignment=Alignment.Center){
+                Icon(painterResource(R.drawable.ic_scm_header_overlay),if(active)"Оверлей включён" else "Оверлей выключен",Modifier.size(25.dp),tint=MaterialTheme.colorScheme.secondary)
+                if(active)Box(Modifier.align(Alignment.BottomEnd).padding(3.dp).size(5.dp).background(Color(0xFF75FFAA),CircleShape))
+            }
+        }
+    }
     ScmHeaderButton(onTelegram,"Основной чат SCM в Telegram",R.drawable.ic_scm_telegram)
     ScmHeaderButton(onNotifications,if(unreadNotices)"Есть непрочитанные уведомления" else "Уведомления",R.drawable.ic_scm_notification,alert=unreadNotices)
 }
