@@ -144,7 +144,16 @@ import org.json.JSONArray
                     ?:GoldVoiceApi.receive(token,id,mid).also{bytes->
                         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){runCatching{GoldVoiceStore.write(ctx,uid,id,mid,bytes,voiceGeneration)}}
                     }
-                if(playingVoice==mid)voicePlayer.play(audio,{playingVoice=0},{playingVoice=0;error="Не удалось воспроизвести запись"})
+                if(playingVoice==mid)voicePlayer.play(audio,{
+                    if(playingVoice==mid){
+                        val index=messages.indexOfFirst{it.optLong("id")==mid}
+                        val following=if(index>=0)messages.drop(index+1).firstOrNull{GoldVoiceApi.isVoice(it)&&!it.optBoolean("deleted")&&!it.optBoolean("pending")&&it.optLong("id")>mid} else null
+                        playingVoice=0
+                        if(following!=null&&foreground&&!ScmMicLease.busy()){
+                            playVoice(following.optLong("id"))
+                        }
+                    }
+                },{if(playingVoice==mid){playingVoice=0;error="Не удалось воспроизвести запись"}})
                 if(mid !in voicePeaks){val peaks=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){scmVoicePeaks(audio)};if(peaks.isNotEmpty())voicePeaks=(voicePeaks+ (mid to peaks)).entries.toList().takeLast(64).associate{it.key to it.value}}
             }catch(e:CancellationException){throw e}
             catch(e:Exception){if(playingVoice==mid){playingVoice=0;error=goldError(e)}}
