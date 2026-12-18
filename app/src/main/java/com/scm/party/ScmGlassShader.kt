@@ -41,11 +41,12 @@ internal object ScmGlassShader {
     fun backdrop(width:Float,height:Float):RuntimeShader=RuntimeShader(BACKDROP).apply{
         setFloatUniform("viewport",width,height)
     }
-    fun brush(width:Float,height:Float,x:Float,y:Float,viewportWidth:Float,viewportHeight:Float):ShaderBrush{
-        val shader=RuntimeShader(SOURCE)
-        shader.setInputShader("backdrop",backdrop(viewportWidth,viewportHeight))
-        shader.setFloatUniform("extent",width,height)
-        shader.setFloatUniform("origin",x,y)
-        return ShaderBrush(shader)
+    class Lens(viewportWidth:Float,viewportHeight:Float){
+        private val shader=RuntimeShader(SOURCE).apply{setInputShader("backdrop",backdrop(viewportWidth,viewportHeight))}
+        val brush=ShaderBrush(shader)
+        fun update(width:Float,height:Float,x:Float,y:Float){
+            shader.setFloatUniform("extent",width,height)
+            shader.setFloatUniform("origin",x,y)
+        }
     }
 }

@@ -443,14 +443,18 @@ internal fun scmGlassSurface():Modifier=Modifier.composed{
     val density=LocalDensity.current
     val viewportWidth=with(density){config.screenWidthDp.dp.toPx()}.coerceAtLeast(1f)
     val viewportHeight=with(density){config.screenHeightDp.dp.toPx()}.coerceAtLeast(1f)
-    Modifier.onGloballyPositioned{origin=it.positionInRoot()}.drawWithCache{
+    val context=androidx.compose.ui.platform.LocalContext.current
+    val lowRam=remember(context){(context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.isLowRamDevice==true}
+    val motion=LocalScmMotion.current
+    val lens=remember(viewportWidth,viewportHeight,lowRam,motion){if(android.os.Build.VERSION.SDK_INT>=33&&!lowRam&&motion)runCatching{ScmGlassShader.Lens(viewportWidth,viewportHeight)}.getOrNull()else null}
+    Modifier.onGloballyPositioned{if(lens!=null)origin=it.positionInRoot()}.drawWithCache{
     val tint=Brush.linearGradient(listOf(Color(0x665D9C8D),Color(0x333C716A),Color(0xAA142F2C)))
     val highlight=Brush.radialGradient(listOf(Color.White.copy(alpha=.20f),Color.Transparent),center=Offset(size.width*.22f,0f),radius=maxOf(size.width,size.height,1f)*.85f)
-    val optical=if(android.os.Build.VERSION.SDK_INT>=33&&size.width>0&&size.height>0)runCatching{
-        ScmGlassShader.brush(size.width,size.height,origin.x,origin.y,viewportWidth,viewportHeight)
-    }.getOrNull() else null
     onDrawWithContent{
         drawRect(tint)
+        val optical=if(android.os.Build.VERSION.SDK_INT>=33&&lens!=null&&size.width>0&&size.height>0)runCatching{
+            lens.update(size.width,size.height,origin.x,origin.y);lens.brush
+        }.getOrNull()else null
         if(optical!=null)drawRect(optical)else drawRect(highlight)
         drawContent()
     }
