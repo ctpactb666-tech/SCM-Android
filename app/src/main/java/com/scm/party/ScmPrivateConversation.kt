@@ -29,6 +29,11 @@ import kotlinx.coroutines.withContext
     var input by remember(uid,dialog.room){mutableStateOf("")}
     var savingText by remember(uid,dialog.room){mutableStateOf(false)}
     var textError by remember(uid,dialog.room){mutableStateOf(false)}
+    var searchOpen by remember(uid,dialog.room){mutableStateOf(false)}
+    var query by remember(uid,dialog.room){mutableStateOf("")}
+    var confirmClear by remember(uid,dialog.room){mutableStateOf(false)}
+    var menu by remember(uid,dialog.room){mutableStateOf(false)}
+    var clearing by remember(uid,dialog.room){mutableStateOf(false)}
     var loading by remember(uid,dialog.room){mutableStateOf(true)}
     var more by remember(uid,dialog.room){mutableStateOf(false)}
     var error by remember(uid,dialog.room){mutableStateOf(false)}
@@ -53,16 +58,23 @@ import kotlinx.coroutines.withContext
         loading=true;error=false
         try{
             val cursor=if(older)messages.lastOrNull()?.id else null
-            val page=withContext(Dispatchers.IO){history.page(dialog.room,cursor)}
+            val term=query.trim()
+            val page=withContext(Dispatchers.IO){if(term.isBlank())history.page(dialog.room,cursor)else history.search(dialog.room,term,cursor)}
             messages=if(older)(messages+page).distinctBy{it.id}else page
             more=page.size==50
         }catch(e:CancellationException){throw e}catch(_:Exception){error=true}finally{loading=false}
     }
-    LaunchedEffect(uid,dialog.room){load(false)}
+    LaunchedEffect(uid,dialog.room,query){if(query.isNotBlank())kotlinx.coroutines.delay(300);load(false)}
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
         TextButton(onClick=onBack){Text("Назад")}
-        Text(dialog.nickname.ifBlank{"Личная переписка"},style=MaterialTheme.typography.titleMedium)
+        Text(dialog.nickname.ifBlank{"Личная переписка"},Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
+        Box{TextButton(onClick={menu=true}){Text("⋮")};DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
+            DropdownMenuItem(text={Text("Поиск сообщений")},onClick={menu=false;searchOpen=true})
+            DropdownMenuItem(text={Text("Очистить мою историю")},enabled=!loading&&!savingText&&!importing&&!clearing,onClick={menu=false;confirmClear=true})
+        }}
     }
+    if(searchOpen)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){OutlinedTextField(value=query,onValueChange={query=it.take(200)},modifier=Modifier.weight(1f),singleLine=true,placeholder={Text("Поиск сообщений")});TextButton(onClick={query="";searchOpen=false}){Text("Закрыть")}}
+    if(confirmClear)AlertDialog(onDismissRequest={confirmClear=false},title={Text("Очистить историю?")},text={Text("Сообщения и локальные записи этой переписки будут удалены только на этом устройстве. Подготовленные вложения сохранятся.")},confirmButton={TextButton(onClick={confirmClear=false;scope.launch{clearing=true;try{withContext(Dispatchers.IO){check(history.clearRoom(dialog.room))};load(false)}catch(e:CancellationException){throw e}catch(_:Exception){error=true}finally{clearing=false}}}){Text("Очистить")}},dismissButton={TextButton(onClick={confirmClear=false}){Text("Отмена")}})
     LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(8.dp),reverseLayout=true,verticalArrangement=Arrangement.spacedBy(4.dp)){
         items(messages,key={it.id.toString()}){message->
             Row(Modifier.fillMaxWidth(),horizontalArrangement=if(message.sender==uid)Arrangement.End else Arrangement.Start){
@@ -126,7 +138,7 @@ import kotlinx.coroutines.withContext
             }
         }
         OutlinedTextField(value=input,onValueChange={input=it.take(16000)},modifier=Modifier.weight(1f),placeholder={Text("Сообщение")},maxLines=4,enabled=!savingText)
-        TextButton(enabled=input.isNotBlank()&&!savingText&&!loading,onClick={scope.launch{
+        TextButton(enabled=input.isNotBlank()&&!savingText&&!loading&&!clearing,onClick={scope.launch{
             savingText=true;textError=false
             val value=input.trim()
             try{

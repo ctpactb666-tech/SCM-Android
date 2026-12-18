@@ -61,6 +61,12 @@ internal class ScmPrivateHistory(context:Context,uid:Long){
         val offset=if(before==null)0 else sorted.indexOfFirst{it.id==before}.also{require(it>=0)}+1
         sorted.drop(offset).take(limit).map{entry->checkNotNull(load(room,entry.id)){"Private history record missing"}}
     }
+    fun search(room:UUID,query:String,before:UUID?=null,limit:Int=50):List<ScmPrivateMessage> = synchronized(historyLock){
+        require(query.isNotBlank()&&limit in 1..100)
+        val sorted=index(room).sortedWith(compareByDescending<Entry>{it.time}.thenByDescending{it.id.toString()})
+        val offset=if(before==null)0 else sorted.indexOfFirst{it.id==before}.also{require(it>=0)}+1
+        sorted.asSequence().drop(offset).mapNotNull{load(room,it.id)}.filter{it.text?.contains(query,ignoreCase=true)==true}.take(limit).toList()
+    }
     fun load(room:UUID,id:UUID):ScmPrivateMessage?=vault.get(room,slot("message",id))?.let{
         ScmPrivateMessage.decode(it).also{message->require(message.room==room&&message.id==id)}
     }
