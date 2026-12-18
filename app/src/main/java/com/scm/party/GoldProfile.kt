@@ -94,6 +94,24 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
         }
     }
     val profile=home.optJSONObject("profile")?:JSONObject()
+    var publicPreview by remember(token){mutableStateOf(false)}
+    if(publicPreview){
+        androidx.compose.ui.window.Dialog(onDismissRequest={publicPreview=false},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)){
+            Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
+                Column(Modifier.fillMaxSize().systemBarsPadding().padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(14.dp)){
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                        TextButton(onClick={publicPreview=false}){Text("Назад")}
+                        Text("Публичный профиль",style=MaterialTheme.typography.titleMedium)
+                    }
+                    GoldAvatar(token,user?.str("avatar_version").orEmpty(),size=120.dp)
+                    ScmName(profile.str("nickname"),profile.str("role"))
+                    if(profile.str("tag").isNotBlank())ScmCopyText(profile.str("tag"),"Игровой тег")
+                    GoldRoleBadge(profile.str("role"))
+                    Text("Предпросмотр публичных данных. Видимость для других участников будет определяться серверными настройками конфиденциальности.",style=MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
     @Composable fun identityDetails(modifier:Modifier=Modifier){
         Row(modifier,verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
             GoldAvatar(token,user?.str("avatar_version").orEmpty(),size=68.dp)
@@ -135,6 +153,7 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
             }
         }
         if(editable){
+            ScmButton(onClick={publicPreview=true},modifier=Modifier.fillMaxWidth()){Text("Посмотреть публичный профиль")}
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(status.isNotBlank())ScmBanner(status)
         }
