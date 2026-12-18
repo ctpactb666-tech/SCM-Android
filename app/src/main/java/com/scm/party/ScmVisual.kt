@@ -468,7 +468,7 @@ internal fun scmGlassSurface():Modifier=Modifier.composed{
     onDrawWithContent{
         drawRect(tint)
         val optical=if(android.os.Build.VERSION.SDK_INT>=33&&lens!=null&&size.width>0&&size.height>0)runCatching{
-            lens.update(size.width,size.height,origin.x,origin.y);lens.brush
+            lens.frame(ScmGlassFrames.frame);lens.update(size.width,size.height,origin.x,origin.y);lens.brush
         }.getOrNull()else null
         if(optical!=null)drawRect(optical)else drawRect(highlight)
         drawContent()

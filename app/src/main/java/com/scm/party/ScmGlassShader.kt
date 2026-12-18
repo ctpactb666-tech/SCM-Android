@@ -42,7 +42,18 @@ internal object ScmGlassShader {
         setFloatUniform("viewport",width,height)
     }
     class Lens(viewportWidth:Float,viewportHeight:Float){
-        private val shader=RuntimeShader(SOURCE).apply{setInputShader("backdrop",backdrop(viewportWidth,viewportHeight))}
+        private val fallback=backdrop(viewportWidth,viewportHeight)
+        private val shader=RuntimeShader(SOURCE).apply{setInputShader("backdrop",fallback)}
+        private var previous:android.graphics.Bitmap?=null
+        fun frame(bitmap:android.graphics.Bitmap?){
+            if(previous===bitmap)return
+            if(bitmap==null)shader.setInputShader("backdrop",fallback)else{
+                val input=android.graphics.BitmapShader(bitmap,android.graphics.Shader.TileMode.CLAMP,android.graphics.Shader.TileMode.CLAMP)
+                input.setLocalMatrix(android.graphics.Matrix().apply{setScale(viewportWidth/bitmap.width,viewportHeight/bitmap.height)})
+                shader.setInputShader("backdrop",input)
+            }
+            previous=bitmap
+        }
         val brush=ShaderBrush(shader)
         fun update(width:Float,height:Float,x:Float,y:Float){
             shader.setFloatUniform("extent",width,height)

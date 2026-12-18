@@ -133,7 +133,7 @@ private suspend fun removePersonalVideo(ctx:Context)=withContext(Dispatchers.IO)
     }
 }
 /** A single muted local decoder. TextureView stays behind Compose UI, unlike a separate SurfaceView window. */
-private class CityTexture(ctx:Context,private val clip:CityClip):TextureView(ctx),TextureView.SurfaceTextureListener{
+private class CityTexture(ctx:Context,private val clip:CityClip,private val glassFrames:Boolean):TextureView(ctx),TextureView.SurfaceTextureListener{
     private var player:MediaPlayer?=null
     private var surface:Surface?=null
     private var vw=720
@@ -177,10 +177,19 @@ private class CityTexture(ctx:Context,private val clip:CityClip):TextureView(ctx
         updatePlayback()
     }
     override fun onSurfaceTextureSizeChanged(texture:SurfaceTexture,w:Int,h:Int){crop(w,h)}
-    override fun onSurfaceTextureUpdated(texture:SurfaceTexture){}
+    private var lastGlassFrame=0L
+    override fun onSurfaceTextureUpdated(texture:SurfaceTexture){
+        if(!glassFrames||android.os.Build.VERSION.SDK_INT<33||windowVisibility!=VISIBLE||width<=0||height<=0)return
+        val now=android.os.SystemClock.elapsedRealtime()
+        if(now-lastGlassFrame<200L)return
+        lastGlassFrame=now
+        val scale=minOf(1f,360f/maxOf(width,height))
+        runCatching{getBitmap((width*scale).toInt().coerceAtLeast(1),(height*scale).toInt().coerceAtLeast(1))}.getOrNull()?.let{ScmGlassFrames.frame=it}
+    }
     override fun onSurfaceTextureDestroyed(texture:SurfaceTexture):Boolean{releasePlayer();return true}
     override fun onDetachedFromWindow(){releasePlayer();super.onDetachedFromWindow()}
     fun releasePlayer(){
+        if(glassFrames)ScmGlassFrames.frame=null
         animate().cancel()
         alpha=0f
         prepared=false
@@ -227,11 +236,14 @@ private val cityPosters=android.util.LruCache<String,Bitmap>(4)
         still=poster
     }
     val playback=cfg.enabled&&LocalScmMotion.current&&animate
+    val lowRam=remember(ctx){(ctx.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.isLowRamDevice==true}
+    val glassFrames=style==ScmStyle.LIQUID_GLASS&&!lowRam
+    DisposableEffect(glassFrames,playback,clip){onDispose{if(glassFrames)ScmGlassFrames.frame=null}}
     var decoderReady by remember(playback,clip){mutableStateOf(false)}
     LaunchedEffect(playback,clip){if(playback&&clip!=null){delay(750);decoderReady=true}}
     Box(modifier.background(style.background)){
         still?.let{Image(it.asImageBitmap(),null,Modifier.matchParentSize(),alignment=Alignment.Center,contentScale=ContentScale.Crop)}
-        if(playback&&decoderReady&&clip!=null)key(clip){AndroidView(factory={CityTexture(it,clip)},modifier=Modifier.matchParentSize(),onReset=null,onRelease={it.releasePlayer()})}
+        if(playback&&decoderReady&&clip!=null)key(clip,glassFrames){AndroidView(factory={CityTexture(it,clip,glassFrames)},modifier=Modifier.matchParentSize(),onReset=null,onRelease={it.releasePlayer()})}
         val strength=cfg.strength/100f
         val tint=style.background
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to tint.copy(alpha=if(style==ScmStyle.WHITE).84f else strength),.60f to tint.copy(alpha=if(style==ScmStyle.WHITE).80f else strength),1f to tint.copy(alpha=if(style==ScmStyle.WHITE).67f else strength*.45f))))
@@ -293,3 +305,6 @@ private val cityPosters=android.util.LruCache<String,Bitmap>(4)
         }
     }
 }
+
+/** Only downsampled decorative video frames; never UI pixels. */
+internal object ScmGlassFrames { var frame by mutableStateOf<Bitmap?>(null) }
