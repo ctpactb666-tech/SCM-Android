@@ -101,15 +101,27 @@ import org.json.JSONArray
     val id=room.str("id");val scope=rememberCoroutineScope();var messages by remember{mutableStateOf<List<JSONObject>>(emptyList())};var pinned by remember{mutableLongStateOf(0)};var input by rememberSaveable(id){mutableStateOf("")};var reply by remember{mutableStateOf<JSONObject?>(null)};var edit by remember{mutableStateOf<JSONObject?>(null)};var selected by remember{mutableStateOf<JSONObject?>(null)};var search by remember{mutableStateOf("")};var searchOpen by rememberSaveable(id){mutableStateOf(false)};var query by remember{mutableStateOf("")};var before by remember{mutableLongStateOf(0)};var next by remember{mutableLongStateOf(0)};var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var confirm by remember{mutableStateOf<Pair<String,JSONObject>?>(null)};var manage by remember{mutableStateOf(false)};var audit by remember{mutableStateOf<List<JSONObject>?>(null)};var moderation by remember(id,openModeration){mutableStateOf(openModeration&&isStaffRole(role))};var moderationTab by remember{mutableIntStateOf(0)};val list=rememberLazyListState()
     var publicProfile by remember(id,uid){mutableStateOf<JSONObject?>(null)}
     publicProfile?.let{person->
-        AlertDialog(onDismissRequest={publicProfile=null},title={Text(person.str("nickname").ifBlank{"Участник SCM"})},text={
-            Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
-                GoldAvatar(token,person.str("avatar_version"),person.optLong("uid"),id,96.dp)
-                Text(if(person.optBoolean("online"))"В сети" else "Участник SCM Party",color=MaterialTheme.colorScheme.onSurfaceVariant)
-                if(person.str("current_role").isNotBlank())GoldRoleBadge(person.str("current_role"))
-                Button(onClick={},enabled=false,modifier=Modifier.fillMaxWidth()){Text("Написать")}
-                Text("Личные сообщения станут доступны после подключения защищённой доставки.",style=MaterialTheme.typography.bodySmall)
+        var expandedAvatar by remember(person.optLong("uid")){mutableStateOf(false)}
+        Dialog(onDismissRequest={publicProfile=null},properties=DialogProperties(usePlatformDefaultWidth=false)){
+            Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
+                Column(Modifier.fillMaxSize().systemBarsPadding()){
+                    Row(Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically){
+                        TextButton(onClick={publicProfile=null}){Text("Назад")}
+                        Text("Профиль участника",style=MaterialTheme.typography.titleMedium)
+                    }
+                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(14.dp)){
+                        Box(Modifier.clickable{expandedAvatar=!expandedAvatar}){
+                            GoldAvatar(token,person.str("avatar_version"),person.optLong("uid"),id,if(expandedAvatar)220.dp else 120.dp)
+                        }
+                        Text(person.str("nickname").ifBlank{"Участник SCM"},style=MaterialTheme.typography.headlineSmall)
+                        Text(if(person.optBoolean("online"))"В сети" else "Участник SCM Party",color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        if(person.str("current_role").isNotBlank())GoldRoleBadge(person.str("current_role"))
+                        ScmButton(onClick={},enabled=false,modifier=Modifier.fillMaxWidth()){Text("Написать")}
+                        Text("Личные сообщения станут доступны после подключения защищённой доставки.",style=MaterialTheme.typography.bodySmall)
+                    }
+                }
             }
-        },confirmButton={TextButton(onClick={publicProfile=null}){Text("Закрыть")}})
+        }
     }
     val ctx=LocalContext.current
     val voiceRecorder=remember(id,uid){GoldVoiceRecorder(ctx)}
