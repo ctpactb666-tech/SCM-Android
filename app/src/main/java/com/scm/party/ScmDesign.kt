@@ -279,19 +279,31 @@ internal fun ScmFloatingNavigation(page:ScmPage,busy:Boolean,unreadChats:Int,onP
     val light=LocalScmLight.current
     val glass=LocalScmStyle.current==ScmStyle.LIQUID_GLASS
     val shape=RoundedCornerShape(if(glass)22.dp else 14.dp)
+    val pages=mainNavigation()
+    val selectedIndex=pages.indexOfFirst{page==it||(page==ScmPage.NOTIFICATIONS&&it==ScmPage.SETTINGS)}
+    val position by androidx.compose.animation.core.animateFloatAsState(selectedIndex.coerceAtLeast(0).toFloat(),
+        if(glass&&LocalScmMotion.current)androidx.compose.animation.core.spring(dampingRatio=.82f,stiffness=380f) else androidx.compose.animation.core.snap(),label="glassLensPosition")
     Box(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=2.dp),contentAlignment=Alignment.Center){
-        Row(Modifier.widthIn(max=480.dp).fillMaxWidth().testTag("scm_floating_navigation")
+        Box(Modifier.widthIn(max=480.dp).fillMaxWidth().testTag("scm_floating_navigation")
             .clip(shape).then(if(glass)scmGlassSurface().border(1.dp,Color.White.copy(alpha=.32f),shape) else Modifier.background(Brush.verticalGradient(if(light)listOf(colors.surface.copy(alpha=.88f),colors.surfaceVariant.copy(alpha=.78f)) else listOf(Color(0xE0123021),Color(0xD0081B11)))))
-            .padding(horizontal=4.dp,vertical=1.dp).selectableGroup(),
-            horizontalArrangement=Arrangement.spacedBy(3.dp),verticalAlignment=Alignment.CenterVertically){
-            mainNavigation().forEach{item->
+            .padding(horizontal=4.dp,vertical=1.dp)){
+            if(glass&&selectedIndex>=0&&pages.isNotEmpty()){
+                BoxWithConstraints(Modifier.matchParentSize()){
+                    val cellWidth=(maxWidth-3.dp*(pages.size-1))/pages.size
+                    val lensShape=RoundedCornerShape(17.dp)
+                    Box(Modifier.offset(x=(cellWidth+3.dp)*position.coerceIn(0f,(pages.size-1).toFloat()))
+                        .width(cellWidth.coerceAtLeast(0.dp)).fillMaxHeight().clip(lensShape)
+                        .then(scmGlassSurface()).background(colors.secondary.copy(alpha=.12f))
+                        .border(1.dp,Color.White.copy(alpha=.45f),lensShape))
+                }
+            }
+            Row(Modifier.fillMaxWidth().selectableGroup(),horizontalArrangement=Arrangement.spacedBy(3.dp),verticalAlignment=Alignment.CenterVertically){
+            pages.forEach{item->
                 val selected=page==item||(page==ScmPage.NOTIFICATIONS&&item==ScmPage.SETTINGS)
                 val cellShape=RoundedCornerShape(if(glass)17.dp else 9.dp)
-                val selectionAlpha by androidx.compose.animation.core.animateFloatAsState(if(selected).24f else 0f,androidx.compose.animation.core.tween(if(glass&&LocalScmMotion.current)220 else 0),label="glassNavSelection")
                 val tint=if(selected)colors.secondary else colors.secondary.copy(alpha=.82f)
                 Column(Modifier.weight(1f).clip(cellShape)
-                    .background(if(glass)colors.secondary.copy(alpha=selectionAlpha) else if(selected)colors.secondary.copy(alpha=if(light).16f else .14f) else Color.Transparent)
-                    .then(if(glass&&selected)Modifier.border(1.dp,Color.White.copy(alpha=.38f),cellShape)else Modifier)
+                    .background(if(glass)Color.Transparent else if(selected)colors.secondary.copy(alpha=if(light).16f else .14f) else Color.Transparent)
                     .selectable(selected=selected,enabled=!busy,role=Role.Tab,onClick={onPage(item)})
                     .testTag("scm_nav_"+item.name).heightIn(min=48.dp).padding(horizontal=2.dp,vertical=2.dp),
                     horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
@@ -300,6 +312,7 @@ internal fun ScmFloatingNavigation(page:ScmPage,busy:Boolean,unreadChats:Int,onP
                         textAlign=TextAlign.Center,softWrap=true)
                 }
             }
+        }
         }
     }
 }
