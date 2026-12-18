@@ -62,6 +62,26 @@ internal class ScmDirectDraft(private val context:Context,uid:Long,private val r
         while(n<meta.getLong("chunks")){vault.remove(draftRoom,chunk(id,n));n++}
         vault.remove(draftRoom,id)
     }
+    fun addVoice(recording:GoldVoiceRecorder.Recording){
+        val id=UUID.randomUUID()
+        val bytes=recording.audio
+        require(bytes.isNotEmpty())
+        val meta=JSONObject().put("name","Голосовое сообщение.m4a").put("mime","audio/mp4").put("complete",false).put("chunks",0L).put("durationMs",recording.durationMs)
+        vault.put(draftRoom,id,meta.toString().toByteArray(Charsets.UTF_8))
+        try{
+            var offset=0
+            var count=0L
+            while(offset<bytes.size){
+                val end=minOf(bytes.size,offset+256*1024)
+                meta.put("chunks",count+1)
+                vault.put(draftRoom,id,meta.toString().toByteArray(Charsets.UTF_8))
+                vault.put(draftRoom,chunk(id,count),bytes.copyOfRange(offset,end))
+                offset=end;count++
+            }
+            meta.put("size",bytes.size.toLong()).put("sha256",MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it.toInt() and 255)}).put("complete",true)
+            vault.put(draftRoom,id,meta.toString().toByteArray(Charsets.UTF_8))
+        }catch(e:Exception){remove(id,meta);throw e}
+    }
     fun clear(){
         manifests().forEach{(id,meta)->remove(id,meta)}
         val a=legacy()

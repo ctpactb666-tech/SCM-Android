@@ -103,6 +103,10 @@ import kotlinx.coroutines.withContext
             try{withContext(Dispatchers.IO){drafts.clear()};refreshDrafts()}catch(e:CancellationException){throw e}catch(_:Exception){importError=true}finally{importing=false}
         }}){Text("Очистить вложения")}
     }
+    ScmPrivateVoice(context,enabled=!importing,onSave={recording->
+        importing=true
+        try{withContext(Dispatchers.IO){drafts.addVoice(recording)};refreshDrafts()}finally{importing=false}
+    })
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
         Box{
             TextButton(enabled=!importing,onClick={attachmentMenu=true}){Text("📎 Вложения")}
