@@ -38,6 +38,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -524,10 +525,15 @@ import org.json.JSONArray
 
     LazyColumn(Modifier.fillMaxSize(),state=list,verticalArrangement=Arrangement.spacedBy(4.dp),contentPadding=PaddingValues(vertical=4.dp)){
         if(messagesLoaded&&displayMessages.isEmpty())item(key="empty-chat"){Column(Modifier.fillMaxWidth().padding(vertical=24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){Icon(painterResource(R.drawable.ic_scm_chat),null,Modifier.size(36.dp),tint=GoldMid);Text(if(query.isNotBlank())scmTr("Ничего не найдено") else scmTr("Пока нет сообщений"),style=MaterialTheme.typography.titleSmall);Text(if(query.isNotBlank())scmTr("Попробуйте другой запрос") else scmTr("Напишите первое сообщение"),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}
-        items(displayMessages,key={it.optLong("id")}){m->
+        itemsIndexed(displayMessages,key={_,m->m.optLong("id")}){index,m->
             val own=uid>0&&m.optLong("uid")==uid
             val customInk=if(id=="scm"&&(paletteHue>=0f||tuning.brightness>=0f))scmTunedInk(tuning) else null
-            val shape=RoundedCornerShape(topStart=if(own)14.dp else 3.dp,topEnd=if(own)3.dp else 14.dp,bottomStart=14.dp,bottomEnd=14.dp)
+            val previous=displayMessages.getOrNull(index-1)
+            val following=displayMessages.getOrNull(index+1)
+            fun grouped(other:JSONObject?):Boolean=other!=null&&other.optLong("uid")==m.optLong("uid")&&m.optDouble("created",0.0)>0&&other.optDouble("created",0.0)>0&&kotlin.math.abs(other.optDouble("created")-m.optDouble("created"))<=120
+            val joinedTop=grouped(previous)
+            val joinedBottom=grouped(following)
+            val shape=RoundedCornerShape(topStart=if(!own&&joinedTop)4.dp else 14.dp,topEnd=if(own&&joinedTop)4.dp else 14.dp,bottomStart=if(!own) (if(joinedBottom)4.dp else 3.dp) else 14.dp,bottomEnd=if(own) (if(joinedBottom)4.dp else 3.dp) else 14.dp)
             BoxWithConstraints(Modifier.fillMaxWidth()){
             val bubbleMax=(maxWidth * if(GoldVoiceApi.isVoice(m)) .82f else if(own) .78f else .74f).coerceAtMost(if(GoldVoiceApi.isVoice(m)) 300.dp else 380.dp)
             Row(Modifier.fillMaxWidth().then(scmReveal(m.optLong("id"),4f)).background(if(m.optLong("id")==highlightedReply)GoldLight.copy(alpha=.30f) else if(m.optLong("id") in selection)MaterialTheme.colorScheme.primary.copy(alpha=.14f) else Color.Transparent),horizontalArrangement=if(own)Arrangement.End else Arrangement.Start,verticalAlignment=Alignment.Top){
@@ -536,7 +542,7 @@ import org.json.JSONArray
                 GoldMessageGesture(enabled=selection.isEmpty()&&!busy&&!m.optBoolean("pending")&&m.optLong("id")>0,onMenu={selected=m},onReply={startReply(m)},modifier=Modifier.widthIn(max=bubbleMax)){
                 Surface((if(GoldVoiceApi.isVoice(m))Modifier.width(bubbleMax) else Modifier.width(IntrinsicSize.Max)),shape=shape,color=Color.Transparent,contentColor=if(id=="scm"&&(paletteHue>=0f||tuning.brightness>=0f))scmTunedInk(tuning) else MaterialTheme.colorScheme.onSurface){
                     Column((if(id=="scm"&&(paletteHue>=0f||tuning.brightness>=0f))Modifier.background(scmTunedFill(paletteHue,contour,own,m.optLong("uid"),tuning)) else if(id=="scm"&&contour==9)Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(if(own)listOf(Color(0xFF542B3B),Color(0xFF281923)) else listOf(Color(0xFF235C48),Color(0xFF0A2624)))) else if(id=="scm"&&contour>0)Modifier.background(scmThemeBrush(contour,own,m.optLong("uid"))) else Modifier.background(chatBubbleFill(own))).then(if(id=="scm"&&contour==9)Modifier.scmWinterOrnament(m.optLong("id"),animationMode){winterPhase.floatValue} else if(id=="scm"&&contour>0)Modifier.scmThemeOrnament(contour) else Modifier).padding(horizontal=8.dp,vertical=3.dp),verticalArrangement=Arrangement.spacedBy(1.dp)){
-                        GoldMessageHeader(own,m.str("nickname"),m.str("current_role"),m.optBoolean("online"),textSize)
+                        if(!joinedTop)GoldMessageHeader(own,m.str("nickname"),m.str("current_role"),m.optBoolean("online"),textSize)
                         if(!m.isNull("reply_to")){
                             val target=messages.firstOrNull{it.optLong("id")==m.optLong("reply_to")}
                             GoldChatQuote(target?.str("nickname")?.ifBlank{"Участник"}?:"Ответ",target?.str("body")?:"Сообщение №${m.optLong("reply_to")}",Modifier.fillMaxWidth().clickable{
@@ -556,7 +562,7 @@ import org.json.JSONArray
                             Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){
                                 if(own&&!active){GoldAvatar(token,m.str("avatar_version"),m.optLong("uid"),id,32.dp)}
                                 IconButton(enabled=foreground&&!voiceRecording,onClick={playVoice(m.optLong("id"))},modifier=Modifier.size(44.dp)){
-                                    Icon(painterResource(if(active&&!playbackPaused)R.drawable.ic_scm_voice_pause else R.drawable.ic_scm_voice_play),if(active&&!playbackPaused)"Пауза" else "Воспроизвести",Modifier.size(24.dp),tint=customInk?:GoldLight)
+                                    Box(Modifier.size(34.dp).background(GoldLight.copy(alpha=.16f),RoundedCornerShape(50)),contentAlignment=Alignment.Center){Icon(painterResource(if(active&&!playbackPaused)R.drawable.ic_scm_voice_pause else R.drawable.ic_scm_voice_play),if(active&&!playbackPaused)"Пауза" else "Воспроизвести",Modifier.size(22.dp),tint=customInk?:GoldLight)}
                                 }
                                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.Center){
                                     val peaks=voicePeaks[m.optLong("id")]
@@ -582,8 +588,9 @@ import org.json.JSONArray
                                             }
                                         },contentAlignment=Alignment.Center){
                                             androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(18.dp)){
-                                                val step=size.width/peaks.size
-                                                peaks.forEachIndexed{i,p->val h=size.height*(.08f+.92f*kotlin.math.sqrt(p));drawLine(if(active&&i.toFloat()/peaks.size<position.toFloat()/duration)GoldLight else ink.copy(alpha=.45f),Offset((i+.5f)*step,(size.height-h)/2),Offset((i+.5f)*step,(size.height+h)/2),strokeWidth=minOf(2.dp.toPx(),step*.65f),cap=androidx.compose.ui.graphics.StrokeCap.Round)}
+                                                val count=(size.width/3.5.dp.toPx()).toInt().coerceIn(1,peaks.size)
+                                                val step=size.width/count
+                                                List(count){i->val start=i*peaks.size/count;val end=(i+1)*peaks.size/count;peaks.subList(start,end).maxOrNull()?:0f}.forEachIndexed{i,p->val h=size.height*(.08f+.92f*kotlin.math.sqrt(p));drawLine(if(active&&i.toFloat()/count<position.toFloat()/duration)GoldLight else ink.copy(alpha=.45f),Offset((i+.5f)*step,(size.height-h)/2),Offset((i+.5f)*step,(size.height+h)/2),strokeWidth=minOf(2.dp.toPx(),step*.65f),cap=androidx.compose.ui.graphics.StrokeCap.Round)}
                                                 drawCircle(ink,radius=3.dp.toPx(),center=Offset((size.width*position.toFloat()/duration).coerceIn(3.dp.toPx(),size.width.coerceAtLeast(6.dp.toPx())-3.dp.toPx()),size.height/2))
                                             }
                                         }
