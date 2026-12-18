@@ -6,6 +6,14 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -33,6 +41,9 @@ import kotlinx.coroutines.CancellationException
     var error by remember{mutableStateOf("")}
     var elapsed by remember{mutableStateOf(0L)}
     var position by remember{mutableStateOf(0)}
+    var speed by remember{mutableStateOf(1f)}
+    var peaks by remember{mutableStateOf<List<Float>>(emptyList())}
+    LaunchedEffect(draft){peaks=emptyList();draft?.let{audio->peaks=withContext(Dispatchers.IO){scmVoicePeaks(audio.audio)}}}
     var wave by remember{mutableStateOf(List(24){0f})}
     fun finish(){
         if(!recording)return
@@ -68,11 +79,30 @@ import kotlinx.coroutines.CancellationException
         draft!=null->{
             val audio=draft!!
             Column{
-                Slider(value=position.toFloat().coerceIn(0f,audio.durationMs.toFloat()),onValueChange={position=it.toInt();if(playing)player.seek(position)},valueRange=0f..audio.durationMs.toFloat().coerceAtLeast(1f),enabled=playing&&!saving)
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-                    TextButton(enabled=!saving,onClick={
+                val bars=if(peaks.isEmpty())List(40){0f}else peaks
+                val seekEnabled=playing&&!saving
+                Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant,RoundedCornerShape(20.dp)).padding(horizontal=8.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically){
+                    IconButton(enabled=!saving,onClick={
                         try{if(playing){paused=player.togglePause()?:paused}else{playing=true;paused=false;position=0;player.play(audio.audio,{playing=false;position=0},{playing=false;error="Ошибка воспроизведения"})}}catch(_:Exception){playing=false;error="Ошибка воспроизведения"}
-                    }){Text(if(playing&&!paused)"Пауза" else "Слушать")}
+                    }){Icon(painterResource(if(playing&&!paused)R.drawable.ic_scm_voice_pause else R.drawable.ic_scm_voice_play),if(playing&&!paused)"Пауза" else "Слушать",tint=GoldLight)}
+                    Column(Modifier.weight(1f)){
+                        Canvas(Modifier.fillMaxWidth().height(28.dp).pointerInput(seekEnabled,audio){
+                            if(seekEnabled)detectTapGestures{p->position=(p.x/size.width.coerceAtLeast(1)*audio.durationMs).toInt().coerceIn(0,audio.durationMs);player.seek(position)}
+                        }.pointerInput(seekEnabled,audio){
+                            if(seekEnabled)detectDragGestures{change,_->position=(change.position.x/size.width.coerceAtLeast(1)*audio.durationMs).toInt().coerceIn(0,audio.durationMs);player.seek(position);change.consume()}
+                        }){
+                            val step=size.width/bars.size
+                            val fraction=position.toFloat()/audio.durationMs.coerceAtLeast(1)
+                            bars.forEachIndexed{i,a->
+                                val h=size.height*(.12f+.88f*a.coerceIn(0f,1f))
+                                drawLine(GoldLight.copy(alpha=if((i+.5f)/bars.size<=fraction)1f else .38f),Offset((i+.5f)*step,(size.height-h)/2),Offset((i+.5f)*step,(size.height+h)/2),minOf(2.dp.toPx(),step*.55f),StrokeCap.Round)
+                            }
+                        }
+                        Text("%d:%02d / %d:%02d".format(position/60000,position/1000%60,audio.durationMs/60000,audio.durationMs/1000%60),style=MaterialTheme.typography.labelSmall)
+                    }
+                    TextButton(enabled=!saving,onClick={val next=when(speed){1f->1.5f;1.5f->2f;else->1f};try{player.changeSpeed(next);speed=next}catch(_:Exception){error="Не удалось изменить скорость"}}){Text("${speed}×")}
+                }
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
                     TextButton(enabled=!saving,onClick={player.close();playing=false;draft=null}){Text("Удалить")}
                     TextButton(enabled=enabled&&!saving,onClick={scope.launch{
                         saving=true;player.close();playing=false
@@ -81,6 +111,6 @@ import kotlinx.coroutines.CancellationException
                 }
             }
         }
-        else->TextButton(enabled=enabled,onClick={if(ContextCompat.checkSelfPermission(context,Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)start()else permission.launch(Manifest.permission.RECORD_AUDIO)}){Text("Записать голосовое")}
+        else->Row(verticalAlignment=Alignment.CenterVertically){IconButton(enabled=enabled,onClick={if(ContextCompat.checkSelfPermission(context,Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)start()else permission.launch(Manifest.permission.RECORD_AUDIO)}){Icon(painterResource(R.drawable.ic_scm_voice_play),"Записать голосовое",tint=GoldLight)};Text("Записать голосовое",style=MaterialTheme.typography.bodySmall)}
     }
 }
