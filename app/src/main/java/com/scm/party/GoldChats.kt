@@ -523,7 +523,7 @@ import org.json.JSONArray
     if(!messagesLoaded&&displayMessages.isEmpty()&&connectionError.isBlank())LinearProgressIndicator(Modifier.fillMaxWidth())
     Box(Modifier.weight(1f).fillMaxWidth()){
 
-    LazyColumn(Modifier.fillMaxSize(),state=list,verticalArrangement=Arrangement.spacedBy(4.dp),contentPadding=PaddingValues(vertical=4.dp)){
+    LazyColumn(Modifier.fillMaxSize(),state=list,verticalArrangement=Arrangement.spacedBy(3.dp),contentPadding=PaddingValues(vertical=4.dp)){
         if(messagesLoaded&&displayMessages.isEmpty())item(key="empty-chat"){Column(Modifier.fillMaxWidth().padding(vertical=24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){Icon(painterResource(R.drawable.ic_scm_chat),null,Modifier.size(36.dp),tint=GoldMid);Text(if(query.isNotBlank())scmTr("Ничего не найдено") else scmTr("Пока нет сообщений"),style=MaterialTheme.typography.titleSmall);Text(if(query.isNotBlank())scmTr("Попробуйте другой запрос") else scmTr("Напишите первое сообщение"),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}
         itemsIndexed(displayMessages,key={_,m->m.optLong("id")}){index,m->
             val own=uid>0&&m.optLong("uid")==uid
@@ -531,6 +531,8 @@ import org.json.JSONArray
             val previous=displayMessages.getOrNull(index-1)
             val following=displayMessages.getOrNull(index+1)
             fun grouped(other:JSONObject?):Boolean=other!=null&&other.optLong("uid")==m.optLong("uid")&&m.optDouble("created",0.0)>0&&other.optDouble("created",0.0)>0&&kotlin.math.abs(other.optDouble("created")-m.optDouble("created"))<=120
+            val time=m.optDouble("created",0.0)
+            val timeLabel=if(time>0&&time.isFinite()) java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).apply{timeZone=java.util.TimeZone.getTimeZone("Europe/Moscow")}.format(java.util.Date((time*1000).toLong()))+(if(!m.isNull("edited"))" · изм." else "")+(if(m.optBoolean("failed"))" · Не отправлено" else if(m.optBoolean("pending"))(if(m.str("client_key")==sendingKey)" · Отправка" else " · В очереди") else "") else ""
             val joinedTop=grouped(previous)
             val joinedBottom=grouped(following)
             val shape=RoundedCornerShape(topStart=if(!own&&joinedTop)4.dp else 14.dp,topEnd=if(own&&joinedTop)4.dp else 14.dp,bottomStart=if(!own) (if(joinedBottom)4.dp else 3.dp) else 14.dp,bottomEnd=if(own) (if(joinedBottom)4.dp else 3.dp) else 14.dp)
@@ -542,7 +544,7 @@ import org.json.JSONArray
                 GoldMessageGesture(enabled=selection.isEmpty()&&!busy&&!m.optBoolean("pending")&&m.optLong("id")>0,onMenu={selected=m},onReply={startReply(m)},modifier=Modifier.widthIn(max=bubbleMax)){
                 Surface((if(GoldVoiceApi.isVoice(m))Modifier.width(bubbleMax) else Modifier.width(IntrinsicSize.Max)),shape=shape,color=Color.Transparent,contentColor=if(id=="scm"&&(paletteHue>=0f||tuning.brightness>=0f))scmTunedInk(tuning) else MaterialTheme.colorScheme.onSurface){
                     Column((if(id=="scm"&&(paletteHue>=0f||tuning.brightness>=0f))Modifier.background(scmTunedFill(paletteHue,contour,own,m.optLong("uid"),tuning)) else if(id=="scm"&&contour==9)Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(if(own)listOf(Color(0xFF542B3B),Color(0xFF281923)) else listOf(Color(0xFF235C48),Color(0xFF0A2624)))) else if(id=="scm"&&contour>0)Modifier.background(scmThemeBrush(contour,own,m.optLong("uid"))) else Modifier.background(chatBubbleFill(own))).then(if(id=="scm"&&contour==9)Modifier.scmWinterOrnament(m.optLong("id"),animationMode){winterPhase.floatValue} else if(id=="scm"&&contour>0)Modifier.scmThemeOrnament(contour) else Modifier).padding(horizontal=8.dp,vertical=3.dp),verticalArrangement=Arrangement.spacedBy(1.dp)){
-                        if(!joinedTop)GoldMessageHeader(own,m.str("nickname"),m.str("current_role"),m.optBoolean("online"),textSize)
+                        if(!own&&!joinedTop)GoldMessageHeader(own,m.str("nickname"),m.str("current_role"),m.optBoolean("online"),textSize)
                         if(!m.isNull("reply_to")){
                             val target=messages.firstOrNull{it.optLong("id")==m.optLong("reply_to")}
                             GoldChatQuote(target?.str("nickname")?.ifBlank{"Участник"}?:"Ответ",target?.str("body")?:"Сообщение №${m.optLong("reply_to")}",Modifier.fillMaxWidth().clickable{
@@ -565,8 +567,9 @@ import org.json.JSONArray
                                     Box(Modifier.size(36.dp).background((customInk?:GoldLight).copy(alpha=.22f),RoundedCornerShape(50)),contentAlignment=Alignment.Center){Icon(painterResource(if(active&&!playbackPaused)R.drawable.ic_scm_voice_pause else R.drawable.ic_scm_voice_play),if(active&&!playbackPaused)"Пауза" else "Воспроизвести",Modifier.size(22.dp),tint=customInk?:GoldLight)}
                                 }
                                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.Center){
-                                    val peaks=voicePeaks[m.optLong("id")]
-                                    if(!peaks.isNullOrEmpty()){
+                                    val actualPeaks=voicePeaks[m.optLong("id")]
+                                    val peaks=actualPeaks?.takeIf{it.isNotEmpty()} ?: List(40){0f}
+                                    run {
                                         val ink=customInk?:GoldLight
                                         val seekEnabled=active&&playbackDuration>0
                                         Box(Modifier.fillMaxWidth().height(24.dp).semantics{
@@ -594,18 +597,18 @@ import org.json.JSONArray
                                                 
                                             }
                                         }
-                                    }else{
-                                        Slider(value=position.toFloat(),onValueChange={if(active){playbackPosition=it.toInt();voicePlayer.seek(playbackPosition)}},valueRange=0f..duration.toFloat(),enabled=active&&playbackDuration>0,modifier=Modifier.fillMaxWidth().height(28.dp),colors=SliderDefaults.colors(thumbColor=customInk?:GoldLight,activeTrackColor=customInk?:GoldLight,inactiveTrackColor=(customInk?:MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha=.45f)))
                                     }
-                                    Text(if(active)"%d:%02d / %d:%02d".format(position/60000,position/1000%60,duration/60000,duration/1000%60) else "%d:%02d".format(duration/60000,duration/1000%60),color=customInk?:GoldLight,fontSize=10.sp,maxLines=1)
+                                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
+                                        Text(if(active)"%d:%02d / %d:%02d".format(position/60000,position/1000%60,duration/60000,duration/1000%60) else "%d:%02d".format(duration/60000,duration/1000%60),color=customInk?:GoldLight,fontSize=10.sp,maxLines=1)
+                                        if(!m.optBoolean("pending")&&!m.optBoolean("failed"))Text(timeLabel,color=customInk?:MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp,maxLines=1)
+                                    }
                                 }
                                 if(!active){Spacer(Modifier.width(4.dp));GoldAvatar(token,m.str("avatar_version"),m.optLong("uid"),id,32.dp)}
                                 if(active)TextButton(enabled=active,onClick={val speed=when(playbackSpeed){1f->1.5f;1.5f->2f;else->1f};try{voicePlayer.changeSpeed(speed);playbackSpeed=speed}catch(e:Exception){error="Не удалось изменить скорость"}},modifier=Modifier.width(44.dp),contentPadding=PaddingValues(0.dp)){Text(if(active)"${playbackSpeed}×" else "1×",fontSize=12.sp,maxLines=1,softWrap=false)}
                             }
                         }else Text(m.str("body"),style=MaterialTheme.typography.bodyMedium,fontSize=textSize.sp,lineHeight=(textSize*1.32f).sp)
                         m.optJSONObject("reactions")?.takeIf{it.length()>0}?.let{r->r.keys().asSequence().toList().chunked(3).forEach{group->Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){group.forEach{emoji->Surface(shape=RoundedCornerShape(8.dp),color=MaterialTheme.colorScheme.surface,contentColor=MaterialTheme.colorScheme.secondary){Text("$emoji ${r.optInt(emoji)}",Modifier.padding(horizontal=6.dp,vertical=3.dp),style=MaterialTheme.typography.labelSmall)}}}}}
-                        val time=m.optDouble("created",0.0)
-                        if(time>0&&time.isFinite())Text(java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).apply{timeZone=java.util.TimeZone.getTimeZone("Europe/Moscow")}.format(java.util.Date((time*1000).toLong()))+(if(!m.isNull("edited"))" · изм." else "")+(if(m.optBoolean("failed"))" · Не отправлено" else if(m.optBoolean("pending"))(if(m.str("client_key")==sendingKey)" · Отправка" else " · В очереди") else ""),Modifier.align(Alignment.End),style=MaterialTheme.typography.labelSmall,color=customInk?:MaterialTheme.colorScheme.onSurfaceVariant,fontSize=(textSize*.75f).coerceIn(10f,16f).sp)
+                        if(!GoldVoiceApi.isVoice(m)||m.optBoolean("failed")||m.optBoolean("pending")){if(timeLabel.isNotEmpty())Text(timeLabel,Modifier.align(Alignment.End),style=MaterialTheme.typography.labelSmall,color=customInk?:MaterialTheme.colorScheme.onSurfaceVariant,fontSize=(textSize*.75f).coerceIn(10f,16f).sp)}
                         if(m.optBoolean("failed")){
                             Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
                                 if(!m.optBoolean("expired"))TextButton(onClick={saveOutbox(outbox.map{if(it.str("client_key")==m.str("client_key"))JSONObject(it.toString()).apply{remove("failed")} else it})}){Text(scmTr("Повторить"))}
