@@ -636,7 +636,6 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                     "participation"->{ScmSection("Мои участия","Текущие заявки и накопленная статистика");GoldMyReceipts(t,rounds=h.rows("collections"),onOpen={selected,resume->openPage(ScmPage.COLLECTIONS);slot=selected;sub=if(resume)"receipt" else ""});GoldOwnStats(t)}
                     else->{
                         GoldIdentity(t,h,identityData,editable=true,onChanged=::updateIdentity)
-                        GoldHomeBalance(wallet,walletError)
                         Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha=.88f),RoundedCornerShape(topStart=32.dp,topEnd=22.dp,bottomEnd=32.dp,bottomStart=22.dp)).padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                             var gamesExpanded by remember(t){mutableStateOf(false)}
                             GoldProfileRow("Игровые профили",if(gamesExpanded)"Свернуть" else "Развернуть",R.drawable.scm_city_profile){gamesExpanded=!gamesExpanded}
