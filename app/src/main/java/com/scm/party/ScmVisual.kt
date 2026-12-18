@@ -226,8 +226,16 @@ private fun scmMoscowMinute():Int{
 
 @Composable internal fun scmPress(source: MutableInteractionSource): Modifier {
     val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if(pressed&&LocalScmMotion.current) .975f else 1f, tween(if(LocalScmMotion.current)120 else 0),label="goldPress")
-    return Modifier.graphicsLayer { scaleX=scale;scaleY=scale }
+    val motion=LocalScmMotion.current
+    val scale by animateFloatAsState(
+        targetValue=if(pressed&&motion) .965f else 1f,
+        animationSpec=if(!motion)tween(0) else if(pressed)tween(95) else androidx.compose.animation.core.spring(dampingRatio=.68f,stiffness=550f),
+        label="scmLivingPress")
+    val glow by animateFloatAsState(if(pressed&&motion).12f else 0f,tween(if(motion)140 else 0),label="scmLivingGlow")
+    return Modifier.graphicsLayer { scaleX=scale;scaleY=scale }.drawWithCache {
+        val light=Brush.radialGradient(listOf(Color.White,Color.Transparent),center=Offset(size.width*.5f,size.height*.35f),radius=maxOf(size.width,size.height).coerceAtLeast(1f)*.65f)
+        onDrawWithContent { drawContent();if(glow>0f)drawRoundRect(light,alpha=glow,cornerRadius=androidx.compose.ui.geometry.CornerRadius(11.dp.toPx())) }
+    }
 }
 
 @Composable internal fun ScmGoldMedallion(icon:Int, modifier:Modifier=Modifier, diameter:Int=48){

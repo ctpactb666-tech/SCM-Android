@@ -224,8 +224,9 @@ internal fun scmStackHeaderActions(widthDp:Int,fontScale:Float,hasOverlay:Boolea
 @Composable
 private fun ScmHeaderButton(onClick:()->Unit, description:String, icon:Int, framed:Boolean = false,alert:Boolean=false){
     val shape=RoundedCornerShape(11.dp)
-    IconButton(onClick=onClick,modifier=Modifier.size(48.dp)){
-        Box(Modifier.size(28.dp).then(if(framed) Modifier.clip(shape)
+    val interaction=remember{MutableInteractionSource()}
+    IconButton(onClick=onClick,modifier=Modifier.size(48.dp),interactionSource=interaction){
+        Box(Modifier.size(28.dp).then(scmPress(interaction)).then(if(framed) Modifier.clip(shape)
             .background(Brush.verticalGradient(listOf(if(alert)Color(0xFF902525) else Color(0xFF075239),if(alert)Color(0xFF350909) else Color(0xFF031C12))))
             .border(1.dp,metalEdge(),shape) else Modifier),contentAlignment=Alignment.Center){
             Icon(painterResource(icon),description,Modifier.size(22.dp),tint=if(alert)Color(0xFFFF7777) else MaterialTheme.colorScheme.secondary)
