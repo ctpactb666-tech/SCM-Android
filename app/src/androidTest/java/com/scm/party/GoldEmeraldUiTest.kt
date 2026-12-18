@@ -384,7 +384,7 @@ class GoldEmeraldUiTest {
         rule.onNodeWithText("Отключён").assertDoesNotExist()
         rule.onNodeWithContentDescription("Сервер подключён").assertExists()
         rule.onNodeWithContentDescription("Сервер отключён").assertExists()
-        rule.onNodeWithContentDescription("Оверлей").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Оверлей выключен").performScrollTo().performClick()
         rule.runOnIdle{assertEquals("overlay",target)}
         rule.onNodeWithContentDescription("Основной чат SCM в Telegram").performScrollTo().performClick()
         rule.runOnIdle{assertEquals("telegram",target)}
@@ -411,7 +411,7 @@ class GoldEmeraldUiTest {
             ScmShell(selected,"superadmin",true,false,true,true,{selected=it},{refreshed=true},{},unreadChats=3,onBack={},screenTitle=selected.label,onOverlay={}){Text("SCM test content")}
         }}}
         rule.onNodeWithContentDescription("Сервер подключён").assertExists()
-        rule.onNodeWithContentDescription("Оверлей").assertExists()
+        rule.onNodeWithContentDescription("Оверлей выключен").assertExists()
         rule.onNodeWithContentDescription("Основной чат SCM в Telegram").assertExists()
         rule.onNodeWithContentDescription("Уведомления").assertExists()
         rule.onNodeWithTag("scm_floating_navigation").assertExists()
@@ -539,7 +539,7 @@ class GoldEmeraldUiTest {
                 GoldProfileRow("Мои чеки","Статусы подтверждений",R.drawable.scm_city_receipt){selected="receipts"}
             }
         }}}
-        rule.onNodeWithText("Выбрать аватарку").assertExists()
+        rule.onNodeWithContentDescription("Изменить фото").assertExists().assertHasClickAction()
         rule.onNodeWithText("Мои участия и история").performScrollTo().performClick()
         rule.runOnIdle{assertEquals("history",selected)}
         rule.onNodeWithText("Мои чеки").performScrollTo().performClick()
