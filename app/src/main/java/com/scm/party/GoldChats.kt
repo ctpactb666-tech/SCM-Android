@@ -1,5 +1,9 @@
 package com.scm.party
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -533,7 +537,12 @@ import org.json.JSONArray
             fun grouped(other:JSONObject?):Boolean=other!=null&&other.optLong("uid")==m.optLong("uid")&&m.optDouble("created",0.0)>0&&other.optDouble("created",0.0)>0&&kotlin.math.abs(other.optDouble("created")-m.optDouble("created"))<=120
             val time=m.optDouble("created",0.0)
             val timeLabel=if(time>0&&time.isFinite()) java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).apply{timeZone=java.util.TimeZone.getTimeZone("Europe/Moscow")}.format(java.util.Date((time*1000).toLong()))+(if(!m.isNull("edited"))" · изм." else "")+(if(m.optBoolean("failed"))" · Не отправлено" else if(m.optBoolean("pending"))(if(m.str("client_key")==sendingKey)" · Отправка" else " · В очереди") else "") else ""
-            val joinedTop=grouped(previous)
+            val dayFormat=java.text.SimpleDateFormat("dd MMMM yyyy",java.util.Locale("ru")).apply{timeZone=java.util.TimeZone.getTimeZone("Europe/Moscow")}
+            val day=if(time>0&&time.isFinite())dayFormat.format(java.util.Date((time*1000).toLong())) else ""
+            val previousTime=previous?.optDouble("created",0.0)?:0.0
+            val previousDay=if(previousTime>0&&previousTime.isFinite())dayFormat.format(java.util.Date((previousTime*1000).toLong())) else ""
+            if(day.isNotEmpty()&&day!=previousDay)Box(Modifier.fillMaxWidth().padding(vertical=5.dp),contentAlignment=Alignment.Center){Surface(shape=RoundedCornerShape(14.dp),color=MaterialTheme.colorScheme.surfaceVariant.copy(alpha=.85f)){Text(day,Modifier.padding(horizontal=12.dp,vertical=4.dp),fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)}}
+            val joinedTop=grouped(previous)&&day==previousDay
             val joinedBottom=grouped(following)
             val shape=RoundedCornerShape(topStart=if(!own&&joinedTop)4.dp else 14.dp,topEnd=if(own&&joinedTop)4.dp else 14.dp,bottomStart=if(!own) (if(joinedBottom)4.dp else 3.dp) else 14.dp,bottomEnd=if(own) (if(joinedBottom)4.dp else 3.dp) else 14.dp)
             BoxWithConstraints(Modifier.fillMaxWidth()){
@@ -606,7 +615,12 @@ import org.json.JSONArray
                                 if(!active){Spacer(Modifier.width(4.dp));GoldAvatar(token,m.str("avatar_version"),m.optLong("uid"),id,32.dp)}
                                 if(active)TextButton(enabled=active,onClick={val speed=when(playbackSpeed){1f->1.5f;1.5f->2f;else->1f};try{voicePlayer.changeSpeed(speed);playbackSpeed=speed}catch(e:Exception){error="Не удалось изменить скорость"}},modifier=Modifier.width(44.dp),contentPadding=PaddingValues(0.dp)){Text(if(active)"${playbackSpeed}×" else "1×",fontSize=12.sp,maxLines=1,softWrap=false)}
                             }
-                        }else Text(m.str("body"),style=MaterialTheme.typography.bodyMedium,fontSize=textSize.sp,lineHeight=(textSize*1.32f).sp)
+                        }else {
+                            val bodyText=m.str("body")
+                            val matchColor=MaterialTheme.colorScheme.secondary.copy(alpha=.30f)
+                            val marked=buildAnnotatedString{var cursor=0;val needle=query.trim();if(needle.isNotEmpty()){while(cursor<bodyText.length){val hit=bodyText.indexOf(needle,cursor,ignoreCase=true);if(hit<0)break;append(bodyText.substring(cursor,hit));withStyle(SpanStyle(background=matchColor)){append(bodyText.substring(hit,hit+needle.length))};cursor=hit+needle.length}};append(bodyText.substring(cursor))}
+                            Text(marked,style=MaterialTheme.typography.bodyMedium,fontSize=textSize.sp,lineHeight=(textSize*1.24f).sp)
+                        }
                         m.optJSONObject("reactions")?.takeIf{it.length()>0}?.let{r->r.keys().asSequence().toList().chunked(3).forEach{group->Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){group.forEach{emoji->Surface(shape=RoundedCornerShape(8.dp),color=MaterialTheme.colorScheme.surface,contentColor=MaterialTheme.colorScheme.secondary){Text("$emoji ${r.optInt(emoji)}",Modifier.padding(horizontal=6.dp,vertical=3.dp),style=MaterialTheme.typography.labelSmall)}}}}}
                         if(!GoldVoiceApi.isVoice(m)||m.optBoolean("failed")||m.optBoolean("pending")){if(timeLabel.isNotEmpty())Text(timeLabel,Modifier.align(Alignment.End),style=MaterialTheme.typography.labelSmall,color=customInk?:MaterialTheme.colorScheme.onSurfaceVariant,fontSize=(textSize*.75f).coerceIn(10f,16f).sp)}
                         if(m.optBoolean("failed")){
@@ -699,7 +713,7 @@ import org.json.JSONArray
                     textStyle=MaterialTheme.typography.bodyMedium.copy(color=MaterialTheme.colorScheme.onSurface,fontSize=textSize.sp),
                     cursorBrush=SolidColor(GoldLight),maxLines=if(compactHeight)2 else 4,
                     decorationBox={inner->
-                        Box(Modifier.fillMaxWidth().heightIn(min=48.dp).background(MaterialTheme.colorScheme.surfaceVariant,RoundedCornerShape(24.dp)).border(1.dp,GoldLight.copy(alpha=.55f),RoundedCornerShape(24.dp)).padding(horizontal=14.dp,vertical=12.dp),contentAlignment=Alignment.CenterStart){
+                        Box(Modifier.fillMaxWidth().animateContentSize().heightIn(min=44.dp).background(MaterialTheme.colorScheme.surfaceVariant,RoundedCornerShape(24.dp)).border(1.dp,GoldLight.copy(alpha=.55f),RoundedCornerShape(24.dp)).padding(horizontal=14.dp,vertical=12.dp),contentAlignment=Alignment.CenterStart){
                             if(input.isEmpty())Text(scmTr("Сообщение…"),color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=textSize.sp)
                             inner()
                         }

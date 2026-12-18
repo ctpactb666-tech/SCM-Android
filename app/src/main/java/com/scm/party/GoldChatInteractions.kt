@@ -88,7 +88,7 @@ import org.json.JSONObject
 
 @Composable internal fun GoldMessageMenu(message:JSONObject,own:Boolean,staff:Boolean,pinned:Boolean,busy:Boolean,dismiss:()->Unit,react:(String)->Unit,choose:(String)->Unit,serverNow:Double=System.currentTimeMillis()/1000.0){
     val c=MaterialTheme.colorScheme
-    val shape=RoundedCornerShape(19.dp)
+    val shape=RoundedCornerShape(16.dp)
     val actions=buildList{
         add(Triple("reply","Ответить",R.drawable.ic_scm_reply))
         add(Triple("select","Выделить",R.drawable.ic_scm_check))
@@ -100,11 +100,11 @@ import org.json.JSONObject
     }
     Dialog(onDismissRequest=dismiss,properties=DialogProperties(usePlatformDefaultWidth=false)){
         Surface(Modifier.padding(horizontal=16.dp).widthIn(max=340.dp).fillMaxWidth().heightIn(max=(LocalConfiguration.current.screenHeightDp*.84f).dp)
-            .border(1.dp,metalEdge(),shape),shape=shape,color=c.surface,contentColor=c.onSurface){
+            ,shape=shape,color=c.surface,contentColor=c.onSurface){
             Column(Modifier.verticalScroll(rememberScrollState()).padding(10.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
                 Text(message.str("nickname").ifBlank{"Сообщение"},color=MaterialTheme.colorScheme.secondary,style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(horizontal=6.dp,vertical=2.dp))
-                Text(message.str("body"),style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(horizontal=6.dp,vertical=2.dp))
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){
+                Text(if(GoldVoiceApi.isVoice(message))"Голосовое сообщение" else message.str("body"),style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(horizontal=6.dp,vertical=2.dp))
+                Row(Modifier.fillMaxWidth().background(c.surfaceVariant,RoundedCornerShape(24.dp)),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){
                     listOf("👍","❤️","😂","🔥","👑","👎").forEach{emoji->
                         TextButton(onClick={react(emoji)},enabled=!busy,modifier=Modifier.weight(1f).heightIn(min=44.dp),contentPadding=PaddingValues(0.dp)){Text(emoji,fontSize=23.sp,maxLines=1)}
                     }
