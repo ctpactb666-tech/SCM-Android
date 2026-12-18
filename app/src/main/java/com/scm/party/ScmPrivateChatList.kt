@@ -53,7 +53,7 @@ import kotlinx.coroutines.launch
         OutlinedTextField(value=participantQuery,onValueChange={participantQuery=it.take(100)},modifier=Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("Никнейм или тег")})
         Text("Пока доступны только участники из ваших локальных переписок. Полный каталог будет подключён на серверном этапе.",style=MaterialTheme.typography.bodySmall)
         TextButton(onClick={directory=false;participantQuery=""}){Text("Вернуться к чатам")}
-        val matches=dialogs.filter{it.nickname.contains(participantQuery.trim(),ignoreCase=true)||it.tag.contains(participantQuery.trim(),ignoreCase=true)}.distinctBy{it.room}
+        val matches=dialogs.filter{it.room !in removed&&(it.nickname.contains(participantQuery.trim(),ignoreCase=true)||it.tag.contains(participantQuery.trim(),ignoreCase=true))}.distinctBy{it.room}
         LazyColumn(Modifier.weight(1f).fillMaxWidth()){
             if(matches.isEmpty())item{Text("Нет локальных совпадений")}
             items(matches,key={it.room.toString()}){d->ScmRoomTile(d.nickname.ifBlank{"Участник SCM"},d.tag,R.drawable.ic_scm_support,0,true){onOpen(d)}}
@@ -64,7 +64,7 @@ import kotlinx.coroutines.launch
         item{ScmSection(if(archive)"Архив" else "Чаты","")}
         if(!archive)item{ScmRoomTile("Общий чат SCM","Общение участников SCM Party",R.drawable.ic_scm_support,0,true,onCommon)}
         if(!archive)item{ScmRoomTile("Участники SCM","Поиск по никнейму и тегу",R.drawable.ic_scm_support,0,true){directory=true}}
-        item{TextButton(onClick={archive=!archive}){Text(if(archive)"Все чаты" else "Архив · "+dialogs.count{flag(it,"archive")})}}
+        item{TextButton(onClick={archive=!archive}){Text(if(archive)"Все чаты" else "Архив · "+dialogs.count{it.room !in removed&&flag(it,"archive")})}}
         if(deleteError)item{Text("Не удалось полностью удалить локальную переписку",color=MaterialTheme.colorScheme.error)}
         if(failed||previewError)item{Text("Не удалось прочитать часть локальных данных",color=MaterialTheme.colorScheme.error)}
         items(visible,key={it.room.toString()}){d->

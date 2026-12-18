@@ -256,7 +256,6 @@ private fun ScmHeaderButton(onClick:()->Unit, description:String, icon:Int, fram
             }
         }
     }
-    ScmHeaderButton(onTelegram,"Основной чат SCM в Telegram",R.drawable.ic_scm_telegram)
     ScmHeaderButton(onNotifications,if(unreadNotices)"Есть непрочитанные уведомления" else "Уведомления",R.drawable.ic_scm_notification,alert=unreadNotices)
 }
 

@@ -386,8 +386,7 @@ class GoldEmeraldUiTest {
         rule.onNodeWithContentDescription("Сервер отключён").assertExists()
         rule.onNodeWithContentDescription("Оверлей выключен").performScrollTo().performClick()
         rule.runOnIdle{assertEquals("overlay",target)}
-        rule.onNodeWithContentDescription("Основной чат SCM в Telegram").performScrollTo().performClick()
-        rule.runOnIdle{assertEquals("telegram",target)}
+        rule.onNodeWithContentDescription("Основной чат SCM в Telegram").assertDoesNotExist()
         rule.onNodeWithContentDescription("Уведомления").performScrollTo().performClick()
         rule.runOnIdle{assertEquals("notifications",target)}
         rule.onNodeWithText("Сборы").assertDoesNotExist()
@@ -412,7 +411,7 @@ class GoldEmeraldUiTest {
         }}}
         rule.onNodeWithContentDescription("Сервер подключён").assertExists()
         rule.onNodeWithContentDescription("Оверлей выключен").assertExists()
-        rule.onNodeWithContentDescription("Основной чат SCM в Telegram").assertExists()
+        rule.onNodeWithContentDescription("Основной чат SCM в Telegram").assertDoesNotExist()
         rule.onNodeWithContentDescription("Уведомления").assertExists()
         rule.onNodeWithTag("scm_floating_navigation").assertExists()
         rule.onNodeWithTag("scm_nav_COLLECTIONS").assertIsSelected()
