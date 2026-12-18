@@ -495,6 +495,18 @@ import org.json.JSONArray
     val compactHeight=configuration.screenHeightDp<480
     var highlightedReply by remember(id){mutableLongStateOf(0L)}
     var quoteJump by remember(id){mutableLongStateOf(0L)}
+    var viewedReplies by remember(id,uid){mutableStateOf(setOf<Long>())}
+    val ownMessageIds=messages.filter{it.optLong("uid")==uid&&uid>0}.map{it.optLong("id")}.toSet()
+    val replyTargets=if(id=="scm"&&query.isBlank()&&before==0L)messages.filter{
+        it.optLong("uid")!=uid&&!it.optBoolean("deleted")&&it.optLong("reply_to") in ownMessageIds&&it.optLong("id")>0
+    }.map{it.optLong("id")}.filterNot{it in viewedReplies} else emptyList()
+    LaunchedEffect(id,uid,foreground,replyTargets){
+        if(!foreground||replyTargets.isEmpty())return@LaunchedEffect
+        snapshotFlow{list.layoutInfo.visibleItemsInfo.mapNotNull{displayMessages.getOrNull(it.index)?.optLong("id")}.toSet()}.collect{visible->
+            viewedReplies=viewedReplies+replyTargets.filter{it in visible}
+        }
+    }
+
     LaunchedEffect(highlightedReply){if(highlightedReply>0L){delay(2400);highlightedReply=0L}}
     LaunchedEffect(quoteJump,displayMessages,before,query){
         if(quoteJump<=0L)return@LaunchedEffect
@@ -654,7 +666,7 @@ import org.json.JSONArray
                                         if(!m.optBoolean("pending")&&!m.optBoolean("failed"))Text(timeLabel,color=customInk?:MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp,maxLines=1)
                                     }
                                 }
-                                if(!active){Spacer(Modifier.width(4.dp));GoldAvatar(token,m.str("avatar_version"),m.optLong("uid"),id,32.dp)}
+                                if(!active){Spacer(Modifier.width(4.dp));Box(Modifier.clickable(enabled=!own&&m.optLong("uid")>0){publicProfile=m}){GoldAvatar(token,m.str("avatar_version"),m.optLong("uid"),id,32.dp)}}
                                 if(active)TextButton(enabled=active,onClick={val speed=when(playbackSpeed){1f->1.5f;1.5f->2f;else->1f};try{voicePlayer.changeSpeed(speed);playbackSpeed=speed}catch(e:Exception){error="Не удалось изменить скорость"}},modifier=Modifier.width(44.dp),contentPadding=PaddingValues(0.dp)){Text(if(active)"${playbackSpeed}×" else "1×",fontSize=12.sp,maxLines=1,softWrap=false)}
                             }
                         }else {
@@ -677,6 +689,16 @@ import org.json.JSONArray
             }
         }
     }
+    }
+    if(replyTargets.isNotEmpty()){
+        Surface(onClick={quoteJump=replyTargets.first()},modifier=Modifier.align(Alignment.BottomEnd).padding(end=10.dp,bottom=60.dp).size(48.dp),shape=androidx.compose.foundation.shape.CircleShape,color=MaterialTheme.colorScheme.surfaceVariant,contentColor=MaterialTheme.colorScheme.secondary,shadowElevation=4.dp){
+            Box(contentAlignment=Alignment.Center){
+                Column(horizontalAlignment=Alignment.CenterHorizontally){
+                    Text("♥",fontSize=19.sp,modifier=Modifier.semantics{contentDescription="Непросмотренные ответы"})
+                    Text(replyTargets.size.toString(),fontSize=11.sp)
+                }
+            }
+        }
     }
     if(query.isBlank()&&before==0L&&displayMessages.isNotEmpty()&&list.canScrollForward){
         Surface(onClick={scope.launch{list.scrollToItem(displayMessages.lastIndex)}},
