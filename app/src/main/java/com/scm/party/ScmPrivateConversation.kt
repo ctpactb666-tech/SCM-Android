@@ -31,6 +31,7 @@ import kotlinx.coroutines.withContext
     var textError by remember(uid,dialog.room){mutableStateOf(false)}
     var searchOpen by remember(uid,dialog.room){mutableStateOf(false)}
     var query by remember(uid,dialog.room){mutableStateOf("")}
+    var clearBoth by remember(uid,dialog.room){mutableStateOf(false)}
     var confirmClear by remember(uid,dialog.room){mutableStateOf(false)}
     var menu by remember(uid,dialog.room){mutableStateOf(false)}
     var clearing by remember(uid,dialog.room){mutableStateOf(false)}
@@ -70,11 +71,11 @@ import kotlinx.coroutines.withContext
         Text(dialog.nickname.ifBlank{"Личная переписка"},Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
         Box{TextButton(onClick={menu=true}){Text("⋮")};DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
             DropdownMenuItem(text={Text("Поиск сообщений")},onClick={menu=false;searchOpen=true})
-            DropdownMenuItem(text={Text("Очистить мою историю")},enabled=!loading&&!savingText&&!importing&&!clearing,onClick={menu=false;confirmClear=true})
+            DropdownMenuItem(text={Text("Очистить мою историю")},enabled=!loading&&!savingText&&!importing&&!clearing,onClick={menu=false;clearBoth=false;confirmClear=true})
         }}
     }
     if(searchOpen)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){OutlinedTextField(value=query,onValueChange={query=it.take(200)},modifier=Modifier.weight(1f),singleLine=true,placeholder={Text("Поиск сообщений")});TextButton(onClick={query="";searchOpen=false}){Text("Закрыть")}}
-    if(confirmClear)AlertDialog(onDismissRequest={confirmClear=false},title={Text("Очистить историю?")},text={Text("Сообщения и локальные записи этой переписки будут удалены только на этом устройстве. Подготовленные вложения сохранятся.")},confirmButton={TextButton(onClick={confirmClear=false;scope.launch{clearing=true;try{withContext(Dispatchers.IO){check(history.clearRoom(dialog.room))};load(false)}catch(e:CancellationException){throw e}catch(_:Exception){error=true}finally{clearing=false}}}){Text("Очистить")}},dismissButton={TextButton(onClick={confirmClear=false}){Text("Отмена")}})
+    if(confirmClear)AlertDialog(onDismissRequest={confirmClear=false},title={Text("Очистить историю?")},text={Column{Text("Сообщения и локальные записи этой переписки будут удалены только на этом устройстве. Подготовленные вложения сохранятся.");Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=clearBoth,onCheckedChange={clearBoth=it});Text("Также очистить у собеседника")};if(clearBoth)Text("Защищённая доставка команд ещё не подключена.",color=MaterialTheme.colorScheme.error)}},confirmButton={TextButton(enabled=!clearBoth,onClick={confirmClear=false;scope.launch{clearing=true;try{withContext(Dispatchers.IO){check(history.clearRoom(dialog.room))};load(false)}catch(e:CancellationException){throw e}catch(_:Exception){error=true}finally{clearing=false}}}){Text("Очистить")}},dismissButton={TextButton(onClick={confirmClear=false}){Text("Отмена")}})
     LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(8.dp),reverseLayout=true,verticalArrangement=Arrangement.spacedBy(4.dp)){
         items(messages,key={it.id.toString()}){message->
             Row(Modifier.fillMaxWidth(),horizontalArrangement=if(message.sender==uid)Arrangement.End else Arrangement.Start){

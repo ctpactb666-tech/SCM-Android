@@ -16,11 +16,18 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable internal fun ColumnScope.ScmPrivateChatList(context:Context,uid:Long,dialogs:List<ScmPrivateDialog>,failed:Boolean,onCommon:()->Unit,onOpen:(ScmPrivateDialog)->Unit){
     val prefs=remember(context,uid){context.getSharedPreferences("scm_private_chat_options_$uid",Context.MODE_PRIVATE)}
     var revision by remember(uid){mutableIntStateOf(0)}
+    val scope=rememberCoroutineScope()
+    var removed by remember(uid,dialogs){mutableStateOf<Set<java.util.UUID>>(emptySet())}
+    var deleting by remember(uid){mutableStateOf<ScmPrivateDialog?>(null)}
+    var both by remember(uid){mutableStateOf(false)}
+    var deleteBusy by remember(uid){mutableStateOf(false)}
+    var deleteError by remember(uid){mutableStateOf(false)}
     var archive by remember(uid){mutableStateOf(false)}
     var menu by remember(uid){mutableStateOf<ScmPrivateDialog?>(null)}
     var muteMenu by remember(uid){mutableStateOf<ScmPrivateDialog?>(null)}
@@ -37,12 +44,13 @@ import kotlinx.coroutines.withContext
     fun set(d:ScmPrivateDialog,key:String,value:Boolean){prefs.edit().putBoolean("${d.room}:$key",value).apply();revision++}
     fun muted(d:ScmPrivateDialog)=prefs.getLong("${d.room}:mute",0L)>System.currentTimeMillis()
     fun mute(d:ScmPrivateDialog,until:Long){prefs.edit().putLong("${d.room}:mute",until).apply();revision++}
-    val visible=remember(dialogs,archive,revision){dialogs.filter{flag(it,"archive")==archive}.sortedWith(compareByDescending<ScmPrivateDialog>{flag(it,"pin")}.thenByDescending{it.updatedMillis})}
+    val visible=remember(dialogs,archive,revision,removed){dialogs.filter{it.room !in removed&&flag(it,"archive")==archive}.sortedWith(compareByDescending<ScmPrivateDialog>{flag(it,"pin")}.thenByDescending{it.updatedMillis})}
     BackHandler(archive){archive=false}
     LazyColumn(Modifier.weight(1f).fillMaxWidth()){
         item{ScmSection(if(archive)"Архив" else "Чаты","")}
         if(!archive)item{ScmRoomTile("Общий чат SCM","Общение участников SCM Party",R.drawable.ic_scm_support,0,true,onCommon)}
         item{TextButton(onClick={archive=!archive}){Text(if(archive)"Все чаты" else "Архив · "+dialogs.count{flag(it,"archive")})}}
+        if(deleteError)item{Text("Не удалось полностью удалить локальную переписку",color=MaterialTheme.colorScheme.error)}
         if(failed||previewError)item{Text("Не удалось прочитать часть локальных данных",color=MaterialTheme.colorScheme.error)}
         items(visible,key={it.room.toString()}){d->
             val last=previews[d.room]
@@ -70,8 +78,17 @@ import kotlinx.coroutines.withContext
         TextButton(onClick={menu=null;if(muted(d))mute(d,0L)else muteMenu=d}){Text(if(muted(d))"Включить звук" else "Отключить звук")}
         TextButton(onClick={set(d,"unread",!flag(d,"unread"));menu=null}){Text(if(flag(d,"unread"))"Отметить прочитанным" else "Отметить непрочитанным")}
         TextButton(onClick={set(d,"archive",!flag(d,"archive"));menu=null}){Text(if(flag(d,"archive"))"Вернуть из архива" else "В архив")}
+        TextButton(onClick={menu=null;both=false;deleting=d},enabled=!deleteBusy){Text("Удалить чат",color=MaterialTheme.colorScheme.error)}
         Text("Настройки локальные. Доставка уведомлений SCM Direct ещё не подключена.",style=MaterialTheme.typography.bodySmall)
     }},confirmButton={TextButton(onClick={menu=null}){Text("Закрыть")}})}
+    deleting?.let{d->AlertDialog(onDismissRequest={if(!deleteBusy)deleting=null},title={Text("Удалить чат?")},text={Column{
+        Text("Удалить переписку и подготовленные вложения на этом устройстве?")
+        Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=both,onCheckedChange={both=it},enabled=!deleteBusy);Text("Также удалить у собеседника")}
+        if(both)Text("Удаление у обоих пока недоступно: защищённая доставка не подключена.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
+    }},confirmButton={TextButton(enabled=!both&&!deleteBusy,onClick={deleteBusy=true;deleteError=false;scope.launch{
+        try{withContext(Dispatchers.IO){ScmDirectDraft(context,uid,d.room).clear();check(ScmPrivateHistory(context,uid).clearRoom(d.room));ScmPrivateDirectory(context,uid).remove(d.room)};removed=removed+d.room;deleting=null}
+        catch(e:CancellationException){throw e}catch(_:Exception){deleteError=true}finally{deleteBusy=false}
+    }}){Text("Удалить",color=MaterialTheme.colorScheme.error)}},dismissButton={TextButton(enabled=!deleteBusy,onClick={deleting=null}){Text("Отмена")}})}
     muteMenu?.let{d->AlertDialog(onDismissRequest={muteMenu=null},title={Text("Отключить звук")},text={Column{
         listOf("На час" to 3600000L,"На 8 часов" to 28800000L,"На 2 дня" to 172800000L,"Бессрочно" to Long.MAX_VALUE).forEach{(label,duration)->TextButton(onClick={mute(d,if(duration==Long.MAX_VALUE)duration else System.currentTimeMillis()+duration);muteMenu=null}){Text(label)}}
     }},confirmButton={TextButton(onClick={muteMenu=null}){Text("Отмена")}})}
