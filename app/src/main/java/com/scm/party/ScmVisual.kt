@@ -142,6 +142,7 @@ private fun scmMoscowMinute():Int{
 // Scales to portrait, Fold and landscape; no video/network required.
 @Composable internal fun ScmAtmosphere(modifier: Modifier = Modifier, city: Boolean = false, animate:Boolean=true) {
     val style=LocalScmStyle.current
+    if(style==ScmStyle.LIQUID_GLASS){Box(modifier.background(Brush.linearGradient(listOf(Color(0xFF102D28),Color(0xFF315D56),Color(0xFF142A35)))));return}
     if(style!=ScmStyle.EMERALD){Box(modifier.background(style.background));return}
     val motion=LocalScmMotion.current&&animate
     val phase=remember{Animatable(0f)}
@@ -425,4 +426,11 @@ internal data class ScmTileSpec(val title:String,val subtitle:String,val icon:In
 internal fun Modifier.scmPanelLight():Modifier=drawWithCache{
     val glow=Brush.verticalGradient(listOf(Color(0x40FFE6A1),Color(0x0FFFE6A1),Color.Transparent),endY=12.dp.toPx())
     onDrawWithContent{drawContent();drawRect(glow,size=Size(size.width,minOf(size.height,12.dp.toPx())))}
+}
+
+/** Lightweight glass material. Actual backdrop refraction requires a separate renderer. */
+internal fun scmGlassSurface():Modifier=Modifier.drawWithCache{
+    val tint=Brush.linearGradient(listOf(Color(0x665D9C8D),Color(0x333C716A),Color(0xAA142F2C)))
+    val highlight=Brush.radialGradient(listOf(Color.White.copy(alpha=.20f),Color.Transparent),center=Offset(size.width*.22f,0f),radius=maxOf(size.width,size.height,1f)*.85f)
+    onDrawWithContent{drawRect(tint);drawRect(highlight);drawContent()}
 }

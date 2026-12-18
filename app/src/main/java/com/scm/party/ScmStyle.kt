@@ -15,7 +15,8 @@ internal enum class ScmStyle(val label:String,val background:Color,val panel:Col
     EMERALD("Gold Emerald",Color(0xFF04110B),Color(0xFF12372A),Color(0xFFFFEBA4),Color(0xFFF8F5EB),Color(0xFFCEDBD0),Color(0xFF215436)),
     WHITE("Белая",Color.White,Color(0xFFF1F3F4),Color(0xFF087F5B),Color(0xFF172321),Color(0xFF52625D),Color(0xFFDCF8C6)),
     VIOLET("Фиолетовая",Color(0xFF170E26),Color(0xFF302044),Color(0xFFD8B6FF),Color(0xFFF8F1FF),Color(0xFFD2C2E5),Color(0xFF523572)),
-    GRAPHITE("Графитовая",Color(0xFF15171B),Color(0xFF282D35),Color(0xFFB7CFED),Color(0xFFF5F6F8),Color(0xFFBEC5D0),Color(0xFF36485F));
+    GRAPHITE("Графитовая",Color(0xFF15171B),Color(0xFF282D35),Color(0xFFB7CFED),Color(0xFFF5F6F8),Color(0xFFBEC5D0),Color(0xFF36485F)),
+    LIQUID_GLASS("SCM Liquid Glass",Color(0xFF102D28),Color(0xFF315D56),Color(0xFFE9F9EF),Color(0xFFF3FFF9),Color(0xFFC5DDD4),Color(0xFF426E65));
     companion object{fun from(value:String?)=entries.firstOrNull{it.name==value}?:EMERALD}
 }
 internal val LocalScmStyle=compositionLocalOf{ScmStyle.EMERALD}

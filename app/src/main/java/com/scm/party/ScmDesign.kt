@@ -95,6 +95,10 @@ internal fun ScmCard(modifier: Modifier = Modifier, content: @Composable ColumnS
     val c = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.medium
     val light = LocalScmLight.current
+    if(LocalScmStyle.current==ScmStyle.LIQUID_GLASS){
+        Surface(modifier=modifier.clip(shape).then(scmGlassSurface()).border(1.dp,Color.White.copy(alpha=.35f),shape),shape=shape,color=Color.Transparent,contentColor=c.onSurface){Column(content=content)}
+        return
+    }
     Surface(modifier = if(light) modifier else modifier.border(1.dp,metalEdge(),shape), shape = shape,
         border = if(light) panelBorder() else null, color = Color.Transparent, contentColor = c.onSurface,shadowElevation=0.dp) {
         Column(Modifier.background(if(light) Brush.verticalGradient(listOf(c.surface.copy(alpha=.96f),c.surface.copy(alpha=.91f))) else Brush.verticalGradient(listOf(Color(0xE5163023),Color(0xDB081710)))).then(if(light)Modifier else Modifier.scmPanelLight()), content = content)
@@ -110,11 +114,12 @@ internal fun ScmButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabl
     val gradient = enabled && !light
     val interaction = remember { MutableInteractionSource() }
     val pressedModifier = modifier.then(scmPress(interaction)).heightIn(min = 48.dp)
-    val styled = if (gradient) pressedModifier.shadow(3.dp,shape).clip(shape)
+    val glass=LocalScmStyle.current==ScmStyle.LIQUID_GLASS
+    val styled = if(glass)pressedModifier.clip(shape).then(scmGlassSurface()).border(1.dp,Color.White.copy(alpha=.42f),shape) else if (gradient) pressedModifier.shadow(3.dp,shape).clip(shape)
         .background(goldFill()).border(1.dp,metalEdge(),shape).then(scmButtonGlint()) else pressedModifier
     Button(onClick = onClick, modifier = styled, enabled = enabled, shape = shape, interactionSource=interaction,
-        colors = ButtonDefaults.buttonColors(containerColor = if (gradient) Color.Transparent else c.secondary,
-            contentColor = if (light) c.onSecondary else Color(0xFF211600), disabledContainerColor=if(light)c.surfaceVariant else Color(0xFF3E422F),disabledContentColor=if(light)c.onSurfaceVariant.copy(alpha=.65f) else Color(0xFFD4CBA7)),
+        colors = ButtonDefaults.buttonColors(containerColor = if (gradient||glass) Color.Transparent else c.secondary,
+            contentColor = if(glass)c.onSurface else if (light) c.onSecondary else Color(0xFF211600), disabledContainerColor=if(light)c.surfaceVariant else Color(0xFF3E422F),disabledContentColor=if(light)c.onSurfaceVariant.copy(alpha=.65f) else Color(0xFFD4CBA7)),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp), content = content)
 }
 
