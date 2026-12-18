@@ -18,8 +18,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 
-@Composable internal fun GoldRoundDashboard(rows:List<JSONObject>,token:String?,role:String?,pending:Int?,open:(Int)->Unit,create:()->Unit,inbox:()->Unit,manage:()->Unit,events:()->Unit={}){
+@Composable internal fun GoldRoundDashboard(rows:List<JSONObject>,token:String?,role:String?,pending:Int?,open:(Int)->Unit,create:()->Unit,inbox:()->Unit,manage:()->Unit,events:()->Unit={},eventData:JSONObject?=null,openEvents:(()->Unit)?=null){
     val staff=isStaffRole(role)
+    val ctx=androidx.compose.ui.platform.LocalContext.current
+    val prefs=remember(ctx){ctx.getSharedPreferences("scm_collection_layout",android.content.Context.MODE_PRIVATE)}
+    var compact by remember(staff){mutableStateOf(staff&&prefs.getBoolean("compact",true))}
     val palette=MaterialTheme.colorScheme
     val emerald=LocalScmStyle.current==ScmStyle.EMERALD
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(10.dp)){
@@ -32,17 +35,19 @@ import org.json.JSONObject
                 }
             }
         }
+        if(staff)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("Компактный вид",Modifier.weight(1f));Switch(checked=compact,onCheckedChange={compact=it;prefs.edit().putBoolean("compact",it).apply()})}
         val rounds=rows.filter{it.optInt("slot") in 1..2}.sortedBy{it.optInt("slot")}
         if(rounds.isEmpty())ScmBanner("Данные сборов пока недоступны")
         BoxWithConstraints(Modifier.fillMaxWidth()){
             if(maxWidth>=740.dp&&LocalDensity.current.fontScale<=1.2f&&rounds.size==2){
                 Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                    rounds.forEach{row->Box(Modifier.weight(1f)){GoldRoundDashboardCard(row,token,staff){open(row.optInt("slot"))}}}
+                    rounds.forEach{row->Box(Modifier.weight(1f)){GoldRoundDashboardCard(row,token,compact){open(row.optInt("slot"))}}}
                 }
             }else Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
                 rounds.forEach{row->GoldRoundDashboardCard(row,token,staff){open(row.optInt("slot"))}}
             }
         }
+        if(openEvents!=null)GoldEventDashboardCard(eventData,token,compact,openEvents)
         if(staff)GoldRoundQuickActions(pending,create,inbox,manage,events)
     }
 }
@@ -78,6 +83,21 @@ internal fun diamondMinimumLabel(row:JSONObject):String{
     val count=if(counters.size==roles.size&&counters.all{it.has("occupied")&&it.has("limit")}) "${counters.sumOf{it.optInt("occupied")}} / ${counters.sumOf{it.optInt("limit")}}" else "—"
     val breakdown=counters.size==roles.size&&counters.all{it.has("confirmed")&&!it.isNull("confirmed")&&it.has("pending")&&!it.isNull("pending")}
     val mode=when(row.str("guest_mode")){"e","legacy"->"За ебалы";"random"->"Рандомайзер";"none"->"Без гостей";else->"Не указан"}
+    if(compact){
+        ScmCard(Modifier.fillMaxWidth().testTag("round_card_$slot")){
+            Row(Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                ScmRoundArtwork(slot,Modifier.size(64.dp),showLabel=false,token=token)
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                    Text("Сбор №$slot · ${if(slot==1) "Дневной" else "Вечерний"}",color=MaterialTheme.colorScheme.secondary,fontWeight=FontWeight.Bold)
+                    ScmRoundStatus(active,full)
+                    RoundMeta(R.drawable.ic_scm_calendar,row.str("time").ifBlank{"Не назначено"})
+                    if(active)Text("Занято мест: $count",style=MaterialTheme.typography.labelSmall)
+                    if(diamondsOnly)Text(diamondMinimumLabel(row),style=MaterialTheme.typography.labelSmall)
+                }
+                TextButton(onClick=open){ScmGlyph(R.drawable.ic_scm_arrow,Modifier.size(20.dp))}
+            }
+        };return
+    }
     ScmCard(Modifier.fillMaxWidth().testTag("round_card_$slot")){
         Box(Modifier.fillMaxWidth().padding(if(compact)9.dp else 11.dp)){
             Column(verticalArrangement=Arrangement.spacedBy(if(compact)6.dp else 9.dp)){
@@ -138,8 +158,8 @@ internal fun diamondMinimumLabel(row:JSONObject):String{
         HorizontalDivider(Modifier.weight(1f),color=palette.secondary.copy(alpha=.48f))
     }
     BoxWithConstraints(Modifier.fillMaxWidth()){
-        val columns=if(maxWidth>=680.dp&&LocalDensity.current.fontScale<=1.2f)3 else 1
-        val tiles=listOf(Triple("Создать сбор",R.drawable.ic_scm_plus,create),Triple("Мероприятия",R.drawable.ic_scm_gold_calendar,events),Triple("Заявки на сборы",R.drawable.ic_scm_receipt,inbox),Triple("Управление сборами",R.drawable.ic_scm_settings,manage))
+        val columns=if(maxWidth>=300.dp&&LocalDensity.current.fontScale<=1.2f)2 else 1
+        val tiles=listOf(Triple("Создать сбор",R.drawable.ic_scm_plus,create),Triple("Создать мероприятие",R.drawable.ic_scm_gold_calendar,events),Triple("Заявки на сборы",R.drawable.ic_scm_receipt,inbox),Triple("Управление сборами",R.drawable.ic_scm_settings,manage))
         Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
             tiles.chunked(columns).forEachIndexed{r,group->
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -158,6 +178,31 @@ internal fun diamondMinimumLabel(row:JSONObject):String{
                     repeat(columns-group.size){Spacer(Modifier.weight(1f))}
                 }
             }
+        }
+    }
+}
+
+@Composable private fun GoldEventDashboardCard(data:JSONObject?,token:String?,compact:Boolean,open:()->Unit){
+    val event=data?.optJSONObject("giveaway")
+    val state=if(data==null)"Нет данных" else if(event==null)"Закрыто" else "Открыто"
+    val date=event?.let{e->if(e.optInt("day")>0&&e.optInt("month")>0&&e.optInt("year")>0)"%02d.%02d.%04d %s".format(e.optInt("day"),e.optInt("month"),e.optInt("year"),e.str("time")).trim() else e.str("time")}.orEmpty()
+    ScmCard(Modifier.fillMaxWidth().testTag("round_events_card")){
+        Column(Modifier.fillMaxWidth().padding(10.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+            if(!compact)Box(Modifier.fillMaxWidth().aspectRatio(2.8f),contentAlignment=Alignment.Center){
+                if(token!=null&&event!=null&&event.optLong("id")>0)GoldArtworkLayer(token,0,Modifier.matchParentSize(),eventId=event.optLong("id"))
+                else ScmGoldMedallion(R.drawable.ic_scm_gold_calendar,diameter=64)
+            }
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                if(compact)ScmGoldMedallion(R.drawable.ic_scm_gold_calendar,diameter=48)
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                    Text("Мероприятия",color=MaterialTheme.colorScheme.secondary,fontWeight=FontWeight.Bold,style=if(compact)MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge)
+                    ScmPill(state,event!=null)
+                    if(event!=null)Text(announcementTitle(event),style=MaterialTheme.typography.bodySmall)
+                    Text(date.ifBlank{if(data==null)"Статус недоступен" else if(event==null)"Нет активных мероприятий" else "Дата уточняется"},style=MaterialTheme.typography.bodySmall)
+                }
+                if(compact)TextButton(onClick=open){ScmGlyph(R.drawable.ic_scm_arrow,Modifier.size(20.dp))}
+            }
+            if(!compact)ScmOutline(open,Modifier.fillMaxWidth()){Text("Информация")}
         }
     }
 }
