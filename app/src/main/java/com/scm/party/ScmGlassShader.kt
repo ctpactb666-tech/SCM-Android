@@ -4,28 +4,48 @@ import android.graphics.RuntimeShader
 import androidx.annotation.RequiresApi
 import androidx.compose.ui.graphics.ShaderBrush
 
-/** Procedural decorative lens, not a capture of content behind the composable. */
+/** Samples the shared decorative backdrop only; never captures messages or other views. */
 @RequiresApi(33)
 internal object ScmGlassShader {
+    private const val BACKDROP="""
+        uniform float2 viewport;
+        half4 main(float2 p) {
+            float2 uv=clamp(p/max(viewport,float2(1.0)),0.0,1.0);
+            float t=clamp((uv.x+uv.y)*0.5,0.0,1.0);
+            half3 a=half3(0.063,0.176,0.157);
+            half3 b=half3(0.192,0.365,0.337);
+            half3 c=half3(0.078,0.165,0.208);
+            half3 col=mix(mix(a,b,half(min(t*2.0,1.0))),c,half(max(t*2.0-1.0,0.0)));
+            return half4(col,1.0);
+        }
+    """
     private const val SOURCE="""
+        uniform shader backdrop;
         uniform float2 extent;
+        uniform float2 origin;
         half4 main(float2 p) {
             float2 uv=p/max(extent,float2(1.0));
             float2 q=uv*2.0-1.0;
             float2 edgeDistance=min(p,extent-p);
             float edge=min(edgeDistance.x,edgeDistance.y);
             float rim=exp(-max(edge,0.0)/max(2.0,min(extent.x,extent.y)*0.12));
-            float2 lens=uv+q*rim*0.085;
-            float band=0.5+0.5*sin(lens.x*5.0+lens.y*3.0);
-            float shine=exp(-pow((lens.x+lens.y*0.65-0.28)*3.2,2.0));
-            float alpha=clamp(0.06+0.12*band+0.16*shine+0.20*rim,0.0,0.48);
-            half3 color=mix(half3(0.26,0.55,0.49),half3(0.91,1.0,0.96),half(clamp(shine*0.7+rim*0.5,0.0,1.0)));
-            return half4(color*half(alpha),half(alpha));
+            float2 lens=origin+p+q*rim*min(min(extent.x,extent.y)*0.16,18.0);
+            half3 sample=backdrop.eval(lens).rgb*0.4;
+            sample+=(backdrop.eval(lens+float2(5.0,0.0)).rgb+backdrop.eval(lens-float2(5.0,0.0)).rgb+backdrop.eval(lens+float2(0.0,5.0)).rgb+backdrop.eval(lens-float2(0.0,5.0)).rgb)*0.15;
+            float d=(uv.x+uv.y*0.65-0.28)*3.2;
+            float shine=exp(-d*d);
+            half3 color=mix(sample,half3(0.91,1.0,0.96),half(clamp(shine*0.18+rim*0.30,0.0,1.0)));
+            return half4(color*0.72,0.72);
         }
     """
-    fun brush(width:Float,height:Float):ShaderBrush{
+    fun backdrop(width:Float,height:Float):RuntimeShader=RuntimeShader(BACKDROP).apply{
+        setFloatUniform("viewport",width,height)
+    }
+    fun brush(width:Float,height:Float,x:Float,y:Float,viewportWidth:Float,viewportHeight:Float):ShaderBrush{
         val shader=RuntimeShader(SOURCE)
+        shader.setInputShader("backdrop",backdrop(viewportWidth,viewportHeight))
         shader.setFloatUniform("extent",width,height)
+        shader.setFloatUniform("origin",x,y)
         return ShaderBrush(shader)
     }
 }

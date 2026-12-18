@@ -34,6 +34,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.composed
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.res.painterResource
@@ -434,15 +437,23 @@ internal fun Modifier.scmPanelLight():Modifier=drawWithCache{
 }
 
 /** Lightweight glass material. Actual backdrop refraction requires a separate renderer. */
-internal fun scmGlassSurface():Modifier=Modifier.drawWithCache{
+internal fun scmGlassSurface():Modifier=Modifier.composed{
+    var origin by remember{mutableStateOf(Offset.Zero)}
+    val config=androidx.compose.ui.platform.LocalConfiguration.current
+    val density=LocalDensity.current
+    val viewportWidth=with(density){config.screenWidthDp.dp.toPx()}.coerceAtLeast(1f)
+    val viewportHeight=with(density){config.screenHeightDp.dp.toPx()}.coerceAtLeast(1f)
+    Modifier.onGloballyPositioned{origin=it.positionInRoot()}.drawWithCache{
     val tint=Brush.linearGradient(listOf(Color(0x665D9C8D),Color(0x333C716A),Color(0xAA142F2C)))
     val highlight=Brush.radialGradient(listOf(Color.White.copy(alpha=.20f),Color.Transparent),center=Offset(size.width*.22f,0f),radius=maxOf(size.width,size.height,1f)*.85f)
     val optical=if(android.os.Build.VERSION.SDK_INT>=33&&size.width>0&&size.height>0)runCatching{
-        ScmGlassShader.brush(size.width,size.height)
+        ScmGlassShader.brush(size.width,size.height,origin.x,origin.y,viewportWidth,viewportHeight)
     }.getOrNull() else null
     onDrawWithContent{
         drawRect(tint)
         if(optical!=null)drawRect(optical)else drawRect(highlight)
         drawContent()
     }
+}
+
 }
