@@ -8,6 +8,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -39,7 +43,9 @@ import kotlinx.coroutines.withContext
     LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(8.dp),reverseLayout=true,verticalArrangement=Arrangement.spacedBy(4.dp)){
         items(messages,key={it.id.toString()}){message->
             Row(Modifier.fillMaxWidth(),horizontalArrangement=if(message.sender==uid)Arrangement.End else Arrangement.Start){
-                Surface(shape=MaterialTheme.shapes.medium,color=if(message.sender==uid)MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant){
+                val glass=(LocalScmChatStyle.current?:LocalScmStyle.current)==ScmStyle.LIQUID_GLASS
+                val shape=MaterialTheme.shapes.medium
+                Surface(modifier=if(glass)Modifier.clip(shape).then(scmGlassSurface()).background(if(message.sender==uid)Color(0x334CA98A)else Color(0x223C657A)).border(.75.dp,Color.White.copy(alpha=.28f),shape)else Modifier,shape=shape,color=if(glass)Color.Transparent else if(message.sender==uid)MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant){
                     Text(message.text?:"Голосовое сообщение",Modifier.widthIn(max=300.dp).padding(10.dp))
                 }
             }

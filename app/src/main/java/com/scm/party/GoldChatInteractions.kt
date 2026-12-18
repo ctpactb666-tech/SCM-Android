@@ -20,6 +20,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -99,8 +100,8 @@ import org.json.JSONObject
         if(staff&&!own){add(Triple("mute","Мут на 30 минут",R.drawable.ic_scm_mute));add(Triple("unmute","Снять мут",R.drawable.ic_scm_staff))}
     }
     Dialog(onDismissRequest=dismiss,properties=DialogProperties(usePlatformDefaultWidth=false)){
-        Surface(Modifier.padding(horizontal=16.dp).widthIn(max=340.dp).fillMaxWidth().heightIn(max=(LocalConfiguration.current.screenHeightDp*.84f).dp)
-            ,shape=shape,color=c.surface,contentColor=c.onSurface){
+        Surface(Modifier.padding(horizontal=16.dp).widthIn(max=340.dp).fillMaxWidth().heightIn(max=(LocalConfiguration.current.screenHeightDp*.84f).dp).then(if(LocalScmStyle.current==ScmStyle.LIQUID_GLASS)Modifier.clip(shape).then(scmGlassSurface()).border(1.dp,Color.White.copy(alpha=.35f),shape)else Modifier)
+            ,shape=shape,color=if(LocalScmStyle.current==ScmStyle.LIQUID_GLASS)Color.Transparent else c.surface,contentColor=c.onSurface){
             Column(Modifier.verticalScroll(rememberScrollState()).padding(10.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
                 Text(message.str("nickname").ifBlank{"Сообщение"},color=MaterialTheme.colorScheme.secondary,style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(horizontal=6.dp,vertical=2.dp))
                 Text(if(GoldVoiceApi.isVoice(message))"Голосовое сообщение" else message.str("body"),style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(horizontal=6.dp,vertical=2.dp))
