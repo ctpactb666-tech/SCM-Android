@@ -28,6 +28,8 @@ import kotlinx.coroutines.launch
     var both by remember(uid){mutableStateOf(false)}
     var deleteBusy by remember(uid){mutableStateOf(false)}
     var deleteError by remember(uid){mutableStateOf(false)}
+    var directory by remember(uid){mutableStateOf(false)}
+    var participantQuery by remember(uid){mutableStateOf("")}
     var archive by remember(uid){mutableStateOf(false)}
     var menu by remember(uid){mutableStateOf<ScmPrivateDialog?>(null)}
     var muteMenu by remember(uid){mutableStateOf<ScmPrivateDialog?>(null)}
@@ -45,10 +47,23 @@ import kotlinx.coroutines.launch
     fun muted(d:ScmPrivateDialog)=prefs.getLong("${d.room}:mute",0L)>System.currentTimeMillis()
     fun mute(d:ScmPrivateDialog,until:Long){prefs.edit().putLong("${d.room}:mute",until).apply();revision++}
     val visible=remember(dialogs,archive,revision,removed){dialogs.filter{it.room !in removed&&flag(it,"archive")==archive}.sortedWith(compareByDescending<ScmPrivateDialog>{flag(it,"pin")}.thenByDescending{it.updatedMillis})}
-    BackHandler(archive){archive=false}
+    BackHandler(archive||directory){archive=false;directory=false;participantQuery=""}
+    if(directory){
+        ScmSection("Участники SCM","Поиск по никнейму и игровому тегу")
+        OutlinedTextField(value=participantQuery,onValueChange={participantQuery=it.take(100)},modifier=Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("Никнейм или тег")})
+        Text("Пока доступны только участники из ваших локальных переписок. Полный каталог будет подключён на серверном этапе.",style=MaterialTheme.typography.bodySmall)
+        TextButton(onClick={directory=false;participantQuery=""}){Text("Вернуться к чатам")}
+        val matches=dialogs.filter{it.nickname.contains(participantQuery.trim(),ignoreCase=true)||it.tag.contains(participantQuery.trim(),ignoreCase=true)}.distinctBy{it.room}
+        LazyColumn(Modifier.weight(1f).fillMaxWidth()){
+            if(matches.isEmpty())item{Text("Нет локальных совпадений")}
+            items(matches,key={it.room.toString()}){d->ScmRoomTile(d.nickname.ifBlank{"Участник SCM"},d.tag,R.drawable.ic_scm_support,0,true){onOpen(d)}}
+        }
+        return
+    }
     LazyColumn(Modifier.weight(1f).fillMaxWidth()){
         item{ScmSection(if(archive)"Архив" else "Чаты","")}
         if(!archive)item{ScmRoomTile("Общий чат SCM","Общение участников SCM Party",R.drawable.ic_scm_support,0,true,onCommon)}
+        if(!archive)item{ScmRoomTile("Участники SCM","Поиск по никнейму и тегу",R.drawable.ic_scm_support,0,true){directory=true}}
         item{TextButton(onClick={archive=!archive}){Text(if(archive)"Все чаты" else "Архив · "+dialogs.count{flag(it,"archive")})}}
         if(deleteError)item{Text("Не удалось полностью удалить локальную переписку",color=MaterialTheme.colorScheme.error)}
         if(failed||previewError)item{Text("Не удалось прочитать часть локальных данных",color=MaterialTheme.colorScheme.error)}
