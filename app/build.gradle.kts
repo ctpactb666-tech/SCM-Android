@@ -15,8 +15,8 @@ android {
         minSdk = 26
         targetSdk = 35
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 272
-        versionName = "0.272.0-alpha"
+        versionCode = 273
+        versionName = "0.273.0-alpha"
         val expectedSigner = System.getenv("SCM_APK_SIGNER_SHA256").orEmpty().replace(":", "").lowercase()
         require(expectedSigner.isEmpty() || expectedSigner.matches(Regex("[0-9a-f]{64}")))
         buildConfigField("String", "SCM_RELEASE_SIGNER_SHA256", "\"$expectedSigner\"")

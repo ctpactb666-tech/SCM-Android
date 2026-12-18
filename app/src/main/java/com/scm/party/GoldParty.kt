@@ -681,8 +681,17 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
     val background=remember(tick){pm?.isIgnoringBatteryOptimizations(ctx.packageName)==true}
     val notificationSettings={ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,ctx.packageName));Unit}
     GoldAccessRow(R.drawable.ic_scm_notification,"Уведомления","Сообщения, сборы и обновления",granted){if(Build.VERSION.SDK_INT>=33&&!granted)launcher.launch(Manifest.permission.POST_NOTIFICATIONS)else notificationSettings()}
-    GoldAccessRow(R.drawable.ic_scm_folder,"Файлы и фото","Системный выбор чеков и аватарок",true)
-    GoldAccessRow(R.drawable.ic_scm_camera,"Камера","Системная камера при съёмке чека",true)
+    val mic=remember(tick){ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED}
+    val camera=remember(tick){ctx.checkSelfPermission(Manifest.permission.CAMERA)==android.content.pm.PackageManager.PERMISSION_GRANTED}
+    val appSettings={runCatching{ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+ctx.packageName)))};Unit}
+    GoldAccessRow(R.drawable.ic_scm_sound,"Микрофон","Голосовые сообщения и рация",mic){if(mic)appSettings()else launcher.launch(Manifest.permission.RECORD_AUDIO)}
+    GoldAccessRow(R.drawable.ic_scm_camera,"Камера","Съёмка фото и видео",camera){if(camera)appSettings()else launcher.launch(Manifest.permission.CAMERA)}
+    GoldAccessRow(R.drawable.ic_scm_folder,"Фото и видео","Доступ к выбранным медиа через системный выбор",true)
+    GoldAccessRow(R.drawable.ic_scm_folder,"Документы и файлы","Доступ только к выбранным файлам",true)
+    val overlay=remember(tick){Settings.canDrawOverlays(ctx)}
+    GoldAccessRow(R.drawable.ic_scm_settings,"Поверх других приложений","SCM Overlay",overlay){runCatching{ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+ctx.packageName)))};Unit}
+    Text("Микрофон, камера и оверлей необязательны. Если разрешение отклонено, его можно включить в системных настройках.",style=MaterialTheme.typography.bodySmall)
+    TextButton(onClick=appSettings){Text("Системные разрешения приложения")}
     GoldAccessRow(R.drawable.ic_scm_battery,"Работа в фоне",if(background)"Ограничение батареи снято" else "Нажмите и разрешите работу в фоне",if(background)true else null){
         val request=Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,Uri.parse("package:"+ctx.packageName))
         if(!background){
@@ -701,7 +710,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
     if(delivery&&!GoldPush.pushAvailable(ctx))Text(scmTr("В резервном режиме Android показывает тихое служебное уведомление. При доступном Push оно исчезнет."),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     val sound=remember(tick,granted){val channel=ctx.getSystemService(android.app.NotificationManager::class.java).getNotificationChannel(GoldPush.CHANNEL);granted&&channel!=null&&channel.importance!=android.app.NotificationManager.IMPORTANCE_NONE&&channel.sound!=null}
     GoldAccessRow(R.drawable.ic_scm_sound,"Звуковые оповещения","Звук канала уведомлений",sound){runCatching{ctx.startActivity(GoldPush.channelSettings(ctx))};Unit}
-    SideEffect{onProgress?.invoke(2+(if(granted)1 else 0)+(if(background)1 else 0)+(if(sound)1 else 0))}
+    SideEffect{onProgress?.invoke(2+(if(granted)1 else 0)+(if(background)1 else 0)+(if(sound)1 else 0)+(if(mic)1 else 0)+(if(camera)1 else 0)+(if(overlay)1 else 0))}
     return granted
 }
 @Composable private fun GoldFirstSecuritySetup(token:String,uid:Long,vault:TokenVault,biometricAvailable:Boolean,onComplete:(Boolean,Boolean)->Unit,onLogout:()->Unit){
@@ -760,8 +769,8 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
     var readiness by remember{mutableIntStateOf(2)}
     GoldEntryFrame(footer={
         ScmButton(done,Modifier.fillMaxWidth(),allowed){Text(scmTr("Продолжить"),fontWeight=FontWeight.Bold);Spacer(Modifier.width(8.dp));Icon(painterResource(R.drawable.ic_scm_arrow),null,Modifier.size(18.dp))}
-        Text(scmTr("Разрешения: ")+"$readiness из 5",Modifier.fillMaxWidth(),textAlign=TextAlign.Center,color=if(allowed)Color(0xFF81E7A8)else GoldLight,style=MaterialTheme.typography.labelMedium)
-        val progress by androidx.compose.animation.core.animateFloatAsState(readiness/5f, androidx.compose.animation.core.tween(if(LocalScmMotion.current)280 else 0), label="setupProgress")
+        Text(scmTr("Разрешения: ")+"$readiness из 8",Modifier.fillMaxWidth(),textAlign=TextAlign.Center,color=if(allowed)Color(0xFF81E7A8)else GoldLight,style=MaterialTheme.typography.labelMedium)
+        val progress by androidx.compose.animation.core.animateFloatAsState(readiness/8f, androidx.compose.animation.core.tween(if(LocalScmMotion.current)280 else 0), label="setupProgress")
         LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)),color=Color(0xFF58DB83),trackColor=Color(0xFF233D2B))
     }){
         ScmBrandHeader("Первоначальная настройка")
