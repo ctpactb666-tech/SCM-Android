@@ -38,13 +38,36 @@ internal data class ScmPrivateMessage(
 internal class ScmPrivateHistory(context:Context,uid:Long){
     private val vault=ScmPrivateVault(context,uid)
     private fun slot(kind:String,id:UUID)=UUID.nameUUIDFromBytes("scm-private-v1:$kind:$id".toByteArray(Charsets.UTF_8))
-    fun save(message:ScmPrivateMessage){vault.put(message.room,slot("message",message.id),message.encode())}
+    private data class Entry(val id:UUID,val time:Long)
+    private fun indexSlot()=UUID.fromString("00000000-0000-0000-0000-000000000003")
+    private fun index(room:UUID):List<Entry>{
+        val bytes=vault.get(room,indexSlot())?:return emptyList()
+        val rows=org.json.JSONArray(bytes.toString(Charsets.UTF_8))
+        return List(rows.length()){i->val row=rows.getJSONObject(i);Entry(UUID.fromString(row.getString("id")),row.getLong("time"))}
+    }
+    private fun writeIndex(room:UUID,entries:List<Entry>){
+        val rows=org.json.JSONArray()
+        entries.forEach{rows.put(JSONObject().put("id",it.id.toString()).put("time",it.time))}
+        vault.put(room,indexSlot(),rows.toString().toByteArray(Charsets.UTF_8))
+    }
+    fun save(message:ScmPrivateMessage)=synchronized(historyLock){
+        val entries=index(message.room).filterNot{it.id==message.id}+Entry(message.id,message.createdMillis)
+        vault.put(message.room,slot("message",message.id),message.encode())
+        writeIndex(message.room,entries)
+    }
+    fun page(room:UUID,before:UUID?=null,limit:Int=50):List<ScmPrivateMessage> = synchronized(historyLock){
+        require(limit in 1..100)
+        val sorted=index(room).sortedWith(compareByDescending<Entry>{it.time}.thenByDescending{it.id.toString()})
+        val offset=if(before==null)0 else sorted.indexOfFirst{it.id==before}.also{require(it>=0)}+1
+        sorted.drop(offset).take(limit).map{entry->checkNotNull(load(room,entry.id)){"Private history record missing"}}
+    }
     fun load(room:UUID,id:UUID):ScmPrivateMessage?=vault.get(room,slot("message",id))?.let{
         ScmPrivateMessage.decode(it).also{message->require(message.room==room&&message.id==id)}
     }
     fun saveVoice(room:UUID,id:UUID,audio:ByteArray){require(audio.size in 1..GoldVoiceApi.MAX_BYTES);vault.put(room,slot("voice",id),audio)}
     fun loadVoice(room:UUID,id:UUID):ByteArray?=vault.get(room,slot("voice",id))
-    fun removeMessage(room:UUID,id:UUID){vault.remove(room,slot("message",id))}
+    fun removeMessage(room:UUID,id:UUID)=synchronized(historyLock){writeIndex(room,index(room).filterNot{it.id==id});vault.remove(room,slot("message",id))}
     fun removeVoice(room:UUID,id:UUID){vault.remove(room,slot("voice",id))}
-    fun clearRoom(room:UUID):Boolean=vault.clearRoom(room)
+    fun clearRoom(room:UUID):Boolean=synchronized(historyLock){vault.clearRoom(room)}
+    companion object{private val historyLock=Any()}
 }
