@@ -7,6 +7,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
@@ -34,6 +39,8 @@ import kotlinx.coroutines.CancellationException
     val player=remember(context){GoldVoicePlayer(context)}
     val scope=rememberCoroutineScope()
     var recording by remember{mutableStateOf(false)}
+    var locked by remember{mutableStateOf(false)}
+    var recordPaused by remember{mutableStateOf(false)}
     var draft by remember{mutableStateOf<GoldVoiceRecorder.Recording?>(null)}
     var playing by remember{mutableStateOf(false)}
     var paused by remember{mutableStateOf(false)}
@@ -47,19 +54,24 @@ import kotlinx.coroutines.CancellationException
     var wave by remember{mutableStateOf(List(24){0f})}
     fun finish(){
         if(!recording)return
-        recording=false
+        recording=false;locked=false;recordPaused=false
         try{draft=recorder.finish();position=0}catch(_:Exception){error="Не удалось сохранить запись"}
     }
     fun start(){
         if(!enabled||recording||draft!=null)return
-        try{error="";wave=List(24){0f};elapsed=0;recorder.start{finish()};recording=true}catch(_:Exception){error="Микрофон недоступен"}
+        try{error="";wave=List(24){0f};elapsed=0;locked=false;recordPaused=false;recorder.start{finish()};recording=true}catch(_:Exception){error="Микрофон недоступен"}
     }
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->if(granted)start()else error="Разрешите доступ к микрофону"}
     DisposableEffect(recorder,player){onDispose{recorder.close();player.close()}}
     LaunchedEffect(recording){
-        while(recording){elapsed=recorder.elapsedMs();wave=(wave+(recorder.amplitude()/32767f).coerceIn(0f,1f)).takeLast(24);delay(100)}
+        while(recording){elapsed=recorder.elapsedMs();if(!recordPaused)wave=(wave+(recorder.amplitude()/32767f).coerceIn(0f,1f)).takeLast(24);delay(100)}
     }
     LaunchedEffect(playing,paused){while(playing&&!paused){position=player.positionMs();delay(100)}}
+    val begin by rememberUpdatedState(newValue={
+        if(ContextCompat.checkSelfPermission(context,Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)start()else permission.launch(Manifest.permission.RECORD_AUDIO)
+    })
+    val cancel by rememberUpdatedState(newValue={recorder.close();recording=false;locked=false;recordPaused=false})
+    val complete by rememberUpdatedState(newValue={finish()})
     if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
     when{
         recording->Column{
@@ -72,8 +84,9 @@ import kotlinx.coroutines.CancellationException
                 }
             }
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-                TextButton(onClick={recorder.close();recording=false}){Text("Отмена")}
-                TextButton(onClick={finish()}){Text("Завершить")}
+                TextButton(onClick={cancel()}){Text("Отмена")}
+                if(locked)IconButton(onClick={try{if(recordPaused)recorder.resume()else recorder.pause();recordPaused=!recordPaused}catch(_:Exception){error="Не удалось изменить запись"}}){Icon(painterResource(if(recordPaused)R.drawable.ic_scm_voice_play else R.drawable.ic_scm_voice_pause),if(recordPaused)"Продолжить запись" else "Пауза записи",tint=GoldLight)}
+                TextButton(onClick={complete()}){Text("Завершить")}
             }
         }
         draft!=null->{
@@ -111,6 +124,35 @@ import kotlinx.coroutines.CancellationException
                 }
             }
         }
-        else->Row(verticalAlignment=Alignment.CenterVertically){IconButton(enabled=enabled,onClick={if(ContextCompat.checkSelfPermission(context,Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)start()else permission.launch(Manifest.permission.RECORD_AUDIO)}){Icon(painterResource(R.drawable.ic_scm_voice_play),"Записать голосовое",tint=GoldLight)};Text("Записать голосовое",style=MaterialTheme.typography.bodySmall)}
+        else->Text("Удерживайте микрофон для записи",style=MaterialTheme.typography.bodySmall)
+    }
+    // Keep the gesture surface composed while recording, so state changes do not cancel the pointer.
+    if(draft==null){
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,verticalAlignment=Alignment.CenterVertically){
+            if(recording&&!locked)Text("← Отмена   ↑ Фиксация",Modifier.weight(1f),style=MaterialTheme.typography.labelSmall)
+            Box(Modifier.size(48.dp).background(Color(0xFF176044),RoundedCornerShape(24.dp))
+                .semantics{contentDescription="Микрофон";onClick{if(enabled){begin();locked=true;true}else false}}
+                .pointerInput(enabled){
+                    if(enabled)awaitEachGesture{
+                        val down=awaitFirstDown(requireUnconsumed=false)
+                        begin()
+                        var fixed=false
+                        var cancelled=false
+                        try{
+                            while(true){
+                                val event=awaitPointerEvent()
+                                val change=event.changes.firstOrNull{it.id==down.id}?:break
+                                val offset=change.position-down.position
+                                if(!fixed&&offset.x < -80.dp.toPx()){cancel();cancelled=true;break}
+                                if(!fixed&&offset.y < -80.dp.toPx()){fixed=true;locked=true}
+                                if(!change.pressed){if(!fixed&&!cancelled)complete();break}
+                                change.consume()
+                            }
+                        }finally{if(!fixed&&!cancelled&&recording)cancel()}
+                    }
+                },contentAlignment=Alignment.Center){
+                Icon(painterResource(R.drawable.ic_scm_voice_mic),"Запись",Modifier.size(26.dp),tint=GoldLight)
+            }
+        }
     }
 }
