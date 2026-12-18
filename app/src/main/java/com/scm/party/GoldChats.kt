@@ -70,13 +70,31 @@ import org.json.JSONArray
         if(actorId<=0){LinearProgressIndicator(Modifier.fillMaxWidth());return}
         val common=remember(token){json("id" to "scm","kind" to "public","title" to "SCM CHAT")}
         var commonOpen by rememberSaveable(token,actorId){mutableStateOf(noticeMessage>0||openModeration||noticeRoom=="scm")}
-        BackHandler(commonOpen){commonOpen=false}
-        if(commonOpen){
+        val privateContext=LocalContext.current
+        var privateDialogs by remember(token,actorId){mutableStateOf<List<ScmPrivateDialog>>(emptyList())}
+        var privateError by remember(token,actorId){mutableStateOf(false)}
+        var privateOpen by remember(token,actorId){mutableStateOf<ScmPrivateDialog?>(null)}
+        LaunchedEffect(token,actorId,foreground,commonOpen,privateOpen){
+            if(!foreground||commonOpen||privateOpen!=null)return@LaunchedEffect
+            try{
+                privateDialogs=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){ScmPrivateDirectory(privateContext,actorId).list()}
+                privateError=false
+            }catch(e:CancellationException){throw e}catch(_:Exception){privateError=true}
+        }
+        BackHandler(commonOpen||privateOpen!=null){commonOpen=false;privateOpen=null}
+        if(privateOpen!=null){
+            ScmPrivateConversation(privateContext,actorId,privateOpen!!){privateOpen=null}
+        }else if(commonOpen){
             key(token,actorId){GoldRoom(token,common,actorId,role,foreground,{commonOpen=false},{},focusMessage=noticeMessage,onApplications=onApplications,pendingApplications=pendingApplications,openModeration=openModeration)}
         }else{
             LazyColumn(Modifier.weight(1f).fillMaxWidth()){
                 item{ScmSection("Чаты","")}
                 item{ScmRoomTile("Общий чат SCM","Общение участников SCM Party",R.drawable.ic_scm_support,0,true){commonOpen=true}}
+                if(privateError)item{Text("Не удалось открыть локальный список личных переписок",color=MaterialTheme.colorScheme.error)}
+                items(privateDialogs.size){index->
+                    val dialog=privateDialogs[index]
+                    ScmRoomTile("Участник SCM","Личная переписка",R.drawable.ic_scm_support,0,true){privateOpen=dialog}
+                }
             }
         }
         return
