@@ -68,6 +68,9 @@ internal class ScmPrivateVault(context:Context,private val uid:Long){
         cipher.doFinal(bytes,12,bytes.size-12)
     }
     fun remove(room:UUID,record:UUID)=synchronized(lock){AtomicFile(file(room,record)).delete()}
+    fun records(room:UUID):List<UUID> = synchronized(lock){
+        File(root,room.toString()).listFiles()?.mapNotNull{f->if(f.name.endsWith(".bin"))runCatching{UUID.fromString(f.name.removeSuffix(".bin"))}.getOrNull()else null}?:emptyList()
+    }
     fun clearRoom(room:UUID):Boolean=synchronized(lock){File(root,room.toString()).deleteRecursively()}
     companion object{
         private val lock=Any()

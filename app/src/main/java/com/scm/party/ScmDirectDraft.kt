@@ -6,45 +6,61 @@ import android.provider.OpenableColumns
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
+import java.security.MessageDigest
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
-/** Encrypted local staging only. No network delivery or plaintext copies. */
+/** Local staging; each attachment has an independent encrypted manifest and deterministic chunk IDs. */
 internal class ScmDirectDraft(private val context:Context,uid:Long,private val room:UUID){
     private val vault=ScmPrivateVault(context,uid)
-    private val index=UUID.nameUUIDFromBytes("scm-direct-draft-index-v1".toByteArray())
-    private fun read()=vault.get(room,index)?.let{JSONArray(it.toString(Charsets.UTF_8))}?:JSONArray()
-    private fun write(a:JSONArray)=vault.put(room,index,a.toString().toByteArray(Charsets.UTF_8))
-    fun names():List<String> = synchronized(lock){val a=read();(0 until a.length()).map{a.getJSONObject(it).getString("name")}}
-    fun add(uri:Uri)=synchronized(lock){
-        val a=read()
-        require(a.length()<50)
-        val used=(0 until a.length()).sumOf{a.getJSONObject(it).getLong("size")}
+    private val draftRoom=UUID.nameUUIDFromBytes("scm-direct-v2:$room".toByteArray())
+    private val legacyIndex=UUID.nameUUIDFromBytes("scm-direct-draft-index-v1".toByteArray())
+    private fun chunk(id:UUID,n:Long)=UUID.nameUUIDFromBytes("scm-direct-chunk:$id:$n".toByteArray())
+    private fun legacy()=vault.get(room,legacyIndex)?.let{JSONArray(it.toString(Charsets.UTF_8))}?:JSONArray()
+    private fun manifests()=vault.records(draftRoom).mapNotNull{id->
+        if(id.version()!=4)null else vault.get(draftRoom,id)?.let{ id to JSONObject(it.toString(Charsets.UTF_8)) }
+    }
+    fun names():List<String>{
+        val a=legacy()
+        return (0 until a.length()).map{a.getJSONObject(it).getString("name")}+manifests().filter{it.second.optBoolean("complete")}.map{it.second.getString("name")}
+    }
+    suspend fun add(uri:Uri){
+        val id=UUID.randomUUID()
         val name=context.contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use{if(it.moveToFirst())it.getString(0)else null}?.take(180)?:"Вложение"
-        val chunks=JSONArray()
-        val ids=mutableListOf<UUID>()
+        val meta=JSONObject().put("name",name).put("mime",context.contentResolver.getType(uri)?:"application/octet-stream").put("complete",false).put("chunks",0L)
+        fun save(){vault.put(draftRoom,id,meta.toString().toByteArray(Charsets.UTF_8))}
+        var count=0L
         var size=0L
+        val digest=MessageDigest.getInstance("SHA-256")
+        save()
         try{
             (context.contentResolver.openInputStream(uri)?:error("File unavailable")).use{input->
                 val buffer=ByteArray(256*1024)
                 while(true){
+                    currentCoroutineContext().ensureActive()
                     val n=input.read(buffer);if(n<0)break;if(n==0)continue
-                    size+=n
-                    require(size<=20L*1024*1024&&used+size<=100L*1024*1024)
-                    val id=UUID.randomUUID()
-                    vault.put(room,id,buffer.copyOf(n));ids.add(id);chunks.put(id.toString())
+                    check(context.noBackupFilesDir.usableSpace>n.toLong()+65536L){"Insufficient storage"}
+                    meta.put("chunks",count+1);save()
+                    vault.put(draftRoom,chunk(id,count),buffer.copyOf(n))
+                    digest.update(buffer,0,n)
+                    count++;size+=n
                 }
             }
-            require(size>0)
-            a.put(JSONObject().put("name",name).put("size",size).put("mime",context.contentResolver.getType(uri)?:"application/octet-stream").put("chunks",chunks))
-            write(a)
-        }catch(e:Exception){ids.forEach{vault.remove(room,it)};throw e}
+            meta.put("size",size).put("sha256",digest.digest().joinToString(""){"%02x".format(it.toInt() and 255)}).put("complete",true);save()
+        }catch(e:Exception){remove(id,meta);throw e}
     }
-    fun clear()=synchronized(lock){
-        val a=read()
+    private fun remove(id:UUID,meta:JSONObject){
+        var n=0L
+        while(n<meta.getLong("chunks")){vault.remove(draftRoom,chunk(id,n));n++}
+        vault.remove(draftRoom,id)
+    }
+    fun clear(){
+        manifests().forEach{(id,meta)->remove(id,meta)}
+        val a=legacy()
         for(i in 0 until a.length()){
             val chunks=a.getJSONObject(i).getJSONArray("chunks")
             for(j in 0 until chunks.length())vault.remove(room,UUID.fromString(chunks.getString(j)))
         }
-        vault.remove(room,index)
+        vault.remove(room,legacyIndex)
     }
-    companion object{private val lock=Any()}
 }

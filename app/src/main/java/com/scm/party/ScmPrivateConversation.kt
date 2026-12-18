@@ -36,7 +36,7 @@ import kotlinx.coroutines.withContext
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()){uris->
         if(!importing&&uris.isNotEmpty())scope.launch{
             importing=true;importError=false
-            try{withContext(Dispatchers.IO){uris.take(10).forEach{drafts.add(it)}}}
+            try{withContext(Dispatchers.IO){uris.forEach{drafts.add(it)}}}
             catch(e:CancellationException){throw e}catch(_:Exception){importError=true}
             finally{importing=false}
             draftNames=withContext(Dispatchers.IO){drafts.names()}
@@ -71,10 +71,10 @@ import kotlinx.coroutines.withContext
     if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())
     if(error)Text("Не удалось прочитать локальную историю",color=MaterialTheme.colorScheme.error)
     if(importing)LinearProgressIndicator(Modifier.fillMaxWidth())
-    if(importError)Text("Не удалось сохранить все вложения. Лимит: 20 МБ на файл, 100 МБ на переписку.",color=MaterialTheme.colorScheme.error)
+    if(importError)Text("Не удалось сохранить все вложения. Проверьте доступ к файлам и свободную память.",color=MaterialTheme.colorScheme.error)
     if(draftNames.isNotEmpty()){
         Text("Локальные вложения: "+draftNames.size,style=MaterialTheme.typography.labelLarge)
-        Text(draftNames.take(3).joinToString("\\n"),maxLines=3,style=MaterialTheme.typography.bodySmall)
+        Text(draftNames.take(3).joinToString("\n"),maxLines=3,style=MaterialTheme.typography.bodySmall)
         TextButton(enabled=!importing,onClick={scope.launch{withContext(Dispatchers.IO){drafts.clear()};draftNames=emptyList()}}){Text("Очистить вложения")}
     }
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
