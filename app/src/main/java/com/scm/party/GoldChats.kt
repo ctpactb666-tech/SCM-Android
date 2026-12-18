@@ -771,19 +771,25 @@ import org.json.JSONArray
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
         Box(Modifier.weight(1f)){
             when{
-                voiceRecording->Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant,RoundedCornerShape(24.dp)).padding(horizontal=10.dp)){
-                    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(28.dp)){
-                        val step=size.width/voiceWave.size
-                        voiceWave.forEachIndexed{i,a->val h=(size.height*(0.12f+0.88f*kotlin.math.sqrt(a))).coerceAtMost(size.height);drawLine(GoldLight,androidx.compose.ui.geometry.Offset((i+.5f)*step,(size.height-h)/2),androidx.compose.ui.geometry.Offset((i+.5f)*step,(size.height+h)/2),strokeWidth=2.dp.toPx(),cap=androidx.compose.ui.graphics.StrokeCap.Round)}
+                voiceRecording->Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal=10.dp,vertical=3.dp)){
+                    Row(Modifier.fillMaxWidth().heightIn(min=38.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
+                        Text("●",color=if(voicePaused)GoldLight else Color(0xFFE56B70))
+                        Text("%d:%02d".format(voiceSeconds/60,voiceSeconds%60),color=MaterialTheme.colorScheme.onSurface,maxLines=1)
+                        androidx.compose.foundation.Canvas(Modifier.weight(1f).height(22.dp)){
+                            val step=size.width/voiceWave.size
+                            voiceWave.forEachIndexed{i,a->
+                                val h=(size.height*(.10f+.90f*kotlin.math.sqrt(a))).coerceAtMost(size.height)
+                                drawLine(GoldLight.copy(alpha=if(voicePaused).45f else .9f),androidx.compose.ui.geometry.Offset((i+.5f)*step,(size.height-h)/2),androidx.compose.ui.geometry.Offset((i+.5f)*step,(size.height+h)/2),strokeWidth=minOf(2.dp.toPx(),step*.55f),cap=androidx.compose.ui.graphics.StrokeCap.Round)
+                            }
+                        }
                     }
-                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                    Text("● %d:%02d".format(voiceSeconds/60,voiceSeconds%60),color=GoldLight)
                     if(voiceLocked){
-                        IconButton(onClick={cancelGesture()},modifier=Modifier.size(44.dp)){Icon(painterResource(R.drawable.ic_scm_delete),"Удалить запись",Modifier.size(22.dp))}
-                        IconButton(onClick={try{if(voicePaused)voiceRecorder.resume() else voiceRecorder.pause();voicePaused=!voicePaused}catch(e:Exception){error="Не удалось изменить запись"}},modifier=Modifier.size(44.dp)){Icon(painterResource(if(voicePaused)R.drawable.ic_scm_voice_play else R.drawable.ic_scm_voice_pause),if(voicePaused)"Продолжить" else "Пауза",Modifier.size(22.dp))}
-                        IconButton(onClick={finishVoice()},modifier=Modifier.size(44.dp)){Icon(painterResource(R.drawable.ic_scm_voice_stop),"Завершить запись",Modifier.size(22.dp))}
-                    }else Text("  ← Отмена   ↑ Замок",style=MaterialTheme.typography.bodySmall)
-                    }
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){
+                            IconButton(onClick={cancelGesture()},modifier=Modifier.size(44.dp)){Icon(painterResource(R.drawable.ic_scm_delete),"Удалить запись",Modifier.size(22.dp))}
+                            IconButton(onClick={try{if(voicePaused)voiceRecorder.resume() else voiceRecorder.pause();voicePaused=!voicePaused}catch(e:Exception){error="Не удалось изменить запись"}},modifier=Modifier.size(44.dp)){Icon(painterResource(if(voicePaused)R.drawable.ic_scm_voice_play else R.drawable.ic_scm_voice_pause),if(voicePaused)"Продолжить" else "Пауза",Modifier.size(22.dp))}
+                            IconButton(onClick={finishVoice()},modifier=Modifier.size(44.dp)){Icon(painterResource(R.drawable.ic_scm_voice_stop),"Завершить запись",Modifier.size(22.dp))}
+                        }
+                    }else Text("← Отмена   ↑ Фиксация",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1)
                 }
                 voiceDraft!=null->Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){
                     Text("%d:%02d".format(voiceDraft!!.durationMs/60000,voiceDraft!!.durationMs/1000%60),Modifier.weight(1f),maxLines=1)

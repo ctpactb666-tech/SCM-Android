@@ -33,6 +33,7 @@ import kotlinx.coroutines.withContext
     var importing by remember(uid,dialog.room){mutableStateOf(false)}
     var importError by remember(uid,dialog.room){mutableStateOf(false)}
     LaunchedEffect(drafts){draftNames=withContext(Dispatchers.IO){drafts.names()}}
+    var attachmentMenu by remember{mutableStateOf(false)}
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()){uris->
         if(!importing&&uris.isNotEmpty())scope.launch{
             importing=true;importError=false
@@ -78,7 +79,14 @@ import kotlinx.coroutines.withContext
         TextButton(enabled=!importing,onClick={scope.launch{withContext(Dispatchers.IO){drafts.clear()};draftNames=emptyList()}}){Text("Очистить вложения")}
     }
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-        TextButton(enabled=!importing,onClick={picker.launch(arrayOf("*/*"))}){Text("📎 Вложения")}
+        Box{
+            TextButton(enabled=!importing,onClick={attachmentMenu=true}){Text("📎 Вложения")}
+            DropdownMenu(expanded=attachmentMenu,onDismissRequest={attachmentMenu=false}){
+                listOf("Фотографии" to "image/*","Видео" to "video/*","Аудио" to "audio/*","Документы и файлы" to "*/*").forEach{(label,mime)->
+                    DropdownMenuItem(text={Text(label)},onClick={attachmentMenu=false;picker.launch(arrayOf(mime))})
+                }
+            }
+        }
         Text("SCM Direct: доставка пока не подключена",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
     }
 }
