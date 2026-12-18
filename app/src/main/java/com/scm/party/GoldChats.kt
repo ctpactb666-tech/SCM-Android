@@ -94,15 +94,7 @@ import org.json.JSONArray
                 }catch(e:CancellationException){throw e}catch(_:Exception){privateError=true}}
             })}
         }else{
-            LazyColumn(Modifier.weight(1f).fillMaxWidth()){
-                item{ScmSection("Чаты","")}
-                item{ScmRoomTile("Общий чат SCM","Общение участников SCM Party",R.drawable.ic_scm_support,0,true){commonOpen=true}}
-                if(privateError)item{Text("Не удалось открыть локальный список личных переписок",color=MaterialTheme.colorScheme.error)}
-                items(privateDialogs.size){index->
-                    val dialog=privateDialogs[index]
-                    ScmRoomTile(dialog.nickname.ifBlank{"Участник SCM"},dialog.tag.ifBlank{"Личная переписка"},R.drawable.ic_scm_support,0,true){privateOpen=dialog}
-                }
-            }
+            ScmPrivateChatList(privateContext,actorId,privateDialogs,privateError,onCommon={commonOpen=true},onOpen={privateOpen=it})
         }
         return
     }
