@@ -592,7 +592,7 @@ import org.json.JSONArray
     }
     if(searchOpen||query.isNotBlank())Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant,RoundedCornerShape(24.dp)).padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){
         Icon(painterResource(R.drawable.ic_scm_search),null,Modifier.size(20.dp),tint=GoldLight)
-        BasicTextField(search,{search=it.take(100)},modifier=Modifier.weight(1f).padding(horizontal=8.dp,vertical=12.dp),singleLine=true,textStyle=MaterialTheme.typography.bodyMedium.copy(color=MaterialTheme.colorScheme.onSurface),cursorBrush=SolidColor(GoldLight),decorationBox={inner->Box{if(search.isEmpty())Text("Поиск сообщений",color=MaterialTheme.colorScheme.onSurfaceVariant);inner()}})
+        BasicTextField(search,{search=it.take(100)},modifier=Modifier.weight(1f).then(if(chatStyle==ScmStyle.LIQUID_GLASS)Modifier.clip(RoundedCornerShape(18.dp)).then(scmGlassSurface()).border(1.dp,Color.White.copy(alpha=.28f),RoundedCornerShape(18.dp))else Modifier).padding(horizontal=8.dp,vertical=12.dp),singleLine=true,textStyle=MaterialTheme.typography.bodyMedium.copy(color=MaterialTheme.colorScheme.onSurface),cursorBrush=SolidColor(GoldLight),decorationBox={inner->Box{if(search.isEmpty())Text("Поиск сообщений",color=MaterialTheme.colorScheme.onSurfaceVariant);inner()}})
         IconButton(onClick={search="";query="";before=0L;searchOpen=false;keyboard?.hide()},modifier=Modifier.size(44.dp)){Icon(painterResource(R.drawable.ic_scm_close_small),"Закрыть поиск",Modifier.size(20.dp),tint=GoldLight)}
     }
     if(before>0)TextButton(onClick={query="";search="";before=0;searchOpen=false}){Text(scmTr("К новым сообщениям"))}

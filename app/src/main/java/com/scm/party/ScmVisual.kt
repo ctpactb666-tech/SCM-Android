@@ -18,6 +18,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlendMode
@@ -241,7 +245,18 @@ private fun scmMoscowMinute():Int{
         animationSpec=if(!motion)tween(0) else if(pressed)tween(95) else androidx.compose.animation.core.spring(dampingRatio=.68f,stiffness=550f),
         label="scmLivingPress")
     val glow by animateFloatAsState(if(pressed&&motion)(if(glass).24f else .12f) else 0f,tween(if(motion)140 else 0),label="scmLivingGlow")
-    return Modifier.graphicsLayer { scaleX=scale;scaleY=if(glass&&motion)1f-(1f-scale)*1.5f else scale }.drawWithCache {
+    val tracking=if(glass&&motion)Modifier.pointerInput(source){
+        awaitEachGesture{
+            val down=awaitFirstDown(requireUnconsumed=false,pass=PointerEventPass.Initial)
+            touch=down.position
+            do{
+                val event=awaitPointerEvent(PointerEventPass.Initial)
+                val finger=event.changes.firstOrNull{it.id==down.id}
+                if(finger!=null&&finger.pressed)touch=finger.position
+            }while(finger?.pressed==true)
+        }
+    }else Modifier
+    return tracking.graphicsLayer { scaleX=scale;scaleY=if(glass&&motion)1f-(1f-scale)*1.5f else scale }.drawWithCache {
         val light=Brush.radialGradient(listOf(Color.White,Color.Transparent),center=if(glass)touch?.let{Offset(it.x.coerceIn(0f,size.width),it.y.coerceIn(0f,size.height))}?:Offset(size.width*.5f,size.height*.35f) else Offset(size.width*.5f,size.height*.35f),radius=maxOf(size.width,size.height).coerceAtLeast(1f)*.65f)
         onDrawWithContent { drawContent();if(glow>0f)drawRoundRect(light,alpha=glow,cornerRadius=androidx.compose.ui.geometry.CornerRadius(11.dp.toPx())) }
     }
@@ -252,7 +267,7 @@ private fun scmMoscowMinute():Int{
     val style=LocalScmStyle.current
     val brush=if(style==ScmStyle.EMERALD)Brush.radialGradient(listOf(Color(0xFF254B2E),EmeraldBlack))else Brush.radialGradient(listOf(style.panel,style.background))
     val edge=if(style==ScmStyle.EMERALD)metalEdge()else Brush.linearGradient(listOf(style.accent.copy(alpha=.65f),style.accent.copy(alpha=.35f)))
-    Box(modifier.size(diameter.dp).clip(shape).background(brush).border(1.dp,edge,shape),contentAlignment=Alignment.Center){
+    Box(modifier.size(diameter.dp).clip(shape).then(if(style==ScmStyle.LIQUID_GLASS)Modifier.then(scmGlassSurface()).border(1.dp,Color.White.copy(alpha=.35f),shape)else Modifier.background(brush).border(1.dp,edge,shape)),contentAlignment=Alignment.Center){
         ScmGlyph(icon,Modifier.size((diameter*.56f).dp))
     }
 }
