@@ -432,5 +432,12 @@ internal fun Modifier.scmPanelLight():Modifier=drawWithCache{
 internal fun scmGlassSurface():Modifier=Modifier.drawWithCache{
     val tint=Brush.linearGradient(listOf(Color(0x665D9C8D),Color(0x333C716A),Color(0xAA142F2C)))
     val highlight=Brush.radialGradient(listOf(Color.White.copy(alpha=.20f),Color.Transparent),center=Offset(size.width*.22f,0f),radius=maxOf(size.width,size.height,1f)*.85f)
-    onDrawWithContent{drawRect(tint);drawRect(highlight);drawContent()}
+    val optical=if(android.os.Build.VERSION.SDK_INT>=33&&size.width>0&&size.height>0)runCatching{
+        ScmGlassShader.brush(size.width,size.height)
+    }.getOrNull() else null
+    onDrawWithContent{
+        drawRect(tint)
+        if(optical!=null)drawRect(optical)else drawRect(highlight)
+        drawContent()
+    }
 }
