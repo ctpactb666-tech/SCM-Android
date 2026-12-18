@@ -26,6 +26,9 @@ import kotlinx.coroutines.withContext
     val scope=rememberCoroutineScope()
     val history=remember(context,uid){ScmPrivateHistory(context,uid)}
     var messages by remember(uid,dialog.room){mutableStateOf<List<ScmPrivateMessage>>(emptyList())}
+    var input by remember(uid,dialog.room){mutableStateOf("")}
+    var savingText by remember(uid,dialog.room){mutableStateOf(false)}
+    var textError by remember(uid,dialog.room){mutableStateOf(false)}
     var loading by remember(uid,dialog.room){mutableStateOf(true)}
     var more by remember(uid,dialog.room){mutableStateOf(false)}
     var error by remember(uid,dialog.room){mutableStateOf(false)}
@@ -58,7 +61,7 @@ import kotlinx.coroutines.withContext
     LaunchedEffect(uid,dialog.room){load(false)}
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
         TextButton(onClick=onBack){Text("Назад")}
-        Text("Личная переписка",style=MaterialTheme.typography.titleMedium)
+        Text(dialog.nickname.ifBlank{"Личная переписка"},style=MaterialTheme.typography.titleMedium)
     }
     LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(8.dp),reverseLayout=true,verticalArrangement=Arrangement.spacedBy(4.dp)){
         items(messages,key={it.id.toString()}){message->
@@ -66,7 +69,13 @@ import kotlinx.coroutines.withContext
                 val glass=(LocalScmChatStyle.current?:LocalScmStyle.current)==ScmStyle.LIQUID_GLASS
                 val shape=MaterialTheme.shapes.medium
                 Surface(modifier=if(glass)Modifier.clip(shape).then(scmGlassSurface()).background(if(message.sender==uid)Color(0x334CA98A)else Color(0x223C657A)).border(.75.dp,Color.White.copy(alpha=.28f),shape)else Modifier,shape=shape,color=if(glass)Color.Transparent else if(message.sender==uid)MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant){
-                    Text(message.text?:"Голосовое сообщение",Modifier.widthIn(max=300.dp).padding(10.dp))
+                    Column(Modifier.widthIn(max=300.dp).padding(horizontal=10.dp,vertical=5.dp)){
+                        Text(message.text?:"Голосовое сообщение")
+                        Row(Modifier.align(Alignment.End),verticalAlignment=Alignment.CenterVertically){
+                            Text(java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).format(java.util.Date(message.createdMillis)),style=MaterialTheme.typography.labelSmall)
+                            if(message.sender==uid)Text("  ◷",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                 }
             }
         }
@@ -116,6 +125,17 @@ import kotlinx.coroutines.withContext
                 }
             }
         }
-        Text("SCM Direct: доставка пока не подключена",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
+        OutlinedTextField(value=input,onValueChange={input=it.take(16000)},modifier=Modifier.weight(1f),placeholder={Text("Сообщение")},maxLines=4,enabled=!savingText)
+        TextButton(enabled=input.isNotBlank()&&!savingText&&!loading,onClick={scope.launch{
+            savingText=true;textError=false
+            val value=input.trim()
+            try{
+                withContext(Dispatchers.IO){history.save(ScmPrivateMessage(java.util.UUID.randomUUID(),dialog.room,uid,System.currentTimeMillis(),value,null))}
+                input="";load(false)
+                withContext(Dispatchers.IO){ScmPrivateDirectory(context,uid).upsert(dialog.copy(updatedMillis=System.currentTimeMillis()))}
+            }catch(e:CancellationException){throw e}catch(_:Exception){textError=true}finally{savingText=false}
+        }}){Text("В очередь")}
     }
+    if(textError)Text("Не удалось обновить локальную переписку",color=MaterialTheme.colorScheme.error)
+    Text("◷ Ожидает доставки · SCM Direct пока не подключён",style=MaterialTheme.typography.labelSmall)
 }

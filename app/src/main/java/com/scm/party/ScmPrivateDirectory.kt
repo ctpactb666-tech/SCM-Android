@@ -5,7 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-internal data class ScmPrivateDialog(val room:UUID,val peer:Long,val updatedMillis:Long){
+internal data class ScmPrivateDialog(val room:UUID,val peer:Long,val updatedMillis:Long,val nickname:String="",val tag:String=""){
     init{require(peer>0&&updatedMillis>=0)}
 }
 
@@ -14,6 +14,15 @@ internal class ScmPrivateDirectory(context:Context,uid:Long){
     private val vault=ScmPrivateVault(context,uid)
     private val owner=uid
     fun list():List<ScmPrivateDialog> = synchronized(lock){read().sortedByDescending{it.updatedMillis}}
+    fun open(peer:Long,nickname:String,tag:String):ScmPrivateDialog=synchronized(lock){
+        require(peer>0&&peer!=owner)
+        val rows=read()
+        val existing=rows.firstOrNull{it.peer==peer}
+        val dialog=existing?.copy(nickname=nickname.ifBlank{existing.nickname},tag=tag.ifBlank{existing.tag})
+            ?:ScmPrivateDialog(UUID.randomUUID(),peer,System.currentTimeMillis(),nickname,tag)
+        write(rows.filterNot{it.peer==peer}+dialog)
+        dialog
+    }
     fun upsert(dialog:ScmPrivateDialog)=synchronized(lock){
         require(dialog.peer!=owner&&dialog.room!=directoryRoom)
         val rows=read()
@@ -31,13 +40,13 @@ internal class ScmPrivateDirectory(context:Context,uid:Long){
         require(rows.length()<=10000)
         return List(rows.length()){i->
             val row=rows.getJSONObject(i)
-            ScmPrivateDialog(UUID.fromString(row.getString("room")),row.getLong("peer"),row.getLong("updated"))
+            ScmPrivateDialog(UUID.fromString(row.getString("room")),row.getLong("peer"),row.getLong("updated"),row.optString("nickname"),row.optString("tag"))
         }.also{require(it.distinctBy{row->row.room}.size==it.size&&it.distinctBy{row->row.peer}.size==it.size)}
     }
     private fun write(rows:List<ScmPrivateDialog>){
         require(rows.size<=10000)
         val array=JSONArray()
-        rows.forEach{array.put(JSONObject().put("room",it.room.toString()).put("peer",it.peer).put("updated",it.updatedMillis))}
+        rows.forEach{array.put(JSONObject().put("room",it.room.toString()).put("peer",it.peer).put("updated",it.updatedMillis).put("nickname",it.nickname).put("tag",it.tag))}
         vault.put(directoryRoom,directoryRecord,JSONObject().put("schema",1).put("dialogs",array).toString().toByteArray(Charsets.UTF_8))
     }
     companion object{

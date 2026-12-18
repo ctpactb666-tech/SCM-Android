@@ -72,6 +72,7 @@ import org.json.JSONArray
         val common=remember(token){json("id" to "scm","kind" to "public","title" to "SCM CHAT")}
         var commonOpen by rememberSaveable(token,actorId){mutableStateOf(noticeMessage>0||openModeration||noticeRoom=="scm")}
         val privateContext=LocalContext.current
+        val privateScope=rememberCoroutineScope()
         var privateDialogs by remember(token,actorId){mutableStateOf<List<ScmPrivateDialog>>(emptyList())}
         var privateError by remember(token,actorId){mutableStateOf(false)}
         var privateOpen by remember(token,actorId){mutableStateOf<ScmPrivateDialog?>(null)}
@@ -86,7 +87,12 @@ import org.json.JSONArray
         if(privateOpen!=null){
             ScmPrivateConversation(privateContext,actorId,privateOpen!!){privateOpen=null}
         }else if(commonOpen){
-            key(token,actorId){GoldRoom(token,common,actorId,role,foreground,{commonOpen=false},{},focusMessage=noticeMessage,onApplications=onApplications,pendingApplications=pendingApplications,openModeration=openModeration)}
+            key(token,actorId){GoldRoom(token,common,actorId,role,foreground,{commonOpen=false},{},focusMessage=noticeMessage,onApplications=onApplications,pendingApplications=pendingApplications,openModeration=openModeration,onPrivate={person->
+                privateScope.launch{try{
+                    val dialog=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){ScmPrivateDirectory(privateContext,actorId).open(person.optLong("uid"),person.str("nickname"),person.str("tag"))}
+                    commonOpen=false;privateOpen=dialog
+                }catch(e:CancellationException){throw e}catch(_:Exception){privateError=true}}
+            })}
         }else{
             LazyColumn(Modifier.weight(1f).fillMaxWidth()){
                 item{ScmSection("Чаты","")}
@@ -94,7 +100,7 @@ import org.json.JSONArray
                 if(privateError)item{Text("Не удалось открыть локальный список личных переписок",color=MaterialTheme.colorScheme.error)}
                 items(privateDialogs.size){index->
                     val dialog=privateDialogs[index]
-                    ScmRoomTile("Участник SCM","Личная переписка",R.drawable.ic_scm_support,0,true){privateOpen=dialog}
+                    ScmRoomTile(dialog.nickname.ifBlank{"Участник SCM"},dialog.tag.ifBlank{"Личная переписка"},R.drawable.ic_scm_support,0,true){privateOpen=dialog}
                 }
             }
         }
@@ -117,7 +123,7 @@ import org.json.JSONArray
     }
 
 }
-@Composable private fun ColumnScope.GoldRoom(token:String,room:JSONObject,uid:Long,role:String?,foreground:Boolean,back:()->Unit,changed:()->Unit,focusMessage:Long=0,onApplications:()->Unit={},pendingApplications:Int=0,openModeration:Boolean=false){
+@Composable private fun ColumnScope.GoldRoom(token:String,room:JSONObject,uid:Long,role:String?,foreground:Boolean,back:()->Unit,changed:()->Unit,focusMessage:Long=0,onApplications:()->Unit={},pendingApplications:Int=0,openModeration:Boolean=false,onPrivate:((JSONObject)->Unit)?=null){
     val id=room.str("id");val scope=rememberCoroutineScope();var messages by remember{mutableStateOf<List<JSONObject>>(emptyList())};var pinned by remember{mutableLongStateOf(0)};var input by rememberSaveable(id){mutableStateOf("")};var reply by remember{mutableStateOf<JSONObject?>(null)};var edit by remember{mutableStateOf<JSONObject?>(null)};var selected by remember{mutableStateOf<JSONObject?>(null)};var search by remember{mutableStateOf("")};var searchOpen by rememberSaveable(id){mutableStateOf(false)};var query by remember{mutableStateOf("")};var before by remember{mutableLongStateOf(0)};var next by remember{mutableLongStateOf(0)};var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var confirm by remember{mutableStateOf<Pair<String,JSONObject>?>(null)};var manage by remember{mutableStateOf(false)};var audit by remember{mutableStateOf<List<JSONObject>?>(null)};var moderation by remember(id,openModeration){mutableStateOf(openModeration&&isStaffRole(role))};var moderationTab by remember{mutableIntStateOf(0)};val list=rememberLazyListState()
     var publicProfile by remember(id,uid){mutableStateOf<JSONObject?>(null)}
     publicProfile?.let{person->
@@ -135,11 +141,12 @@ import org.json.JSONArray
                         }
                         ScmProfileIdentity(person.str("nickname"),person.str("tag"),person.str("current_role"),person.optBoolean("online"))
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
-                            TextButton(onClick={},enabled=false){Text("Написать")}
+                            TextButton(onClick={publicProfile=null;onPrivate?.invoke(person)},enabled=onPrivate!=null&&person.optLong("uid")>0&&person.optLong("uid")!=uid){Text("Написать")}
                             TextButton(onClick={},enabled=false){Text("Поделиться")}
-                            TextButton(onClick={},enabled=false){Text("Блокировать")}
+                            var moreProfile by remember{mutableStateOf(false)}
+                            Box{TextButton(onClick={moreProfile=true}){Text("⋮")};DropdownMenu(expanded=moreProfile,onDismissRequest={moreProfile=false}){listOf("Отключить звук","Заблокировать","Очистить историю","Удалить чат").forEach{label->DropdownMenuItem(text={Text(label)},onClick={},enabled=false)}}}
                         }
-                        Text("Личные сообщения станут доступны после подключения защищённой доставки.",style=MaterialTheme.typography.bodySmall)
+                        Text("Локальная переписка доступна. Защищённая доставка ещё не подключена.",style=MaterialTheme.typography.bodySmall)
                     }
                 }
             }
