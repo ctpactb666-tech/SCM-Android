@@ -68,7 +68,16 @@ import org.json.JSONArray
     if(!supportOnly){
         if(actorId<=0){LinearProgressIndicator(Modifier.fillMaxWidth());return}
         val common=remember(token){json("id" to "scm","kind" to "public","title" to "SCM CHAT")}
-        key(token,actorId){GoldRoom(token,common,actorId,role,foreground,onBack,{},focusMessage=noticeMessage,onApplications=onApplications,pendingApplications=pendingApplications,openModeration=openModeration)}
+        var commonOpen by rememberSaveable(token,actorId){mutableStateOf(noticeMessage>0||openModeration||noticeRoom=="scm")}
+        BackHandler(commonOpen){commonOpen=false}
+        if(commonOpen){
+            key(token,actorId){GoldRoom(token,common,actorId,role,foreground,{commonOpen=false},{},focusMessage=noticeMessage,onApplications=onApplications,pendingApplications=pendingApplications,openModeration=openModeration)}
+        }else{
+            LazyColumn(Modifier.weight(1f).fillMaxWidth()){
+                item{ScmSection("Чаты","")}
+                item{ScmRoomTile("Общий чат SCM","Общение участников SCM Party",R.drawable.ic_scm_support,0,true){commonOpen=true}}
+            }
+        }
         return
     }
     var rooms by remember(token,supportOnly){mutableStateOf<List<JSONObject>>(emptyList())};var loaded by remember(token){mutableStateOf(false)};var active by remember(token,supportOnly){mutableStateOf<JSONObject?>(null)};var uid by remember(token,actorId){mutableLongStateOf(actorId.coerceAtLeast(0L))};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var create by remember{mutableStateOf(false)};var archived by remember{mutableStateOf<List<JSONObject>?>(null)};var deleteArchived by remember{mutableStateOf<JSONObject?>(null)};val scope=rememberCoroutineScope()
@@ -90,6 +99,18 @@ import org.json.JSONArray
 }
 @Composable private fun ColumnScope.GoldRoom(token:String,room:JSONObject,uid:Long,role:String?,foreground:Boolean,back:()->Unit,changed:()->Unit,focusMessage:Long=0,onApplications:()->Unit={},pendingApplications:Int=0,openModeration:Boolean=false){
     val id=room.str("id");val scope=rememberCoroutineScope();var messages by remember{mutableStateOf<List<JSONObject>>(emptyList())};var pinned by remember{mutableLongStateOf(0)};var input by rememberSaveable(id){mutableStateOf("")};var reply by remember{mutableStateOf<JSONObject?>(null)};var edit by remember{mutableStateOf<JSONObject?>(null)};var selected by remember{mutableStateOf<JSONObject?>(null)};var search by remember{mutableStateOf("")};var searchOpen by rememberSaveable(id){mutableStateOf(false)};var query by remember{mutableStateOf("")};var before by remember{mutableLongStateOf(0)};var next by remember{mutableLongStateOf(0)};var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var confirm by remember{mutableStateOf<Pair<String,JSONObject>?>(null)};var manage by remember{mutableStateOf(false)};var audit by remember{mutableStateOf<List<JSONObject>?>(null)};var moderation by remember(id,openModeration){mutableStateOf(openModeration&&isStaffRole(role))};var moderationTab by remember{mutableIntStateOf(0)};val list=rememberLazyListState()
+    var publicProfile by remember(id,uid){mutableStateOf<JSONObject?>(null)}
+    publicProfile?.let{person->
+        AlertDialog(onDismissRequest={publicProfile=null},title={Text(person.str("nickname").ifBlank{"Участник SCM"})},text={
+            Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
+                GoldAvatar(token,person.str("avatar_version"),person.optLong("uid"),id,96.dp)
+                Text(if(person.optBoolean("online"))"В сети" else "Участник SCM Party",color=MaterialTheme.colorScheme.onSurfaceVariant)
+                if(person.str("current_role").isNotBlank())GoldRoleBadge(person.str("current_role"))
+                Button(onClick={},enabled=false,modifier=Modifier.fillMaxWidth()){Text("Написать")}
+                Text("Личные сообщения станут доступны после подключения защищённой доставки.",style=MaterialTheme.typography.bodySmall)
+            }
+        },confirmButton={TextButton(onClick={publicProfile=null}){Text("Закрыть")}})
+    }
     val ctx=LocalContext.current
     val voiceRecorder=remember(id,uid){GoldVoiceRecorder(ctx)}
     val voicePlayer=remember(id,uid){GoldVoicePlayer(ctx)}
@@ -549,11 +570,11 @@ import org.json.JSONArray
             val bubbleMax=(maxWidth * if(GoldVoiceApi.isVoice(m)) .82f else if(own) .78f else .74f).coerceAtMost(if(GoldVoiceApi.isVoice(m)) 300.dp else 380.dp)
             Row(Modifier.fillMaxWidth().then(scmReveal(m.optLong("id"),4f)).background(if(m.optLong("id")==highlightedReply)GoldLight.copy(alpha=.30f) else if(m.optLong("id") in selection)MaterialTheme.colorScheme.primary.copy(alpha=.14f) else Color.Transparent),horizontalArrangement=if(own)Arrangement.End else Arrangement.Start,verticalAlignment=Alignment.Top){
                 if(selection.isNotEmpty()&&m.optLong("id")>0)Checkbox(checked=m.optLong("id") in selection,onCheckedChange={toggleSelection(m.optLong("id"))},modifier=Modifier.size(36.dp))
-                if(!own&&!GoldVoiceApi.isVoice(m)){if(!joinedBottom)GoldAvatar(token,m.str("avatar_version"),m.optLong("uid"),id,28.dp) else Spacer(Modifier.width(28.dp));Spacer(Modifier.width(5.dp))}
+                if(!own&&!GoldVoiceApi.isVoice(m)){if(!joinedBottom)Box(Modifier.clickable(enabled=m.optLong("uid")>0){publicProfile=m}){GoldAvatar(token,m.str("avatar_version"),m.optLong("uid"),id,28.dp)} else Spacer(Modifier.width(28.dp));Spacer(Modifier.width(5.dp))}
                 GoldMessageGesture(enabled=selection.isEmpty()&&!busy&&!m.optBoolean("pending")&&m.optLong("id")>0,onMenu={selected=m},onReply={startReply(m)},modifier=Modifier.widthIn(max=bubbleMax)){
                 Surface((if(GoldVoiceApi.isVoice(m))Modifier.width(bubbleMax) else Modifier.width(IntrinsicSize.Max)),shape=shape,color=Color.Transparent,contentColor=if(id=="scm"&&(paletteHue>=0f||tuning.brightness>=0f))scmTunedInk(tuning) else MaterialTheme.colorScheme.onSurface){
                     Column((if(id=="scm"&&(paletteHue>=0f||tuning.brightness>=0f))Modifier.background(scmTunedFill(paletteHue,contour,own,m.optLong("uid"),tuning)) else if(id=="scm"&&contour==9)Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(if(own)listOf(Color(0xFF542B3B),Color(0xFF281923)) else listOf(Color(0xFF235C48),Color(0xFF0A2624)))) else if(id=="scm"&&contour>0)Modifier.background(scmThemeBrush(contour,own,m.optLong("uid"))) else Modifier.background(chatBubbleFill(own))).then(if(id=="scm"&&contour==9)Modifier.scmWinterOrnament(m.optLong("id"),animationMode){winterPhase.floatValue} else if(id=="scm"&&contour>0)Modifier.scmThemeOrnament(contour) else Modifier).padding(horizontal=8.dp,vertical=3.dp),verticalArrangement=Arrangement.spacedBy(1.dp)){
-                        if(!own&&!joinedTop)GoldMessageHeader(own,m.str("nickname"),m.str("current_role"),m.optBoolean("online"),textSize)
+                        if(!own&&!joinedTop)Box(Modifier.clickable(enabled=m.optLong("uid")>0){publicProfile=m}){GoldMessageHeader(own,m.str("nickname"),m.str("current_role"),m.optBoolean("online"),textSize)}
                         if(!m.isNull("reply_to")){
                             val target=messages.firstOrNull{it.optLong("id")==m.optLong("reply_to")}
                             GoldChatQuote(target?.str("nickname")?.ifBlank{"Участник"}?:"Ответ",target?.str("body")?:"Сообщение №${m.optLong("reply_to")}",Modifier.fillMaxWidth().clickable{
