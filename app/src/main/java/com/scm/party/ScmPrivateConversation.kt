@@ -55,6 +55,32 @@ import kotlinx.coroutines.withContext
             finally{importing=false;scope.launch{refreshDrafts()}}
         }
     }
+    var capturePath by androidx.compose.runtime.saveable.rememberSaveable(uid,dialog.room){mutableStateOf<String?>(null)}
+    val camera=rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()){ok->
+        val file=capturePath?.let{java.io.File(it)}
+        capturePath=null
+        if(file!=null){
+            if(ok&&file.length()>0&&!importing){
+                importJob=scope.launch{
+                    importing=true;importError=false;progressBytes=0L
+                    try{withContext(Dispatchers.IO){
+                        val uri=androidx.core.content.FileProvider.getUriForFile(context,context.packageName+".files",file)
+                        drafts.add(uri){bytes->progressBytes=bytes}
+                    };refreshDrafts()}catch(e:CancellationException){throw e}catch(_:Exception){importError=true}
+                    finally{file.delete();importing=false}
+                }
+            }else file.delete()
+        }
+    }
+    fun launchCamera(){
+        try{
+            val dir=java.io.File(context.cacheDir,"direct_captures").apply{mkdirs()}
+            val file=java.io.File.createTempFile("photo_",".jpg",dir)
+            capturePath=file.absolutePath
+            camera.launch(androidx.core.content.FileProvider.getUriForFile(context,context.packageName+".files",file))
+        }catch(_:Exception){capturePath?.let{java.io.File(it).delete()};capturePath=null;importError=true}
+    }
+    val cameraPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->if(granted)launchCamera()else importError=true}
     suspend fun load(older:Boolean){
         loading=true;error=false
         try{
@@ -131,8 +157,9 @@ import kotlinx.coroutines.withContext
     })
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
         Box{
-            TextButton(enabled=!importing,onClick={attachmentMenu=true}){Text("📎 Вложения")}
+            TextButton(enabled=!importing,onClick={attachmentMenu=true}){Text("📎")}
             DropdownMenu(expanded=attachmentMenu,onDismissRequest={attachmentMenu=false}){
+                DropdownMenuItem(text={Text("Камера")},onClick={attachmentMenu=false;if(context.checkSelfPermission(android.Manifest.permission.CAMERA)==android.content.pm.PackageManager.PERMISSION_GRANTED)launchCamera()else cameraPermission.launch(android.Manifest.permission.CAMERA)})
                 listOf("Фотографии" to "image/*","Видео" to "video/*","Аудио" to "audio/*","Документы и файлы" to "*/*").forEach{(label,mime)->
                     DropdownMenuItem(text={Text(label)},onClick={attachmentMenu=false;picker.launch(arrayOf(mime))})
                 }
