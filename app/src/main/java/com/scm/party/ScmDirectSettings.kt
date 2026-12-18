@@ -24,22 +24,15 @@ internal class ScmDirectPreferences(context:Context){
     fun background():Boolean=prefs.getBoolean("background",true)
     fun setBackground(value:Boolean){prefs.edit().putBoolean("background",value).apply()}
 }
-@Composable internal fun ScmDirectSettings(onBack:()->Unit){
+@Composable internal fun ScmDirectSettingsContent(){
     val ctx=LocalContext.current
     val prefs=remember(ctx){ScmDirectPreferences(ctx)}
     val kinds=listOf(ScmDirectPreferences.Kind.PHOTO to "Фотографии",ScmDirectPreferences.Kind.VIDEO to "Видео",ScmDirectPreferences.Kind.AUDIO to "Аудио и голосовые",ScmDirectPreferences.Kind.FILE to "Документы и файлы")
-    Dialog(onDismissRequest=onBack,properties=DialogProperties(usePlatformDefaultWidth=false)){
-        Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
-            Column(Modifier.fillMaxSize().systemBarsPadding().padding(16.dp)){
-                Row(verticalAlignment=Alignment.CenterVertically){
-                    TextButton(onClick=onBack){Text("Назад")}
-                    Text("Данные и память",style=MaterialTheme.typography.titleLarge)
-                }
-                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){
+    Column(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                     Text("SCM Direct · Личные переписки",style=MaterialTheme.typography.titleMedium)
                     Text("Выбор сохраняется на устройстве. Автоматическая передача и экспорт заработают после подключения SCM Direct.",style=MaterialTheme.typography.bodySmall)
                     listOf(true to "Wi-Fi без тарификации",false to "Мобильная и тарифицируемая сеть").forEach{(unmetered,label)->
-                        ScmCard(Modifier.fillMaxWidth()){
+                        Surface(Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.surface.copy(alpha=.94f)){
                             Column(Modifier.padding(12.dp)){
                                 Text(label,style=MaterialTheme.typography.titleMedium)
                                 kinds.forEach{(kind,name)->
@@ -49,7 +42,7 @@ internal class ScmDirectPreferences(context:Context){
                             }
                         }
                     }
-                    ScmCard(Modifier.fillMaxWidth()){
+                    Surface(Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.surface.copy(alpha=.94f)){
                         Column(Modifier.padding(12.dp)){
                             Text("Сохранение в галерею",style=MaterialTheme.typography.titleMedium)
                             kinds.take(2).forEach{(kind,name)->
@@ -59,21 +52,48 @@ internal class ScmDirectPreferences(context:Context){
                             Text("Копии в галерее находятся вне защищённого хранилища SCM.",style=MaterialTheme.typography.bodySmall)
                         }
                     }
-                    ScmCard(Modifier.fillMaxWidth()){
+                    Surface(Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.surface.copy(alpha=.94f)){
                         Column(Modifier.padding(12.dp)){
                             var enabled by remember{mutableStateOf(prefs.background())}
                             ScmDirectToggle("Фоновая передача",enabled){enabled=it;prefs.setBackground(it)}
                             Text("Без квот SCM. Доступность зависит от памяти, сети и ограничений Android.",style=MaterialTheme.typography.bodySmall)
                         }
                     }
-                }
-            }
-        }
     }
 }
 @Composable private fun ScmDirectToggle(label:String,enabled:Boolean,onChange:(Boolean)->Unit){
     Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){
         Text(label,Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
-        Switch(checked=enabled,onCheckedChange=onChange)
+        Switch(checked=enabled,onCheckedChange=onChange,modifier=Modifier.heightIn(min=48.dp),colors=SwitchDefaults.colors(checkedThumbColor=androidx.compose.ui.graphics.Color(0xFFE9CC85),checkedTrackColor=androidx.compose.ui.graphics.Color(0xFF216C4E)))
+    }
+}
+
+@Composable internal fun ScmPrivacySettings(uid:Long){
+    val ctx=LocalContext.current
+    val prefs=remember(ctx,uid){ctx.getSharedPreferences("scm_privacy_draft_$uid",Context.MODE_PRIVATE)}
+    val labels=listOf("Кто может писать мне","Кто видит мою фотографию","Кто видит время посещения","Кто видит информацию обо мне","Кто может делиться моим профилем")
+    var selected by remember(uid){mutableStateOf<Int?>(null)}
+    var values by remember(uid){mutableStateOf(labels.indices.map{prefs.getString("rule_$it","all")?:"all"})}
+    Column(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+        Text("Личное общение",style=MaterialTheme.typography.titleMedium)
+        Text("Черновик настроек. Правила начнут действовать после подключения сервера.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        labels.forEachIndexed{i,label->
+            GoldProfileRow(label,if(values[i]=="all")"Все участники SCM" else "Никто",R.drawable.scm_city_lock){selected=i}
+            HorizontalDivider(color=MaterialTheme.colorScheme.onSurface.copy(alpha=.12f))
+        }
+        Text("Заблокированные участники",style=MaterialTheme.typography.titleSmall)
+        Text("Список будет доступен после подключения сервера.",style=MaterialTheme.typography.bodySmall)
+    }
+    selected?.let{i->
+        AlertDialog(onDismissRequest={selected=null},title={Text(labels[i])},text={
+            Column{
+                listOf("all" to "Все участники SCM","none" to "Никто").forEach{(key,label)->
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        RadioButton(selected=values[i]==key,onClick={values=values.toMutableList().apply{set(i,key)};prefs.edit().putString("rule_$i",key).apply();selected=null})
+                        Text(label)
+                    }
+                }
+            }
+        },confirmButton={TextButton(onClick={selected=null}){Text("Закрыть")}})
     }
 }

@@ -97,34 +97,6 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
     }
     val profile=home.optJSONObject("profile")?:JSONObject()
     var publicPreview by remember(token){mutableStateOf(false)}
-    var privacyOpen by remember(token){mutableStateOf(false)}
-    var dataOpen by remember(token){mutableStateOf(false)}
-    if(dataOpen)ScmDirectSettings(onBack={dataOpen=false})
-    if(privacyOpen){
-        androidx.compose.ui.window.Dialog(onDismissRequest={privacyOpen=false},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)){
-            Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
-                Column(Modifier.fillMaxSize().systemBarsPadding().padding(16.dp)){
-                    Row(verticalAlignment=Alignment.CenterVertically){
-                        TextButton(onClick={privacyOpen=false}){Text("Назад")}
-                        Text("Конфиденциальность",style=MaterialTheme.typography.titleMedium)
-                    }
-                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){
-                        Text("Настройки личного общения",style=MaterialTheme.typography.titleLarge)
-                        Text("Управление станет доступно после подключения серверной проверки прав. Сейчас эти настройки не изменяют видимость данных.",color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        listOf("Кто может писать мне","Кто видит мою фотографию","Кто видит время посещения","Кто видит информацию обо мне","Кто может делиться моим профилем","Заблокированные участники").forEach{label->
-                            ScmCard(Modifier.fillMaxWidth()){
-                                Column(Modifier.padding(12.dp)){
-                                    Text(label,style=MaterialTheme.typography.titleSmall)
-                                    Text("Пока недоступно",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     if(publicPreview){
         androidx.compose.ui.window.Dialog(onDismissRequest={publicPreview=false},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)){
             Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
@@ -137,7 +109,9 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
                     ScmName(profile.str("nickname"),profile.str("role"))
                     if(profile.str("tag").isNotBlank())ScmCopyText(profile.str("tag"),"Игровой тег")
                     GoldRoleBadge(profile.str("role"))
-                    Text("Предпросмотр публичных данных. Видимость для других участников будет определяться серверными настройками конфиденциальности.",style=MaterialTheme.typography.bodySmall)
+                    HorizontalDivider()
+                    Text("Информация",style=MaterialTheme.typography.titleMedium,modifier=Modifier.fillMaxWidth())
+                    Text("Игровой тег: "+profile.str("tag"),modifier=Modifier.fillMaxWidth(),style=MaterialTheme.typography.bodyMedium)
                 }
             }
         }
@@ -162,30 +136,21 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
         }
     }
     Column(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
-        BoxWithConstraints(Modifier.fillMaxWidth()){
-            val sideActions=editable&&maxWidth>=320.dp&&androidx.compose.ui.platform.LocalDensity.current.fontScale<=1.2f
-            if(sideActions){
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                    identityDetails(Modifier.weight(1f))
-                    Column(Modifier.width(122.dp),horizontalAlignment=Alignment.Start){
-                        avatarAction(false,Modifier.fillMaxWidth())
-                        if(!user?.str("avatar_version").isNullOrBlank())avatarAction(true,Modifier.fillMaxWidth())
-                    }
-                }
-            }else{
-                Column(Modifier.fillMaxWidth()){
-                    identityDetails(Modifier.fillMaxWidth())
-                    if(editable)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                        avatarAction(false,Modifier.weight(1f))
-                        if(!user?.str("avatar_version").isNullOrBlank())avatarAction(true,Modifier.weight(1f))
-                    }
-                }
-            }
-        }
         if(editable){
-            ScmButton(onClick={publicPreview=true},modifier=Modifier.fillMaxWidth()){Text("Посмотреть публичный профиль")}
-            ScmButton(onClick={privacyOpen=true},modifier=Modifier.fillMaxWidth()){Text("Конфиденциальность")}
-            ScmButton(onClick={dataOpen=true},modifier=Modifier.fillMaxWidth()){Text("Данные и память")}
+            Column(Modifier.fillMaxWidth().padding(vertical=8.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Box(contentAlignment=Alignment.BottomEnd){
+                    GoldAvatar(token,user?.str("avatar_version").orEmpty(),size=108.dp)
+                    IconButton(onClick={picker.launch("image/*")},enabled=!busy,modifier=Modifier.size(40.dp).background(MaterialTheme.colorScheme.surface,CircleShape)){Icon(painterResource(R.drawable.ic_scm_edit),"Изменить фото",Modifier.size(20.dp))}
+                }
+                ScmName(profile.str("nickname"),profile.str("role"))
+                ScmCopyText(profile.str("tag"),"Игровой тег")
+                GoldRoleBadge(profile.str("role"))
+                if(user!=null)Text("● Онлайн",color=Color(0xFF71E9A1),style=MaterialTheme.typography.labelSmall)
+                if(!user?.str("avatar_version").isNullOrBlank())TextButton(onClick={confirmRemove=true},enabled=!busy){Text("Удалить фото",style=MaterialTheme.typography.labelSmall)}
+            }
+        }else identityDetails(Modifier.fillMaxWidth())
+        if(editable){
+            GoldProfileRow("Публичный профиль","Карточка участника SCM",R.drawable.scm_city_profile){publicPreview=true}
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(status.isNotBlank())ScmBanner(status)
         }
