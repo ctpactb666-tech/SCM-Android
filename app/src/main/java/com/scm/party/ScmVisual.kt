@@ -8,6 +8,8 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.PressInteraction
+import kotlinx.coroutines.flow.collect
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
@@ -228,13 +230,16 @@ private fun scmMoscowMinute():Int{
 @Composable internal fun scmPress(source: MutableInteractionSource): Modifier {
     val pressed by source.collectIsPressedAsState()
     val motion=LocalScmMotion.current
+    val glass=LocalScmStyle.current==ScmStyle.LIQUID_GLASS
+    var touch by remember(source){mutableStateOf<Offset?>(null)}
+    LaunchedEffect(source,glass){if(glass)source.interactions.collect{event->if(event is PressInteraction.Press)touch=event.pressPosition}else touch=null}
     val scale by animateFloatAsState(
-        targetValue=if(pressed&&motion) .965f else 1f,
+        targetValue=if(pressed&&motion) (if(glass).975f else .965f) else 1f,
         animationSpec=if(!motion)tween(0) else if(pressed)tween(95) else androidx.compose.animation.core.spring(dampingRatio=.68f,stiffness=550f),
         label="scmLivingPress")
-    val glow by animateFloatAsState(if(pressed&&motion).12f else 0f,tween(if(motion)140 else 0),label="scmLivingGlow")
-    return Modifier.graphicsLayer { scaleX=scale;scaleY=scale }.drawWithCache {
-        val light=Brush.radialGradient(listOf(Color.White,Color.Transparent),center=Offset(size.width*.5f,size.height*.35f),radius=maxOf(size.width,size.height).coerceAtLeast(1f)*.65f)
+    val glow by animateFloatAsState(if(pressed&&motion)(if(glass).24f else .12f) else 0f,tween(if(motion)140 else 0),label="scmLivingGlow")
+    return Modifier.graphicsLayer { scaleX=scale;scaleY=if(glass&&motion)1f-(1f-scale)*1.5f else scale }.drawWithCache {
+        val light=Brush.radialGradient(listOf(Color.White,Color.Transparent),center=if(glass)touch?.let{Offset(it.x.coerceIn(0f,size.width),it.y.coerceIn(0f,size.height))}?:Offset(size.width*.5f,size.height*.35f) else Offset(size.width*.5f,size.height*.35f),radius=maxOf(size.width,size.height).coerceAtLeast(1f)*.65f)
         onDrawWithContent { drawContent();if(glow>0f)drawRoundRect(light,alpha=glow,cornerRadius=androidx.compose.ui.geometry.CornerRadius(11.dp.toPx())) }
     }
 }

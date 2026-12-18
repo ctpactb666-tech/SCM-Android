@@ -130,10 +130,11 @@ internal fun ScmOutline(onClick: () -> Unit, modifier: Modifier = Modifier, enab
     val light=LocalScmLight.current
     val shape=RoundedCornerShape(11.dp)
     val base=modifier.then(scmPress(interaction)).heightIn(min=48.dp)
-    val styled=if(!light&&enabled)base.clip(shape).background(Brush.verticalGradient(listOf(Color(0xFF173E24),Color(0xFF08180D)))).border(1.dp,metalEdge(),shape)else base
+    val glass=LocalScmStyle.current==ScmStyle.LIQUID_GLASS
+    val styled=if(glass)base.clip(shape).then(scmGlassSurface()) else if(!light&&enabled)base.clip(shape).background(Brush.verticalGradient(listOf(Color(0xFF173E24),Color(0xFF08180D)))).border(1.dp,metalEdge(),shape)else base
     OutlinedButton(onClick = onClick, modifier = styled, enabled = enabled, interactionSource=interaction,
         shape = shape, border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = if(enabled) .65f else .22f)),
-        colors = ButtonDefaults.outlinedButtonColors(containerColor=if(light)MaterialTheme.colorScheme.surface.copy(alpha=.90f) else Color.Transparent,contentColor = MaterialTheme.colorScheme.secondary), contentPadding=PaddingValues(horizontal=10.dp,vertical=7.dp), content = content)
+        colors = ButtonDefaults.outlinedButtonColors(containerColor=if(glass)Color.Transparent else if(light)MaterialTheme.colorScheme.surface.copy(alpha=.90f) else Color.Transparent,contentColor = MaterialTheme.colorScheme.secondary), contentPadding=PaddingValues(horizontal=10.dp,vertical=7.dp), content = content)
 }
 
 @Composable
@@ -168,9 +169,10 @@ internal fun ScmActionTile(title: String, subtitle: String, icon: Int, enabled: 
     val interaction = remember { MutableInteractionSource() }
     val shape = MaterialTheme.shapes.medium
     val light = LocalScmLight.current
+    val glass=LocalScmStyle.current==ScmStyle.LIQUID_GLASS
     Surface(onClick = onClick, enabled = enabled, interactionSource=interaction,
-        modifier = Modifier.fillMaxWidth().then(scmPress(interaction)).then(if(light)Modifier else Modifier.border(1.dp,metalEdge(),shape)), shape = shape,
-        border = if(light)panelBorder() else null, color = c.surface.copy(alpha=.94f), contentColor = c.onSurface) {
+        modifier = Modifier.fillMaxWidth().then(scmPress(interaction)).then(if(glass)Modifier.clip(shape).then(scmGlassSurface()).border(1.dp,Color.White.copy(alpha=.3f),shape) else if(light)Modifier else Modifier.border(1.dp,metalEdge(),shape)), shape = shape,
+        border = if(light&&!glass)panelBorder() else null, color = if(glass)Color.Transparent else c.surface.copy(alpha=.94f), contentColor = c.onSurface) {
         Row(Modifier.then(if(light)Modifier else Modifier.background(emeraldFill()).scmPanelLight()).heightIn(min=48.dp).padding(horizontal=10.dp,vertical=7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             ScmGoldMedallion(icon,diameter=34)
             Column(Modifier.weight(1f)) {
