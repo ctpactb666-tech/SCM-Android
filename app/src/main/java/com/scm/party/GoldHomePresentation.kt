@@ -11,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -23,7 +24,7 @@ import java.util.Locale
 /** Home-only presentation: the shell continues to own and play the user's video background. */
 @Composable internal fun GoldHomeIdentity(token:String,home:JSONObject,user:JSONObject?) {
     val profile=home.optJSONObject("profile")?:JSONObject()
-    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha=.68f),RoundedCornerShape(24.dp)).padding(horizontal=12.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
+    Row(Modifier.fillMaxWidth().then(if(LocalScmStyle.current==ScmStyle.LIQUID_GLASS)Modifier.clip(RoundedCornerShape(24.dp)).then(scmGlassSurface()).border(1.dp,Color.White.copy(alpha=.28f),RoundedCornerShape(24.dp)) else Modifier.background(MaterialTheme.colorScheme.surface.copy(alpha=.68f),RoundedCornerShape(24.dp))).padding(horizontal=12.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
         GoldAvatar(token,user?.str("avatar_version").orEmpty(),size=72.dp)
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
             ScmName(profile.str("nickname"),profile.str("role"))
@@ -62,7 +63,7 @@ import java.util.Locale
 @Composable internal fun GoldHomeActions(onEvents:()->Unit,onRating:()->Unit,onProfile:()->Unit) {
     val actions=listOf(Triple("Мероприятия",R.drawable.scm_city_calendar,onEvents),Triple("Рейтинг",R.drawable.scm_city_ranking,onRating),Triple("Мой профиль",R.drawable.scm_city_profile,onProfile))
     val shape=RoundedCornerShape(topStart=48.dp,topEnd=28.dp,bottomEnd=48.dp,bottomStart=28.dp)
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical=10.dp).background(MaterialTheme.colorScheme.surface.copy(alpha=.88f),shape).padding(horizontal=4.dp,vertical=10.dp)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical=10.dp).then(if(LocalScmStyle.current==ScmStyle.LIQUID_GLASS)Modifier.clip(shape).then(scmGlassSurface()).border(1.dp,Color.White.copy(alpha=.28f),shape) else Modifier.background(MaterialTheme.colorScheme.surface.copy(alpha=.88f),shape)).padding(horizontal=4.dp,vertical=10.dp)) {
         if(maxWidth<340.dp||LocalDensity.current.fontScale>1.3f) {
             Column { actions.forEach { (label,icon,click) ->
                 Row(Modifier.fillMaxWidth().heightIn(min=52.dp).clickable(role=Role.Button,onClick=click).padding(horizontal=16.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {

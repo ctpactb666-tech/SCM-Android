@@ -601,18 +601,19 @@ internal fun ScmDialog(onDismissRequest: () -> Unit, confirmButton: @Composable 
     val c = MaterialTheme.colorScheme
     val width = dialogWidth(LocalConfiguration.current.screenWidthDp, wide).dp
     AlertDialog(onDismissRequest = onDismissRequest, confirmButton = confirmButton, dismissButton = dismissButton,
-        modifier = Modifier.width(width).heightIn(max=(LocalConfiguration.current.screenHeightDp*.88f).dp).then(scmReveal(Unit,5f)).border(1.dp,metalEdge(),MaterialTheme.shapes.large), properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = Modifier.width(width).heightIn(max=(LocalConfiguration.current.screenHeightDp*.88f).dp).then(scmReveal(Unit,5f)).then(if(LocalScmStyle.current==ScmStyle.LIQUID_GLASS)Modifier.clip(MaterialTheme.shapes.large).background(Color(0xD91B292D)).then(scmGlassSurface()).border(1.dp,Color.White.copy(alpha=.38f),MaterialTheme.shapes.large)else Modifier.border(1.dp,metalEdge(),MaterialTheme.shapes.large)), properties = DialogProperties(usePlatformDefaultWidth = false),
         title = title, text = text, shape = MaterialTheme.shapes.large,
-        containerColor = c.surface, titleContentColor = c.secondary, textContentColor = c.onSurface, tonalElevation = 0.dp)
+        containerColor = if(LocalScmStyle.current==ScmStyle.LIQUID_GLASS)Color.Transparent else c.surface, titleContentColor = c.secondary, textContentColor = c.onSurface, tonalElevation = 0.dp)
 }
 
 @Composable
 internal fun ScmRoleCard(title: String, subtitle: String, availability: String, icon: Int,
                          available: Boolean, content: @Composable ColumnScope.() -> Unit) {
     val c = MaterialTheme.colorScheme
-    Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
-        color = c.surface, contentColor=c.onSurface,border = panelBorder()) {
-        Column(Modifier.background(emeraldFill()).scmPanelLight().padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+    val glass=LocalScmStyle.current==ScmStyle.LIQUID_GLASS
+    Surface(modifier = Modifier.fillMaxWidth().then(if(glass)Modifier.clip(MaterialTheme.shapes.medium).then(scmGlassSurface()).border(1.dp,Color.White.copy(alpha=.28f),MaterialTheme.shapes.medium)else Modifier), shape = MaterialTheme.shapes.medium,
+        color = if(glass)Color.Transparent else c.surface, contentColor=c.onSurface,border = if(glass)null else panelBorder()) {
+        Column(Modifier.then(if(glass)Modifier else Modifier.background(emeraldFill()).scmPanelLight()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Surface(shape = MaterialTheme.shapes.small, color = c.secondaryContainer) {
                     Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { ScmGlyph(icon) }
