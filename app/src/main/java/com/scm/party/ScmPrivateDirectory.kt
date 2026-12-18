@@ -1,0 +1,48 @@
+package com.scm.party
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+internal data class ScmPrivateDialog(val room:UUID,val peer:Long,val updatedMillis:Long){
+    init{require(peer>0&&updatedMillis>=0)}
+}
+
+/** Encrypted local directory, not an authoritative server membership list. */
+internal class ScmPrivateDirectory(context:Context,uid:Long){
+    private val vault=ScmPrivateVault(context,uid)
+    private val owner=uid
+    fun list():List<ScmPrivateDialog> = synchronized(lock){read().sortedByDescending{it.updatedMillis}}
+    fun upsert(dialog:ScmPrivateDialog)=synchronized(lock){
+        require(dialog.peer!=owner&&dialog.room!=directoryRoom)
+        val rows=read()
+        require(rows.none{it.room==dialog.room&&it.peer!=dialog.peer})
+        require(rows.none{it.peer==dialog.peer&&it.room!=dialog.room})
+        write(rows.filterNot{it.room==dialog.room}+dialog)
+    }
+    /** Removes the directory entry only. History deletion is a separate explicit operation. */
+    fun remove(room:UUID)=synchronized(lock){write(read().filterNot{it.room==room})}
+    private fun read():List<ScmPrivateDialog>{
+        val bytes=vault.get(directoryRoom,directoryRecord)?:return emptyList()
+        val obj=JSONObject(bytes.toString(Charsets.UTF_8))
+        require(obj.getInt("schema")==1)
+        val rows=obj.getJSONArray("dialogs")
+        require(rows.length()<=10000)
+        return List(rows.length()){i->
+            val row=rows.getJSONObject(i)
+            ScmPrivateDialog(UUID.fromString(row.getString("room")),row.getLong("peer"),row.getLong("updated"))
+        }.also{require(it.distinctBy{row->row.room}.size==it.size&&it.distinctBy{row->row.peer}.size==it.size)}
+    }
+    private fun write(rows:List<ScmPrivateDialog>){
+        require(rows.size<=10000)
+        val array=JSONArray()
+        rows.forEach{array.put(JSONObject().put("room",it.room.toString()).put("peer",it.peer).put("updated",it.updatedMillis))}
+        vault.put(directoryRoom,directoryRecord,JSONObject().put("schema",1).put("dialogs",array).toString().toByteArray(Charsets.UTF_8))
+    }
+    companion object{
+        private val lock=Any()
+        private val directoryRoom=UUID.fromString("00000000-0000-0000-0000-000000000001")
+        private val directoryRecord=UUID.fromString("00000000-0000-0000-0000-000000000002")
+    }
+}
