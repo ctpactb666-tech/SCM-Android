@@ -277,18 +277,21 @@ private fun ScmBurgerMenu(page:ScmPage,role:String?,busy:Boolean,canRefresh:Bool
 internal fun ScmFloatingNavigation(page:ScmPage,busy:Boolean,unreadChats:Int,onPage:(ScmPage)->Unit){
     val colors=MaterialTheme.colorScheme
     val light=LocalScmLight.current
-    val shape=RoundedCornerShape(14.dp)
+    val glass=LocalScmStyle.current==ScmStyle.LIQUID_GLASS
+    val shape=RoundedCornerShape(if(glass)22.dp else 14.dp)
     Box(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=2.dp),contentAlignment=Alignment.Center){
         Row(Modifier.widthIn(max=480.dp).fillMaxWidth().testTag("scm_floating_navigation")
-            .clip(shape).background(Brush.verticalGradient(if(light)listOf(colors.surface.copy(alpha=.88f),colors.surfaceVariant.copy(alpha=.78f)) else listOf(Color(0xE0123021),Color(0xD0081B11))))
+            .clip(shape).then(if(glass)scmGlassSurface().border(1.dp,Color.White.copy(alpha=.32f),shape) else Modifier.background(Brush.verticalGradient(if(light)listOf(colors.surface.copy(alpha=.88f),colors.surfaceVariant.copy(alpha=.78f)) else listOf(Color(0xE0123021),Color(0xD0081B11)))))
             .padding(horizontal=4.dp,vertical=1.dp).selectableGroup(),
             horizontalArrangement=Arrangement.spacedBy(3.dp),verticalAlignment=Alignment.CenterVertically){
             mainNavigation().forEach{item->
                 val selected=page==item||(page==ScmPage.NOTIFICATIONS&&item==ScmPage.SETTINGS)
-                val cellShape=RoundedCornerShape(9.dp)
+                val cellShape=RoundedCornerShape(if(glass)17.dp else 9.dp)
+                val selectionAlpha by androidx.compose.animation.core.animateFloatAsState(if(selected).24f else 0f,androidx.compose.animation.core.tween(if(glass&&LocalScmMotion.current)220 else 0),label="glassNavSelection")
                 val tint=if(selected)colors.secondary else colors.secondary.copy(alpha=.82f)
                 Column(Modifier.weight(1f).clip(cellShape)
-                    .background(if(selected)colors.secondary.copy(alpha=if(light).16f else .14f) else Color.Transparent)
+                    .background(if(glass)colors.secondary.copy(alpha=selectionAlpha) else if(selected)colors.secondary.copy(alpha=if(light).16f else .14f) else Color.Transparent)
+                    .then(if(glass&&selected)Modifier.border(1.dp,Color.White.copy(alpha=.38f),cellShape)else Modifier)
                     .selectable(selected=selected,enabled=!busy,role=Role.Tab,onClick={onPage(item)})
                     .testTag("scm_nav_"+item.name).heightIn(min=48.dp).padding(horizontal=2.dp,vertical=2.dp),
                     horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
@@ -321,7 +324,7 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
         if(!compactChat && !(connected && page==ScmPage.CHAT && (routeKey as? Triple<*,*,*>)?.second!="support")) Surface(color = Color.Transparent,contentColor=colors.onSurface) {
-            BoxWithConstraints(Modifier.fillMaxWidth().testTag("scm_transparent_header")){
+            BoxWithConstraints(Modifier.fillMaxWidth().testTag("scm_transparent_header").then(if(LocalScmStyle.current==ScmStyle.LIQUID_GLASS)Modifier.padding(horizontal=8.dp,vertical=2.dp).clip(RoundedCornerShape(18.dp)).then(scmGlassSurface()).border(1.dp,Color.White.copy(alpha=.28f),RoundedCornerShape(18.dp))else Modifier)){
             val staffMenu=connected&&isStaffRole(role)
             val stackActions=connected&&maxWidth.value < if(onBack!=null&&staffMenu) 330 else 280
             Column(Modifier.fillMaxWidth().padding(horizontal=6.dp)){
