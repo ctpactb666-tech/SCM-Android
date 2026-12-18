@@ -98,6 +98,8 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
     val profile=home.optJSONObject("profile")?:JSONObject()
     var publicPreview by remember(token){mutableStateOf(false)}
     var privacyOpen by remember(token){mutableStateOf(false)}
+    var dataOpen by remember(token){mutableStateOf(false)}
+    if(dataOpen)ScmDirectSettings(onBack={dataOpen=false})
     if(privacyOpen){
         androidx.compose.ui.window.Dialog(onDismissRequest={privacyOpen=false},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)){
             Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
@@ -183,6 +185,7 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
         if(editable){
             ScmButton(onClick={publicPreview=true},modifier=Modifier.fillMaxWidth()){Text("Посмотреть публичный профиль")}
             ScmButton(onClick={privacyOpen=true},modifier=Modifier.fillMaxWidth()){Text("Конфиденциальность")}
+            ScmButton(onClick={dataOpen=true},modifier=Modifier.fillMaxWidth()){Text("Данные и память")}
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(status.isNotBlank())ScmBanner(status)
         }
