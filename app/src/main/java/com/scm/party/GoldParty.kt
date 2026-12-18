@@ -214,7 +214,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
             }
         }catch(e:CancellationException){throw e}catch(e:Exception){
             if(token!=current)return
-            if(e is ApiError && (e.status==401 || (e.status==403 && e.detail=="access_denied")))clear() else {connectionLost=true;homeFailures=(homeFailures+1).coerceAtMost(5);error=goldError(e);return}
+            if(e is ApiError && goldSessionRejected(e.status,e.detail,current))clear() else {connectionLost=true;homeFailures=(homeFailures+1).coerceAtMost(5);error=goldError(e);return}
         }
         if(token==current)walletRevision++
         }finally{refreshLock.unlock()}
@@ -231,7 +231,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
             if(identity.optLong("uid")!=actorId){clear();return@LaunchedEffect}
             if(revision==identityRevision)identityData=identity
         }catch(e:CancellationException){throw e}catch(e:Exception){
-            if(token==current&&e is ApiError&&(e.status==401||(e.status==403&&e.detail=="access_denied")))clear()
+            if(token==current&&e is ApiError&&goldSessionRejected(e.status,e.detail,current))clear()
         }
     }
     LaunchedEffect(token,foreground,ready,walletRevision,priorityReceipt){
@@ -263,7 +263,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
             if(token==current){staffTasks=result.rows("tasks");staffPending=result.optInt("count")}
         }catch(e:CancellationException){throw e}catch(_:Exception){if(token==current){/* retain last successful inbox on transient failure */}}
     }
-    LaunchedEffect(token,foreground,configured){if(token==null&&foreground&&configured){authHealth=null;try{val status=gold("/health");authHealth=status.optBoolean("enabled")&&status.optBoolean("auth_ready");deviceSecurityRequired=status.optBoolean("device_security_required")}catch(e:CancellationException){throw e}catch(e:ApiError){authHealth=if(e.status in listOf(404,405,503))false else null}catch(_:Exception){authHealth=null}}}
+    LaunchedEffect(token,foreground,configured){if(token==null&&foreground&&configured){authHealth=null;try{val status=gold("/health");authHealth=status.optBoolean("enabled")&&status.optBoolean("auth_ready");deviceSecurityRequired=status.optBoolean("device_security_required")}catch(e:CancellationException){throw e}catch(e:ApiError){authHealth=if(e.status in listOf(404,405))false else null}catch(_:Exception){authHealth=null}}}
     LaunchedEffect(token,foreground,configured){
         if(token!=null&&foreground&&configured){
             refresh()
