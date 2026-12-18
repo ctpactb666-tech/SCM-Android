@@ -20,11 +20,17 @@ internal class ScmDirectDraft(private val context:Context,uid:Long,private val r
     private fun manifests()=vault.records(draftRoom).mapNotNull{id->
         if(id.version()!=4)null else vault.get(draftRoom,id)?.let{ id to JSONObject(it.toString(Charsets.UTF_8)) }
     }
+    data class Entry(val id:UUID?,val name:String,val size:Long)
+    fun entries():List<Entry>{
+        val a=legacy()
+        return (0 until a.length()).map{val m=a.getJSONObject(it);Entry(null,m.getString("name"),m.getLong("size"))}+manifests().filter{it.second.optBoolean("complete")}.map{(id,m)->Entry(id,m.getString("name"),m.getLong("size"))}
+    }
+    fun delete(id:UUID){require(id.version()==4);val m=vault.get(draftRoom,id)?.let{JSONObject(it.toString(Charsets.UTF_8))}?:return;remove(id,m)}
     fun names():List<String>{
         val a=legacy()
         return (0 until a.length()).map{a.getJSONObject(it).getString("name")}+manifests().filter{it.second.optBoolean("complete")}.map{it.second.getString("name")}
     }
-    suspend fun add(uri:Uri){
+    suspend fun add(uri:Uri,onProgress:(Long)->Unit={}){
         val id=UUID.randomUUID()
         val name=context.contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use{if(it.moveToFirst())it.getString(0)else null}?.take(180)?:"Вложение"
         val meta=JSONObject().put("name",name).put("mime",context.contentResolver.getType(uri)?:"application/octet-stream").put("complete",false).put("chunks",0L)
@@ -44,8 +50,10 @@ internal class ScmDirectDraft(private val context:Context,uid:Long,private val r
                     vault.put(draftRoom,chunk(id,count),buffer.copyOf(n))
                     digest.update(buffer,0,n)
                     count++;size+=n
+                    if(count%16L==0L)onProgress(size)
                 }
             }
+            onProgress(size)
             meta.put("size",size).put("sha256",digest.digest().joinToString(""){"%02x".format(it.toInt() and 255)}).put("complete",true);save()
         }catch(e:Exception){remove(id,meta);throw e}
     }

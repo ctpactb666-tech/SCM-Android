@@ -16,6 +16,7 @@ import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -29,18 +30,20 @@ import kotlinx.coroutines.withContext
     var more by remember(uid,dialog.room){mutableStateOf(false)}
     var error by remember(uid,dialog.room){mutableStateOf(false)}
     val drafts=remember(context,uid,dialog.room){ScmDirectDraft(context,uid,dialog.room)}
-    var draftNames by remember(uid,dialog.room){mutableStateOf<List<String>>(emptyList())}
+    var draftEntries by remember(uid,dialog.room){mutableStateOf<List<ScmDirectDraft.Entry>>(emptyList())}
+    var importJob by remember(uid,dialog.room){mutableStateOf<Job?>(null)}
+    var progressBytes by remember(uid,dialog.room){mutableStateOf(0L)}
     var importing by remember(uid,dialog.room){mutableStateOf(false)}
     var importError by remember(uid,dialog.room){mutableStateOf(false)}
-    LaunchedEffect(drafts){draftNames=withContext(Dispatchers.IO){drafts.names()}}
+    suspend fun refreshDrafts(){try{draftEntries=withContext(Dispatchers.IO){drafts.entries()}}catch(e:CancellationException){throw e}catch(_:Exception){importError=true}}
+    LaunchedEffect(drafts){refreshDrafts()}
     var attachmentMenu by remember{mutableStateOf(false)}
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()){uris->
-        if(!importing&&uris.isNotEmpty())scope.launch{
-            importing=true;importError=false
-            try{withContext(Dispatchers.IO){uris.forEach{drafts.add(it)}}}
+        if(!importing&&uris.isNotEmpty())importJob=scope.launch{
+            importing=true;importError=false;progressBytes=0L
+            try{withContext(Dispatchers.IO){uris.forEach{uri->drafts.add(uri){bytes->progressBytes=bytes}}}}
             catch(e:CancellationException){throw e}catch(_:Exception){importError=true}
-            finally{importing=false}
-            draftNames=withContext(Dispatchers.IO){drafts.names()}
+            finally{importing=false;scope.launch{refreshDrafts()}}
         }
     }
     suspend fun load(older:Boolean){
@@ -71,12 +74,34 @@ import kotlinx.coroutines.withContext
     }
     if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())
     if(error)Text("Не удалось прочитать локальную историю",color=MaterialTheme.colorScheme.error)
-    if(importing)LinearProgressIndicator(Modifier.fillMaxWidth())
-    if(importError)Text("Не удалось сохранить все вложения. Проверьте доступ к файлам и свободную память.",color=MaterialTheme.colorScheme.error)
-    if(draftNames.isNotEmpty()){
-        Text("Локальные вложения: "+draftNames.size,style=MaterialTheme.typography.labelLarge)
-        Text(draftNames.take(3).joinToString("\n"),maxLines=3,style=MaterialTheme.typography.bodySmall)
-        TextButton(enabled=!importing,onClick={scope.launch{withContext(Dispatchers.IO){drafts.clear()};draftNames=emptyList()}}){Text("Очистить вложения")}
+    if(importing){
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+        Row(verticalAlignment=Alignment.CenterVertically){
+            Text("Подготовлено: "+android.text.format.Formatter.formatFileSize(context,progressBytes),Modifier.weight(1f))
+            TextButton(onClick={importJob?.cancel()}){Text("Отмена")}
+        }
+    }
+    if(importError)Text("Не удалось обработать все вложения. Проверьте доступ и свободную память.",color=MaterialTheme.colorScheme.error)
+    if(draftEntries.isNotEmpty()){
+        Text("Вложения: "+draftEntries.size+" · "+android.text.format.Formatter.formatFileSize(context,draftEntries.sumOf{it.size}),style=MaterialTheme.typography.labelLarge)
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max=144.dp)){
+            items(draftEntries){entry->
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    Column(Modifier.weight(1f)){
+                        Text(entry.name,maxLines=1)
+                        Text(android.text.format.Formatter.formatFileSize(context,entry.size),style=MaterialTheme.typography.labelSmall)
+                    }
+                    if(entry.id!=null)TextButton(enabled=!importing,onClick={scope.launch{
+                        importing=true
+                        try{withContext(Dispatchers.IO){drafts.delete(entry.id)};refreshDrafts()}catch(e:CancellationException){throw e}catch(_:Exception){importError=true}finally{importing=false}
+                    }}){Text("Удалить")}
+                }
+            }
+        }
+        TextButton(enabled=!importing,onClick={scope.launch{
+            importing=true
+            try{withContext(Dispatchers.IO){drafts.clear()};refreshDrafts()}catch(e:CancellationException){throw e}catch(_:Exception){importError=true}finally{importing=false}
+        }}){Text("Очистить вложения")}
     }
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
         Box{
