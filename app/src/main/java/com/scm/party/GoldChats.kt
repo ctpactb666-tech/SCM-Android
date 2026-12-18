@@ -789,7 +789,7 @@ import org.json.JSONArray
                     Text("%d:%02d".format(voiceDraft!!.durationMs/60000,voiceDraft!!.durationMs/1000%60),Modifier.weight(1f),maxLines=1)
                     TextButton(enabled=!voiceSending,onClick={if(previewVoice){voicePlayer.close();previewVoice=false}else{val draft=voiceDraft;if(draft!=null){stopVoice();try{previewVoice=true;voicePlayer.play(draft.audio,{previewVoice=false},{previewVoice=false;error="Не удалось прослушать запись"})}catch(e:Exception){previewVoice=false;error="Не удалось прослушать запись"}}}}){Icon(painterResource(if(previewVoice)R.drawable.ic_scm_voice_stop else R.drawable.ic_scm_voice_play),"Прослушать",Modifier.size(24.dp))}
                     IconButton(enabled=!voiceSending,onClick={voicePlayer.close();previewVoice=false;voiceDraft=null;voiceKey=""},modifier=Modifier.size(44.dp)){Icon(painterResource(R.drawable.ic_scm_delete),"Удалить запись",Modifier.size(22.dp))}
-                    IconButton(enabled=!voiceSending,onClick={sendVoiceDraft()},modifier=Modifier.size(48.dp).background(Color(0xFF176044),RoundedCornerShape(24.dp)).testTag("chat_voice_send")){GoldChatSendGlyph(!voiceSending)}
+                    IconButton(enabled=!voiceSending,onClick={sendVoiceDraft()},modifier=Modifier.size(48.dp).then(if(chatStyle==ScmStyle.LIQUID_GLASS)Modifier.clip(RoundedCornerShape(24.dp)).then(scmGlassSurface()).border(1.dp,Color.White.copy(alpha=.4f),RoundedCornerShape(24.dp)) else Modifier.background(Color(0xFF176044),RoundedCornerShape(24.dp))).testTag("chat_voice_send")){GoldChatSendGlyph(!voiceSending)}
                 }
                 else->BasicTextField(
                     value=input,onValueChange={input=it.take(2000)},
@@ -809,11 +809,11 @@ import org.json.JSONArray
             val canSend=uid>0&&input.isNotBlank()&&(if(edit!=null)!busy else outbox.size<GoldChatOutbox.LIMIT)
             IconButton(enabled=canSend,onClick={
                 val p=body("body" to input.trim());val a=if(edit!=null){p.put("id",edit!!.optLong("id"));"edit"}else{reply?.let{p.put("reply_to",it.optLong("id"))};"send"};if(a=="send")enqueueSend(p)else scope.launch{action(a,p)}
-            },modifier=Modifier.size(48.dp).background(Color(0xFF176044),RoundedCornerShape(24.dp)).testTag("chat_send")){
+            },modifier=Modifier.size(48.dp).then(if(chatStyle==ScmStyle.LIQUID_GLASS)Modifier.clip(RoundedCornerShape(24.dp)).then(scmGlassSurface()).border(1.dp,Color.White.copy(alpha=.4f),RoundedCornerShape(24.dp)) else Modifier.background(Color(0xFF176044),RoundedCornerShape(24.dp))).testTag("chat_send")){
                 GoldChatSendGlyph(canSend)
             }
         }else if(foreground&&uid>0&&edit==null&&input.isBlank()&&voiceDraft==null&&!voiceLocked){
-            Box(Modifier.size(48.dp).background(Color(0xFF176044),RoundedCornerShape(24.dp))
+            Box(Modifier.size(48.dp).then(if(chatStyle==ScmStyle.LIQUID_GLASS)Modifier.clip(RoundedCornerShape(24.dp)).then(scmGlassSurface()).border(1.dp,Color.White.copy(alpha=.4f),RoundedCornerShape(24.dp)) else Modifier.background(Color(0xFF176044),RoundedCornerShape(24.dp)))
                 .semantics{contentDescription="Удерживайте для записи голосового"}
                 .pointerInput(id,uid){
                     awaitEachGesture{

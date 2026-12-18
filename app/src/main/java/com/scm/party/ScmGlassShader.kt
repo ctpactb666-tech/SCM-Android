@@ -35,7 +35,7 @@ internal object ScmGlassShader {
             float d=(uv.x+uv.y*0.65-0.28)*3.2;
             float shine=exp(-d*d);
             half3 color=mix(sample,half3(0.91,1.0,0.96),half(clamp(shine*0.18+rim*0.30,0.0,1.0)));
-            return half4(color*0.72,0.72);
+            return half4(color*0.38,0.38);
         }
     """
     fun backdrop(width:Float,height:Float):RuntimeShader=RuntimeShader(BACKDROP).apply{
