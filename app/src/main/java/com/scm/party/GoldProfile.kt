@@ -11,6 +11,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -95,6 +97,32 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
     }
     val profile=home.optJSONObject("profile")?:JSONObject()
     var publicPreview by remember(token){mutableStateOf(false)}
+    var privacyOpen by remember(token){mutableStateOf(false)}
+    if(privacyOpen){
+        androidx.compose.ui.window.Dialog(onDismissRequest={privacyOpen=false},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)){
+            Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
+                Column(Modifier.fillMaxSize().systemBarsPadding().padding(16.dp)){
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        TextButton(onClick={privacyOpen=false}){Text("Назад")}
+                        Text("Конфиденциальность",style=MaterialTheme.typography.titleMedium)
+                    }
+                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                        Text("Настройки личного общения",style=MaterialTheme.typography.titleLarge)
+                        Text("Управление станет доступно после подключения серверной проверки прав. Сейчас эти настройки не изменяют видимость данных.",color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        listOf("Кто может писать мне","Кто видит мою фотографию","Кто видит время посещения","Кто видит информацию обо мне","Кто может делиться моим профилем","Заблокированные участники").forEach{label->
+                            ScmCard(Modifier.fillMaxWidth()){
+                                Column(Modifier.padding(12.dp)){
+                                    Text(label,style=MaterialTheme.typography.titleSmall)
+                                    Text("Пока недоступно",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     if(publicPreview){
         androidx.compose.ui.window.Dialog(onDismissRequest={publicPreview=false},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)){
             Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
@@ -154,6 +182,7 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
         }
         if(editable){
             ScmButton(onClick={publicPreview=true},modifier=Modifier.fillMaxWidth()){Text("Посмотреть публичный профиль")}
+            ScmButton(onClick={privacyOpen=true},modifier=Modifier.fillMaxWidth()){Text("Конфиденциальность")}
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(status.isNotBlank())ScmBanner(status)
         }
