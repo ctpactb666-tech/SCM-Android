@@ -96,6 +96,7 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
         }
     }
     val profile=home.optJSONObject("profile")?:JSONObject()
+    val owner=user?.optLong("uid")?.takeIf{it>0}?:profile.optLong("uid")
     @Composable fun identityDetails(modifier:Modifier=Modifier){
         Row(modifier,verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
             GoldAvatar(token,user?.str("avatar_version").orEmpty(),size=68.dp)
@@ -122,14 +123,12 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
                     GoldAvatar(token,user?.str("avatar_version").orEmpty(),size=108.dp)
                     IconButton(onClick={picker.launch("image/*")},enabled=!busy,modifier=Modifier.size(40.dp).background(MaterialTheme.colorScheme.surface,CircleShape)){Icon(painterResource(R.drawable.ic_scm_edit),"Изменить фото",Modifier.size(20.dp))}
                 }
-                ScmName(profile.str("nickname"),profile.str("role"))
-                ScmCopyText(profile.str("tag"),"Игровой тег")
-                GoldRoleBadge(profile.str("role"))
-                if(user!=null)Text("● Онлайн",color=Color(0xFF71E9A1),style=MaterialTheme.typography.labelSmall)
+                ScmProfileIdentity(profile.str("nickname"),profile.str("tag"),profile.str("role"),user!=null)
                 if(!user?.str("avatar_version").isNullOrBlank())TextButton(onClick={confirmRemove=true},enabled=!busy){Text("Удалить фото",style=MaterialTheme.typography.labelSmall)}
             }
         }else identityDetails(Modifier.fillMaxWidth())
         if(editable){
+            if(owner>0)ScmOwnBio(owner)
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(status.isNotBlank())ScmBanner(status)
         }
@@ -571,4 +570,34 @@ internal fun ownPaymentState(row:JSONObject):String{
             Text(staffRoleLabel(role),style=MaterialTheme.typography.labelMedium)
         }
     }
+}
+
+@Composable internal fun ScmProfileIdentity(nickname:String,tag:String,role:String,online:Boolean){
+    Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)){
+        ScmName(nickname.ifBlank{"Участник SCM"},role)
+        if(online)Text("● Онлайн",color=Color(0xFF71E9A1),style=MaterialTheme.typography.labelSmall)
+        if(tag.isNotBlank())ScmCopyText(tag,"Игровой тег")
+        if(role.isNotBlank())GoldRoleBadge(role)
+    }
+}
+@Composable private fun ScmOwnBio(uid:Long){
+    val ctx=LocalContext.current
+    val prefs=remember(ctx,uid){ctx.getSharedPreferences("scm_profile_draft_$uid",Context.MODE_PRIVATE)}
+    var bio by remember(uid){mutableStateOf(prefs.getString("bio","").orEmpty())}
+    var edit by remember(uid){mutableStateOf(false)}
+    var draft by remember(uid){mutableStateOf("")}
+    Row(Modifier.fillMaxWidth().clickable{draft=bio;edit=true}.padding(horizontal=12.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
+        Column(Modifier.weight(1f)){
+            Text("О себе",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.secondary)
+            Text(bio.ifBlank{"Добавить информацию о себе"},style=MaterialTheme.typography.bodyMedium)
+            Text("Локальный черновик",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(painterResource(R.drawable.ic_scm_edit),"Редактировать",Modifier.size(20.dp))
+    }
+    if(edit)AlertDialog(onDismissRequest={edit=false},title={Text("О себе")},text={
+        Column{
+            OutlinedTextField(value=draft,onValueChange={draft=it.take(500)},modifier=Modifier.fillMaxWidth(),minLines=3,maxLines=6,label={Text("Информация о себе")})
+            Text("${draft.length}/500 · Пока хранится только на устройстве",style=MaterialTheme.typography.bodySmall)
+        }
+    },confirmButton={TextButton(onClick={bio=draft.trim();prefs.edit().putString("bio",bio).apply();edit=false}){Text("Сохранить")}},dismissButton={TextButton(onClick={edit=false}){Text("Отмена")}})
 }

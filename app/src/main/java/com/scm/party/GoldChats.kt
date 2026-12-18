@@ -133,10 +133,12 @@ import org.json.JSONArray
                         Box(Modifier.clickable{expandedAvatar=!expandedAvatar}){
                             GoldAvatar(token,person.str("avatar_version"),person.optLong("uid"),id,if(expandedAvatar)220.dp else 120.dp)
                         }
-                        Text(person.str("nickname").ifBlank{"Участник SCM"},style=MaterialTheme.typography.headlineSmall)
-                        Text(if(person.optBoolean("online"))"В сети" else "Участник SCM Party",color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        if(person.str("current_role").isNotBlank())GoldRoleBadge(person.str("current_role"))
-                        ScmButton(onClick={},enabled=false,modifier=Modifier.fillMaxWidth()){Text("Написать")}
+                        ScmProfileIdentity(person.str("nickname"),person.str("tag"),person.str("current_role"),person.optBoolean("online"))
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
+                            TextButton(onClick={},enabled=false){Text("Написать")}
+                            TextButton(onClick={},enabled=false){Text("Поделиться")}
+                            TextButton(onClick={},enabled=false){Text("Блокировать")}
+                        }
                         Text("Личные сообщения станут доступны после подключения защищённой доставки.",style=MaterialTheme.typography.bodySmall)
                     }
                 }
