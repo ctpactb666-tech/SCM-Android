@@ -71,7 +71,7 @@ import java.util.UUID
     DisposableEffect(room,id,player){
         onDispose{if(playerOwner[player]==id){player.close();playerOwner.remove(player);setActive(null)}}
     }
-    Row(Modifier.widthIn(min=180.dp,max=260.dp).fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+    Row(Modifier.widthIn(min=168.dp,max=229.dp).fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
         FilledIconButton(modifier=Modifier.size(44.dp),shape=CircleShape,enabled=!loading,onClick={
             if(current&&playerOwner[player]==id){
                 try{paused=player.togglePause()?:paused}catch(_:Exception){failed=true}
@@ -96,14 +96,17 @@ import java.util.UUID
             }.pointerInput(current,duration){
                 if(current&&duration>0)detectDragGestures{change,_->player.seek((change.position.x/size.width.coerceAtLeast(1)*duration).toInt().coerceIn(0,duration));change.consume()}
             }){
-                val step=size.width/waveform.size
-                waveform.forEachIndexed{i,a->
+                val count=(size.width/3.dp.toPx()).toInt().coerceAtLeast(1)
+                val step=size.width/count
+                repeat(count){i->
+                    val a=waveform[i*waveform.size/count]
                     val height=size.height*(.12f+.88f*a.coerceIn(0f,1f))
-                    drawLine(color.copy(alpha=if((i+.5f)/waveform.size<=position.toFloat()/duration.coerceAtLeast(1))1f else .4f),Offset((i+.5f)*step,(size.height-height)/2),Offset((i+.5f)*step,(size.height+height)/2),minOf(2.dp.toPx(),step*.55f),StrokeCap.Round)
+                    drawLine(color.copy(alpha=if((i+.5f)/count<=position.toFloat()/duration.coerceAtLeast(1))1f else .4f),Offset((i+.5f)*step,(size.height-height)/2),Offset((i+.5f)*step,(size.height+height)/2),minOf(2.dp.toPx(),step*.55f),StrokeCap.Round)
                 }
             }
             Text(if(failed)"Не удалось открыть запись" else if(loading)"Загрузка…" else if(duration==0)"Голосовое сообщение" else if(!current)"%d:%02d".format(duration/60000,duration/1000%60) else "%d:%02d / %d:%02d".format(position/60000,position/1000%60,duration/60000,duration/1000%60),style=MaterialTheme.typography.labelSmall)
         }
+        if(!current)ScmTranscriptButton{checkNotNull(history.loadVoice(room,id))}
         if(current)TextButton(contentPadding=PaddingValues(2.dp),onClick={
             speed=when(speed){1f->1.5f;1.5f->2f;else->1f}
             if(current&&playerOwner[player]==id)try{player.changeSpeed(speed)}catch(_:Exception){failed=true}

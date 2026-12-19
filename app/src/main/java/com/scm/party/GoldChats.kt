@@ -145,7 +145,6 @@ import org.json.JSONArray
         }
     }
     val ctx=LocalContext.current
-    val voiceRecorder=remember(id,uid){GoldVoiceRecorder(ctx)}
     val voicePlayer=remember(id,uid){GoldVoicePlayer(ctx)}
     var playingVoice by remember(id,uid){mutableLongStateOf(0)}
     var voiceLoadJob by remember(id,uid){mutableStateOf<kotlinx.coroutines.Job?>(null)}
@@ -196,40 +195,8 @@ import org.json.JSONArray
     LaunchedEffect(foreground, messages, playingVoice){
         if(!foreground||(playingVoice>0&&messages.none{it.optLong("id")==playingVoice&&!it.optBoolean("deleted")}))stopVoice()
     }
-    var voiceRecording by remember(id,uid){mutableStateOf(false)}
-    var voiceLocked by remember(id,uid){mutableStateOf(false)}
-    var voiceSeconds by remember(id,uid){mutableIntStateOf(0)}
-    var voicePaused by remember(id,uid){mutableStateOf(false)}
-    var voiceWave by remember(id,uid){mutableStateOf(List(24){0f})}
-    LaunchedEffect(voiceRecording){
-        voiceSeconds=0;voiceWave=List(24){0f}
-        while(voiceRecording){
-            voiceSeconds=(voiceRecorder.elapsedMs()/1000).toInt()
-            if(!voicePaused)voiceWave=(voiceWave+ (voiceRecorder.amplitude()/32767f).coerceIn(0f,1f)).takeLast(24)
-            delay(100)
-        }
-    }
-    var voiceDraft by remember(id,uid){mutableStateOf<GoldVoiceRecorder.Recording?>(null)}
     var voiceKey by remember(id,uid){mutableStateOf("")}
     var voiceReply by remember(id,uid){mutableStateOf<Long?>(null)}
-    var voiceSending by remember(id,uid){mutableStateOf(false)}
-    fun finishVoice(){
-        if(!voiceRecording)return
-        voiceRecording=false;voiceLocked=false;voicePaused=false
-        try{voiceDraft=voiceRecorder.finish();voiceKey=java.util.UUID.randomUUID().toString().replace("-","")}
-        catch(e:Exception){error="Не удалось сохранить запись"}
-    }
-    fun beginVoice(){
-        if(!foreground||voiceRecording||voiceDraft!=null||voiceSending||uid<=0)return
-        try{stopVoice();voiceReply=reply?.optLong("id");voiceRecorder.start{finishVoice()};voiceLocked=false;voicePaused=false;voiceRecording=true}
-        catch(e:Exception){error="Не удалось включить микрофон"}
-    }
-    val voicePermission=androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
-    ){granted->if(!granted)error="Разрешите доступ к микрофону" else error="Удерживайте микрофон для записи"}
-    DisposableEffect(voiceRecorder){onDispose{voiceRecorder.close()}}
-    LaunchedEffect(foreground){if(!foreground){if(voiceRecording){voiceRecorder.close();voiceRecording=false;voiceLocked=false;voicePaused=false};previewVoice=false}}
-
     val cache=remember(ctx,id,uid){if(id=="scm"&&uid>0)GoldChatCache(ctx) else null}
     DisposableEffect(cache){onDispose{cache?.close()}}
     var cacheEpoch by remember(id,uid){mutableLongStateOf(0)}
@@ -621,7 +588,7 @@ import org.json.JSONArray
             val joinedBottom=grouped(following)
             val shape=RoundedCornerShape(topStart=if(!own&&joinedTop)4.dp else 14.dp,topEnd=if(own&&joinedTop)4.dp else 14.dp,bottomStart=if(!own) (if(joinedBottom)4.dp else 3.dp) else 14.dp,bottomEnd=if(own) (if(joinedBottom)4.dp else 3.dp) else 14.dp)
             BoxWithConstraints(Modifier.fillMaxWidth()){
-            val bubbleMax=(maxWidth * if(GoldVoiceApi.isVoice(m)) .82f else if(own) .78f else .74f).coerceAtMost(if(GoldVoiceApi.isVoice(m)) 300.dp else 380.dp)
+            val bubbleMax=(maxWidth * if(GoldVoiceApi.isVoice(m)) .76f else if(own) .78f else .74f).coerceAtMost(if(GoldVoiceApi.isVoice(m)) 300.dp else 380.dp)
             Row(Modifier.fillMaxWidth().then(scmReveal(m.optLong("id"),4f)).background(if(m.optLong("id")==highlightedReply)GoldLight.copy(alpha=.30f) else if(m.optLong("id") in selection)MaterialTheme.colorScheme.primary.copy(alpha=.14f) else Color.Transparent),horizontalArrangement=if(own)Arrangement.End else Arrangement.Start,verticalAlignment=Alignment.Top){
                 if(selection.isNotEmpty()&&m.optLong("id")>0)Checkbox(checked=m.optLong("id") in selection,onCheckedChange={toggleSelection(m.optLong("id"))},modifier=Modifier.size(36.dp))
                 if(!own&&!GoldVoiceApi.isVoice(m)){if(!joinedBottom)Box(Modifier.clickable(enabled=m.optLong("uid")>0){publicProfile=m}){GoldAvatar(token,m.str("avatar_version"),m.optLong("uid"),id,28.dp)} else Spacer(Modifier.width(28.dp));Spacer(Modifier.width(5.dp))}
@@ -647,7 +614,7 @@ import org.json.JSONArray
                             val position=if(active)playbackPosition.coerceIn(0,duration) else 0
                             Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){
                                 
-                                IconButton(enabled=foreground&&!voiceRecording,onClick={playVoice(m.optLong("id"))},modifier=Modifier.size(44.dp)){
+                                IconButton(enabled=foreground&&!ScmMicLease.busy(),onClick={playVoice(m.optLong("id"))},modifier=Modifier.size(44.dp)){
                                     Box(Modifier.size(36.dp).background((customInk?:GoldLight).copy(alpha=.22f),RoundedCornerShape(50)),contentAlignment=Alignment.Center){Icon(painterResource(if(active&&!playbackPaused)R.drawable.ic_scm_voice_pause else R.drawable.ic_scm_voice_play),if(active&&!playbackPaused)"Пауза" else "Воспроизвести",Modifier.size(22.dp),tint=customInk?:GoldLight)}
                                 }
                                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.Center){
@@ -675,7 +642,7 @@ import org.json.JSONArray
                                             }
                                         },contentAlignment=Alignment.Center){
                                             androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(18.dp)){
-                                                val count=(size.width/3.5.dp.toPx()).toInt().coerceIn(1,peaks.size)
+                                                val count=(size.width/3.dp.toPx()).toInt().coerceIn(1,peaks.size)
                                                 val step=size.width/count
                                                 List(count){i->val start=i*peaks.size/count;val end=(i+1)*peaks.size/count;peaks.subList(start,end).maxOrNull()?:0f}.forEachIndexed{i,p->val h=size.height*(.08f+.92f*kotlin.math.sqrt(p));drawLine(if(active&&i.toFloat()/count<position.toFloat()/duration)ink else ink.copy(alpha=.42f),Offset((i+.5f)*step,(size.height-h)/2),Offset((i+.5f)*step,(size.height+h)/2),strokeWidth=minOf(2.dp.toPx(),step*.65f),cap=androidx.compose.ui.graphics.StrokeCap.Round)}
                                                 
@@ -687,7 +654,9 @@ import org.json.JSONArray
                                         if(!m.optBoolean("pending")&&!m.optBoolean("failed"))Text(timeLabel,color=customInk?:MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp,maxLines=1)
                                     }
                                 }
-                                if(!active){Spacer(Modifier.width(4.dp));Box(Modifier.clickable(enabled=!own&&m.optLong("uid")>0){publicProfile=m}){GoldAvatar(token,m.str("avatar_version"),m.optLong("uid"),id,32.dp)}}
+                                if(!active)ScmTranscriptButton{
+                                    GoldVoiceStore.read(ctx,uid,id,m.optLong("id"))?:GoldVoiceApi.receive(token,id,m.optLong("id"))
+                                }
                                 if(active)TextButton(enabled=active,onClick={val speed=when(playbackSpeed){1f->1.5f;1.5f->2f;else->1f};try{voicePlayer.changeSpeed(speed);playbackSpeed=speed}catch(e:Exception){error="Не удалось изменить скорость"}},modifier=Modifier.width(44.dp),contentPadding=PaddingValues(0.dp)){Text(if(active)"${playbackSpeed}×" else "1×",fontSize=12.sp,maxLines=1,softWrap=false)}
                             }
                         }else {
@@ -745,62 +714,28 @@ import org.json.JSONArray
         }
     }
     if(outbox.size>=GoldChatOutbox.LIMIT)Text(scmTr("Очередь заполнена. Дождитесь отправки или удалите неотправленные сообщения."),style=MaterialTheme.typography.bodySmall)
-    fun sendVoiceDraft(){
-        val draft=voiceDraft?:return
-        if(voiceSending)return
-        stopVoice()
-        voiceSending=true
-        scope.launch{
-            try{
+    val canSend=uid>0&&input.isNotBlank()&&(if(edit!=null)!busy else outbox.size<GoldChatOutbox.LIMIT)
+    key(id,uid){
+        ScmPrivateVoice(ctx,enabled=foreground&&uid>0&&edit==null,privateRoom=false,foreground=foreground,
+            onStartRecording={
+                stopVoice()
+                voiceKey=java.util.UUID.randomUUID().toString().replace("-","")
+                voiceReply=reply?.optLong("id")
+            },onTranscript={input=it.take(2000)},onSave={draft->
+                stopVoice()
                 val result=GoldVoiceApi.send(token,id,draft.audio,draft.durationMs,voiceKey,voiceReply)
                 require(result.optLong("id")>0)
-                if(!result.optBoolean("cleared"))kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){runCatching{GoldVoiceStore.write(ctx,uid,id,result.optLong("id"),draft.audio,voiceGeneration)}}
-                voiceDraft=null;voiceKey="";reply=null
-                try{reload()}catch(e:CancellationException){throw e}catch(e:Exception){error="Голосовое отправлено. Не удалось обновить чат"}
-            }catch(e:CancellationException){throw e}
-            catch(e:Exception){error=goldError(e)}
-            finally{voiceSending=false}
-        }
-    }
-    val startGesture by rememberUpdatedState(newValue={
-        if(androidx.core.content.ContextCompat.checkSelfPermission(ctx,android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED)beginVoice()
-        else voicePermission.launch(android.Manifest.permission.RECORD_AUDIO)
-    })
-    val cancelGesture by rememberUpdatedState(newValue={voiceRecorder.close();voiceRecording=false;voiceLocked=false;voicePaused=false})
-    val lockGesture by rememberUpdatedState(newValue={if(voiceRecording)voiceLocked=true})
-    val releaseGesture by rememberUpdatedState(newValue={if(voiceRecording&&!voiceLocked){finishVoice();sendVoiceDraft()}})
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-        Box(Modifier.weight(1f)){
-            when{
-                voiceRecording->Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal=10.dp,vertical=3.dp)){
-                    Row(Modifier.fillMaxWidth().heightIn(min=38.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
-                        Text("●",color=if(voicePaused)GoldLight else Color(0xFFE56B70))
-                        Text("%d:%02d".format(voiceSeconds/60,voiceSeconds%60),color=MaterialTheme.colorScheme.onSurface,maxLines=1)
-                        androidx.compose.foundation.Canvas(Modifier.weight(1f).height(22.dp)){
-                            val step=size.width/voiceWave.size
-                            voiceWave.forEachIndexed{i,a->
-                                val h=(size.height*(.10f+.90f*kotlin.math.sqrt(a))).coerceAtMost(size.height)
-                                drawLine(GoldLight.copy(alpha=if(voicePaused).45f else .9f),androidx.compose.ui.geometry.Offset((i+.5f)*step,(size.height-h)/2),androidx.compose.ui.geometry.Offset((i+.5f)*step,(size.height+h)/2),strokeWidth=minOf(2.dp.toPx(),step*.55f),cap=androidx.compose.ui.graphics.StrokeCap.Round)
-                            }
-                        }
-                    }
-                    if(voiceLocked){
-                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){
-                            IconButton(onClick={cancelGesture()},modifier=Modifier.size(44.dp)){Icon(painterResource(R.drawable.ic_scm_delete),"Удалить запись",Modifier.size(22.dp))}
-                            IconButton(onClick={try{if(voicePaused)voiceRecorder.resume() else voiceRecorder.pause();voicePaused=!voicePaused}catch(e:Exception){error="Не удалось изменить запись"}},modifier=Modifier.size(44.dp)){Icon(painterResource(if(voicePaused)R.drawable.ic_scm_voice_play else R.drawable.ic_scm_voice_pause),if(voicePaused)"Продолжить" else "Пауза",Modifier.size(22.dp))}
-                            IconButton(onClick={finishVoice()},modifier=Modifier.size(44.dp)){Icon(painterResource(R.drawable.ic_scm_voice_stop),"Завершить запись",Modifier.size(22.dp))}
-                        }
-                    }else Text("← Отмена   ↑ Фиксация",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1)
+                if(!result.optBoolean("cleared"))kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){
+                    runCatching{GoldVoiceStore.write(ctx,uid,id,result.optLong("id"),draft.audio,voiceGeneration)}
                 }
-                voiceDraft!=null->Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){
-                    Text("%d:%02d".format(voiceDraft!!.durationMs/60000,voiceDraft!!.durationMs/1000%60),Modifier.weight(1f),maxLines=1)
-                    TextButton(enabled=!voiceSending,onClick={if(previewVoice){voicePlayer.close();previewVoice=false}else{val draft=voiceDraft;if(draft!=null){stopVoice();try{previewVoice=true;voicePlayer.play(draft.audio,{previewVoice=false},{previewVoice=false;error="Не удалось прослушать запись"})}catch(e:Exception){previewVoice=false;error="Не удалось прослушать запись"}}}}){Icon(painterResource(if(previewVoice)R.drawable.ic_scm_voice_stop else R.drawable.ic_scm_voice_play),"Прослушать",Modifier.size(24.dp))}
-                    IconButton(enabled=!voiceSending,onClick={voicePlayer.close();previewVoice=false;voiceDraft=null;voiceKey=""},modifier=Modifier.size(44.dp)){Icon(painterResource(R.drawable.ic_scm_delete),"Удалить запись",Modifier.size(22.dp))}
-                    IconButton(enabled=!voiceSending,onClick={sendVoiceDraft()},modifier=Modifier.size(48.dp).then(if(chatStyle==ScmStyle.LIQUID_GLASS)Modifier.clip(RoundedCornerShape(24.dp)).then(scmGlassSurface()).border(1.dp,Color.White.copy(alpha=.4f),RoundedCornerShape(24.dp)) else Modifier.background(Color(0xFF176044),RoundedCornerShape(24.dp))).testTag("chat_voice_send")){GoldChatSendGlyph(!voiceSending)}
-                }
-                else->BasicTextField(
+                voiceKey="";reply=null
+                try{reload()}catch(e:CancellationException){throw e}catch(_:Exception){error="Голосовое отправлено. Не удалось обновить чат"}
+            },showSend=input.isNotBlank()||edit!=null,sendEnabled=canSend,onSend={
+                val p=body("body" to input.trim());val a=if(edit!=null){p.put("id",edit!!.optLong("id"));"edit"}else{reply?.let{p.put("reply_to",it.optLong("id"))};"send"};if(a=="send")enqueueSend(p)else scope.launch{action(a,p)}
+            }){
+                BasicTextField(
                     value=input,onValueChange={input=it.take(2000)},
-                    modifier=Modifier.fillMaxWidth().focusRequester(composerFocus).testTag("chat_input"),
+                    modifier=Modifier.weight(1f).focusRequester(composerFocus).testTag("chat_input"),
                     textStyle=MaterialTheme.typography.bodyMedium.copy(color=MaterialTheme.colorScheme.onSurface,fontSize=textSize.sp),
                     cursorBrush=SolidColor(GoldLight),maxLines=if(compactHeight)2 else 4,
                     decorationBox={inner->
@@ -810,43 +745,6 @@ import org.json.JSONArray
                         }
                     }
                 )
-            }
-        }
-        if(!voiceRecording&&voiceDraft==null&&(input.isNotBlank()||edit!=null)){
-            val canSend=uid>0&&input.isNotBlank()&&(if(edit!=null)!busy else outbox.size<GoldChatOutbox.LIMIT)
-            IconButton(enabled=canSend,onClick={
-                val p=body("body" to input.trim());val a=if(edit!=null){p.put("id",edit!!.optLong("id"));"edit"}else{reply?.let{p.put("reply_to",it.optLong("id"))};"send"};if(a=="send")enqueueSend(p)else scope.launch{action(a,p)}
-            },modifier=Modifier.size(48.dp).then(if(chatStyle==ScmStyle.LIQUID_GLASS)Modifier.clip(RoundedCornerShape(24.dp)).then(scmGlassSurface()).border(1.dp,Color.White.copy(alpha=.4f),RoundedCornerShape(24.dp)) else Modifier.background(Color(0xFF176044),RoundedCornerShape(24.dp))).testTag("chat_send")){
-                GoldChatSendGlyph(canSend)
-            }
-        }else if(foreground&&uid>0&&edit==null&&input.isBlank()&&voiceDraft==null&&!voiceLocked){
-            Box(Modifier.size(48.dp).then(if(chatStyle==ScmStyle.LIQUID_GLASS)Modifier.clip(RoundedCornerShape(24.dp)).then(scmGlassSurface()).border(1.dp,Color.White.copy(alpha=.4f),RoundedCornerShape(24.dp)) else Modifier.background(Color(0xFF176044),RoundedCornerShape(24.dp)))
-                .semantics{contentDescription="Удерживайте для записи голосового"}
-                .pointerInput(id,uid){
-                    awaitEachGesture{
-                        val down=awaitFirstDown(requireUnconsumed=false)
-                        down.consume()
-                        startGesture()
-                        var locked=false
-                        var cancelled=false
-                        var released=false
-                        try{
-                            do{
-                                val event=awaitPointerEvent()
-                                val change=event.changes.firstOrNull{it.id==down.id}?:break
-                                if(change.isConsumed){cancelGesture();cancelled=true;break}
-                                val offset=change.position-down.position
-                                if(!locked&&!cancelled&&offset.x < -80.dp.toPx()){cancelGesture();cancelled=true}
-                                else if(!locked&&!cancelled&&offset.y < -80.dp.toPx()){lockGesture();locked=true}
-                                released=!change.pressed
-                                change.consume()
-                            }while(change.pressed)
-                            if(released&&!locked&&!cancelled)releaseGesture()
-                        }finally{if(!locked&&!cancelled)cancelGesture()}
-                    }
-                },contentAlignment=Alignment.Center){
-                Icon(painterResource(R.drawable.ic_scm_voice_mic),null,Modifier.size(26.dp),tint=GoldLight)
-            }
         }
     }
     selected?.let{m->
@@ -1160,7 +1058,7 @@ private fun scmTunedBorder(t:ScmChatTuning,hue:Float,kind:Int):Color=when(t.bord
 
 
 @Composable
-private fun GoldChatSendGlyph(enabled:Boolean){
+internal fun GoldChatSendGlyph(enabled:Boolean){
                 androidx.compose.foundation.Canvas(Modifier.size(26.dp).semantics{contentDescription="Отправить"}){
                     val p=androidx.compose.ui.graphics.Path().apply{moveTo(size.width*.12f,size.height*.12f);lineTo(size.width*.9f,size.height*.5f);lineTo(size.width*.12f,size.height*.88f);lineTo(size.width*.3f,size.height*.5f);close()}
                     drawPath(p,GoldLight.copy(alpha=if(enabled)1f else .4f),style=androidx.compose.ui.graphics.drawscope.Stroke(width=2.dp.toPx(),join=androidx.compose.ui.graphics.StrokeJoin.Round))

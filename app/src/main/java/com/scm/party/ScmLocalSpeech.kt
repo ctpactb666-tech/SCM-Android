@@ -10,6 +10,7 @@ import android.speech.SpeechRecognizer
 import androidx.compose.material3.*
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.unit.dp
@@ -86,4 +87,12 @@ private suspend fun recognizeRecording(context:Context,bytes:ByteArray):String=c
             runCatching{output.close()}
         }
     }finally{recognizer.cancel();recognizer.destroy()}
+}
+
+@Composable internal fun ScmTranscriptButton(audio:suspend ()->ByteArray){
+    var open by remember{mutableStateOf(false)}
+    TextButton(onClick={open=true},modifier=Modifier.then(androidx.compose.ui.Modifier.width(38.dp)),contentPadding=androidx.compose.foundation.layout.PaddingValues(0.dp)){Text("→A")}
+    if(open)AlertDialog(onDismissRequest={open=false},title={Text("Голосовое сообщение")},text={
+        androidx.compose.foundation.layout.Column{ScmLocalSpeech(audio=audio)}
+    },confirmButton={TextButton(onClick={open=false}){Text("Закрыть")}})
 }

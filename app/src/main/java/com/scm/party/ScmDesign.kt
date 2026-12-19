@@ -334,7 +334,7 @@ internal fun ScmFloatingNavigation(page:ScmPage,busy:Boolean,unreadChats:Int,onP
 @Composable
 internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Boolean, canRefresh: Boolean, serverOnline: Boolean,
                       onPage: (ScmPage) -> Unit, onRefresh: () -> Unit, onNotifications: () -> Unit,
-                      unreadChats: Int = 0, onStaffMode:(Boolean)->Unit={onPage(ScmPage.STAFF)}, routeKey: Any? = page, onBack: (() -> Unit)? = null, screenTitle: String? = null, onOverlay:(()->Unit)?=null, unreadNotices:Boolean=false, content: @Composable ColumnScope.() -> Unit) {
+                      unreadChats: Int = 0, onStaffMode:(Boolean)->Unit={onPage(ScmPage.STAFF)}, routeKey: Any? = page, onBack: (() -> Unit)? = null, screenTitle: String? = null, onOverlay:(()->Unit)?=null, unreadNotices:Boolean=false, cinemaToken:String?=null, content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
     val ctx=LocalContext.current
     val configuration = LocalConfiguration.current
@@ -353,12 +353,13 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
         if(!compactChat && !(connected && page==ScmPage.CHAT && (routeKey as? Triple<*,*,*>)?.second!="support")) Surface(color = Color.Transparent,contentColor=colors.onSurface) {
             BoxWithConstraints(Modifier.fillMaxWidth() .testTag("scm_transparent_header")){
             val staffMenu=connected&&isStaffRole(role)
-            val stackActions=connected&&maxWidth.value < if(onBack!=null&&staffMenu) 330 else 280
+            val stackActions=connected&&maxWidth.value < if(cinemaToken!=null){if(onBack!=null&&staffMenu) 365 else 315}else if(onBack!=null&&staffMenu) 330 else 280
             Column(Modifier.fillMaxWidth().padding(horizontal=6.dp)){
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     if(onBack!=null)IconButton(onClick=onBack,modifier=Modifier.size(48.dp)){Icon(painterResource(R.drawable.ic_scm_back),"Назад",Modifier.size(22.dp),tint=colors.secondary)}
                     else if(staffMenu)ScmBurgerMenu(page,role,busy,canRefresh,unreadChats,onPage,onRefresh,onStaffMode) else Spacer(Modifier.size(44.dp))
                     Box(Modifier.weight(1f),contentAlignment=Alignment.CenterStart){ScmServerStatus(serverOnline)}
+                    if(connected&&!stackActions&&cinemaToken!=null)ScmCinema(cinemaToken,role)
                     if(connected && !stackActions)ScmHeaderActions({openScmMainTopic(ctx)},onNotifications,onOverlay,unreadNotices)
                     if(staffMenu&&onBack!=null)ScmBurgerMenu(page,role,busy,canRefresh,unreadChats,onPage,onRefresh,onStaffMode)
                     if(!connected)IconButton(enabled = !busy && canRefresh, onClick = onRefresh) {
@@ -366,6 +367,7 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
                     }
                 }
                 if(stackActions) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,verticalAlignment=Alignment.CenterVertically){
+                    if(cinemaToken!=null)ScmCinema(cinemaToken,role)
                     ScmHeaderActions({openScmMainTopic(ctx)},onNotifications,onOverlay,unreadNotices)
                 }
                 if(screenTitle!=null&&(!connected||onBack!=null))Text(scmTr(screenTitle),Modifier.fillMaxWidth().padding(bottom=2.dp),style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold,color=colors.onSurface,textAlign=TextAlign.Center,maxLines=2)

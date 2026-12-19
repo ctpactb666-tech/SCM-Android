@@ -444,7 +444,7 @@ import kotlinx.coroutines.withContext
         }
     }
     key(uid,dialog.room){
-    ScmPrivateVoice(context,enabled=!importing&&!clearing&&!savingText&&editing==null&&selected.isEmpty(),onStartRecording={scmStopPrivateVoice(voicePlayer);activeVoice=null},onTranscript={input=it.take(16000)},onSave={recording->
+    ScmPrivateVoice(context,foreground=foreground,enabled=!importing&&!clearing&&!savingText&&editing==null&&selected.isEmpty(),onStartRecording={scmStopPrivateVoice(voicePlayer);activeVoice=null},onTranscript={input=it.take(16000)},onSave={recording->
         importing=true
         try{
             val quote=reply?.id
