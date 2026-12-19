@@ -67,6 +67,7 @@ import kotlinx.coroutines.withContext
     var beforeEdit by remember(uid,dialog.room){mutableStateOf("")}
     fun cancelEdit(){if(editing!=null)input=beforeEdit;editing=null}
     var selected by remember(uid,dialog.room){mutableStateOf(emptySet<java.util.UUID>())}
+    var deleteBoth by remember(uid,dialog.room){mutableStateOf(false)}
     var deletePrompt by remember(uid,dialog.room){mutableStateOf(false)}
     var destinations by remember(uid,dialog.room){mutableStateOf<List<ScmPrivateDialog>?>(null)}
     var notice by remember(uid,dialog.room){mutableStateOf("")}
@@ -219,7 +220,7 @@ import kotlinx.coroutines.withContext
                             else chatListState.layoutInfo.visibleItemsInfo.map{it.key.toString()}.toSet()
                         states=withContext(Dispatchers.IO){session.receipts(verified,snapshot,visible)}
                     }
-                    directStatus="В сети · прямое соединение"
+                    directStatus=withContext(Dispatchers.IO){session.changeStatus(verified)}
                 }
                 kotlinx.coroutines.delay(550)
             }catch(_:kotlinx.coroutines.TimeoutCancellationException){kotlinx.coroutines.delay(1500)}catch(e:CancellationException){throw e}catch(_:Exception){
@@ -261,11 +262,14 @@ import kotlinx.coroutines.withContext
             TextButton(onClick={directPanel=false}){Text("Закрыть")}
         }
     }
-    fun updateLocal(message:ScmPrivateMessage){
+    fun updateReaction(message:ScmPrivateMessage){
+        val verified=remote
+        if(verified==null||!directReady){directPanel=true;refreshKeys++;return}
         if(savingText||clearing||importing)return
         savingText=true
         scope.launch{
-            try{withContext(Dispatchers.IO){history.save(message)};load(false)}
+            try{withContext(Dispatchers.IO){session.react(verified,message.id,message.reaction)};load(false)}
+            catch(_:IllegalArgumentException){notice="Реакции доступны для сообщений версии 303"}
             catch(e:CancellationException){throw e}catch(_:Exception){textError=true}finally{savingText=false}
         }
     }
@@ -280,7 +284,16 @@ import kotlinx.coroutines.withContext
     }
     if(deletePrompt)AlertDialog(onDismissRequest={deletePrompt=false},
         title={Text("Удалить выбранные сообщения?")},
-        text={Text("На этом устройстве будут удалены сообщения и их голосовые записи. Выбрано ${selected.size}.")},
+        text={Column{
+            Text("Выбрано сообщений — ${selected.size}. Вложения и записи тоже будут удалены.")
+            if(directReady&&remote!=null&&selected.all{id->messages.any{it.id==id&&it.sender==uid}}){
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Checkbox(checked=deleteBoth,onCheckedChange={deleteBoth=it})
+                    Text("Удалить также у собеседника")
+                }
+                if(deleteBoth)Text("Запрос будет передан при прямом соединении. Нужна версия 303 или новее.",style=MaterialTheme.typography.bodySmall)
+            }
+        }},
         confirmButton={TextButton(onClick={
             deletePrompt=false
             val ids=selected
@@ -288,7 +301,9 @@ import kotlinx.coroutines.withContext
             scope.launch{
                 try{
                     scmStopPrivateVoice(voicePlayer);activeVoice=null
-                    withContext(Dispatchers.IO){history.deleteSelected(dialog.room,ids)}
+                    val other=if(deleteBoth)checkNotNull(remote) else null
+                    withContext(Dispatchers.IO){session.remove(ids,other)}
+                    if(other!=null)notice="Запрос на удаление в очереди"
                     if(reply?.id?.let{it in ids}==true)reply=null
                     if(editing?.id?.let{it in ids}==true)cancelEdit()
                     selected=emptySet();load(false)
@@ -297,7 +312,7 @@ import kotlinx.coroutines.withContext
         }){Text("Удалить")}},dismissButton={TextButton(onClick={deletePrompt=false}){Text("Отмена")}})
     destinations?.let{choices->
         ModalBottomSheet(onDismissRequest={destinations=null}){
-            Text("Переслать локальную копию",Modifier.padding(16.dp),style=MaterialTheme.typography.titleMedium)
+            Text("Переслать в чат",Modifier.padding(16.dp),style=MaterialTheme.typography.titleMedium)
             if(choices.isEmpty())Text("Других личных диалогов пока нет",Modifier.padding(16.dp))
             LazyColumn(Modifier.fillMaxWidth().heightIn(max=400.dp)){
                 items(choices){target->
@@ -306,9 +321,23 @@ import kotlinx.coroutines.withContext
                         destinations=null;savingText=true
                         scope.launch{
                             try{
-                                withContext(Dispatchers.IO){history.forwardLocal(dialog.room,target.room,uid,ids)}
+                                val sent=withContext(Dispatchers.IO){
+                                    val outgoing=ScmDirectSession(context,uid,target,token)
+                                    val verified=outgoing.pin()?:return@withContext false
+                                    outgoing.register()
+                                    if(outgoing.isBlocked()||verified !in outgoing.keys())return@withContext false
+                                    val copies=history.forwardLocal(dialog.room,target.room,uid,ids)
+                                    try{
+                                        copies.forEach{outgoing.enqueue(it,verified)}
+                                    }catch(e:Exception){
+                                        history.deleteSelected(target.room,copies.map{it.id}.toSet())
+                                        throw e
+                                    }
+                                    true
+                                }
+                                if(!sent){notice="Сначала подтвердите устройства в выбранном чате";return@launch}
                                 selected=emptySet()
-                                notice="Копия сохранена на устройстве"
+                                notice="В очереди. Откройте выбранный чат для передачи"
                                 withContext(Dispatchers.IO){ScmPrivateDirectory(context,uid).upsert(target.copy(updatedMillis=System.currentTimeMillis()))}
                             }catch(e:CancellationException){throw e}catch(_:Exception){textError=true}finally{savingText=false}
                         }
@@ -324,11 +353,11 @@ import kotlinx.coroutines.withContext
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             IconButton(onClick={selected=emptySet()}){Text("×")}
             Text(selected.size.toString(),Modifier.weight(1f))
-            TextButton(enabled=!savingText&&!importing&&messages.none{it.id in selected&&it.attachment!=null},onClick={scope.launch{
+            TextButton(enabled=!savingText&&!importing&&messages.none{it.id in selected&&!it.downloaded},onClick={scope.launch{
                 try{destinations=withContext(Dispatchers.IO){ScmPrivateDirectory(context,uid).list().filter{it.room!=dialog.room}}}
                 catch(e:CancellationException){throw e}catch(_:Exception){textError=true}
             }}){Text("Переслать")}
-            TextButton(enabled=!savingText&&!importing,onClick={deletePrompt=true}){Text("Удалить")}
+            TextButton(enabled=!savingText&&!importing,onClick={deleteBoth=false;deletePrompt=true}){Text("Удалить")}
         }
     } else {
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -371,6 +400,7 @@ import kotlinx.coroutines.withContext
                         var distance=0f
                         detectHorizontalDragGestures(onDragStart={distance=0f},onDragEnd={if(kotlin.math.abs(distance)>swipeThreshold&&selected.isEmpty()&&!savingText&&!clearing&&!importing){cancelEdit();reply=message};distance=0f},onDragCancel={distance=0f}){change,amount->distance+=amount;change.consume()}
                     }.padding(horizontal=10.dp,vertical=5.dp)){
+                        if(message.forwarded)Text("Переслано",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
                         message.replyTo?.let{target->
                             val loaded=messages.firstOrNull{it.id==target}
                             val quoted by produceState(loaded,dialog.room,target,loaded,messages.size){
@@ -426,7 +456,7 @@ import kotlinx.coroutines.withContext
                         else {
                             val value=message.text.orEmpty()
                             val emojiOnly=value.codePointCount(0,value.length)<=6&&value.codePoints().allMatch{it in 0x1f000..0x1faff||it in 0x2600..0x27bf||it==0xfe0f||it==0x200d||it==32}
-                            if(message.reaction!=null){
+                            if(message.reaction!=null||message.peerReaction!=null){
                             Text(scmPrivateHighlight(value,query,MaterialTheme.colorScheme.tertiaryContainer,MaterialTheme.colorScheme.onTertiaryContainer),style=MaterialTheme.typography.bodyLarge,fontSize=if(emojiOnly)38.sp else 16.sp,lineHeight=if(emojiOnly)44.sp else 21.sp)
                             }else androidx.compose.ui.layout.Layout(content={
                             Text(scmPrivateHighlight(value,query,MaterialTheme.colorScheme.tertiaryContainer,MaterialTheme.colorScheme.onTertiaryContainer),style=MaterialTheme.typography.bodyLarge,fontSize=if(emojiOnly)38.sp else 16.sp,lineHeight=if(emojiOnly)44.sp else 21.sp)
@@ -445,8 +475,12 @@ import kotlinx.coroutines.withContext
                                 }
                             }
                         }
-                        message.reaction?.let{Text(it,style=MaterialTheme.typography.bodyMedium)}
-                        if(message.voice!=null||message.attachment!=null||message.reaction!=null)Box(Modifier.align(Alignment.End)){timestamp()}
+                        if(message.reaction!=null||message.peerReaction!=null)Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                            listOfNotNull(message.reaction,message.peerReaction).groupingBy{it}.eachCount().forEach{(icon,count)->
+                                Text(if(count>1)"$icon $count" else icon,Modifier.background(if(icon==message.reaction)MaterialTheme.colorScheme.primary.copy(.2f)else Color.Black.copy(.1f),CircleShape).clickable{updateReaction(message.copy(reaction=if(icon==message.reaction)null else icon))}.padding(horizontal=7.dp,vertical=2.dp),style=MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                        if(message.voice!=null||message.attachment!=null||message.reaction!=null||message.peerReaction!=null)Box(Modifier.align(Alignment.End)){timestamp()}
                     }
                 }
             }
@@ -486,16 +520,16 @@ import kotlinx.coroutines.withContext
         }
     }
     actionMessage?.let{m->
-        AlertDialog(onDismissRequest={actionMessage=null},title={Text("Действия на устройстве")},text={Column(Modifier.verticalScroll(rememberScrollState())){
+        AlertDialog(onDismissRequest={actionMessage=null},title={Text("Действия с сообщением")},text={Column(Modifier.verticalScroll(rememberScrollState())){
             Row(horizontalArrangement=Arrangement.SpaceEvenly,modifier=Modifier.fillMaxWidth()){
-                listOf("👍","❤️","🔥","😂","👏").forEach{emoji->TextButton(modifier=Modifier.weight(1f),contentPadding=PaddingValues(0.dp),onClick={actionMessage=null;updateLocal(m.copy(reaction=if(m.reaction==emoji)null else emoji))}){Text(emoji)}}
+                listOf("👍","❤️","🔥","😂","👏").forEach{emoji->TextButton(modifier=Modifier.weight(1f),contentPadding=PaddingValues(0.dp),onClick={actionMessage=null;updateReaction(m.copy(reaction=if(m.reaction==emoji)null else emoji))}){Text(emoji)}}
             }
             TextButton(onClick={toggle(m);actionMessage=null}){Text("Выбрать")}
             TextButton(onClick={cancelEdit();reply=m;actionMessage=null}){Text("Ответить")}
             m.voice?.let{id->ScmLocalSpeech(audio={checkNotNull(history.loadVoice(dialog.room,id))})}
             m.text?.let{value->
                 TextButton(onClick={clipboard.setText(AnnotatedString(value));actionMessage=null}){Text("Копировать")}
-                if(m.attachment==null&&m.sender==uid&&System.currentTimeMillis()-m.createdMillis in 0L..300000L)TextButton(onClick={if(editing==null)beforeEdit=input;editing=m;reply=null;input=value;actionMessage=null}){Text("Редактировать на устройстве")}
+                if(m.attachment==null&&m.sender==uid&&System.currentTimeMillis()-m.createdMillis in 0L..300000L)TextButton(onClick={if(editing==null)beforeEdit=input;editing=m;reply=null;input=value;actionMessage=null}){Text("Редактировать")}
             }
         }},confirmButton={TextButton(onClick={actionMessage=null}){Text("Закрыть")}})
     }
@@ -525,7 +559,7 @@ import kotlinx.coroutines.withContext
             catch(e:CancellationException){throw e}catch(_:Exception){textError=true}
         }finally{importing=false}
     },showSend=input.isNotBlank()||hasFiles,sendEnabled=selected.isEmpty()&&(input.isNotBlank()||hasFiles)&&!savingText&&!loading&&!clearing&&!importing,onSend={scope.launch{
-            if(editing==null&&token.isNotBlank()&&(!directReady||remote==null)){directPanel=true;refreshKeys++;return@launch}
+            if(token.isNotBlank()&&(!directReady||remote==null)){directPanel=true;refreshKeys++;return@launch}
             savingText=true;textError=false
             val value=input.trim()
             val targetId=reply?.id
@@ -546,9 +580,13 @@ import kotlinx.coroutines.withContext
                         draftEntries=draftEntries.filterNot{it.id==id}
                     }
                 }else{
-                    val created=if(edit!=null)edit.copy(text=value,edited=true) else ScmPrivateMessage(java.util.UUID.randomUUID(),dialog.room,uid,System.currentTimeMillis(),value,null,replyTo=targetId)
-                    withContext(Dispatchers.IO){history.save(created)}
-                    if(edit==null)queueNew(created)
+                    if(edit!=null){
+                        withContext(Dispatchers.IO){session.edit(checkNotNull(remote),edit.id,value)}
+                    }else{
+                        val created=ScmPrivateMessage(java.util.UUID.randomUUID(),dialog.room,uid,System.currentTimeMillis(),value,null,replyTo=targetId)
+                        withContext(Dispatchers.IO){history.save(created)}
+                        queueNew(created)
+                    }
                 }
                 emojiOpen=false
                 input=if(edit!=null)beforeEdit else "";editing=null;reply=null

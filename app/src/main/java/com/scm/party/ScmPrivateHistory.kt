@@ -16,7 +16,9 @@ internal data class ScmPrivateMessage(
     val reaction:String?=null,
     val edited:Boolean=false,
     val attachment:ScmDirectDraft.Entry?=null,
-    val downloaded:Boolean=true
+    val downloaded:Boolean=true,
+    val peerReaction:String?=null,
+    val forwarded:Boolean=false
 ){
     init{
         require(sender>0&&createdMillis>0)
@@ -25,7 +27,7 @@ internal data class ScmPrivateMessage(
     }
     fun encode():ByteArray=JSONObject().put("schema",1).put("id",id.toString())
         .put("media",attachment?.let{JSONObject().put("id",it.id.toString()).put("name",it.name).put("mime",it.mime).put("size",it.size)})
-        .put("downloaded",downloaded)
+        .put("downloaded",downloaded).put("peerReaction",peerReaction).put("forwarded",forwarded)
         .put("room",room.toString()).put("sender",sender).put("created",createdMillis)
         .put("text",text?:JSONObject.NULL).put("voice",voice?.toString()?:JSONObject.NULL)
         .put("replyTo",replyTo?.toString()?:JSONObject.NULL).put("reaction",reaction?:JSONObject.NULL).put("edited",edited)
@@ -41,7 +43,7 @@ internal data class ScmPrivateMessage(
                 if(obj.isNull("replyTo"))null else UUID.fromString(obj.getString("replyTo")),
                 if(obj.isNull("reaction"))null else obj.getString("reaction"),obj.optBoolean("edited",false),
                 obj.optJSONObject("media")?.let{ScmDirectDraft.Entry(UUID.fromString(it.getString("id")),it.getString("name"),it.getLong("size"),it.getString("mime"))},
-                obj.optBoolean("downloaded",true))
+                obj.optBoolean("downloaded",true),obj.optString("peerReaction").takeIf{it.isNotBlank()},obj.optBoolean("forwarded"))
         }
     }
 }
@@ -66,6 +68,14 @@ internal class ScmPrivateHistory(private val context:Context,private val uid:Lon
         val entries=index(message.room).filterNot{it.id==message.id}+Entry(message.id,message.createdMillis)
         vault.put(message.room,slot("message",message.id),message.encode())
         writeIndex(message.room,entries)
+    }
+    fun update(room:UUID,id:UUID,transform:(ScmPrivateMessage)->ScmPrivateMessage):Boolean=synchronized(historyLock){
+        val old=load(room,id)?:return@synchronized false
+        val next=transform(old)
+        if(old==next)return@synchronized false
+        require(next.id==id&&next.room==room&&next.sender==old.sender)
+        vault.put(room,slot("message",id),next.encode())
+        true
     }
     fun page(room:UUID,before:UUID?=null,limit:Int=50):List<ScmPrivateMessage> = synchronized(historyLock){
         require(limit in 1..100)
@@ -105,6 +115,10 @@ internal class ScmPrivateHistory(private val context:Context,private val uid:Lon
     fun forwardLocal(from:UUID,to:UUID,sender:Long,ids:Set<UUID>)=synchronized(historyLock){
         require(from!=to&&ids.isNotEmpty())
         val rows=ids.map{checkNotNull(load(from,it))}.sortedBy{it.createdMillis}
+        require(rows.all{it.downloaded})
+        val source=ScmDirectDraft(context,uid,from)
+        val destination=ScmDirectDraft(context,uid,to)
+        val copies=mutableListOf<ScmPrivateMessage>()
         val existing=index(to)
         val start=maxOf(System.currentTimeMillis(),(existing.maxOfOrNull{it.time}?:0L)+1)
         val added=mutableListOf<Entry>()
@@ -113,12 +127,33 @@ internal class ScmPrivateHistory(private val context:Context,private val uid:Lon
                 val id=UUID.randomUUID()
                 added.add(Entry(id,start+i))
                 row.voice?.let{saveVoice(to,id,checkNotNull(loadVoice(from,it)))}
-                val copy=ScmPrivateMessage(id,to,sender,start+i,row.text,row.voice?.let{id})
+                val media=row.attachment?.let{file->
+                    val clone=file.copy(id=id)
+                    destination.startTransfer(clone)
+                    source.openMedia(file).use{input->
+                        var offset=0L
+                        while(offset<file.size){
+                            val bytes=ByteArray(minOf(262144L,file.size-offset).toInt())
+                            var pos=0
+                            while(pos<bytes.size){
+                                val read=input.readAt(offset+pos,bytes,pos,bytes.size-pos)
+                                check(read>0)
+                                pos+=read
+                            }
+                            destination.acceptBlock(id,offset,bytes)
+                            offset+=bytes.size
+                        }
+                    }
+                    clone
+                }
+                val copy=ScmPrivateMessage(id,to,sender,start+i,row.text,row.voice?.let{id},attachment=media,forwarded=true)
+                copies.add(copy)
                 vault.put(to,slot("message",id),copy.encode())
             }
             writeIndex(to,existing+added)
+            copies.toList()
         }catch(e:Exception){
-            added.forEach{entry->runCatching{removeVoice(to,entry.id);vault.remove(to,slot("message",entry.id))}}
+            added.forEach{entry->runCatching{destination.delete(entry.id);removeVoice(to,entry.id);vault.remove(to,slot("message",entry.id))}}
             throw e
         }
     }

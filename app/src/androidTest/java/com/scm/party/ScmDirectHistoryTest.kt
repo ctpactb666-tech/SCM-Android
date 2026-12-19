@@ -100,6 +100,38 @@ class ScmDirectHistoryTest {
                         }
                         assertArrayEquals(bytes,data)
                     }
+                    val current=text.copy(id=UUID.randomUUID(),createdMillis=System.currentTimeMillis())
+                    source.save(current)
+                    left.enqueue(current,b)
+                    left.sync(b)
+                    check(runCatching{right.edit(a,current.id,"Чужая правка")}.isFailure)
+                    check(runCatching{right.remove(setOf(current.id),a)}.isFailure)
+                    left.edit(b,current.id,"Исправление")
+                    left.react(b,current.id,"👍")
+                    right.react(a,current.id,"🔥")
+                    left.sync(b);right.sync(a)
+                    withTimeout(10000){
+                        while(target.load(to.room,current.id)?.let{it.edited&&it.text=="Исправление"&&it.peerReaction=="👍"&&it.reaction=="🔥"}!=true||
+                            source.load(from.room,current.id)?.peerReaction!="🔥")delay(50)
+                    }
+                    right.react(a,current.id,null);right.sync(a)
+                    withTimeout(10000){while(source.load(from.room,current.id)?.peerReaction!=null)delay(50)}
+                    val temp=UUID.randomUUID()
+                    try{
+                        val clone=target.forwardLocal(to.room,temp,recipient,setOf(mid)).single()
+                        check(clone.forwarded&&clone.id!=mid)
+                        right.remove(setOf(mid))
+                        right.sync(a)
+                        check(target.load(to.room,mid)==null&&source.load(from.room,mid)!=null)
+                        ScmDirectDraft(ctx,recipient,temp).openMedia(checkNotNull(clone.attachment)).use{input->
+                            val tail=ByteArray(12)
+                            check(input.readAt(bytes.size-12L,tail,0,12)==12)
+                            assertArrayEquals(bytes.takeLast(12).toByteArray(),tail)
+                        }
+                    }finally{target.clearRoom(temp)}
+                    left.remove(setOf(current.id),b);left.sync(b)
+                    withTimeout(10000){while(target.load(to.room,current.id)!=null)delay(50)}
+                    check(source.load(from.room,current.id)==null)
                     // One peer leaves first. The reader must exit without cancelling its parent.
                     jobs.first().cancelAndJoin()
                     withTimeout(12000){jobs.last().join()}

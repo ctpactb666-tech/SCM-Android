@@ -73,10 +73,9 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
         repeat(count){i->
             val n=nonce(id,i,count)
             val body=JSONObject().put("id",id.toString()).put("part",i).put("count",count)
-                .put("reply",message.replyTo?.toString())
+                .put("reply",message.replyTo?.toString()).put("forwarded",message.forwarded)
             message.attachment?.let{file->
                 body.put("media",JSONObject().put("name",file.name).put("mime",file.mime).put("size",file.size))
-                write("owner:$id",JSONObject().put("target",remote.id))
             }
             if(audio==null)body.put("text",message.text)
             else body.put("voice",audio.copyOfRange(i*60000,minOf(audio.size,(i+1)*60000)).direct64())
@@ -84,9 +83,111 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
             require(packet.size<=96*1024)
             vault.put(room,slot("tx:$n"),packet)
         }
+        write("owner:$id",JSONObject().put("target",remote.id))
         out.put(id.toString(),JSONObject().put("count",count).put("target",remote.id).put("source",self)
             .put("created",System.currentTimeMillis()).put("next",0))
         write("out",out)
+    }
+    // Commands travel over the same authenticated WebRTC channel as media.
+    // Keep only the latest operation per field until the peer acknowledges it.
+    private val changesLock=Any()
+    private val reactions=setOf("👍","❤️","🔥","😂","👏","")
+    private fun stage(remote:DirectPeer,id:UUID,op:String,value:String=""){
+        check(self.isNotBlank()&&pin()==remote)
+        synchronized(changesLock){
+            val changes=json("changes")
+            val rev=json("serial").optLong("last")+1
+            write("serial",JSONObject().put("last",rev))
+            if(op=="delete"){
+                changes.remove("edit:$id")
+                changes.remove("react:$id")
+            }
+            changes.put("$op:$id",JSONObject().put("action","change").put("id",id.toString()).put("op",op)
+                .put("value",value).put("serial",rev).put("target",remote.id).put("source",self))
+            write("changes",changes)
+        }
+    }
+    fun changeStatus(remote:DirectPeer):String{
+        val pending=synchronized(changesLock){
+            val changes=json("changes")
+            changes.keys().asSequence().any{changes.getJSONObject(it).optString("target")==remote.id}
+        }
+        return when{
+            !pending->"В сети · прямое соединение"
+            channel?.supportsChanges==true->"Передаём изменения…"
+            else->"Для правок нужна версия 303 у обоих"
+        }
+    }
+    private fun known(remote:DirectPeer,id:UUID)=json("owner:$id").optString("target")==remote.id
+    suspend fun edit(remote:DirectPeer,id:UUID,value:String)=mutex.withLock{
+        val item=checkNotNull(history.load(room,id))
+        require(item.sender==uid&&item.voice==null&&item.attachment==null&&known(remote,id))
+        require(value.isNotBlank()&&value.length<=16000&&System.currentTimeMillis()-item.createdMillis in 0L..300000L)
+        stage(remote,id,"edit",value)
+        history.update(room,id){it.copy(text=value,edited=true)}
+    }
+    suspend fun react(remote:DirectPeer,id:UUID,reaction:String?)=mutex.withLock{
+        checkNotNull(history.load(room,id))
+        require(known(remote,id)&&reaction.orEmpty() in reactions)
+        stage(remote,id,"react",reaction.orEmpty())
+        history.update(room,id){it.copy(reaction=reaction)}
+    }
+    suspend fun remove(ids:Set<UUID>,alsoFor:DirectPeer?=null)=mutex.withLock{
+        if(alsoFor!=null){
+            require(ids.all{history.load(room,it)?.sender==uid&&known(alsoFor,it)})
+            ids.forEach{stage(alsoFor,it,"delete")}
+        }
+        ids.forEach{requests.remove(it)}
+        history.deleteSelected(room,ids)
+    }
+    private suspend fun sendChanges(remote:DirectPeer){
+        val pipe=channel?:return
+        if(!pipe.supportsChanges)return
+        val rows=synchronized(changesLock){
+            val changes=json("changes")
+            changes.keys().asSequence().map{changes.getJSONObject(it)}
+                .filter{it.optString("source")==self&&it.optString("target")==remote.id}.take(24).toList()
+        }
+        for(row in rows)pipe.send(row)
+    }
+    private fun receivedAck(remote:DirectPeer,row:JSONObject)=synchronized(changesLock){
+        val changes=json("changes")
+        val key=row.getString("op")+":"+row.getString("id")
+        val old=changes.optJSONObject(key)
+        if(old!=null&&old.optString("target")==remote.id&&old.optString("source")==self&&old.getLong("serial")==row.getLong("serial")){
+            changes.remove(key)
+            write("changes",changes)
+        }
+    }
+    private fun applyChange(remote:DirectPeer,row:JSONObject):Boolean{
+        require(row.getString("source")==remote.id&&row.getString("target")==self)
+        val id=UUID.fromString(row.getString("id"))
+        val op=row.getString("op")
+        val revision=row.getLong("serial")
+        val value=row.getString("value")
+        if(!known(remote,id))return false
+        val item=history.load(room,id)?:return false
+        val key="applied:"+remote.id+":"+op+":"+id
+        if(revision<=json(key).optLong("serial"))return false
+        val changed=when(op){
+            "edit"->{
+                if(item.sender!=peer||item.voice!=null||item.attachment!=null||value.isBlank()||value.length>16000)return false
+                history.update(room,id){it.copy(text=value,edited=true)}
+            }
+            "react"->{
+                if(value !in reactions)return false
+                history.update(room,id){it.copy(peerReaction=value.ifEmpty{null})}
+            }
+            "delete"->{
+                if(item.sender!=peer)return false
+                requests.remove(id)
+                history.deleteSelected(room,setOf(id))
+                true
+            }
+            else->return false
+        }
+        write(key,JSONObject().put("serial",revision))
+        return changed
     }
     private suspend fun flush(remote:DirectPeer){
         if(transport==null&&channel==null)return
@@ -154,10 +255,10 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
             val entry=ScmDirectDraft.Entry(id,m.getString("name"),m.getLong("size"),m.getString("mime"))
             require(!voice&&entry.size>0&&entry.name.length in 1..180&&entry.mime.length<=160)
             check(!media.contains(id))
-            write("owner:$id",JSONObject().put("target",remote.id))
             entry
         }
-        history.save(ScmPrivateMessage(id,room,peer,System.currentTimeMillis(),value,if(voice)id else null,replyTo=reply,attachment=attachment,downloaded=attachment==null))
+        write("owner:$id",JSONObject().put("target",remote.id))
+        history.save(ScmPrivateMessage(id,room,peer,System.currentTimeMillis(),value,if(voice)id else null,replyTo=reply,attachment=attachment,downloaded=attachment==null,forwarded=body.optBoolean("forwarded")))
         vault.put(room,marker,byteArrayOf(1))
         if(voice)repeat(count){vault.remove(room,slot("rx:$id:$it"))}
         return true
@@ -173,6 +274,7 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
             ack(remote,row.getString("nonce"),"delivered")
         }
         flush(remote)
+        sendChanges(remote)
         changed
     }
     suspend fun receipts(remote:DirectPeer,messages:List<ScmPrivateMessage>,visible:Set<String>):Map<String,String>{
@@ -202,7 +304,7 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
         check(json("owner:"+item.id).getString("target")==remote.id)
         val file=checkNotNull(item.attachment)
         val offset=media.startTransfer(file)
-        if(offset==file.size){history.save(item.copy(downloaded=true));return}
+        if(offset==file.size){history.update(room,item.id){it.copy(downloaded=true)};return}
         next(checkNotNull(channel),item.id,offset)
     }
     fun cancel(id:UUID){requests.remove(id)}
@@ -240,6 +342,13 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
                 while(isActive){
                     val row=pipe.read()?:break
                     when(val action=row.getString("action")){
+                        "change"->{
+                            val fresh=applyChange(remote,row)
+                            pipe.send(JSONObject().put("action","change_ack").put("serial",row.getLong("serial"))
+                                .put("id",row.getString("id")).put("op",row.getString("op")))
+                            if(fresh)changed()
+                        }
+                        "change_ack"->receivedAck(remote,row)
                         "packet"->{
                             val fresh=receive(remote,row)
                             pipe.send(JSONObject().put("action","delivered").put("nonce",row.getString("nonce")))
@@ -279,7 +388,7 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
                             val done=media.acceptBlock(id,offset,bytes)
                             progress(id,offset+bytes.size)
                             if(done){
-                                history.save(m.copy(downloaded=true))
+                                history.update(room,id){it.copy(downloaded=true)}
                                 changed()
                             }else next(pipe,id,offset+bytes.size)
                         }

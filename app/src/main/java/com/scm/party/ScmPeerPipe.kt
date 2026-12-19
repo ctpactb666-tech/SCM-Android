@@ -21,6 +21,8 @@ internal class ScmPeerPipe(context:Context,private val initiator:Boolean,private
             return PeerConnectionFactory.builder().createPeerConnectionFactory().also{factory=it}
         }
     }
+    var supportsChanges=false
+        private set
     private val complete=CompletableDeferred<Unit>()
     private val opened=CompletableDeferred<Unit>()
     private val packets=Channel<ByteArray>(128)
@@ -79,7 +81,7 @@ internal class ScmPeerPipe(context:Context,private val initiator:Boolean,private
         sdp{pc.setLocalDescription(it,desc)}
         withTimeoutOrNull(6000){complete.await()}
         val value=checkNotNull(pc.localDescription)
-        signal(JSONObject().put("round",round).put("type",value.type.canonicalForm()).put("sdp",value.description))
+        signal(JSONObject().put("changes",1).put("round",round).put("type",value.type.canonicalForm()).put("sdp",value.description))
     }
     suspend fun connect()=withTimeout(42000L){
         val round=UUID.randomUUID().toString()
@@ -88,6 +90,7 @@ internal class ScmPeerPipe(context:Context,private val initiator:Boolean,private
             val other=signal(null)
             if(other!=null&&other.optString("type")==if(initiator)"answer" else "offer"){
                 if(!initiator||other.getString("round")==round){
+                    supportsChanges=other.optInt("changes")==1
                     val type=if(initiator)SessionDescription.Type.ANSWER else SessionDescription.Type.OFFER
                     sdp{pc.setRemoteDescription(it,SessionDescription(type,other.getString("sdp")))}
                     if(!initiator)publish(other.getString("round"))
