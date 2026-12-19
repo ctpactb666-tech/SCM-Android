@@ -1,6 +1,13 @@
 package com.scm.party
 
 import android.content.Context
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalDensity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -29,6 +36,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Local history viewer. Sending stays unavailable until authenticated transport is connected. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable internal fun ColumnScope.ScmPrivateConversation(context:Context,uid:Long,dialog:ScmPrivateDialog,onBack:()->Unit){
     val scope=rememberCoroutineScope()
     val history=remember(context,uid){ScmPrivateHistory(context,uid)}
@@ -37,6 +45,11 @@ import kotlinx.coroutines.withContext
     DisposableEffect(voicePlayer){onDispose{voicePlayer.close()}}
     var messages by remember(uid,dialog.room){mutableStateOf<List<ScmPrivateMessage>>(emptyList())}
     var input by remember(uid,dialog.room){mutableStateOf("")}
+    var actionMessage by remember(uid,dialog.room){mutableStateOf<ScmPrivateMessage?>(null)}
+    var reply by remember(uid,dialog.room){mutableStateOf<ScmPrivateMessage?>(null)}
+    var editing by remember(uid,dialog.room){mutableStateOf<ScmPrivateMessage?>(null)}
+    val clipboard=LocalClipboardManager.current
+    val swipeThreshold=with(LocalDensity.current){64.dp.toPx()}
     var savingText by remember(uid,dialog.room){mutableStateOf(false)}
     var textError by remember(uid,dialog.room){mutableStateOf(false)}
     var searchOpen by remember(uid,dialog.room){mutableStateOf(false)}
@@ -103,6 +116,14 @@ import kotlinx.coroutines.withContext
             more=page.size==50
         }catch(e:CancellationException){throw e}catch(_:Exception){error=true}finally{loading=false}
     }
+    fun updateLocal(message:ScmPrivateMessage){
+        if(savingText||clearing||importing)return
+        savingText=true
+        scope.launch{
+            try{withContext(Dispatchers.IO){history.save(message)};load(false)}
+            catch(e:CancellationException){throw e}catch(_:Exception){textError=true}finally{savingText=false}
+        }
+    }
     LaunchedEffect(uid,dialog.room,query){if(query.isNotBlank())kotlinx.coroutines.delay(300);load(false)}
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
         FilledTonalIconButton(onClick=onBack,shape=CircleShape){Text("‹",style=MaterialTheme.typography.headlineMedium)}
@@ -138,7 +159,16 @@ import kotlinx.coroutines.withContext
                 val glass=(LocalScmChatStyle.current?:LocalScmStyle.current)==ScmStyle.LIQUID_GLASS
                 val shape=RoundedCornerShape(topStart=18.dp,topEnd=18.dp,bottomStart=if(message.sender==uid)18.dp else 4.dp,bottomEnd=if(message.sender==uid)4.dp else 18.dp)
                 Surface(modifier=if(glass)Modifier.clip(shape).then(scmGlassSurface()).background(if(message.sender==uid)Color(0x334CA98A)else Color(0x223C657A)).border(.75.dp,Color.White.copy(alpha=.28f),shape)else Modifier,shape=shape,color=if(glass)Color.Transparent else if(message.sender==uid)MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant){
-                    Column(Modifier.widthIn(max=300.dp).padding(horizontal=10.dp,vertical=5.dp)){
+                    Column(Modifier.widthIn(max=300.dp).combinedClickable(onClick={},onLongClick={if(!savingText&&!clearing&&!importing)actionMessage=message}).pointerInput(message.id,savingText,clearing,importing,swipeThreshold){
+                        var distance=0f
+                        detectHorizontalDragGestures(onDragStart={distance=0f},onDragEnd={if(distance>swipeThreshold&&!savingText&&!clearing&&!importing){reply=message;editing=null};distance=0f},onDragCancel={distance=0f}){change,amount->distance+=amount;change.consume()}
+                    }.padding(horizontal=10.dp,vertical=5.dp)){
+                        message.replyTo?.let{target->
+                            val quoted=messages.firstOrNull{it.id==target}
+                            Surface(shape=RoundedCornerShape(6.dp),color=MaterialTheme.colorScheme.secondaryContainer){
+                                Text(quoted?.text?.take(100)?:if(quoted?.voice!=null)"Голосовое сообщение" else "Ответ на сообщение",Modifier.padding(6.dp),style=MaterialTheme.typography.labelMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
+                            }
+                        }
                         if(message.voice!=null)ScmPrivateVoiceBubble(history,dialog.room,message.voice,voicePlayer,activeVoice,{activeVoice=it},onFinished={finished->
                             val index=messages.indexOfFirst{it.voice==finished}
                             val next=if(index>0)messages[index-1].voice else null
@@ -147,7 +177,9 @@ import kotlinx.coroutines.withContext
                             }
                         })
                         else Text(scmPrivateHighlight(message.text.orEmpty(),query,MaterialTheme.colorScheme.tertiaryContainer,MaterialTheme.colorScheme.onTertiaryContainer),style=MaterialTheme.typography.bodyLarge)
+                        message.reaction?.let{Text(it,style=MaterialTheme.typography.bodyMedium)}
                         Row(Modifier.align(Alignment.End),verticalAlignment=Alignment.CenterVertically){
+                            if(message.edited)Text("изм. ",style=MaterialTheme.typography.labelSmall)
                             Text(java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).format(java.util.Date(message.createdMillis)),style=MaterialTheme.typography.labelSmall)
                             if(message.sender==uid)Text("  ◷",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -197,6 +229,26 @@ import kotlinx.coroutines.withContext
             try{withContext(Dispatchers.IO){drafts.clear()};refreshDrafts()}catch(e:CancellationException){throw e}catch(_:Exception){importError=true}finally{importing=false}
         }}){Text("Очистить вложения")}
     }
+    actionMessage?.let{m->
+        AlertDialog(onDismissRequest={actionMessage=null},title={Text("Действия с сообщением")},text={Column{
+            Row(horizontalArrangement=Arrangement.SpaceEvenly,modifier=Modifier.fillMaxWidth()){
+                listOf("👍","❤️","🔥","😂","👏").forEach{emoji->TextButton(contentPadding=PaddingValues(0.dp),onClick={actionMessage=null;updateLocal(m.copy(reaction=if(m.reaction==emoji)null else emoji))}){Text(emoji)}}
+            }
+            TextButton(onClick={reply=m;editing=null;actionMessage=null}){Text("Ответить")}
+            m.text?.let{value->
+                TextButton(onClick={clipboard.setText(AnnotatedString(value));actionMessage=null}){Text("Копировать")}
+                if(m.sender==uid&&System.currentTimeMillis()-m.createdMillis in 0L..300000L)TextButton(onClick={editing=m;reply=null;input=value;actionMessage=null}){Text("Редактировать")}
+            }
+        }},confirmButton={TextButton(onClick={actionMessage=null}){Text("Закрыть")}})
+    }
+    (editing?:reply)?.let{m->
+        Surface(shape=RoundedCornerShape(12.dp),color=MaterialTheme.colorScheme.surfaceVariant){
+            Row(Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically){
+                Column(Modifier.weight(1f)){Text(if(editing!=null)"Редактирование" else "Ответ",style=MaterialTheme.typography.labelMedium);Text(m.text?:"Голосовое сообщение",maxLines=1,overflow=TextOverflow.Ellipsis)}
+                TextButton(onClick={if(editing!=null)input="";editing=null;reply=null}){Text("×")}
+            }
+        }
+    }
     ScmPrivateVoice(context,enabled=!importing&&!clearing&&!savingText,onSave={recording->
         importing=true
         try{
@@ -209,8 +261,10 @@ import kotlinx.coroutines.withContext
             savingText=true;textError=false
             val value=input.trim()
             try{
-                withContext(Dispatchers.IO){history.save(ScmPrivateMessage(java.util.UUID.randomUUID(),dialog.room,uid,System.currentTimeMillis(),value,null))}
-                input="";load(false)
+                val edit=editing
+                if(edit!=null)require(edit.sender==uid&&System.currentTimeMillis()-edit.createdMillis in 0L..300000L)
+                withContext(Dispatchers.IO){history.save(if(edit!=null)edit.copy(text=value,edited=true) else ScmPrivateMessage(java.util.UUID.randomUUID(),dialog.room,uid,System.currentTimeMillis(),value,null,replyTo=reply?.id))}
+                input="";editing=null;reply=null;load(false)
                 withContext(Dispatchers.IO){ScmPrivateDirectory(context,uid).upsert(dialog.copy(updatedMillis=System.currentTimeMillis()))}
             }catch(e:CancellationException){throw e}catch(_:Exception){textError=true}finally{savingText=false}
         }}){

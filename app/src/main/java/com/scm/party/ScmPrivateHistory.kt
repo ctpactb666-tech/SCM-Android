@@ -11,7 +11,10 @@ internal data class ScmPrivateMessage(
     val sender:Long,
     val createdMillis:Long,
     val text:String?,
-    val voice:UUID?
+    val voice:UUID?,
+    val replyTo:UUID?=null,
+    val reaction:String?=null,
+    val edited:Boolean=false
 ){
     init{
         require(sender>0&&createdMillis>0)
@@ -21,6 +24,7 @@ internal data class ScmPrivateMessage(
     fun encode():ByteArray=JSONObject().put("schema",1).put("id",id.toString())
         .put("room",room.toString()).put("sender",sender).put("created",createdMillis)
         .put("text",text?:JSONObject.NULL).put("voice",voice?.toString()?:JSONObject.NULL)
+        .put("replyTo",replyTo?.toString()?:JSONObject.NULL).put("reaction",reaction?:JSONObject.NULL).put("edited",edited)
         .toString().toByteArray(Charsets.UTF_8)
     companion object{
         fun decode(bytes:ByteArray):ScmPrivateMessage{
@@ -29,7 +33,9 @@ internal data class ScmPrivateMessage(
             return ScmPrivateMessage(UUID.fromString(obj.getString("id")),UUID.fromString(obj.getString("room")),
                 obj.getLong("sender"),obj.getLong("created"),
                 if(obj.isNull("text"))null else obj.getString("text"),
-                if(obj.isNull("voice"))null else UUID.fromString(obj.getString("voice")))
+                if(obj.isNull("voice"))null else UUID.fromString(obj.getString("voice")),
+                if(obj.isNull("replyTo"))null else UUID.fromString(obj.getString("replyTo")),
+                if(obj.isNull("reaction"))null else obj.getString("reaction"),obj.optBoolean("edited",false))
         }
     }
 }
