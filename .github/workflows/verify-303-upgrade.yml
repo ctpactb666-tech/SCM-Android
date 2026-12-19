@@ -1,0 +1,99 @@
+name: Check 303 upgrade and archive oversized test builds
+on:
+  push:
+    branches: [maintenance/verify-303-to-307]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch and verify official APKs
+        run: |
+          set -euo pipefail
+          sdk="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
+          for v in 303 307; do
+            curl -fsSL --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/android-v$v/SCM-Party-Android.apk" -o "$v.apk"
+            "$sdk" verify --min-sdk-version 26 --print-certs "$v.apk" | grep -Fx 'Signer #1 certificate SHA-256 digest: 2a6b9cba92a6265e0270a6b8f045ede173e8684960abed9e6fbf7af175955a58'
+          done
+          echo 'fa484a1c0b94126a40bb7735fabad4cbdcfbe306e8832dd4f6c73314b1928339  307.apk' | sha256sum -c
+          test "$(stat -c %s 307.apk)" -le 104857600
+          mv 303.apk previous.apk
+          mv 307.apk candidate.apk
+          echo '303 307' > upgrade-versions.txt
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install signed release over existing release
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -gpu swangle -no-snapshot -noaudio -no-boot-anim -memory 3072 -cores 2
+          disable-animations: true
+          script: bash -e tools/signed_upgrade_check.sh
+  archive:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Archive only the two verified oversized prereleases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json,os,subprocess
+          repo=os.environ['GITHUB_REPOSITORY']
+          def api(path,*args):
+              return json.loads(subprocess.check_output(['gh','api','repos/'+repo+'/releases'+path,*args]))
+          hashes={305:'92d59cc0102b65668d1a37f5f1207ec012f527a9443d6994d530f688f6749eab',306:'eac07ce361d4d7d1a2e5e142aa7b0edb30788abb8ba78acc0a5145284cd04af8',307:'fa484a1c0b94126a40bb7735fabad4cbdcfbe306e8832dd4f6c73314b1928339'}
+          rows=api('?per_page=30')
+          edits=[]
+          for code,digest in hashes.items():
+              tag='android-v'+str(code)
+              r,=[row for row in rows if row['tag_name']==tag]
+              a,=r['assets']
+              assert a['name']=='SCM-Party-Android.apk' and a['state']=='uploaded'
+              assert a['digest']=='sha256:'+digest
+              if code==307:
+                  assert not r['draft'] and 0<a['size']<=104857600
+              elif not r['draft']:
+                  assert r['prerelease'] and not r.get('immutable') and a['size']>104857600
+                  edits.append((tag,r['id'],a['id']))
+          for tag,rid,aid in edits:
+              result=api('/'+str(rid),'-X','PATCH','-F','draft=true')
+              assert result['draft'] and result['tag_name']==tag and result['assets'][0]['id']==aid
+              print('Archived',tag,'without deleting its APK')
+          PY
+      - name: Validate the public feed using version 303 selection rules
+        run: |
+          python3 - <<'PY'
+          import json,urllib.request,os,re,time
+          repo=os.environ['GITHUB_REPOSITORY']
+          url='https://api.github.com/repos/'+repo+'/releases?per_page=30'
+          for attempt in range(10):
+              req=urllib.request.Request(url,headers={'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'SCM-Party-Android'})
+              with urllib.request.urlopen(req,timeout=20) as res: raw=res.read()
+              assert len(raw)<=512*1024
+              candidates=[]
+              for row in json.loads(raw):
+                  tag=row['tag_name']
+                  m=re.fullmatch(r'(?:android-v|scm-)([1-9][0-9]{0,9})',tag)
+                  if not m or row['draft'] or int(m[1])<=303: continue
+                  a,=[x for x in row['assets'] if x['state']=='uploaded' and (x['name']=='SCM-Party-Android.apk' or x['name'].endswith('-release.apk'))]
+                  assert a['browser_download_url']=='https://github.com/'+repo+'/releases/download/'+tag+'/'+a['name']
+                  assert re.fullmatch('sha256:[a-f0-9]{64}',a['digest'])
+                  candidates.append((int(m[1]),a['size'],a['digest']))
+              print('Public feed for 303',candidates)
+              if candidates==[(307,91030376,'sha256:fa484a1c0b94126a40bb7735fabad4cbdcfbe306e8832dd4f6c73314b1928339')]: break
+              time.sleep(12)
+          else: raise SystemExit('Unexpected public candidate list')
+          PY
