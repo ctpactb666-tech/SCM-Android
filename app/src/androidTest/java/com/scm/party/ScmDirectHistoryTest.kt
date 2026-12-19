@@ -138,6 +138,35 @@ class ScmDirectHistoryTest {
                     check(!jobs.last().isCancelled)
                 }finally{jobs.forEach{it.cancel()};jobs.joinAll()}
             }
+            // With both screens closed, a higher user ID requests an offer from the idle peer.
+            signals.clear()
+            val idle=ScmDirectRoom(left)
+            val outgoing=ScmDirectRoom(right)
+            val msg=ScmPrivateMessage(UUID.randomUUID(),to.room,recipient,System.currentTimeMillis(),"В фоне",null)
+            target.save(msg)
+            right.enqueue(msg,a)
+            check(!idle.visible&&!outgoing.visible&&right.pending(a))
+            val arrived=CompletableDeferred<UUID>()
+            withTimeout(45000L){
+                val senderJob=launch(Dispatchers.IO){outgoing.exchange(a,{},{})}
+                try{
+                    while(!left.requested(b))delay(100)
+                    val receiverJob=launch(Dispatchers.IO){idle.exchange(b,{arrived.complete(it)},{})}
+                    try{
+                        assertEquals(msg.id,arrived.await())
+                        assertEquals(msg.text,source.load(from.room,msg.id)?.text)
+                        while(right.pending(a))delay(50)
+                        val key=msg.id.toString().replace("-","")
+                        assertEquals("delivered",right.receipts(a,listOf(msg),emptySet())[key])
+                        idle.focus(true)
+                        left.receipts(b,source.page(from.room),setOf(msg.id.toString()))
+                        while(right.receipts(a,listOf(msg),emptySet())[key]!="read")delay(50)
+                        val route=goldNoticeRoute("direct",0,from.room.toString(),"",0,0,9)
+                        assertEquals(from.room.toString(),route?.room)
+                        assertNull(goldNoticeRoute("direct",0,"invalid","",0,0,9))
+                    }finally{receiverJob.cancelAndJoin()}
+                }finally{senderJob.cancelAndJoin()}
+            }
         }finally{source.clearRoom(from.room);target.clearRoom(to.room)}
     }
 

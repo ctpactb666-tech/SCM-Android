@@ -109,14 +109,14 @@ import kotlinx.coroutines.launch
         TextButton(onClick={set(d,"unread",!flag(d,"unread"));menu=null}){Text(if(flag(d,"unread"))"Отметить прочитанным" else "Отметить непрочитанным")}
         TextButton(onClick={set(d,"archive",!flag(d,"archive"));menu=null}){Text(if(flag(d,"archive"))"Вернуть из архива" else "В архив")}
         TextButton(onClick={menu=null;both=false;deleting=d},enabled=!deleteBusy){Text("Удалить чат",color=MaterialTheme.colorScheme.error)}
-        Text("Настройки локальные. Доставка уведомлений SCM Direct ещё не подключена.",style=MaterialTheme.typography.bodySmall)
+        Text("Личные сообщения используют отдельный канал уведомлений Android.",style=MaterialTheme.typography.bodySmall)
     }},confirmButton={TextButton(onClick={menu=null}){Text("Закрыть")}})}
     deleting?.let{d->AlertDialog(onDismissRequest={if(!deleteBusy)deleting=null},title={Text("Удалить чат?")},text={Column{
         Text("Удалить переписку и подготовленные вложения на этом устройстве?")
         Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=both,onCheckedChange={both=it},enabled=!deleteBusy);Text("Также удалить у собеседника")}
         if(both)Text("Удаление у обоих пока недоступно: защищённая доставка не подключена.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
     }},confirmButton={TextButton(enabled=!both&&!deleteBusy,onClick={deleteBusy=true;deleteError=false;scope.launch{
-        try{withContext(Dispatchers.IO){ScmDirectDraft(context,uid,d.room).clear();check(ScmPrivateHistory(context,uid).clearRoom(d.room));ScmPrivateDirectory(context,uid).remove(d.room)};removed=removed+d.room;deleting=null}
+        try{withContext(Dispatchers.IO){ScmDirectDelivery.remove(context,uid,d.room);ScmDirectDraft(context,uid,d.room).clear();check(ScmPrivateHistory(context,uid).clearRoom(d.room));ScmPrivateDirectory(context,uid).remove(d.room)};removed=removed+d.room;deleting=null}
         catch(e:CancellationException){throw e}catch(_:Exception){deleteError=true}finally{deleteBusy=false}
     }}){Text("Удалить",color=MaterialTheme.colorScheme.error)}},dismissButton={TextButton(enabled=!deleteBusy,onClick={deleting=null}){Text("Отмена")}})}
     muteMenu?.let{d->AlertDialog(onDismissRequest={muteMenu=null},title={Text("Отключить звук")},text={Column{

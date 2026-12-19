@@ -23,6 +23,12 @@ internal class ScmPrivateDirectory(context:Context,uid:Long){
         write(rows.filterNot{it.peer==peer}+dialog)
         dialog
     }
+    fun touch(room:UUID):Boolean=synchronized(lock){
+        val rows=read()
+        if(rows.none{it.room==room})return@synchronized false
+        write(rows.map{if(it.room==room)it.copy(updatedMillis=maxOf(it.updatedMillis+1,System.currentTimeMillis()))else it})
+        true
+    }
     fun upsert(dialog:ScmPrivateDialog)=synchronized(lock){
         require(dialog.peer!=owner&&dialog.room!=directoryRoom)
         val rows=read()

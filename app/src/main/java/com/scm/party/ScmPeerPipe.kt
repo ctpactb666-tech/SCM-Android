@@ -21,6 +21,8 @@ internal class ScmPeerPipe(context:Context,private val initiator:Boolean,private
             return PeerConnectionFactory.builder().createPeerConnectionFactory().also{factory=it}
         }
     }
+    var acceptedRound=""
+        private set
     var supportsChanges=false
         private set
     private val complete=CompletableDeferred<Unit>()
@@ -90,6 +92,7 @@ internal class ScmPeerPipe(context:Context,private val initiator:Boolean,private
             val other=signal(null)
             if(other!=null&&other.optString("type")==if(initiator)"answer" else "offer"){
                 if(!initiator||other.getString("round")==round){
+                    acceptedRound=other.getString("round")
                     supportsChanges=other.optInt("changes")==1
                     val type=if(initiator)SessionDescription.Type.ANSWER else SessionDescription.Type.OFFER
                     sdp{pc.setRemoteDescription(it,SessionDescription(type,other.getString("sdp")))}

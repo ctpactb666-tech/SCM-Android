@@ -63,6 +63,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.collectAsState
 import org.json.JSONObject
 import org.json.JSONArray
 
@@ -76,10 +77,16 @@ import org.json.JSONArray
         var privateDialogs by remember(token,actorId){mutableStateOf<List<ScmPrivateDialog>>(emptyList())}
         var privateError by remember(token,actorId){mutableStateOf(false)}
         var privateOpen by remember(token,actorId){mutableStateOf<ScmPrivateDialog?>(null)}
-        LaunchedEffect(token,actorId,foreground,commonOpen,privateOpen){
+        val directRevision by ScmDirectDelivery.changes.collectAsState()
+        var requestedRoom by rememberSaveable(token,actorId,noticeRoom){mutableStateOf(noticeRoom)}
+        LaunchedEffect(token,actorId,foreground,commonOpen,privateOpen,directRevision){
             if(!foreground||commonOpen||privateOpen!=null)return@LaunchedEffect
             try{
                 privateDialogs=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){ScmPrivateDirectory(privateContext,actorId).list()}
+                if(requestedRoom.isNotBlank()){
+                    privateOpen=privateDialogs.firstOrNull{it.room.toString()==requestedRoom}
+                    requestedRoom=""
+                }
                 privateError=false
             }catch(e:CancellationException){throw e}catch(_:Exception){privateError=true}
         }

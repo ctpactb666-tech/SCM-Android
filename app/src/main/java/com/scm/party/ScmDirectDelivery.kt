@@ -1,0 +1,197 @@
+package com.scm.party
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import androidx.core.app.NotificationCompat
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+internal class ScmDirectRegistration{
+    private val lock=Mutex()
+    private var expires=0L
+    private var kid=""
+    suspend fun key(register:suspend ()->String):String=lock.withLock{
+        if(kid.isBlank()||android.os.SystemClock.elapsedRealtime()>=expires){
+            kid=register()
+            expires=android.os.SystemClock.elapsedRealtime()+3600000L
+        }
+        kid
+    }
+}
+
+/** One connection per verified dialog, shared by the activity and the visible delivery service. */
+internal class ScmDirectRoom(val session:ScmDirectSession){
+    val connected=MutableStateFlow(false)
+    val revision=MutableStateFlow(0L)
+    val transfers=MutableStateFlow<Map<UUID,Long>>(emptyMap())
+    @Volatile var visible=false
+    @Volatile var nextPoll=0L
+    @Volatile var job:Job?=null
+    @Volatile var removed=false
+    @Volatile var activity=0L
+    fun touch(){activity=android.os.SystemClock.elapsedRealtime()}
+    fun focus(value:Boolean){visible=value;touch();if(value)nextPoll=0}
+    suspend fun exchange(remote:DirectPeer,notify:(UUID)->Unit,refresh:()->Unit)=coroutineScope{
+        val link=async{
+            session.link(remote,{open->
+                connected.value=open
+                if(!open)transfers.value=emptyMap()
+                touch()
+            },{
+                touch()
+                revision.update{it+1}
+                refresh()
+            },{id,amount->
+                touch()
+                if(visible)transfers.update{it+(id to amount)}
+            },notify)
+        }
+        try{
+            while(isActive&&!link.isCompleted){
+                if(connected.value){
+                    if(!visible&&android.os.SystemClock.elapsedRealtime()-activity>60000L)break
+                    if(session.pending(remote)){
+                        session.sync(remote)
+                        touch()
+                    }
+                }
+                delay(if(visible)500L else 1500L)
+            }
+            if(link.isCompleted)link.await()
+        }finally{link.cancel()}
+    }
+}
+
+internal object ScmDirectDelivery{
+    val changes=MutableStateFlow(0L)
+    private const val CHANNEL="scm_direct_local_v1"
+    private const val NOTICE=41061
+    private fun tag(uid:Long,room:UUID)="direct:$uid:$room"
+    private fun prefs(ctx:Context,uid:Long)=ctx.getSharedPreferences("scm_private_chat_options_$uid",Context.MODE_PRIVATE)
+    fun seen(ctx:Context,uid:Long,id:UUID){
+        prefs(ctx,uid).edit().putBoolean("$id:unread",false).apply()
+        ctx.getSystemService(NotificationManager::class.java).cancel(tag(uid,id),NOTICE)
+    }
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun notify(ctx:Context,uid:Long,id:UUID){
+        val prefs=prefs(ctx,uid)
+        prefs.edit().putBoolean("$id:unread",true).apply()
+        if(prefs.getLong("$id:mute",0L)>System.currentTimeMillis()||!ScmNotifications.allowed(ctx))return
+        val nm=ctx.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL,"SCM · Личные сообщения",NotificationManager.IMPORTANCE_HIGH).apply{
+            setShowBadge(false)
+            lockscreenVisibility=android.app.Notification.VISIBILITY_PRIVATE
+        })
+        val intent=Intent(ctx,MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra("scm_notice_kind","direct").putExtra("scm_notice_room",id.toString())
+        intent.data=android.net.Uri.parse("scm-notice://direct/$id")
+        val open=PendingIntent.getActivity(ctx,id.hashCode(),intent,PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val n=NotificationCompat.Builder(ctx,CHANNEL).setSmallIcon(R.drawable.ic_scm_notification)
+            .setContentTitle("SCM Party").setContentText("Новое личное сообщение").setContentIntent(open)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setOnlyAlertOnce(true).setAutoCancel(true).build()
+        nm.notify(tag(uid,id),NOTICE,n)
+    }
+    private class Account(val ctx:Context,val uid:Long,val token:String){
+        val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
+        val rooms=ConcurrentHashMap<UUID,ScmDirectRoom>()
+        val registration=ScmDirectRegistration()
+        val slots=Semaphore(4)
+        var users=0
+        fun room(d:ScmPrivateDialog)=rooms.computeIfAbsent(d.room){ScmDirectRoom(ScmDirectSession(ctx,uid,d,token).also{it.registration=registration})}
+        fun start()=scope.launch{
+            val directory=ScmPrivateDirectory(ctx,uid)
+            var cursor=0
+            var refresh=0L
+            var list=emptyList<ScmPrivateDialog>()
+            while(isActive){
+                try{
+                    if(goldVault(ctx).read()!=token){scope.cancel();break}
+                    val now=android.os.SystemClock.elapsedRealtime()
+                    if(now>=refresh){
+                        list=directory.list()
+                        refresh=now+8000
+                        val valid=list.map{it.room}.toSet()
+                        rooms.entries.forEach{(id,r)->if(id !in valid&&!r.visible){r.removed=true;r.job?.cancel();rooms.remove(id,r)}}
+                    }
+                    rooms.forEach{(id,r)->if(r.visible&&!r.removed)launchRoom(r,id,directory,now)}
+                    if(list.isNotEmpty()){
+                        repeat(minOf(4,list.size)){
+                            val d=list[cursor%list.size]
+                            cursor=(cursor+1)%list.size
+                            val r=room(d)
+                            if(!r.visible)launchRoom(r,d.room,directory,now)
+                        }
+                    }
+                }catch(e:CancellationException){throw e}catch(_:Exception){delay(3000)}
+                delay(1000)
+            }
+        }
+        private fun launchRoom(r:ScmDirectRoom,id:UUID,directory:ScmPrivateDirectory,now:Long){
+            if(r.removed||r.job?.isCompleted==false||now<r.nextPoll)return
+            val bg=!r.visible
+            if(bg&&!slots.tryAcquire())return
+            r.nextPoll=now+12000L
+            r.job=scope.launch{
+                try{
+                    val s=r.session
+                    val remote=s.pin()?:return@launch
+                    s.prepare()
+                    if(!r.visible&&!s.pending(remote)&&!s.requested(remote))return@launch
+                    if(r.removed||goldVault(ctx).read()!=token||s.pin()!=remote||remote !in s.keys())return@launch
+                    r.exchange(remote,{
+                        if(!r.visible&&!r.removed&&goldVault(ctx).read()==token)runCatching{notify(ctx,uid,id)}
+                    },{
+                        if(!r.removed)runCatching{directory.touch(id)}
+                        changes.update{it+1}
+                    })
+                }catch(_:TimeoutCancellationException){}catch(e:CancellationException){throw e}catch(_:Exception){
+                    if(!r.visible)r.nextPoll=android.os.SystemClock.elapsedRealtime()+15000L
+                }finally{
+                    if(r.visible)r.nextPoll=android.os.SystemClock.elapsedRealtime()+3000L
+                    if(bg)slots.release()
+                }
+            }
+        }
+    }
+    private var current:Account?=null
+    @Synchronized private fun account(ctx:Context,uid:Long,token:String):Account{
+        val old=current
+        if(old!=null&&old.uid==uid&&old.token==token&&old.scope.isActive)return old
+        old?.scope?.cancel()
+        return Account(ctx.applicationContext,uid,token).also{current=it}
+    }
+    @Synchronized fun room(ctx:Context,uid:Long,token:String,d:ScmPrivateDialog):ScmDirectRoom{
+        if(token.isBlank())return ScmDirectRoom(ScmDirectSession(ctx,uid,d,token))
+        return account(ctx,uid,token).room(d)
+    }
+    suspend fun remove(ctx:Context,uid:Long,id:UUID){
+        val r=synchronized(this){current?.takeIf{it.uid==uid}?.rooms?.get(id)}
+        r?.removed=true
+        r?.job?.cancelAndJoin()
+        seen(ctx,uid,id)
+    }
+    suspend fun run(ctx:Context,uid:Long,token:String){
+        if(uid<=0||token.isBlank()||goldVault(ctx).read()!=token)return
+        val owner=synchronized(this){
+            account(ctx,uid,token).also{if(it.users++==0)it.start()}
+        }
+        try{owner.scope.coroutineContext.job.join()}finally{
+            synchronized(this){
+                if(--owner.users==0){
+                    owner.scope.cancel()
+                    if(current===owner)current=null
+                }
+            }
+        }
+    }
+}

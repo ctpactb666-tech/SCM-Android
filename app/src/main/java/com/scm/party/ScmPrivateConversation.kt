@@ -44,7 +44,15 @@ import kotlinx.coroutines.withContext
 @Composable internal fun ColumnScope.ScmPrivateConversation(context:Context,uid:Long,dialog:ScmPrivateDialog,token:String="",foreground:Boolean=true,onBack:()->Unit){
     val scope=rememberCoroutineScope()
     val history=remember(context,uid){ScmPrivateHistory(context,uid)}
-    val session=remember(token,uid,dialog.room){ScmDirectSession(context,uid,dialog,token)}
+    val live=remember(token,uid,dialog.room,foreground){ScmDirectDelivery.room(context,uid,token,dialog)}
+    val session=live.session
+    DisposableEffect(live,foreground){
+        if(foreground){
+            live.focus(true)
+            ScmDirectDelivery.seen(context,uid,dialog.room)
+        }
+        onDispose{live.focus(false)}
+    }
     var remote by remember(session){mutableStateOf<DirectPeer?>(null)}
     var ownCode by remember(session){mutableStateOf("")}
     var directPanel by remember(session){mutableStateOf(false)}
@@ -53,7 +61,7 @@ import kotlinx.coroutines.withContext
     var states by remember(session){mutableStateOf<Map<String,String>>(emptyMap())}
     var refreshKeys by remember(session){mutableIntStateOf(0)}
     var blocked by remember(session){mutableStateOf(false)}
-    var linked by remember(session){mutableStateOf(false)}
+    val linked by live.connected.collectAsState()
     val progress=remember(session){mutableStateMapOf<java.util.UUID,Long>()}
     var directReady by remember(session){mutableStateOf(false)}
     val voicePlayer=remember(context,uid,dialog.room){GoldVoicePlayer(context)}
@@ -176,29 +184,21 @@ import kotlinx.coroutines.withContext
             }
         }catch(e:CancellationException){throw e}catch(_:Exception){directStatus="SCM Direct недоступен · проверьте подключение"}
     }
-    LaunchedEffect(session,foreground,remote,directReady){
-        val verified=remote?:return@LaunchedEffect
-        if(!foreground||!directReady)return@LaunchedEffect
-        while(true){
-            try{
-                directStatus="Соединяем устройства…"
-                withContext(Dispatchers.IO){
-                    session.link(verified,connected={connected->scope.launch{
-                        linked=connected
-                        if(!connected)progress.clear()
-                        directStatus=if(connected)"В сети · прямое соединение" else "Соединение закрыто"
-                    }},changed={
-                        scope.launch{
-                            val bottom=chatListState.firstVisibleItemIndex==0
-                            load(false)
-                            if(bottom&&messages.isNotEmpty())chatListState.scrollToItem(0)
-                        }
-                    },progress={id,amount->scope.launch{progress[id]=amount}})
-                }
-            }catch(_:kotlinx.coroutines.TimeoutCancellationException){directStatus="Нет прямой связи · ждём собеседника"}
-            catch(e:CancellationException){throw e}
-            catch(_:Exception){directStatus="Нет прямой связи · повтор через 5 с"}
-            kotlinx.coroutines.delay(5000)
+    val revision by live.revision.collectAsState()
+    val transferState by live.transfers.collectAsState()
+    LaunchedEffect(transferState,linked){
+        if(!linked)progress.clear() else progress.putAll(transferState)
+    }
+    LaunchedEffect(live,revision,foreground){
+        if(!foreground)return@LaunchedEffect
+        val bottom=chatListState.firstVisibleItemIndex==0
+        load(false)
+        if(bottom&&messages.isNotEmpty())chatListState.scrollToItem(0)
+    }
+    LaunchedEffect(live,directReady,remote,linked,foreground){
+        if(foreground&&directReady&&!linked){
+            live.nextPoll=0
+            directStatus="Ожидаем прямого соединения…"
         }
     }
     LaunchedEffect(session,foreground,remote,directReady,linked){
@@ -208,13 +208,7 @@ import kotlinx.coroutines.withContext
         while(true){
             try{
                 if(!clearing&&!savingText&&!importing){
-                    val changed=withContext(Dispatchers.IO){session.sync(verified)}
-                    if(changed){
-                        val atBottom=chatListState.firstVisibleItemIndex==0
-                        load(false)
-                        if(atBottom&&messages.isNotEmpty())chatListState.scrollToItem(0)
-                    }
-                    if(changed||cycle++%2==0){
+                    if(cycle++%2==0){
                         val snapshot=messages
                         val visible=if(searchOpen||directPanel||actionMessage!=null||confirmClear||deletePrompt)emptySet()
                             else chatListState.layoutInfo.visibleItemsInfo.map{it.key.toString()}.toSet()
@@ -233,7 +227,7 @@ import kotlinx.coroutines.withContext
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)){
             Text("SCM Direct",style=MaterialTheme.typography.titleLarge)
             Text(directStatus)
-            Text("Откройте этот раздел на обоих телефонах. Сверьте коды с собеседником по другому каналу. После подтверждения откройте диалог на обоих устройствах для прямой передачи. Устройства узнают сетевые адреса друг друга. Старые сообщения остаются здесь.")
+            Text("Откройте этот раздел на обоих телефонах. Сверьте коды с собеседником по другому каналу. Затем SCM передаёт сообщения напрямую, даже если вы вышли из переписки. Устройства узнают сетевые адреса друг друга. Старые сообщения остаются здесь.")
             if(ownCode.isNotEmpty()){
                 Text("Мой код",style=MaterialTheme.typography.titleMedium)
                 Text(ownCode)
@@ -254,7 +248,7 @@ import kotlinx.coroutines.withContext
                 TextButton(onClick={refreshKeys++}){Text("Обновить")}
                 TextButton(onClick={scope.launch{
                     try{
-                        withContext(Dispatchers.IO){session.block(!blocked)}
+                        withContext(Dispatchers.IO){live.job?.cancel();live.job?.join();session.block(!blocked)}
                         remote=null;remoteKeys=emptyList();blocked=!blocked;refreshKeys++
                     }catch(e:CancellationException){throw e}catch(_:Exception){directStatus="Не удалось изменить блокировку"}
                 }}){Text(if(blocked)"Разблокировать" else "Заблокировать")}
@@ -322,13 +316,15 @@ import kotlinx.coroutines.withContext
                         scope.launch{
                             try{
                                 val sent=withContext(Dispatchers.IO){
-                                    val outgoing=ScmDirectSession(context,uid,target,token)
+                                    val destination=ScmDirectDelivery.room(context,uid,token,target)
+                                    val outgoing=destination.session
                                     val verified=outgoing.pin()?:return@withContext false
                                     outgoing.register()
                                     if(outgoing.isBlocked()||verified !in outgoing.keys())return@withContext false
                                     val copies=history.forwardLocal(dialog.room,target.room,uid,ids)
                                     try{
                                         copies.forEach{outgoing.enqueue(it,verified)}
+                                        destination.nextPoll=0
                                     }catch(e:Exception){
                                         history.deleteSelected(target.room,copies.map{it.id}.toSet())
                                         throw e
@@ -337,7 +333,7 @@ import kotlinx.coroutines.withContext
                                 }
                                 if(!sent){notice="Сначала подтвердите устройства в выбранном чате";return@launch}
                                 selected=emptySet()
-                                notice="В очереди. Откройте выбранный чат для передачи"
+                                notice="В очереди. Передадим при прямом соединении"
                                 withContext(Dispatchers.IO){ScmPrivateDirectory(context,uid).upsert(target.copy(updatedMillis=System.currentTimeMillis()))}
                             }catch(e:CancellationException){throw e}catch(_:Exception){textError=true}finally{savingText=false}
                         }
@@ -379,7 +375,7 @@ import kotlinx.coroutines.withContext
         }
     }
     if(searchOpen&&selected.isEmpty())Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){OutlinedTextField(value=query,onValueChange={query=it.take(200)},modifier=Modifier.weight(1f),singleLine=true,placeholder={Text("Поиск сообщений")});TextButton(onClick={query="";searchOpen=false}){Text("Закрыть")}}
-    if(confirmClear)AlertDialog(onDismissRequest={confirmClear=false},title={Text("Очистить историю?")},text={Column{Text("Сообщения и локальные записи этой переписки будут удалены только на этом устройстве. Подготовленные вложения сохранятся.");Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=clearBoth,onCheckedChange={clearBoth=it});Text("Также очистить у собеседника")};if(clearBoth)Text("Защищённая доставка команд ещё не подключена.",color=MaterialTheme.colorScheme.error)}},confirmButton={TextButton(enabled=!clearBoth,onClick={confirmClear=false;scope.launch{clearing=true;try{scmStopPrivateVoice(voicePlayer);activeVoice=null;withContext(Dispatchers.IO){session.clear()};remote=null;directReady=false;directStatus="Только на устройстве";states=emptyMap();cancelEdit();reply=null;load(false)}catch(e:CancellationException){throw e}catch(_:Exception){error=true}finally{clearing=false}}}){Text("Очистить")}},dismissButton={TextButton(onClick={confirmClear=false}){Text("Отмена")}})
+    if(confirmClear)AlertDialog(onDismissRequest={confirmClear=false},title={Text("Очистить историю?")},text={Column{Text("Сообщения и локальные записи этой переписки будут удалены только на этом устройстве. Подготовленные вложения сохранятся.");Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=clearBoth,onCheckedChange={clearBoth=it});Text("Также очистить у собеседника")};if(clearBoth)Text("Защищённая доставка команд ещё не подключена.",color=MaterialTheme.colorScheme.error)}},confirmButton={TextButton(enabled=!clearBoth,onClick={confirmClear=false;scope.launch{clearing=true;try{scmStopPrivateVoice(voicePlayer);activeVoice=null;withContext(Dispatchers.IO){live.job?.cancel();live.job?.join();session.clear()};remote=null;directReady=false;directStatus="Только на устройстве";states=emptyMap();cancelEdit();reply=null;load(false)}catch(e:CancellationException){throw e}catch(_:Exception){error=true}finally{clearing=false}}}){Text("Очистить")}},dismissButton={TextButton(onClick={confirmClear=false}){Text("Отмена")}})
     val dateFormat=remember{java.text.SimpleDateFormat("yyyyMMdd",java.util.Locale.getDefault())}
     val dateLabel=remember{java.text.SimpleDateFormat("d MMMM yyyy",java.util.Locale.forLanguageTag("ru"))}
     Box(Modifier.weight(1f).fillMaxWidth()){
@@ -435,7 +431,7 @@ import kotlinx.coroutines.withContext
                                 val size=android.text.format.Formatter.formatFileSize(context,file.size)
                                 if(transferred!=null){
                                     LinearProgressIndicator(progress={transferred.toFloat()/file.size},modifier=Modifier.width(220.dp))
-                                    TextButton(onClick={session.cancel(message.id);progress.remove(message.id)}){Text("Отмена · $size")}
+                                    TextButton(onClick={session.cancel(message.id);live.transfers.value=live.transfers.value-message.id;progress.remove(message.id)}){Text("Отмена · $size")}
                                 }else TextButton(enabled=linked,onClick={
                                     val verified=remote?:return@TextButton
                                     progress[message.id]=0L

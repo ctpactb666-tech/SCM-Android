@@ -22,7 +22,29 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
     private val peer=dialog.peer
     private val mutex=Mutex()
     private val crypto by lazy{ScmDirectCrypto.load(vault)}
-    private var self=""
+    @Volatile private var self=""
+    @Volatile private var lastRound=""
+    @Volatile private var lastKnock=""
+    fun pending(remote:DirectPeer):Boolean{
+        fun contains(key:String):Boolean{
+            val rows=json(key)
+            return rows.keys().asSequence().any{
+                val item=rows.getJSONObject(it)
+                item.optString("source")==self&&item.optString("target")==remote.id
+            }
+        }
+        return contains("out")||contains("changes")
+    }
+    suspend fun prepare(){
+        if(self.isEmpty()||registration!=null)register()
+    }
+    suspend fun requested(remote:DirectPeer):Boolean{
+        val value=signal(remote,null)?:return false
+        val round=value.optString("round")
+        if(round.isBlank())return false
+        return if(uid<peer)value.optString("type")=="knock"&&round!=lastKnock
+            else value.optString("type")=="offer"&&round!=lastRound
+    }
     private fun slot(key:String)=UUID.nameUUIDFromBytes("direct-v1:$key".toByteArray())
     private fun idOf(id:UUID)=id.toString().replace("-","")
     private fun nonce(id:UUID,i:Int,count:Int)=if(i==count-1)idOf(id) else idOf(slot("$id:$i"))
@@ -50,8 +72,10 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
         call("block",request().put("blocked",value))
         if(value)trust(null)
     }
+    internal var registration:ScmDirectRegistration?=null
     suspend fun register():String{
-        self=call("register",JSONObject().put("public_key",crypto.bundle)).getString("kid")
+        val request:suspend ()->String={call("register",JSONObject().put("public_key",crypto.bundle)).getString("kid")}
+        self=registration?.key(request)?:request()
         return directCode(crypto.bundle)
     }
     suspend fun keys():List<DirectPeer>{
@@ -325,22 +349,29 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
         val bytes=crypto.unseal(remote.bundle,binding(remote.id,self,peer,uid,"rtc:$n"),value.getString("payload").directBytes())
         return JSONObject(bytes.decodeToString())
     }
-    suspend fun link(remote:DirectPeer,connected:(Boolean)->Unit,changed:()->Unit,progress:(UUID,Long)->Unit)=coroutineScope{
+    suspend fun link(remote:DirectPeer,connected:(Boolean)->Unit,changed:()->Unit,progress:(UUID,Long)->Unit,incoming:(UUID)->Unit={})=coroutineScope{
         check(pin()==remote)
-        val pipe=ScmPeerPipe(app,uid<peer){signal(remote,it)}
+        if(uid>peer)signal(remote,JSONObject().put("type","knock").put("round",UUID.randomUUID().toString()))
+        val pipe=ScmPeerPipe(app,uid<peer){local->
+            val other=signal(remote,local)
+            if(other?.optString("type")=="knock")lastKnock=other.optString("round")
+            if(other?.optString("type")=="offer"&&other.optString("round")==lastRound)null else other
+        }
         try{
             pipe.connect()
+            lastRound=pipe.acceptedRound
             channel=pipe
             connected(true)
             val monitor=launch{
                 while(true){
                     delay(20000)
-                    check(remote in keys())
+                    check(pin()==remote&&remote in keys())
                 }
             }
             try{
                 while(isActive){
                     val row=pipe.read()?:break
+                    check(pin()==remote)
                     when(val action=row.getString("action")){
                         "change"->{
                             val fresh=applyChange(remote,row)
@@ -352,7 +383,12 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
                         "packet"->{
                             val fresh=receive(remote,row)
                             pipe.send(JSONObject().put("action","delivered").put("nonce",row.getString("nonce")))
-                            if(fresh)changed()
+                            if(fresh){
+                                val hex=row.getString("nonce")
+                                val id=UUID.fromString(hex.replace(Regex("(.{8})(.{4})(.{4})(.{4})(.{12})"),"$1-$2-$3-$4-$5"))
+                                incoming(id)
+                                changed()
+                            }
                         }
                         "read","delivered"->{
                             val n=row.getString("nonce")

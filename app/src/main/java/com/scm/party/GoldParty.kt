@@ -292,6 +292,10 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
         if(token==null||!foreground||!ready)return@LaunchedEffect
         scmConsumeCollectionChanges(collectionChanges){refresh(collectionOnly=true)}
     }
+    LaunchedEffect(token,actorId,foreground,ready,appUnlocked){
+        val current=token?:return@LaunchedEffect
+        if(ready&&foreground&&appUnlocked&&actorId>0)ScmDirectDelivery.run(ctx,actorId,current)
+    }
     val viewingScmChat=page==ScmPage.CHAT&&sub!="support"
     LaunchedEffect(token,foreground,ready,actorId){
         val t=token?:return@LaunchedEffect
@@ -362,12 +366,12 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
     }
     fun openNotice(target:GoldNoticeRoute){
         val current=token
-        if(target.kind !in listOf("staff_receipt","invite")&&current!=null&&target.eventId.isNotBlank()&&!target.eventId.startsWith("test:"))scope.launch{try{GoldPush.acknowledge(ctx,current,target.eventId)}catch(e:CancellationException){throw e}catch(_:Exception){}}
+        if(target.kind !in listOf("staff_receipt","invite","direct")&&current!=null&&target.eventId.isNotBlank()&&!target.eventId.startsWith("test:"))scope.launch{try{GoldPush.acknowledge(ctx,current,target.eventId)}catch(e:CancellationException){throw e}catch(_:Exception){}}
         if(target.kind=="update"&&target.eventId.removePrefix("update:").toLongOrNull()?.let{it<=BuildConfig.VERSION_CODE}==true)return
         when(target.kind){
             "invite"->{selectedInvite=target.eventId;GoldPush.enqueue(ctx,target.eventId)}
             "staff_receipt"->if(isStaffRole(role))target.staff?.let{selectedInvite="";overlayQuick=false;openApplication(it)}
-            "chat","support"->{openPage(ScmPage.CHAT);sub=if(target.kind=="support")"support" else "";chatFocus=target}
+            "chat","support","direct"->{openPage(ScmPage.CHAT);sub=if(target.kind=="support")"support" else "";chatFocus=target}
             "update"->{updateSnoozedUntil=0L;forceUpdateCheck++}
             "receipt"->{openPage(ScmPage.PROFILE);sub="receipts"}
             "collection"->{openPage(ScmPage.COLLECTIONS);slot=target.slot}

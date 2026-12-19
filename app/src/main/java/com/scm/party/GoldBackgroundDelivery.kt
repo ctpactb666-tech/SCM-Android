@@ -63,6 +63,26 @@ class GoldBackgroundService:Service(){
     }
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     private var worker:Job?=null
+    private var direct:Job?=null
+    private suspend fun directDelivery(){
+        val app=applicationContext
+        val prefs=ScmDirectPreferences(app)
+        while(currentCoroutineContext().isActive&&GoldBackgroundDelivery.enabled(app)){
+            val token=goldVault(app).read()?:break
+            if(!prefs.background()||!ScmNotifications.allowed(app)){delay(2000);continue}
+            try{
+                val uid=goldHttp("/chat/profile",token,org.json.JSONObject(),connectMs=7000,readMs=15000).json().optLong("uid")
+                check(uid>0)
+                coroutineScope{
+                    val client=launch{ScmDirectDelivery.run(app,uid,token)}
+                    try{
+                        while(client.isActive&&prefs.background()&&GoldBackgroundDelivery.enabled(app)&&ScmNotifications.allowed(app)&&goldVault(app).read()==token)delay(1500)
+                    }finally{client.cancelAndJoin()}
+                }
+            }catch(e:CancellationException){throw e}catch(_:Exception){delay(15000)}
+            delay(1000)
+        }
+    }
     private val reconnect=kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
     private var networkCallback:android.net.ConnectivityManager.NetworkCallback?=null
     override fun onCreate(){
@@ -100,6 +120,7 @@ class GoldBackgroundService:Service(){
             stopSelf();return START_NOT_STICKY
         }
         GoldBackgroundDelivery.running=true
+        if(direct?.isActive!=true)direct=scope.launch(Dispatchers.IO){directDelivery()}
         if(worker?.isActive!=true)worker=scope.launch{
             var cycle=0
             var failures=0
