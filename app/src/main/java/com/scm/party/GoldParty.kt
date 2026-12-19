@@ -578,20 +578,16 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                     "receipts"->GoldMyReceipts(t,rounds=h.rows("collections"),onOpen={selected,resume->openPage(ScmPage.COLLECTIONS);slot=selected;sub=if(resume)"receipt" else ""})
                     "participation"->{ScmSection("Мои участия","Текущие заявки и накопленная статистика");GoldMyReceipts(t,rounds=h.rows("collections"),onOpen={selected,resume->openPage(ScmPage.COLLECTIONS);slot=selected;sub=if(resume)"receipt" else ""});GoldOwnStats(t)}
                     else->{
-                        GoldIdentity(t,h,identityData,editable=true,onChanged=::updateIdentity,onRating={sub="rating"})
+                        GoldIdentity(t,h,identityData,editable=false,onChanged=::updateIdentity,onRating={sub="rating"},profileView=true)
                         GoldHomeBalance(wallet,walletError)
                         invites.filter(::goldInviteActive).forEach{row->GoldInviteCard(row){selectedInvite=row.str("id")}}
                         GoldPersonalCollections(t,h.rows("collections"),home=true,onOpen={selected,resume->openPage(ScmPage.COLLECTIONS);slot=selected;sub=if(resume)"receipt" else ""})
                         if(availableVersion.isNotBlank())ScmActionTile("Доступно обновление $availableVersion","Открыть сведения о выпуске",R.drawable.ic_scm_download){updateSnoozedUntil=0L;forceUpdateCheck++}
                         Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha=.88f),RoundedCornerShape(topStart=32.dp,topEnd=22.dp,bottomEnd=32.dp,bottomStart=22.dp)).padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                            var gamesExpanded by remember(t){mutableStateOf(false)}
-                            GoldProfileRow("Игровые профили",if(gamesExpanded)"Свернуть" else "Развернуть",R.drawable.scm_city_profile){gamesExpanded=!gamesExpanded}
-                            if(gamesExpanded)GoldGameProfiles(t){result->val selected=result.rows("profiles").firstOrNull{it.optInt("slot")==result.optInt("active")};if(selected!=null){home=JSONObject(h.toString()).apply{put("profile",JSONObject(h.optJSONObject("profile")!!.toString()).put("nickname",selected.str("nickname")).put("tag",selected.str("tag")))}};scope.launch{refresh()}}
-                            HorizontalDivider(color=MaterialTheme.colorScheme.onSurface.copy(alpha=.12f))
                             GoldProfileRow("Мои участия и история","Текущие заявки и статистика",R.drawable.scm_city_calendar){sub="participation"}
                             GoldProfileRow("Мои чеки","Статусы подтверждений",R.drawable.scm_city_receipt){sub="receipts"}
                         }
-                        TextButton(onClick={scope.launch{logout()}},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=!busy,colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text(scmTr("Выйти из аккаунта"))}
+
                     }
                 }
             }
@@ -603,6 +599,14 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
             ScmPage.CHAT->key(sub,chatFocus?.sequence){GoldChats(t,role,foreground,supportOnly=sub=="support",actorId=actorId,onBack={goBack()},noticeRoom=chatFocus?.room.orEmpty(),noticeMessage=chatFocus?.messageId?:0L,onApplications={openCollectionStaff("inbox")},pendingApplications=staffPending?:0,openModeration=sub=="moderation")}
             ScmPage.SETTINGS,ScmPage.NOTIFICATIONS->{
                 when(sub){
+                    "account"->{
+                        GoldIdentity(t,h,identityData,editable=true,onChanged=::updateIdentity)
+                        ScmSection("Игровые профили")
+                        GoldGameProfiles(t){result->val selected=result.rows("profiles").firstOrNull{it.optInt("slot")==result.optInt("active")};if(selected!=null){home=JSONObject(h.toString()).apply{put("profile",JSONObject(h.optJSONObject("profile")!!.toString()).put("nickname",selected.str("nickname")).put("tag",selected.str("tag")))}};scope.launch{refresh()}}
+                        var confirmLogout by remember(t){mutableStateOf(false)}
+                        TextButton(onClick={confirmLogout=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=!busy,colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text(scmTr("Выйти из аккаунта"))}
+                        if(confirmLogout)ScmDialog(onDismissRequest={confirmLogout=false},title={Text("Выйти из аккаунта?")},text={Text("Завершить текущий сеанс на этом устройстве?")},confirmButton={TextButton(onClick={confirmLogout=false;scope.launch{logout()}}){Text("Выйти")}},dismissButton={TextButton(onClick={confirmLogout=false}){Text("Отмена")}})
+                    }
                     "security"->{
                         ScmCard(Modifier.fillMaxWidth()){
                             Column(Modifier.fillMaxWidth().padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
@@ -638,6 +642,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                             Text(scmTr("Настройки приложения"),style=MaterialTheme.typography.headlineSmall,color=Color(0xFFF4E3BF))
                             Text(scmTr("Управление этим устройством"),style=MaterialTheme.typography.bodyMedium,color=Color(0xFF9AB4A5))
                             Spacer(Modifier.height(12.dp))
+                            NoirSettingRow("Аккаунт","Фото, описание и игровые профили",R.drawable.scm_city_profile){sub="account"}
                             NoirSettingRow("Уведомления","Звук, вибрация, напоминания",R.drawable.scm_city_notification){sub="notifications"};NoirSettingRow("Вход и безопасность","PIN, биометрия и доверенные устройства",R.drawable.scm_city_lock){sub="security"};NoirSettingRow("Конфиденциальность","Личные сообщения и видимость профиля",R.drawable.scm_city_lock){sub="privacy"};NoirSettingRow("Данные и память","Автозагрузка и сохранение медиа",R.drawable.scm_city_permissions){sub="direct_data"};NoirSettingRow("Разрешения приложения","Системные доступы и работа в фоне",R.drawable.scm_city_permissions){sub="permissions"};NoirSettingRow("Оформление","Темы, видеофоны и анимации",R.drawable.scm_city_appearance){sub="appearance"};NoirSettingRow("Язык",LocalScmLanguage.current.title,R.drawable.scm_city_language){sub="language"};NoirSettingRow("Обновления приложения",if(availableVersion.isNotBlank())"Доступна $availableVersion" else "Версия ${BuildConfig.VERSION_NAME}",R.drawable.scm_city_updates){sub="updates"};NoirSettingRow("О приложении","Информация, команда и поддержка",R.drawable.scm_city_about){sub="about"}
                         }
                     }
