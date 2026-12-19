@@ -34,7 +34,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 
 /** Local recording and preview only; never invokes the common-chat API. */
-@Composable internal fun ScmPrivateVoice(context:Context,enabled:Boolean,onSave:suspend (GoldVoiceRecorder.Recording)->Unit){
+@Composable internal fun ScmPrivateVoice(context:Context,enabled:Boolean,onSave:suspend (GoldVoiceRecorder.Recording)->Unit,showSend:Boolean=false,sendEnabled:Boolean=false,onSend:()->Unit={},composer:@Composable RowScope.()->Unit={}){
     val recorder=remember(context){GoldVoiceRecorder(context)}
     val player=remember(context){GoldVoicePlayer(context)}
     val scope=rememberCoroutineScope()
@@ -61,7 +61,7 @@ import kotlinx.coroutines.CancellationException
         if(!enabled||recording||draft!=null)return
         try{error="";wave=List(24){0f};elapsed=0;locked=false;recordPaused=false;recorder.start{finish()};recording=true}catch(_:Exception){error="Микрофон недоступен"}
     }
-    val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->if(granted)start()else error="Разрешите доступ к микрофону"}
+    val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->error=if(granted)"Удерживайте микрофон для записи" else "Разрешите доступ к микрофону"}
     DisposableEffect(recorder,player){onDispose{recorder.close();player.close()}}
     LaunchedEffect(recording){
         while(recording){elapsed=recorder.elapsedMs();if(!recordPaused)wave=(wave+(recorder.amplitude()/32767f).coerceIn(0f,1f)).takeLast(24);delay(100)}
@@ -72,23 +72,16 @@ import kotlinx.coroutines.CancellationException
     })
     val cancel by rememberUpdatedState(newValue={recorder.close();recording=false;locked=false;recordPaused=false})
     val complete by rememberUpdatedState(newValue={finish()})
+    fun enqueue(audio:GoldVoiceRecorder.Recording){
+        if(saving)return
+        saving=true;player.close();playing=false
+        scope.launch{try{onSave(audio);draft=null}catch(e:CancellationException){throw e}catch(_:Exception){error="Не удалось сохранить голосовое"}finally{saving=false}}
+    }
+    val release by rememberUpdatedState(newValue={finish();draft?.let{enqueue(it)}})
+    val recordingNow by rememberUpdatedState(recording)
+    val lockedNow by rememberUpdatedState(locked)
     if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
     when{
-        recording->Column{
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                Text("●",color=Color(0xFFE56B70))
-                Text("%d:%02d".format(elapsed/60000,elapsed/1000%60))
-                Canvas(Modifier.weight(1f).height(24.dp)){
-                    val step=size.width/wave.size
-                    wave.forEachIndexed{i,a->val h=size.height*(.1f+.9f*kotlin.math.sqrt(a));drawLine(GoldLight,Offset((i+.5f)*step,(size.height-h)/2),Offset((i+.5f)*step,(size.height+h)/2),minOf(2.dp.toPx(),step*.55f),StrokeCap.Round)}
-                }
-            }
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-                TextButton(onClick={cancel()}){Text("Отмена")}
-                if(locked)IconButton(onClick={try{if(recordPaused)recorder.resume()else recorder.pause();recordPaused=!recordPaused}catch(_:Exception){error="Не удалось изменить запись"}}){Icon(painterResource(if(recordPaused)R.drawable.ic_scm_voice_play else R.drawable.ic_scm_voice_pause),if(recordPaused)"Продолжить запись" else "Пауза записи",tint=GoldLight)}
-                TextButton(onClick={complete()}){Text("Завершить")}
-            }
-        }
         draft!=null->{
             val audio=draft!!
             Column{
@@ -117,24 +110,40 @@ import kotlinx.coroutines.CancellationException
                 }
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
                     TextButton(enabled=!saving,onClick={player.close();playing=false;draft=null}){Text("Удалить")}
-                    TextButton(enabled=enabled&&!saving,onClick={scope.launch{
-                        saving=true;player.close();playing=false
-                        try{onSave(audio);draft=null}catch(e:CancellationException){throw e}catch(_:Exception){error="Не удалось сохранить голосовое"}finally{saving=false}
-                    }}){Text("Подготовить")}
+                    TextButton(enabled=enabled&&!saving,onClick={enqueue(audio)}){Text("В очередь")}
                 }
             }
         }
-        else->Text("Удерживайте микрофон для записи",style=MaterialTheme.typography.bodySmall)
+        else->Unit
     }
     // Keep the gesture surface composed while recording, so state changes do not cancel the pointer.
     if(draft==null){
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,verticalAlignment=Alignment.CenterVertically){
-            if(recording&&!locked)Text("← Отмена   ↑ Фиксация",Modifier.weight(1f),style=MaterialTheme.typography.labelSmall)
-            Box(Modifier.size(48.dp).background(Color(0xFF176044),RoundedCornerShape(24.dp))
-                .semantics{contentDescription="Микрофон";onClick{if(enabled){begin();locked=true;true}else false}}
+        Row(Modifier.fillMaxWidth().heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+            if(recording){
+                Row(Modifier.weight(1f),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                    Text("●",color=Color(0xFFE56B70))
+                    Text("%d:%02d".format(elapsed/60000,elapsed/1000%60),style=MaterialTheme.typography.labelMedium)
+                    if(locked){
+                        IconButton(onClick={cancel()},modifier=Modifier.size(40.dp)){Icon(painterResource(R.drawable.ic_scm_delete),"Удалить запись")}
+                        IconButton(onClick={try{if(recordPaused)recorder.resume()else recorder.pause();recordPaused=!recordPaused}catch(_:Exception){error="Не удалось изменить запись"}},modifier=Modifier.size(40.dp)){Icon(painterResource(if(recordPaused)R.drawable.ic_scm_voice_play else R.drawable.ic_scm_voice_pause),if(recordPaused)"Продолжить запись" else "Пауза записи")}
+                        TextButton(onClick={complete()},contentPadding=PaddingValues(2.dp)){Text("Стоп")}
+                    }else Column(Modifier.weight(1f)){
+                        Canvas(Modifier.fillMaxWidth().height(18.dp)){
+                            val step=size.width/wave.size
+                            wave.forEachIndexed{i,a->val h=size.height*(.1f+.9f*kotlin.math.sqrt(a));drawLine(GoldLight,Offset((i+.5f)*step,(size.height-h)/2),Offset((i+.5f)*step,(size.height+h)/2),minOf(2.dp.toPx(),step*.55f),StrokeCap.Round)}
+                        }
+                        Text("← Отмена   ↑ Фиксация",style=MaterialTheme.typography.labelSmall,maxLines=1)
+                    }
+                }
+            }else composer()
+            if(showSend&&!recording)IconButton(onClick=onSend,enabled=sendEnabled,modifier=Modifier.size(48.dp)){Text("➤",style=MaterialTheme.typography.headlineSmall,color=GoldLight)}
+            else Box(Modifier.size(48.dp).background(Color(0xFF176044),RoundedCornerShape(24.dp))
+                .semantics{contentDescription="Микрофон";onClick{if(enabled){if(recording&&locked){release()}else{begin();if(recording)locked=true};true}else false}}
                 .pointerInput(enabled){
                     if(enabled)awaitEachGesture{
                         val down=awaitFirstDown(requireUnconsumed=false)
+                        if(recordingNow&&lockedNow){release();return@awaitEachGesture}
+                        down.consume()
                         begin()
                         var fixed=false
                         var cancelled=false
@@ -145,13 +154,13 @@ import kotlinx.coroutines.CancellationException
                                 val offset=change.position-down.position
                                 if(!fixed&&offset.x < -80.dp.toPx()){cancel();cancelled=true;break}
                                 if(!fixed&&offset.y < -80.dp.toPx()){fixed=true;locked=true}
-                                if(!change.pressed){if(!fixed&&!cancelled)complete();break}
+                                if(!change.pressed){if(!fixed&&!cancelled)release();break}
                                 change.consume()
                             }
-                        }finally{if(!fixed&&!cancelled&&recording)cancel()}
+                        }finally{if(!fixed&&!cancelled&&recordingNow)cancel()}
                     }
                 },contentAlignment=Alignment.Center){
-                Icon(painterResource(R.drawable.ic_scm_voice_mic),"Запись",Modifier.size(26.dp),tint=GoldLight)
+                if(recording&&locked)Text("➤",style=MaterialTheme.typography.headlineSmall,color=GoldLight)else Icon(painterResource(R.drawable.ic_scm_voice_mic),"Запись",Modifier.size(26.dp),tint=GoldLight)
             }
         }
     }

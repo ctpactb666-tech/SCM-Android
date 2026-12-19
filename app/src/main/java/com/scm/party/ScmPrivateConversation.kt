@@ -154,19 +154,7 @@ import kotlinx.coroutines.withContext
     ScmPrivateVoice(context,enabled=!importing,onSave={recording->
         importing=true
         try{withContext(Dispatchers.IO){drafts.addVoice(recording)};refreshDrafts()}finally{importing=false}
-    })
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-        Box{
-            TextButton(enabled=!importing,onClick={attachmentMenu=true}){Text("📎")}
-            DropdownMenu(expanded=attachmentMenu,onDismissRequest={attachmentMenu=false}){
-                DropdownMenuItem(text={Text("Камера")},onClick={attachmentMenu=false;if(context.checkSelfPermission(android.Manifest.permission.CAMERA)==android.content.pm.PackageManager.PERMISSION_GRANTED)launchCamera()else cameraPermission.launch(android.Manifest.permission.CAMERA)})
-                listOf("Фотографии" to "image/*","Видео" to "video/*","Аудио" to "audio/*","Документы и файлы" to "*/*").forEach{(label,mime)->
-                    DropdownMenuItem(text={Text(label)},onClick={attachmentMenu=false;picker.launch(arrayOf(mime))})
-                }
-            }
-        }
-        OutlinedTextField(value=input,onValueChange={input=it.take(16000)},modifier=Modifier.weight(1f),placeholder={Text("Сообщение")},maxLines=4,enabled=!savingText)
-        TextButton(enabled=input.isNotBlank()&&!savingText&&!loading&&!clearing,onClick={scope.launch{
+    },showSend=input.isNotBlank(),sendEnabled=input.isNotBlank()&&!savingText&&!loading&&!clearing,onSend={scope.launch{
             savingText=true;textError=false
             val value=input.trim()
             try{
@@ -174,7 +162,17 @@ import kotlinx.coroutines.withContext
                 input="";load(false)
                 withContext(Dispatchers.IO){ScmPrivateDirectory(context,uid).upsert(dialog.copy(updatedMillis=System.currentTimeMillis()))}
             }catch(e:CancellationException){throw e}catch(_:Exception){textError=true}finally{savingText=false}
-        }}){Text("В очередь")}
+        }}){
+        Box{
+            IconButton(enabled=!importing,onClick={attachmentMenu=true},modifier=Modifier.size(40.dp)){Text("📎")}
+            DropdownMenu(expanded=attachmentMenu,onDismissRequest={attachmentMenu=false}){
+                DropdownMenuItem(text={Text("Камера")},onClick={attachmentMenu=false;if(context.checkSelfPermission(android.Manifest.permission.CAMERA)==android.content.pm.PackageManager.PERMISSION_GRANTED)launchCamera()else cameraPermission.launch(android.Manifest.permission.CAMERA)})
+                listOf("Фотографии" to "image/*","Видео" to "video/*","Аудио" to "audio/*","Документы и файлы" to "*/*").forEach{(label,mime)->
+                    DropdownMenuItem(text={Text(label)},onClick={attachmentMenu=false;picker.launch(arrayOf(mime))})
+                }
+            }
+        }
+        OutlinedTextField(value=input,onValueChange={input=it.take(16000)},modifier=Modifier.weight(1f),placeholder={Text("Сообщение")},maxLines=4,enabled=!savingText,shape=androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
     }
     if(textError)Text("Не удалось обновить локальную переписку",color=MaterialTheme.colorScheme.error)
     Text("◷ Ожидает доставки · SCM Direct пока не подключён",style=MaterialTheme.typography.labelSmall)
