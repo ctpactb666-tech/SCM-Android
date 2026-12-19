@@ -48,7 +48,7 @@ class ScmDirectHistoryTest {
             left.register();right.register()
             val a=DirectPeer(sender.toString(),keys.getValue(sender))
             val b=DirectPeer(recipient.toString(),keys.getValue(recipient))
-            left.trust(b);right.trust(a)
+            assertEquals(b,left.resolve());assertEquals(a,right.resolve())
             val text=ScmPrivateMessage(UUID.randomUUID(),from.room,sender,1,"Личное сообщение",null)
             source.save(text);left.enqueue(text,b)
             val bytes=ByteArray(280001){it.toByte()}
@@ -144,7 +144,9 @@ class ScmDirectHistoryTest {
             val outgoing=ScmDirectRoom(right)
             val msg=ScmPrivateMessage(UUID.randomUUID(),to.room,recipient,System.currentTimeMillis(),"В фоне",null)
             target.save(msg)
-            right.enqueue(msg,a)
+            right.queue(msg)
+            check(right.hasWaiting())
+            right.bindWaiting(a)
             check(!idle.visible&&!outgoing.visible&&right.pending(a))
             val arrived=CompletableDeferred<UUID>()
             withTimeout(45000L){
@@ -159,6 +161,12 @@ class ScmDirectHistoryTest {
                         val key=msg.id.toString().replace("-","")
                         assertEquals("delivered",right.receipts(a,listOf(msg),emptySet())[key])
                         idle.focus(true)
+                        idle.typed("Набор текста")
+                        withTimeout(7000){while(outgoing.peerStatus.value!="typing")delay(50)}
+                        idle.recording=true
+                        withTimeout(7000){while(outgoing.peerStatus.value!="recording")delay(50)}
+                        idle.typed("");idle.recording=false
+                        withTimeout(7000){while(outgoing.peerStatus.value!="online")delay(50)}
                         left.receipts(b,source.page(from.room),setOf(msg.id.toString()))
                         while(right.receipts(a,listOf(msg),emptySet())[key]!="read")delay(50)
                         val route=goldNoticeRoute("direct",0,from.room.toString(),"",0,0,9)

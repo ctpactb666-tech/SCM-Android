@@ -296,6 +296,10 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
         val current=token?:return@LaunchedEffect
         if(ready&&foreground&&appUnlocked&&actorId>0)ScmDirectDelivery.run(ctx,actorId,current)
     }
+    androidx.compose.runtime.DisposableEffect(foreground,appUnlocked,ready){
+        ScmDirectDelivery.foreground=foreground&&appUnlocked&&ready
+        onDispose{ScmDirectDelivery.foreground=false}
+    }
     val viewingScmChat=page==ScmPage.CHAT&&sub!="support"
     LaunchedEffect(token,foreground,ready,actorId){
         val t=token?:return@LaunchedEffect

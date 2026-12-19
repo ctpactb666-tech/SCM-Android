@@ -25,6 +25,42 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
     @Volatile private var self=""
     @Volatile private var lastRound=""
     @Volatile private var lastKnock=""
+    @Volatile var lastPresence=0L
+    @Volatile var peerActivity="offline"
+    suspend fun presence(state:String){
+        channel?.send(JSONObject().put("action","presence").put("state",state))
+    }
+    fun hasWaiting()=json("waiting").length()>0
+    suspend fun queue(message:ScmPrivateMessage)=mutex.withLock{
+        require(message.sender==uid&&message.room==room)
+        val waiting=json("waiting")
+        waiting.put(message.id.toString(),System.currentTimeMillis())
+        write("waiting",waiting)
+        vault.put(room,slot("state:"+idOf(message.id)),"pending".toByteArray())
+    }
+    suspend fun bindWaiting(remote:DirectPeer)=mutex.withLock{
+        val waiting=json("waiting")
+        for(key in waiting.keys().asSequence().toList()){
+            val id=UUID.fromString(key)
+            val item=history.load(room,id)
+            if(item!=null&&System.currentTimeMillis()-waiting.getLong(key)<23*3600000L){
+                if(!json("out").has(key))pack(item,remote)
+            }
+            waiting.remove(key)
+            write("waiting",waiting)
+        }
+    }
+    suspend fun resolve(source:String?=null):DirectPeer?{
+        prepare()
+        val known=pin()
+        val available=keys()
+        if(known!=null)return known.takeIf{it in available}
+        val first=if(source==null)available.firstOrNull() else available.firstOrNull{it.id==source}
+        if(first==null)return null
+        return mutex.withLock{
+            pin()?:first.also{write("verified",JSONObject().put("kid",it.id).put("key",it.bundle))}
+        }
+    }
     fun pending(remote:DirectPeer):Boolean{
         fun contains(key:String):Boolean{
             val rows=json(key)
@@ -87,7 +123,8 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
     }
 
     // Only explicit sends after verification enter this queue. Old history is never scanned for delivery.
-    suspend fun enqueue(message:ScmPrivateMessage,remote:DirectPeer)=mutex.withLock{
+    suspend fun enqueue(message:ScmPrivateMessage,remote:DirectPeer)=mutex.withLock{pack(message,remote)}
+    private fun pack(message:ScmPrivateMessage,remote:DirectPeer){
         require(message.sender==uid&&message.room==room&&pin()==remote)
         val audio=message.voice?.let{checkNotNull(history.loadVoice(room,it))}
         val count=if(audio==null)1 else (audio.size+59999)/60000
@@ -341,7 +378,7 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
         if(body!=null){
             val n=idOf(UUID.randomUUID())
             val bytes=crypto.seal(remote.bundle,binding(self,remote.id,uid,peer,"rtc:$n"),body.toString().toByteArray())
-            call("signal",arg.put("payload",bytes.direct64()).put("nonce",n))
+            call("signal",arg.put("payload",bytes.direct64()).put("nonce",n).put("start",pending(remote)))
             return null
         }
         val value=call("signal_get",arg).optJSONObject("signal")?:return null
@@ -373,6 +410,13 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
                     val row=pipe.read()?:break
                     check(pin()==remote)
                     when(val action=row.getString("action")){
+                        "presence"->{
+                            val state=row.optString("state")
+                            if(state in listOf("online","offline","typing","recording")){
+                                peerActivity=state
+                                lastPresence=android.os.SystemClock.elapsedRealtime()
+                            }
+                        }
                         "change"->{
                             val fresh=applyChange(remote,row)
                             pipe.send(JSONObject().put("action","change_ack").put("serial",row.getLong("serial"))
@@ -432,6 +476,7 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
                 }
             }finally{monitor.cancel()}
         }finally{
+            lastPresence=0L;peerActivity="offline"
             channel=null
             connected(false)
             requests.clear()

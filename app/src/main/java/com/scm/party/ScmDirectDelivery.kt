@@ -34,6 +34,14 @@ internal class ScmDirectRoom(val session:ScmDirectSession){
     val revision=MutableStateFlow(0L)
     val transfers=MutableStateFlow<Map<UUID,Long>>(emptyMap())
     @Volatile var visible=false
+    @Volatile var composingUntil=0L
+    @Volatile var recording=false
+    @Volatile var source:String?=null
+    @Volatile var invited=false
+    val peerStatus=MutableStateFlow("offline")
+    fun typed(value:String){composingUntil=if(value.isBlank())0L else android.os.SystemClock.elapsedRealtime()+4000L}
+    fun outgoing(){nextPoll=0L;if(!connected.value)job?.cancel()}
+    
     @Volatile var nextPoll=0L
     @Volatile var job:Job?=null
     @Volatile var removed=false
@@ -41,10 +49,12 @@ internal class ScmDirectRoom(val session:ScmDirectSession){
     fun touch(){activity=android.os.SystemClock.elapsedRealtime()}
     fun focus(value:Boolean){visible=value;touch();if(value)nextPoll=0}
     suspend fun exchange(remote:DirectPeer,notify:(UUID)->Unit,refresh:()->Unit)=coroutineScope{
+        var sent=""
+        var nextBeat=0L
         val link=async{
             session.link(remote,{open->
                 connected.value=open
-                if(!open)transfers.value=emptyMap()
+                if(!open){transfers.value=emptyMap();peerStatus.value="offline"}
                 touch()
             },{
                 touch()
@@ -59,6 +69,19 @@ internal class ScmDirectRoom(val session:ScmDirectSession){
             while(isActive&&!link.isCompleted){
                 if(connected.value){
                     if(!visible&&android.os.SystemClock.elapsedRealtime()-activity>60000L)break
+                    val now=android.os.SystemClock.elapsedRealtime()
+                    val state=when{
+                        visible&&recording->"recording"
+                        visible&&now<composingUntil->"typing"
+                        visible||ScmDirectDelivery.foreground->"online"
+                        else->"offline"
+                    }
+                    if(state!=sent||now>=nextBeat){
+                        session.presence(state)
+                        sent=state;nextBeat=now+3500
+                    }
+                    peerStatus.value=if(now-session.lastPresence<10000L)session.peerActivity else "offline"
+                    if(session.hasWaiting())session.bindWaiting(remote)
                     if(session.pending(remote)){
                         session.sync(remote)
                         touch()
@@ -72,6 +95,7 @@ internal class ScmDirectRoom(val session:ScmDirectSession){
 }
 
 internal object ScmDirectDelivery{
+    @Volatile var foreground=false
     val changes=MutableStateFlow(0L)
     private const val CHANNEL="scm_direct_local_v1"
     private const val NOTICE=41061
@@ -108,7 +132,47 @@ internal object ScmDirectDelivery{
         val slots=Semaphore(4)
         var users=0
         fun room(d:ScmPrivateDialog)=rooms.computeIfAbsent(d.room){ScmDirectRoom(ScmDirectSession(ctx,uid,d,token).also{it.registration=registration})}
+        private val crypto by lazy{ScmDirectCrypto.load(ScmPrivateVault(ctx,uid))}
+        @Volatile private var inboxWorks=false
+        private val seenSignals=LinkedHashSet<String>()
+        suspend fun discover(directory:ScmPrivateDirectory){
+            registration.key{
+                goldHttp("/chat/direct_register",token,org.json.JSONObject().put("public_key",crypto.bundle)).json().getString("kid")
+            }
+            val requests=goldHttp("/chat/direct_inbox",token,org.json.JSONObject()).json().getJSONArray("requests")
+            inboxWorks=true
+            if(requests.length()==0)return
+            val dialogs=directory.list().associateBy{it.peer}.toMutableMap()
+            for(i in 0 until requests.length()){
+                val row=requests.getJSONObject(i)
+                val peer=row.getLong("peer")
+                val nonce=row.getString("nonce")
+                if(peer<=0L||peer==uid||nonce in seenSignals)continue
+                val d=dialogs[peer]?:kotlin.run{
+                    if(!row.optBoolean("start"))return@run null
+                    val name=try{
+                        goldHttp("/chat/user_profile",token,org.json.JSONObject().put("room","scm").put("uid",peer)).json().optString("nickname").takeUnless{it.isBlank()||it=="null"}
+                    }catch(e:CancellationException){throw e}catch(_:Exception){null}
+                    if(goldVault(ctx).read()!=token)return
+                    directory.open(peer,name?:"Участник $peer","").also{dialogs[peer]=it}
+                }?:continue
+                val r=room(d)
+                if(!r.connected.value){
+                    r.source=row.getString("source")
+                    r.invited=true;r.nextPoll=0
+                }
+                seenSignals.add(nonce)
+                if(seenSignals.size>256)seenSignals.remove(seenSignals.first())
+            }
+        }
         fun start()=scope.launch{
+            val directoryForInbox=ScmPrivateDirectory(ctx,uid)
+            launch{
+                while(isActive){
+                    try{discover(directoryForInbox)}catch(e:CancellationException){throw e}catch(_:Exception){inboxWorks=false;delay(8000)}
+                    delay(6000)
+                }
+            }
             val directory=ScmPrivateDirectory(ctx,uid)
             var cursor=0
             var refresh=0L
@@ -144,10 +208,20 @@ internal object ScmDirectDelivery{
             r.job=scope.launch{
                 try{
                     val s=r.session
-                    val remote=s.pin()?:return@launch
-                    s.prepare()
-                    if(!r.visible&&!s.pending(remote)&&!s.requested(remote))return@launch
-                    if(r.removed||goldVault(ctx).read()!=token||s.pin()!=remote||remote !in s.keys())return@launch
+                    if(!r.visible&&!r.invited&&!s.hasWaiting()){
+                        val previous=s.pin()?:return@launch
+                        if(!s.pending(previous)){
+                            if(inboxWorks)return@launch
+                            s.prepare()
+                            if(!s.requested(previous))return@launch
+                        }
+                    }
+                    val remote=s.resolve(r.source)?:return@launch
+                    r.source=null
+                    if(r.removed||goldVault(ctx).read()!=token||s.pin()!=remote)return@launch
+                    s.bindWaiting(remote)
+                    if(!r.visible&&!s.pending(remote)&&!s.requested(remote)){r.invited=false;return@launch}
+                    r.invited=false
                     r.exchange(remote,{
                         if(!r.visible&&!r.removed&&goldVault(ctx).read()==token)runCatching{notify(ctx,uid,id)}
                     },{
@@ -157,7 +231,7 @@ internal object ScmDirectDelivery{
                 }catch(_:TimeoutCancellationException){}catch(e:CancellationException){throw e}catch(_:Exception){
                     if(!r.visible)r.nextPoll=android.os.SystemClock.elapsedRealtime()+15000L
                 }finally{
-                    if(r.visible)r.nextPoll=android.os.SystemClock.elapsedRealtime()+3000L
+                    if(r.visible&&r.nextPoll!=0L)r.nextPoll=android.os.SystemClock.elapsedRealtime()+3000L
                     if(bg)slots.release()
                 }
             }

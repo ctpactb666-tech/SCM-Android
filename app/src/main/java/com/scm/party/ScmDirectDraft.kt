@@ -113,7 +113,10 @@ internal class ScmDirectDraft(private val context:Context,uid:Long,private val r
     suspend fun add(uri:Uri,onProgress:(Long)->Unit={}){
         val id=UUID.randomUUID()
         val name=context.contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use{if(it.moveToFirst())it.getString(0)else null}?.take(180)?:"Вложение"
-        val meta=JSONObject().put("name",name).put("mime",context.contentResolver.getType(uri)?:"application/octet-stream").put("complete",false).put("chunks",0L)
+        val mime=context.contentResolver.getType(uri)?.takeUnless{it=="application/octet-stream"}
+            ?:android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension((if(name=="Вложение")uri.lastPathSegment.orEmpty()else name).substringAfterLast('.',"").lowercase())
+            ?:"application/octet-stream"
+        val meta=JSONObject().put("name",name).put("mime",mime).put("complete",false).put("chunks",0L)
         fun save(){vault.put(draftRoom,id,meta.toString().toByteArray(Charsets.UTF_8))}
         var count=0L
         var size=0L

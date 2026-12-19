@@ -4,8 +4,11 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaPlayer
 import android.media.MediaMetadataRetriever
-import android.view.SurfaceHolder
-import android.view.SurfaceView
+import android.view.Surface
+import android.view.TextureView
+import android.graphics.SurfaceTexture
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
@@ -33,7 +36,7 @@ private fun previewBitmap(drafts:ScmDirectDraft,entry:ScmDirectDraft.Entry,side:
                 val w=reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()?:return null
                 val h=reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()?:return null
                 val ratio=side.toFloat()/maxOf(w,h,1)
-                if(android.os.Build.VERSION.SDK_INT>=27)reader.getScaledFrameAtTime(0L,MediaMetadataRetriever.OPTION_CLOSEST_SYNC,(w*ratio).toInt().coerceAtLeast(1),(h*ratio).toInt().coerceAtLeast(1))
+                if(android.os.Build.VERSION.SDK_INT>=27)reader.getScaledFrameAtTime(300000L,MediaMetadataRetriever.OPTION_CLOSEST_SYNC,(w*ratio).toInt().coerceAtLeast(1),(h*ratio).toInt().coerceAtLeast(1))
                 else if(w.toLong()*h<=4096000)reader.getFrameAtTime(0L) else null
             }finally{reader.release()}
         }else{
@@ -74,16 +77,17 @@ internal fun ScmDraftPreview(drafts:ScmDirectDraft,entry:ScmDirectDraft.Entry,la
                 failed=bitmap==null
             }catch(e:CancellationException){throw e}catch(_:Exception){failed=true}
         }
-        Box((if(large)Modifier.width(246.dp).height(176.dp) else Modifier.size(82.dp)).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).background(androidx.compose.ui.graphics.Color.Black).clickable{open=true},contentAlignment=Alignment.Center){
+        val ratio=bitmap?.let{it.width.toFloat()/it.height.coerceAtLeast(1)}?:1.45f
+        Box((if(large)Modifier.widthIn(max=380.dp).fillMaxWidth(.96f).aspectRatio(ratio.coerceIn(.75f,2f)) else Modifier.size(82.dp)).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).background(androidx.compose.ui.graphics.Color.Black).clickable{open=true},contentAlignment=Alignment.Center){
             bitmap?.let{Image(it.asImageBitmap(),entry.name,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)}
             if(video&&seconds>0)Text("%d:%02d".format(seconds/60,seconds%60),modifier=Modifier.align(Alignment.TopStart).padding(5.dp).background(androidx.compose.ui.graphics.Color.Black.copy(.6f),androidx.compose.foundation.shape.CircleShape).padding(horizontal=6.dp,vertical=2.dp),color=androidx.compose.ui.graphics.Color.White,style=MaterialTheme.typography.labelSmall)
-            if(video)Box(Modifier.size(42.dp).background(androidx.compose.ui.graphics.Color.Black.copy(.55f),androidx.compose.foundation.shape.CircleShape),contentAlignment=Alignment.Center){Text("▶",color=androidx.compose.ui.graphics.Color.White)}else if(failed)Text("!")
+            if(video)Box(Modifier.testTag("direct_video_preview").size(if(large)60.dp else 42.dp).background(androidx.compose.ui.graphics.Color.Black.copy(.55f),androidx.compose.foundation.shape.CircleShape),contentAlignment=Alignment.Center){Text("▶",color=androidx.compose.ui.graphics.Color.White)}else if(failed)Text("!")
         }
-        if(open)Dialog(onDismissRequest={open=false},properties=DialogProperties(usePlatformDefaultWidth=false)){
-            Surface(Modifier.fillMaxSize()){
-                Column(horizontalAlignment=Alignment.CenterHorizontally){
-                    TextButton(onClick={open=false}){Text("Закрыть")}
-                    if(video)DraftVideo(drafts,entry)
+        if(open)Dialog(onDismissRequest={open=false},properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)){
+            Surface(Modifier.fillMaxSize(),color=Color.Black,contentColor=Color.White){
+                Column(Modifier.fillMaxSize().safeDrawingPadding(),horizontalAlignment=Alignment.CenterHorizontally){
+                    if(!video)TextButton(onClick={open=false}){Text("Закрыть",color=Color.White)}
+                    if(video)DraftVideo(drafts,entry,bitmap){open=false}
                     else if(failed)Text("Не удалось открыть фото")
                     else bitmap?.let{
                         var zoom by remember{mutableFloatStateOf(1f)}
@@ -103,38 +107,100 @@ internal fun ScmDraftPreview(drafts:ScmDirectDraft,entry:ScmDirectDraft.Entry,la
 }
 
 @Composable
-private fun ColumnScope.DraftVideo(drafts:ScmDirectDraft,entry:ScmDirectDraft.Entry){
-    val player=remember{MediaPlayer()}
-    var ready by remember{mutableStateOf(false)}
-    var playing by remember{mutableStateOf(false)}
-    var failed by remember{mutableStateOf(false)}
-    var position by remember{mutableIntStateOf(0)}
-    var duration by remember{mutableIntStateOf(0)}
-    LaunchedEffect(playing){while(playing){position=player.currentPosition;delay(250)}}
-    var aspect by remember{mutableFloatStateOf(1f)}
-    DisposableEffect(player){onDispose{player.release()}}
-    LaunchedEffect(player){
-        try{
-            val source=withContext(Dispatchers.IO){drafts.openMedia(entry)}
-            player.setOnPreparedListener{ready=true;duration=it.duration.coerceAtLeast(1);aspect=it.videoWidth.coerceAtLeast(1).toFloat()/it.videoHeight.coerceAtLeast(1)}
-            player.setOnCompletionListener{playing=false}
-            player.setOnErrorListener{_,_,_->failed=true;ready=false;true}
-            player.setDataSource(source)
-            player.prepareAsync()
-        }catch(e:CancellationException){throw e}catch(_:Exception){failed=true}
+private fun ColumnScope.DraftVideo(drafts:ScmDirectDraft,entry:ScmDirectDraft.Entry,cover:Bitmap?,close:()->Unit){
+    var attempt by remember{mutableIntStateOf(0)}
+    key(attempt){
+        val player=remember{MediaPlayer()}
+        var surface by remember{mutableStateOf<Surface?>(null)}
+        var prepared by remember{mutableStateOf(false)}
+        var rendered by remember{mutableStateOf(false)}
+        var failed by remember{mutableStateOf(false)}
+        var playing by remember{mutableStateOf(false)}
+        var position by remember{mutableIntStateOf(0)}
+        var duration by remember{mutableIntStateOf(1)}
+        var aspect by remember{mutableFloatStateOf(cover?.let{it.width.toFloat()/it.height.coerceAtLeast(1)}?:1f)}
+        var source by remember{mutableStateOf<android.media.MediaDataSource?>(null)}
+        var alive by remember{mutableStateOf(true)}
+        DisposableEffect(player){
+            onDispose{
+                alive=false
+                player.release()
+                surface?.release()
+                source?.close()
+            }
+        }
+        LaunchedEffect(player){
+            try{
+                source=withContext(Dispatchers.IO){drafts.openMedia(entry)}
+                player.setOnErrorListener{_,_,_->failed=true;playing=false;true}
+                player.setOnInfoListener{_,info,_->
+                    if(info==MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START)rendered=true
+                    false
+                }
+                player.setOnVideoSizeChangedListener{_,w,h->if(w>0&&h>0)aspect=w.toFloat()/h}
+                player.setOnPreparedListener{p->
+                    duration=p.duration.coerceAtLeast(1)
+                    if(p.videoWidth>0&&p.videoHeight>0)aspect=p.videoWidth.toFloat()/p.videoHeight
+                    prepared=true
+                }
+                player.setOnCompletionListener{playing=false;position=duration}
+                player.setDataSource(checkNotNull(source))
+                player.prepareAsync()
+            }catch(e:CancellationException){throw e}catch(_:Exception){failed=true}
+        }
+        LaunchedEffect(prepared,surface){
+            val target=surface?:return@LaunchedEffect
+            if(!prepared||failed)return@LaunchedEffect
+            try{
+                player.setSurface(target)
+                player.start()
+                playing=true
+            }catch(_:Exception){failed=true}
+        }
+        LaunchedEffect(playing){
+            while(playing&&!failed){position=player.currentPosition;delay(200)}
+        }
+        LaunchedEffect(rendered,playing){
+            if(!rendered){delay(15000);if(!rendered&&!failed){failed=true;runCatching{player.pause()}}}
+        }
+        fun time(ms:Int)="%d:%02d".format(ms/60000,ms/1000%60)
+        Box(Modifier.fillMaxSize().background(Color.Black),contentAlignment=Alignment.Center){
+            if(!failed){
+                AndroidView(factory={ctx->TextureView(ctx).apply{
+                    surfaceTextureListener=object:TextureView.SurfaceTextureListener{
+                        override fun onSurfaceTextureAvailable(t:SurfaceTexture,w:Int,h:Int){if(alive)surface=Surface(t)}
+                        override fun onSurfaceTextureSizeChanged(t:SurfaceTexture,w:Int,h:Int){}
+                        override fun onSurfaceTextureUpdated(t:SurfaceTexture){if(alive&&playing&&!rendered)rendered=true}
+                        override fun onSurfaceTextureDestroyed(t:SurfaceTexture):Boolean{
+                            if(alive){
+                                runCatching{if(playing)player.pause();player.setSurface(null)}
+                                playing=false;surface?.release();surface=null
+                            }
+                            return true
+                        }
+                    }
+                }},modifier=Modifier.aspectRatio(aspect).then(if(rendered)Modifier.testTag("direct_video_frame")else Modifier))
+                if(!rendered){
+                    cover?.let{Image(it.asImageBitmap(),null,Modifier.fillMaxSize())}
+                    CircularProgressIndicator(color=Color.White)
+                }
+                if(prepared&&rendered)Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(.65f)).padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){
+                    TextButton(onClick={try{
+                        if(playing)player.pause()else{if(position>=duration)player.seekTo(0);player.start()}
+                        playing=!playing
+                    }catch(_:Exception){failed=true}}){Text(if(playing)"Пауза" else "Смотреть",color=Color.White)}
+                    Text(time(position),color=Color.White)
+                    Slider(value=position.toFloat().coerceIn(0f,duration.toFloat()),onValueChange={position=it.toInt();player.seekTo(position)},valueRange=0f..duration.toFloat(),modifier=Modifier.weight(1f).padding(horizontal=6.dp))
+                    Text(time(duration),color=Color.White)
+                }
+            }else Column(horizontalAlignment=Alignment.CenterHorizontally){
+                Text("Не удалось открыть видео на этом устройстве",color=Color.White)
+                TextButton(onClick={attempt++}){Text("Повторить")}
+                ScmFileExport(drafts,entry)
+            }
+            TextButton(onClick=close,modifier=Modifier.align(Alignment.TopStart).background(Color.Black.copy(.55f),androidx.compose.foundation.shape.CircleShape)){Text("Закрыть",color=Color.White)}
+        }
     }
-    Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){
-        if(failed)Text("Не удалось воспроизвести видео")
-        else AndroidView(factory={ctx->SurfaceView(ctx).apply{
-            holder.addCallback(object:SurfaceHolder.Callback{
-                override fun surfaceCreated(h:SurfaceHolder){runCatching{player.setDisplay(h)}}
-                override fun surfaceChanged(h:SurfaceHolder,f:Int,w:Int,height:Int){}
-                override fun surfaceDestroyed(h:SurfaceHolder){runCatching{if(playing)player.pause();playing=false;player.setDisplay(null)}}
-            })
-        }},modifier=Modifier.aspectRatio(aspect))
-    }
-    if(ready)Slider(value=position.toFloat().coerceIn(0f,duration.toFloat()),onValueChange={position=it.toInt();player.seekTo(position)},valueRange=0f..duration.toFloat(),modifier=Modifier.padding(horizontal=18.dp))
-    TextButton(enabled=ready,onClick={try{if(playing)player.pause()else player.start();playing=!playing}catch(_:Exception){failed=true;ready=false}}){Text(if(playing)"Пауза" else "Смотреть")}
 }
 
 @Composable internal fun ScmAudioTrack(drafts:ScmDirectDraft,entry:ScmDirectDraft.Entry){

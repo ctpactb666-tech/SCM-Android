@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalConfiguration
 
 /** One gesture surface for both rooms. Transport is supplied by the caller. */
-@Composable internal fun ScmPrivateVoice(context:Context,enabled:Boolean,privateRoom:Boolean=true,foreground:Boolean=true,onStartRecording:()->Unit={},onTranscript:(String)->Unit={},onSave:suspend (GoldVoiceRecorder.Recording)->Unit,showSend:Boolean=false,sendEnabled:Boolean=false,onSend:()->Unit={},composer:@Composable RowScope.()->Unit={}){
+@Composable internal fun ScmPrivateVoice(context:Context,enabled:Boolean,privateRoom:Boolean=true,foreground:Boolean=true,onStartRecording:()->Unit={},recordState:(Boolean)->Unit={},onTranscript:(String)->Unit={},onSave:suspend (GoldVoiceRecorder.Recording)->Unit,showSend:Boolean=false,sendEnabled:Boolean=false,onSend:()->Unit={},composer:@Composable RowScope.()->Unit={}){
     val recorder=remember(context,privateRoom){GoldVoiceRecorder(context,direct=privateRoom)}
     val player=remember(context){GoldVoicePlayer(context)}
     val scope=rememberCoroutineScope()
@@ -75,6 +75,10 @@ import androidx.compose.ui.platform.LocalConfiguration
             if(recording){recorder.close();recording=false;locked=false;recordPaused=false}
             player.close();playing=false;paused=false
         }
+    }
+    DisposableEffect(recording,recordPaused){
+        recordState(recording&&!recordPaused)
+        onDispose{recordState(false)}
     }
     LaunchedEffect(recording){
         while(recording){elapsed=recorder.elapsedMs();if(!recordPaused)wave=(wave+(recorder.amplitude()/32767f).coerceIn(0f,1f)).takeLast(24);delay(100)}
