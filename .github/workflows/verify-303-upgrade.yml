@@ -15,10 +15,12 @@ jobs:
       - name: Fetch and verify official APKs
         run: |
           set -euo pipefail
-          sdk="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
+          sdk="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          if ! test -x "$sdk"; then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"; fi
+          trap 'cat *.cert || true' EXIT
           for v in 303 307; do
             curl -fsSL --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/android-v$v/SCM-Party-Android.apk" -o "$v.apk"
-            "$sdk" verify --min-sdk-version 26 --print-certs "$v.apk" | grep -Fx 'Signer #1 certificate SHA-256 digest: 2a6b9cba92a6265e0270a6b8f045ede173e8684960abed9e6fbf7af175955a58'
+            "$sdk" verify --min-sdk-version 26 --print-certs "$v.apk" | tee "$v.cert" | grep -Fix 'Signer #1 certificate SHA-256 digest: 2a6b9cba92a6265e0270a6b8f045ede173e8684960abed9e6fbf7af175955a58'
           done
           echo 'fa484a1c0b94126a40bb7735fabad4cbdcfbe306e8832dd4f6c73314b1928339  307.apk' | sha256sum -c
           test "$(stat -c %s 307.apk)" -le 104857600
