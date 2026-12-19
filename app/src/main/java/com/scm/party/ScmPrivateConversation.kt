@@ -197,22 +197,23 @@ import kotlinx.coroutines.withContext
             }}){Text("Переслать")}
             TextButton(enabled=!savingText&&!importing,onClick={deletePrompt=true}){Text("Удалить")}
         }
-    }else
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-        FilledTonalIconButton(onClick=onBack,shape=CircleShape){Text("‹",style=MaterialTheme.typography.headlineMedium)}
-        Surface(Modifier.weight(1f).padding(horizontal=4.dp),shape=RoundedCornerShape(28.dp),color=MaterialTheme.colorScheme.surface.copy(alpha=.92f)){
-            Row(Modifier.padding(6.dp),verticalAlignment=Alignment.CenterVertically){
-                Surface(Modifier.size(40.dp),shape=CircleShape,color=MaterialTheme.colorScheme.primaryContainer){Box(contentAlignment=Alignment.Center){Text(dialog.nickname.firstOrNull()?.uppercaseChar()?.toString()?:"SCM")}}
-                Column(Modifier.weight(1f).padding(start=8.dp)){
-                    Text(dialog.nickname.ifBlank{"Личная переписка"},maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleMedium)
-                    Text("Личная переписка",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    } else {
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            FilledTonalIconButton(onClick=onBack,shape=CircleShape){Text("‹",style=MaterialTheme.typography.headlineMedium)}
+            Surface(Modifier.weight(1f).padding(horizontal=4.dp),shape=RoundedCornerShape(28.dp),color=MaterialTheme.colorScheme.surface.copy(alpha=.92f)){
+                Row(Modifier.padding(6.dp),verticalAlignment=Alignment.CenterVertically){
+                    Surface(Modifier.size(40.dp),shape=CircleShape,color=MaterialTheme.colorScheme.primaryContainer){Box(contentAlignment=Alignment.Center){Text(dialog.nickname.firstOrNull()?.uppercaseChar()?.toString()?:"SCM")}}
+                    Column(Modifier.weight(1f).padding(start=8.dp)){
+                        Text(dialog.nickname.ifBlank{"Личная переписка"},maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleMedium)
+                        Text("Личная переписка",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
+            Box{TextButton(onClick={menu=true}){Text("⋮")};DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
+                DropdownMenuItem(text={Text("Поиск сообщений")},onClick={menu=false;searchOpen=true})
+                DropdownMenuItem(text={Text("Очистить мою историю")},enabled=!loading&&!savingText&&!importing&&!clearing,onClick={menu=false;clearBoth=false;confirmClear=true})
+            }}
         }
-        Box{TextButton(onClick={menu=true}){Text("⋮")};DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
-            DropdownMenuItem(text={Text("Поиск сообщений")},onClick={menu=false;searchOpen=true})
-            DropdownMenuItem(text={Text("Очистить мою историю")},enabled=!loading&&!savingText&&!importing&&!clearing,onClick={menu=false;clearBoth=false;confirmClear=true})
-        }}
     }
     if(searchOpen&&selected.isEmpty())Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){OutlinedTextField(value=query,onValueChange={query=it.take(200)},modifier=Modifier.weight(1f),singleLine=true,placeholder={Text("Поиск сообщений")});TextButton(onClick={query="";searchOpen=false}){Text("Закрыть")}}
     if(confirmClear)AlertDialog(onDismissRequest={confirmClear=false},title={Text("Очистить историю?")},text={Column{Text("Сообщения и локальные записи этой переписки будут удалены только на этом устройстве. Подготовленные вложения сохранятся.");Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=clearBoth,onCheckedChange={clearBoth=it});Text("Также очистить у собеседника")};if(clearBoth)Text("Защищённая доставка команд ещё не подключена.",color=MaterialTheme.colorScheme.error)}},confirmButton={TextButton(enabled=!clearBoth,onClick={confirmClear=false;scope.launch{clearing=true;try{scmStopPrivateVoice(voicePlayer);activeVoice=null;withContext(Dispatchers.IO){check(history.clearRoom(dialog.room))};cancelEdit();reply=null;load(false)}catch(e:CancellationException){throw e}catch(_:Exception){error=true}finally{clearing=false}}}){Text("Очистить")}},dismissButton={TextButton(onClick={confirmClear=false}){Text("Отмена")}})
@@ -269,7 +270,8 @@ import kotlinx.coroutines.withContext
         }
         if(more)item{TextButton(onClick={scope.launch{load(true)}},enabled=!loading){Text("Загрузить предыдущие")}}
     }
-    if(chatListState.firstVisibleItemIndex>1&&query.isBlank())FilledTonalIconButton(onClick={scope.launch{chatListState.animateScrollToItem(0)}},modifier=Modifier.align(Alignment.BottomEnd).padding(10.dp),shape=CircleShape){Text("↓",style=MaterialTheme.typography.titleLarge)}
+    val showJump by remember(chatListState){derivedStateOf{chatListState.firstVisibleItemIndex>1}}
+    if(showJump&&query.isBlank())FilledTonalIconButton(onClick={scope.launch{chatListState.animateScrollToItem(0)}},modifier=Modifier.align(Alignment.BottomEnd).padding(10.dp),shape=CircleShape){Text("↓",style=MaterialTheme.typography.titleLarge)}
     }
     if(searchOpen&&query.isNotBlank())Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
         val current=resultIndex.coerceIn(0,(messages.size-1).coerceAtLeast(0))
