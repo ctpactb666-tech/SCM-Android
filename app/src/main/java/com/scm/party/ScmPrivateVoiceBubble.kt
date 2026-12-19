@@ -1,6 +1,7 @@
 package com.scm.party
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
@@ -58,7 +59,7 @@ import java.util.UUID
         onDispose{if(playerOwner[player]==id){player.close();playerOwner.remove(player);setActive(null)}}
     }
     Row(Modifier.widthIn(min=180.dp,max=260.dp).fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-        IconButton(enabled=!loading,onClick={
+        FilledIconButton(modifier=Modifier.size(44.dp),shape=CircleShape,enabled=!loading,onClick={
             if(current&&playerOwner[player]==id){
                 try{paused=player.togglePause()?:paused}catch(_:Exception){failed=true}
             }else{
@@ -74,7 +75,7 @@ import java.util.UUID
                 }
             }
         }){Icon(painterResource(if(current&&!paused)R.drawable.ic_scm_voice_pause else R.drawable.ic_scm_voice_play),if(current&&!paused)"Пауза голосового" else "Прослушать голосовое")}
-        Column(Modifier.weight(1f)){
+        Column(Modifier.weight(1f).padding(start=8.dp)){
             val waveform=bars.ifEmpty{List(40){0f}}
             val color=MaterialTheme.colorScheme.secondary
             Canvas(Modifier.fillMaxWidth().height(28.dp).pointerInput(current,duration){

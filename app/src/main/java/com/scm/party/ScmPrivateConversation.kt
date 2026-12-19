@@ -12,6 +12,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -96,8 +99,16 @@ import kotlinx.coroutines.withContext
     }
     LaunchedEffect(uid,dialog.room,query){if(query.isNotBlank())kotlinx.coroutines.delay(300);load(false)}
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-        TextButton(onClick=onBack){Text("Назад")}
-        Text(dialog.nickname.ifBlank{"Личная переписка"},Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
+        FilledTonalIconButton(onClick=onBack,shape=CircleShape){Text("‹",style=MaterialTheme.typography.headlineMedium)}
+        Surface(Modifier.weight(1f).padding(horizontal=4.dp),shape=RoundedCornerShape(28.dp),color=MaterialTheme.colorScheme.surface.copy(alpha=.92f)){
+            Row(Modifier.padding(6.dp),verticalAlignment=Alignment.CenterVertically){
+                Surface(Modifier.size(40.dp),shape=CircleShape,color=MaterialTheme.colorScheme.primaryContainer){Box(contentAlignment=Alignment.Center){Text(dialog.nickname.firstOrNull()?.uppercaseChar()?.toString()?:"SCM")}}
+                Column(Modifier.weight(1f).padding(start=8.dp)){
+                    Text(dialog.nickname.ifBlank{"Личная переписка"},maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleMedium)
+                    Text("Личная переписка",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
         Box{TextButton(onClick={menu=true}){Text("⋮")};DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
             DropdownMenuItem(text={Text("Поиск сообщений")},onClick={menu=false;searchOpen=true})
             DropdownMenuItem(text={Text("Очистить мою историю")},enabled=!loading&&!savingText&&!importing&&!clearing,onClick={menu=false;clearBoth=false;confirmClear=true})
@@ -110,7 +121,7 @@ import kotlinx.coroutines.withContext
         items(messages,key={it.id.toString()}){message->
             Row(Modifier.fillMaxWidth(),horizontalArrangement=if(message.sender==uid)Arrangement.End else Arrangement.Start){
                 val glass=(LocalScmChatStyle.current?:LocalScmStyle.current)==ScmStyle.LIQUID_GLASS
-                val shape=MaterialTheme.shapes.medium
+                val shape=RoundedCornerShape(topStart=18.dp,topEnd=18.dp,bottomStart=if(message.sender==uid)18.dp else 4.dp,bottomEnd=if(message.sender==uid)4.dp else 18.dp)
                 Surface(modifier=if(glass)Modifier.clip(shape).then(scmGlassSurface()).background(if(message.sender==uid)Color(0x334CA98A)else Color(0x223C657A)).border(.75.dp,Color.White.copy(alpha=.28f),shape)else Modifier,shape=shape,color=if(glass)Color.Transparent else if(message.sender==uid)MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant){
                     Column(Modifier.widthIn(max=300.dp).padding(horizontal=10.dp,vertical=5.dp)){
                         if(message.voice!=null)ScmPrivateVoiceBubble(history,dialog.room,message.voice,voicePlayer,activeVoice,{activeVoice=it},onFinished={finished->
@@ -120,7 +131,7 @@ import kotlinx.coroutines.withContext
                                 scope.launch{chatListState.scrollToItem(index-1);activeVoice=next}
                             }
                         })
-                        else Text(message.text.orEmpty())
+                        else Text(message.text.orEmpty(),style=MaterialTheme.typography.bodyLarge)
                         Row(Modifier.align(Alignment.End),verticalAlignment=Alignment.CenterVertically){
                             Text(java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).format(java.util.Date(message.createdMillis)),style=MaterialTheme.typography.labelSmall)
                             if(message.sender==uid)Text("  ◷",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)

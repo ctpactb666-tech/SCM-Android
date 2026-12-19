@@ -122,7 +122,7 @@ import kotlinx.coroutines.CancellationException
             if(recording){
                 Row(Modifier.weight(1f),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
                     Text("●",color=Color(0xFFE56B70))
-                    Text("%d:%02d".format(elapsed/60000,elapsed/1000%60),style=MaterialTheme.typography.labelMedium)
+                    Text("%d:%02d,%d".format(elapsed/60000,elapsed/1000%60,elapsed/100%10),style=MaterialTheme.typography.labelMedium)
                     if(locked){
                         IconButton(onClick={cancel()},modifier=Modifier.size(40.dp)){Icon(painterResource(R.drawable.ic_scm_delete),"Удалить запись")}
                         IconButton(onClick={try{if(recordPaused)recorder.resume()else recorder.pause();recordPaused=!recordPaused}catch(_:Exception){error="Не удалось изменить запись"}},modifier=Modifier.size(40.dp)){Icon(painterResource(if(recordPaused)R.drawable.ic_scm_voice_play else R.drawable.ic_scm_voice_pause),if(recordPaused)"Продолжить запись" else "Пауза записи")}
@@ -132,7 +132,7 @@ import kotlinx.coroutines.CancellationException
                             val step=size.width/wave.size
                             wave.forEachIndexed{i,a->val h=size.height*(.1f+.9f*kotlin.math.sqrt(a));drawLine(GoldLight,Offset((i+.5f)*step,(size.height-h)/2),Offset((i+.5f)*step,(size.height+h)/2),minOf(2.dp.toPx(),step*.55f),StrokeCap.Round)}
                         }
-                        Text("← Отмена   ↑ Фиксация",style=MaterialTheme.typography.labelSmall,maxLines=1)
+                        Text("← Смахните для отмены",style=MaterialTheme.typography.labelSmall,maxLines=1)
                     }
                 }
             }else composer()
