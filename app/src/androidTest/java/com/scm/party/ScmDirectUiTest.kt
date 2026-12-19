@@ -69,9 +69,13 @@ class ScmDirectUiTest{
             rule.onNodeWithTag("chat_send").assertIsDisplayed()
             capture("direct-emoji.png")
             rule.onNodeWithTag("chat_send").performClick()
-            rule.waitUntil(5000){rule.onAllNodesWithTag("chat_send").fetchSemanticsNodes().isEmpty()}
+            rule.waitUntil(10000){history.page(room,limit=1).firstOrNull()?.text=="😂"}
+            rule.waitForIdle()
+            rule.waitUntil(10000){rule.onAllNodesWithTag("chat_send").fetchSemanticsNodes().isEmpty()&&rule.onAllNodesWithText("😂").fetchSemanticsNodes().size==1}
+            rule.waitForIdle()
             rule.onNodeWithText("Мой код").assertDoesNotExist()
-            rule.onNodeWithText("😂").assertExists()
+            rule.onNodeWithText("😂").assertIsDisplayed()
+            capture("direct-sent.png")
             rule.onNodeWithContentDescription("Прикрепить").performClick()
             rule.onNodeWithText("Аудио").assertIsDisplayed()
             rule.onNodeWithText("Снять видео").assertIsDisplayed()

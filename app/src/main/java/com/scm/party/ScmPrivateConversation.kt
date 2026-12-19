@@ -183,7 +183,7 @@ import kotlinx.coroutines.withContext
         if(!foreground)return@LaunchedEffect
         val bottom=chatListState.firstVisibleItemIndex==0
         load(false)
-        if(bottom&&messages.isNotEmpty())chatListState.scrollToItem(0)
+        if(bottom&&messages.isNotEmpty())chatListState.requestScrollToItem(0)
     }
     LaunchedEffect(live,directReady,remote,linked,foreground){
         if(foreground&&directReady&&!linked){
@@ -253,7 +253,7 @@ import kotlinx.coroutines.withContext
         selected=emptySet()
         if(query.isNotBlank())kotlinx.coroutines.delay(300)
         load(false)
-        if(messages.isNotEmpty())chatListState.scrollToItem(0)
+        if(messages.isNotEmpty())chatListState.requestScrollToItem(0)
     }
     androidx.activity.compose.BackHandler(enabled=selected.isNotEmpty()||searchOpen||editing!=null||reply!=null){
         when{selected.isNotEmpty()->selected=emptySet();searchOpen->{query="";searchOpen=false};editing!=null->cancelEdit();else->reply=null}
@@ -533,7 +533,7 @@ import kotlinx.coroutines.withContext
             val created=withContext(Dispatchers.IO){history.saveRecording(dialog.room,uid,recording,quote)}
             queueNew(created)
             reply=null;query="";searchOpen=false;load(false)
-            if(messages.isNotEmpty())chatListState.scrollToItem(0)
+            if(messages.isNotEmpty())chatListState.requestScrollToItem(0)
             try{withContext(Dispatchers.IO){ScmPrivateDirectory(context,uid).upsert(dialog.copy(updatedMillis=System.currentTimeMillis()))}}
             catch(e:CancellationException){throw e}catch(_:Exception){textError=true}
         }finally{importing=false}
@@ -569,7 +569,7 @@ import kotlinx.coroutines.withContext
                 input=if(edit!=null)beforeEdit else "";editing=null;reply=null
                 if(edit==null){query="";searchOpen=false}
                 load(false)
-                if(edit==null&&messages.isNotEmpty())chatListState.scrollToItem(0)
+                if(edit==null&&messages.isNotEmpty())chatListState.requestScrollToItem(0)
                 withContext(Dispatchers.IO){ScmPrivateDirectory(context,uid).upsert(dialog.copy(updatedMillis=System.currentTimeMillis()))}
             }catch(e:CancellationException){throw e}catch(_:Exception){textError=true}finally{savingText=false}
         }}){
