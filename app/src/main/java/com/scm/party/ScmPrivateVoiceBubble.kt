@@ -21,7 +21,7 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 
 /** Encrypted local voice history. A single player is shared by the conversation. */
-@Composable internal fun ScmPrivateVoiceBubble(history:ScmPrivateHistory,room:UUID,id:UUID,player:GoldVoicePlayer,active:UUID?,setActive:(UUID?)->Unit){
+@Composable internal fun ScmPrivateVoiceBubble(history:ScmPrivateHistory,room:UUID,id:UUID,player:GoldVoicePlayer,active:UUID?,setActive:(UUID?)->Unit,onFinished:(UUID)->Unit){
     val scope=rememberCoroutineScope()
     var bars by remember(room,id){mutableStateOf<List<Float>>(emptyList())}
     var duration by remember(room,id){mutableIntStateOf(0)}
@@ -31,6 +31,7 @@ import java.util.UUID
     var failed by remember(room,id){mutableStateOf(false)}
     var speed by remember(room,id){mutableFloatStateOf(1f)}
     val current=active==id
+    val finished by rememberUpdatedState(onFinished)
     LaunchedEffect(current){
         if(!current){position=0;paused=false}
         while(current){
@@ -38,6 +39,19 @@ import java.util.UUID
             val value=player.durationMs()
             if(value>0)duration=value
             delay(100)
+        }
+    }
+    LaunchedEffect(current){
+        if(current&&playerOwner[player]!=id&&!loading){
+            loading=true;failed=false
+            try{
+                val audio=withContext(Dispatchers.IO){checkNotNull(history.loadVoice(room,id))}
+                if(playerOwner[player]==null){
+                    playerOwner[player]=id;player.changeSpeed(speed)
+                    player.play(audio,{if(playerOwner[player]==id){playerOwner.remove(player);setActive(null);finished(id)}},{if(playerOwner[player]==id){playerOwner.remove(player);setActive(null);failed=true}})
+                    if(bars.isEmpty())bars=withContext(Dispatchers.IO){scmVoicePeaks(audio)}
+                }
+            }catch(e:CancellationException){throw e}catch(_:Exception){if(playerOwner[player]==id){player.close();playerOwner.remove(player)};setActive(null);failed=true}finally{loading=false}
         }
     }
     DisposableEffect(room,id,player){
@@ -54,7 +68,7 @@ import java.util.UUID
                         val audio=withContext(Dispatchers.IO){checkNotNull(history.loadVoice(room,id))}
                         player.close();playerOwner[player]=id;setActive(id);paused=false;position=0
                         player.changeSpeed(speed)
-                        player.play(audio,{if(playerOwner[player]==id){playerOwner.remove(player);setActive(null)}},{if(playerOwner[player]==id){playerOwner.remove(player);setActive(null);failed=true}})
+                        player.play(audio,{if(playerOwner[player]==id){playerOwner.remove(player);setActive(null);finished(id)}},{if(playerOwner[player]==id){playerOwner.remove(player);setActive(null);failed=true}})
                         if(bars.isEmpty())bars=withContext(Dispatchers.IO){scmVoicePeaks(audio)}
                     }catch(e:CancellationException){throw e}catch(_:Exception){if(playerOwner[player]==id){player.close();playerOwner.remove(player);setActive(null)};failed=true}finally{loading=false}
                 }
