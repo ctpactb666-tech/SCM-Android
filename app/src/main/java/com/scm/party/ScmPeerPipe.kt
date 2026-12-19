@@ -25,6 +25,7 @@ internal class ScmPeerPipe(context:Context,private val initiator:Boolean,private
     private val opened=CompletableDeferred<Unit>()
     private val packets=Channel<ByteArray>(128)
     private val writer=Mutex()
+    @Volatile private var closed=false
     private val pc=checkNotNull(factory(context).createPeerConnection(
         PeerConnection.RTCConfiguration(listOf(PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer())),
         object:PeerConnection.Observer{
@@ -98,11 +99,12 @@ internal class ScmPeerPipe(context:Context,private val initiator:Boolean,private
         withTimeout(16000L){opened.await()}
     }
     suspend fun send(row:JSONObject)=writer.withLock{
+        check(!closed)
         val bytes=row.toString().toByteArray()
         require(bytes.size<=524288)
         var at=0
         while(at<bytes.size){
-            while(dc.bufferedAmount()>384*1024L){check(dc.state()==DataChannel.State.OPEN);delay(10)}
+            while(dc.bufferedAmount()>384*1024L){check(!closed&&dc.state()==DataChannel.State.OPEN);delay(10)}
             val n=minOf(bytes.size-at,16384)
             val packet=ByteBuffer.allocateDirect(n+1)
             packet.put((if(at+n==bytes.size)1 else 0).toByte())
@@ -111,20 +113,26 @@ internal class ScmPeerPipe(context:Context,private val initiator:Boolean,private
             at+=n
         }
     }
-    suspend fun read():JSONObject{
+    suspend fun read():JSONObject?{
         val out=ByteArrayOutputStream()
         while(true){
-            val bytes=packets.receive()
+            val bytes=packets.receiveCatching().getOrNull()?:run{
+                if(out.size()!=0)throw java.io.EOFException("Truncated direct message")
+                return null
+            }
             require(out.size()+bytes.size<=524289)
             out.write(bytes,1,bytes.size-1)
             if(bytes[0].toInt()==1)return JSONObject(out.toString("UTF-8"))
         }
     }
-    fun close(){
+    suspend fun close()=withContext(NonCancellable+Dispatchers.IO){
+        closed=true
         packets.close()
-        dc.unregisterObserver()
-        dc.close()
-        dc.dispose()
-        pc.dispose()
+        writer.withLock{
+            dc.unregisterObserver()
+            dc.close()
+            dc.dispose()
+            pc.dispose()
+        }
     }
 }

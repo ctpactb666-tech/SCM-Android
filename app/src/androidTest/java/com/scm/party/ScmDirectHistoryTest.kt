@@ -100,6 +100,10 @@ class ScmDirectHistoryTest {
                         }
                         assertArrayEquals(bytes,data)
                     }
+                    // One peer leaves first. The reader must exit without cancelling its parent.
+                    jobs.first().cancelAndJoin()
+                    withTimeout(12000){jobs.last().join()}
+                    check(!jobs.last().isCancelled)
                 }finally{jobs.forEach{it.cancel()};jobs.joinAll()}
             }
         }finally{source.clearRoom(from.room);target.clearRoom(to.room)}

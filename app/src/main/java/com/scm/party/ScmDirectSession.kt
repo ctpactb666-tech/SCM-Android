@@ -238,7 +238,7 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
             }
             try{
                 while(isActive){
-                    val row=pipe.read()
+                    val row=pipe.read()?:break
                     when(val action=row.getString("action")){
                         "packet"->{
                             val fresh=receive(remote,row)

@@ -21,6 +21,10 @@ class ScmDirectUiTest{
         val dir=File(requireNotNull(ctx.getExternalFilesDir(null)),"ui-audit").apply{mkdirs()}
         fun capture(name:String){
             rule.waitForIdle()
+            rule.mainClock.advanceTimeBy(600)
+            rule.waitForIdle()
+            instrumentation.waitForIdleSync()
+            android.os.SystemClock.sleep(350)
             val image=checkNotNull(instrumentation.uiAutomation.takeScreenshot())
             try{File(dir,name).outputStream().use{image.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)}}finally{image.recycle()}
         }
