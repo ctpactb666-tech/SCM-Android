@@ -30,6 +30,7 @@ import kotlinx.coroutines.launch
     var deleteError by remember(uid){mutableStateOf(false)}
     var directory by remember(uid){mutableStateOf(false)}
     var participantQuery by remember(uid){mutableStateOf("")}
+    var chatQuery by remember(uid){mutableStateOf("")}
     var archive by remember(uid){mutableStateOf(false)}
     var menu by remember(uid){mutableStateOf<ScmPrivateDialog?>(null)}
     var muteMenu by remember(uid){mutableStateOf<ScmPrivateDialog?>(null)}
@@ -46,7 +47,7 @@ import kotlinx.coroutines.launch
     fun set(d:ScmPrivateDialog,key:String,value:Boolean){prefs.edit().putBoolean("${d.room}:$key",value).apply();revision++}
     fun muted(d:ScmPrivateDialog)=prefs.getLong("${d.room}:mute",0L)>System.currentTimeMillis()
     fun mute(d:ScmPrivateDialog,until:Long){prefs.edit().putLong("${d.room}:mute",until).apply();revision++}
-    val visible=remember(dialogs,archive,revision,removed){dialogs.filter{it.room !in removed&&flag(it,"archive")==archive}.sortedWith(compareByDescending<ScmPrivateDialog>{flag(it,"pin")}.thenByDescending{it.updatedMillis})}
+    val visible=remember(dialogs,archive,revision,removed,chatQuery){dialogs.filter{it.room !in removed&&flag(it,"archive")==archive&&(it.nickname.contains(chatQuery.trim(),true)||it.tag.contains(chatQuery.trim(),true))}.sortedWith(compareByDescending<ScmPrivateDialog>{flag(it,"pin")}.thenByDescending{it.updatedMillis})}
     BackHandler(archive||directory){archive=false;directory=false;participantQuery=""}
     if(directory){
         ScmSection("Участники SCM","Поиск по никнейму и игровому тегу")
@@ -61,13 +62,40 @@ import kotlinx.coroutines.launch
         return
     }
     LazyColumn(Modifier.weight(1f).fillMaxWidth()){
-        item{ScmSection(if(archive)"Архив" else "Чаты","")}
-        if(!archive)item{ScmRoomTile("Общий чат SCM","Общение участников SCM Party",R.drawable.ic_scm_support,0,true,onCommon)}
-        if(!archive)item{ScmRoomTile("Участники SCM","Поиск по никнейму и тегу",R.drawable.ic_scm_support,0,true){directory=true}}
-        item{TextButton(onClick={archive=!archive}){Text(if(archive)"Все чаты" else "Архив · "+dialogs.count{it.room !in removed&&flag(it,"archive")})}}
+        item{Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            Text(if(archive)"Архив" else "Чаты",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
+            if(!archive)IconButton(onClick={directory=true}){Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_scm_edit),"Новый чат")}
+            else TextButton(onClick={archive=false;chatQuery=""}){Text("Назад")}
+        }}
+        item{OutlinedTextField(chatQuery,{chatQuery=it.take(100)},Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("Поиск чатов")})}
+        if(!archive&&dialogs.any{it.room !in removed&&flag(it,"archive")})item{
+            ScmRoomTile("Архив",dialogs.count{it.room !in removed&&flag(it,"archive")}.toString()+" чатов",R.drawable.ic_scm_support,0,true){archive=true;chatQuery=""}
+        }
         if(deleteError)item{Text("Не удалось полностью удалить локальную переписку",color=MaterialTheme.colorScheme.error)}
         if(failed||previewError)item{Text("Не удалось прочитать часть локальных данных",color=MaterialTheme.colorScheme.error)}
-        items(visible,key={it.room.toString()}){d->
+        val pinnedCount=if(archive)visible.size else visible.count{flag(it,"pin")}
+        items(visible.take(pinnedCount),key={it.room.toString()}){d->
+            val last=previews[d.room]
+            Row(Modifier.fillMaxWidth().combinedClickable(onClick={if(flag(d,"unread"))set(d,"unread",false);onOpen(d)},onLongClick={menu=d}).padding(horizontal=12.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                ScmCityIcon(R.drawable.scm_city_profile,Modifier.size(42.dp))
+                Column(Modifier.weight(1f)){
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        Text(d.nickname.ifBlank{"Участник SCM"},Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleMedium)
+                        if(flag(d,"pin"))Text(" · Закреплён",style=MaterialTheme.typography.labelSmall)
+                        if(muted(d))Text(" · Без звука",style=MaterialTheme.typography.labelSmall)
+                    }
+                    Text(last?.text?:if(last?.voice!=null)"Голосовое сообщение" else d.tag.ifBlank{"Личная переписка"},maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodySmall)
+                }
+                Column(horizontalAlignment=Alignment.End){
+                    if(last!=null)Text(java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).format(java.util.Date(last.createdMillis)),style=MaterialTheme.typography.labelSmall)
+                    if(last?.sender==uid)Text("◷",style=MaterialTheme.typography.labelSmall)
+                    if(flag(d,"unread"))Badge{Text("•")}
+                }
+            }
+            HorizontalDivider()
+        }
+        if(!archive&&("Общий чат SCM".contains(chatQuery.trim(),true)))item{ScmRoomTile("Общий чат SCM","Общение участников SCM Party",R.drawable.ic_scm_support,0,true,onCommon)}
+        items(visible.drop(pinnedCount),key={it.room.toString()}){d->
             val last=previews[d.room]
             Row(Modifier.fillMaxWidth().combinedClickable(onClick={if(flag(d,"unread"))set(d,"unread",false);onOpen(d)},onLongClick={menu=d}).padding(horizontal=12.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                 ScmCityIcon(R.drawable.scm_city_profile,Modifier.size(42.dp))
