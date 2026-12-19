@@ -25,6 +25,9 @@ import kotlinx.coroutines.withContext
 @Composable internal fun ColumnScope.ScmPrivateConversation(context:Context,uid:Long,dialog:ScmPrivateDialog,onBack:()->Unit){
     val scope=rememberCoroutineScope()
     val history=remember(context,uid){ScmPrivateHistory(context,uid)}
+    val voicePlayer=remember(context,uid,dialog.room){GoldVoicePlayer(context)}
+    var activeVoice by remember(uid,dialog.room){mutableStateOf<java.util.UUID?>(null)}
+    DisposableEffect(voicePlayer){onDispose{voicePlayer.close()}}
     var messages by remember(uid,dialog.room){mutableStateOf<List<ScmPrivateMessage>>(emptyList())}
     var input by remember(uid,dialog.room){mutableStateOf("")}
     var savingText by remember(uid,dialog.room){mutableStateOf(false)}
@@ -101,7 +104,7 @@ import kotlinx.coroutines.withContext
         }}
     }
     if(searchOpen)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){OutlinedTextField(value=query,onValueChange={query=it.take(200)},modifier=Modifier.weight(1f),singleLine=true,placeholder={Text("Поиск сообщений")});TextButton(onClick={query="";searchOpen=false}){Text("Закрыть")}}
-    if(confirmClear)AlertDialog(onDismissRequest={confirmClear=false},title={Text("Очистить историю?")},text={Column{Text("Сообщения и локальные записи этой переписки будут удалены только на этом устройстве. Подготовленные вложения сохранятся.");Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=clearBoth,onCheckedChange={clearBoth=it});Text("Также очистить у собеседника")};if(clearBoth)Text("Защищённая доставка команд ещё не подключена.",color=MaterialTheme.colorScheme.error)}},confirmButton={TextButton(enabled=!clearBoth,onClick={confirmClear=false;scope.launch{clearing=true;try{withContext(Dispatchers.IO){check(history.clearRoom(dialog.room))};load(false)}catch(e:CancellationException){throw e}catch(_:Exception){error=true}finally{clearing=false}}}){Text("Очистить")}},dismissButton={TextButton(onClick={confirmClear=false}){Text("Отмена")}})
+    if(confirmClear)AlertDialog(onDismissRequest={confirmClear=false},title={Text("Очистить историю?")},text={Column{Text("Сообщения и локальные записи этой переписки будут удалены только на этом устройстве. Подготовленные вложения сохранятся.");Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=clearBoth,onCheckedChange={clearBoth=it});Text("Также очистить у собеседника")};if(clearBoth)Text("Защищённая доставка команд ещё не подключена.",color=MaterialTheme.colorScheme.error)}},confirmButton={TextButton(enabled=!clearBoth,onClick={confirmClear=false;scope.launch{clearing=true;try{voicePlayer.close();activeVoice=null;withContext(Dispatchers.IO){check(history.clearRoom(dialog.room))};load(false)}catch(e:CancellationException){throw e}catch(_:Exception){error=true}finally{clearing=false}}}){Text("Очистить")}},dismissButton={TextButton(onClick={confirmClear=false}){Text("Отмена")}})
     LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(8.dp),reverseLayout=true,verticalArrangement=Arrangement.spacedBy(4.dp)){
         items(messages,key={it.id.toString()}){message->
             Row(Modifier.fillMaxWidth(),horizontalArrangement=if(message.sender==uid)Arrangement.End else Arrangement.Start){
@@ -109,7 +112,8 @@ import kotlinx.coroutines.withContext
                 val shape=MaterialTheme.shapes.medium
                 Surface(modifier=if(glass)Modifier.clip(shape).then(scmGlassSurface()).background(if(message.sender==uid)Color(0x334CA98A)else Color(0x223C657A)).border(.75.dp,Color.White.copy(alpha=.28f),shape)else Modifier,shape=shape,color=if(glass)Color.Transparent else if(message.sender==uid)MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant){
                     Column(Modifier.widthIn(max=300.dp).padding(horizontal=10.dp,vertical=5.dp)){
-                        Text(message.text?:"Голосовое сообщение")
+                        if(message.voice!=null)ScmPrivateVoiceBubble(history,dialog.room,message.voice,voicePlayer,activeVoice,{activeVoice=it})
+                        else Text(message.text.orEmpty())
                         Row(Modifier.align(Alignment.End),verticalAlignment=Alignment.CenterVertically){
                             Text(java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).format(java.util.Date(message.createdMillis)),style=MaterialTheme.typography.labelSmall)
                             if(message.sender==uid)Text("  ◷",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -153,7 +157,12 @@ import kotlinx.coroutines.withContext
     }
     ScmPrivateVoice(context,enabled=!importing,onSave={recording->
         importing=true
-        try{withContext(Dispatchers.IO){drafts.addVoice(recording)};refreshDrafts()}finally{importing=false}
+        try{
+            withContext(Dispatchers.IO){history.saveRecording(dialog.room,uid,recording)}
+            load(false)
+            try{withContext(Dispatchers.IO){ScmPrivateDirectory(context,uid).upsert(dialog.copy(updatedMillis=System.currentTimeMillis()))}}
+            catch(e:CancellationException){throw e}catch(_:Exception){textError=true}
+        }finally{importing=false}
     },showSend=input.isNotBlank(),sendEnabled=input.isNotBlank()&&!savingText&&!loading&&!clearing,onSend={scope.launch{
             savingText=true;textError=false
             val value=input.trim()

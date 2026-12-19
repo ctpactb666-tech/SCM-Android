@@ -70,6 +70,13 @@ internal class ScmPrivateHistory(context:Context,uid:Long){
     fun load(room:UUID,id:UUID):ScmPrivateMessage?=vault.get(room,slot("message",id))?.let{
         ScmPrivateMessage.decode(it).also{message->require(message.room==room&&message.id==id)}
     }
+    fun saveRecording(room:UUID,sender:Long,recording:GoldVoiceRecorder.Recording):ScmPrivateMessage=synchronized(historyLock){
+        val id=UUID.randomUUID()
+        val message=ScmPrivateMessage(id,room,sender,System.currentTimeMillis(),null,id)
+        saveVoice(room,id,recording.audio)
+        try{save(message)}catch(e:Exception){removeVoice(room,id);throw e}
+        message
+    }
     fun saveVoice(room:UUID,id:UUID,audio:ByteArray){require(audio.size in 1..GoldVoiceApi.MAX_BYTES);vault.put(room,slot("voice",id),audio)}
     fun loadVoice(room:UUID,id:UUID):ByteArray?=vault.get(room,slot("voice",id))
     fun removeMessage(room:UUID,id:UUID)=synchronized(historyLock){writeIndex(room,index(room).filterNot{it.id==id});vault.remove(room,slot("message",id))}

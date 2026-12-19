@@ -1,0 +1,85 @@
+package com.scm.party
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.UUID
+
+/** Encrypted local voice history. A single player is shared by the conversation. */
+@Composable internal fun ScmPrivateVoiceBubble(history:ScmPrivateHistory,room:UUID,id:UUID,player:GoldVoicePlayer,active:UUID?,setActive:(UUID?)->Unit){
+    val scope=rememberCoroutineScope()
+    var bars by remember(room,id){mutableStateOf<List<Float>>(emptyList())}
+    var duration by remember(room,id){mutableIntStateOf(0)}
+    var position by remember(room,id){mutableIntStateOf(0)}
+    var paused by remember(room,id){mutableStateOf(false)}
+    var loading by remember(room,id){mutableStateOf(false)}
+    var failed by remember(room,id){mutableStateOf(false)}
+    var speed by remember(room,id){mutableFloatStateOf(1f)}
+    val current=active==id
+    LaunchedEffect(current){
+        if(!current){position=0;paused=false}
+        while(current){
+            position=player.positionMs()
+            val value=player.durationMs()
+            if(value>0)duration=value
+            delay(100)
+        }
+    }
+    DisposableEffect(room,id,player){
+        onDispose{if(playerOwner[player]==id){player.close();playerOwner.remove(player)}}
+    }
+    Row(Modifier.widthIn(min=180.dp,max=260.dp).fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+        IconButton(enabled=!loading,onClick={
+            if(current&&playerOwner[player]==id){
+                try{paused=player.togglePause()?:paused}catch(_:Exception){failed=true}
+            }else{
+                loading=true;failed=false
+                scope.launch{
+                    try{
+                        val audio=withContext(Dispatchers.IO){checkNotNull(history.loadVoice(room,id))}
+                        player.close();playerOwner[player]=id;setActive(id);paused=false;position=0
+                        player.changeSpeed(speed)
+                        player.play(audio,{if(playerOwner[player]==id){playerOwner.remove(player);setActive(null)}},{if(playerOwner[player]==id){playerOwner.remove(player);setActive(null);failed=true}})
+                        if(bars.isEmpty())bars=withContext(Dispatchers.IO){scmVoicePeaks(audio)}
+                    }catch(e:CancellationException){throw e}catch(_:Exception){if(playerOwner[player]==id){player.close();playerOwner.remove(player);setActive(null)};failed=true}finally{loading=false}
+                }
+            }
+        }){Icon(painterResource(if(current&&!paused)R.drawable.ic_scm_voice_pause else R.drawable.ic_scm_voice_play),if(current&&!paused)"Пауза голосового" else "Прослушать голосовое")}
+        Column(Modifier.weight(1f)){
+            val waveform=bars.ifEmpty{List(40){0f}}
+            val color=MaterialTheme.colorScheme.secondary
+            Canvas(Modifier.fillMaxWidth().height(28.dp).pointerInput(current,duration){
+                if(current&&duration>0)detectTapGestures{p->player.seek((p.x/size.width.coerceAtLeast(1)*duration).toInt().coerceIn(0,duration))}
+            }.pointerInput(current,duration){
+                if(current&&duration>0)detectDragGestures{change,_->player.seek((change.position.x/size.width.coerceAtLeast(1)*duration).toInt().coerceIn(0,duration));change.consume()}
+            }){
+                val step=size.width/waveform.size
+                waveform.forEachIndexed{i,a->
+                    val height=size.height*(.12f+.88f*a.coerceIn(0f,1f))
+                    drawLine(color.copy(alpha=if((i+.5f)/waveform.size<=position.toFloat()/duration.coerceAtLeast(1))1f else .4f),Offset((i+.5f)*step,(size.height-height)/2),Offset((i+.5f)*step,(size.height+height)/2),minOf(2.dp.toPx(),step*.55f),StrokeCap.Round)
+                }
+            }
+            Text(if(failed)"Не удалось открыть запись" else if(loading)"Загрузка…" else if(duration==0)"Голосовое сообщение" else "%d:%02d / %d:%02d".format(position/60000,position/1000%60,duration/60000,duration/1000%60),style=MaterialTheme.typography.labelSmall)
+        }
+        TextButton(contentPadding=PaddingValues(2.dp),onClick={
+            speed=when(speed){1f->1.5f;1.5f->2f;else->1f}
+            if(current&&playerOwner[player]==id)try{player.changeSpeed(speed)}catch(_:Exception){failed=true}
+        }){Text("${speed}×")}
+    }
+}
+private val playerOwner=java.util.WeakHashMap<GoldVoicePlayer,UUID>()
