@@ -36,7 +36,9 @@ class ScmDirectUiTest{
             rule.onNodeWithTag("chat_send").assertIsDisplayed()
             capture("direct-emoji.png")
             rule.onNodeWithContentDescription("Прикрепить").performClick()
-            rule.onNodeWithText("Аудио").assertExists()
+            rule.onNodeWithText("Аудио").assertIsDisplayed()
+            rule.onNodeWithText("Снять видео").assertIsDisplayed()
+            rule.onNodeWithText("Файл").assertIsDisplayed()
             capture("direct-attachments.png")
         }finally{history.clearRoom(room)}
     }

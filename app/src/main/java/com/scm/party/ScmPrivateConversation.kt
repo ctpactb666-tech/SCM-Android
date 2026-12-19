@@ -105,7 +105,8 @@ import kotlinx.coroutines.withContext
         }
     }
     var capturePath by androidx.compose.runtime.saveable.rememberSaveable(uid,dialog.room){mutableStateOf<String?>(null)}
-    val camera=rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()){ok->
+    var videoCapture by androidx.compose.runtime.saveable.rememberSaveable(uid,dialog.room){mutableStateOf(false)}
+    fun finishCapture(ok:Boolean){
         val file=capturePath?.let{java.io.File(it)}
         capturePath=null
         if(file!=null){
@@ -121,12 +122,15 @@ import kotlinx.coroutines.withContext
             }else file.delete()
         }
     }
+    val camera=rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()){finishCapture(it)}
+    val movieCamera=rememberLauncherForActivityResult(ActivityResultContracts.CaptureVideo()){finishCapture(it)}
     fun launchCamera(){
         try{
             val dir=java.io.File(context.cacheDir,"direct_captures").apply{mkdirs()}
-            val file=java.io.File.createTempFile("photo_",".jpg",dir)
+            val file=if(videoCapture)java.io.File.createTempFile("video_",".mp4",dir)else java.io.File.createTempFile("photo_",".jpg",dir)
             capturePath=file.absolutePath
-            camera.launch(androidx.core.content.FileProvider.getUriForFile(context,context.packageName+".files",file))
+            val output=androidx.core.content.FileProvider.getUriForFile(context,context.packageName+".files",file)
+            if(videoCapture)movieCamera.launch(output)else camera.launch(output)
         }catch(_:Exception){capturePath?.let{java.io.File(it).delete()};capturePath=null;importError=true}
     }
     val cameraPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->if(granted)launchCamera()else importError=true}
@@ -348,9 +352,9 @@ import kotlinx.coroutines.withContext
     if(searchOpen&&selected.isEmpty())Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){OutlinedTextField(value=query,onValueChange={query=it.take(200)},modifier=Modifier.weight(1f),singleLine=true,placeholder={Text("Поиск сообщений")});TextButton(onClick={query="";searchOpen=false}){Text("Закрыть")}}
     if(confirmClear)AlertDialog(onDismissRequest={confirmClear=false},title={Text("Очистить историю?")},text={Column{Text("Сообщения и локальные записи этой переписки будут удалены только на этом устройстве. Подготовленные вложения сохранятся.");Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=clearBoth,onCheckedChange={clearBoth=it});Text("Также очистить у собеседника")};if(clearBoth)Text("Защищённая доставка команд ещё не подключена.",color=MaterialTheme.colorScheme.error)}},confirmButton={TextButton(enabled=!clearBoth,onClick={confirmClear=false;scope.launch{clearing=true;try{scmStopPrivateVoice(voicePlayer);activeVoice=null;withContext(Dispatchers.IO){session.clear()};remote=null;directReady=false;directStatus="Только на устройстве";states=emptyMap();cancelEdit();reply=null;load(false)}catch(e:CancellationException){throw e}catch(_:Exception){error=true}finally{clearing=false}}}){Text("Очистить")}},dismissButton={TextButton(onClick={confirmClear=false}){Text("Отмена")}})
     val dateFormat=remember{java.text.SimpleDateFormat("yyyyMMdd",java.util.Locale.getDefault())}
-    val dateLabel=remember{java.text.SimpleDateFormat("d MMMM yyyy",java.util.Locale.getDefault())}
+    val dateLabel=remember{java.text.SimpleDateFormat("d MMMM yyyy",java.util.Locale.forLanguageTag("ru"))}
     Box(Modifier.weight(1f).fillMaxWidth()){
-    LazyColumn(Modifier.fillMaxSize().padding(8.dp),state=chatListState,reverseLayout=true,verticalArrangement=Arrangement.spacedBy(4.dp)){
+    LazyColumn(Modifier.fillMaxSize().padding(8.dp),state=chatListState,reverseLayout=true,verticalArrangement=Arrangement.spacedBy(4.dp,Alignment.Bottom)){
         itemsIndexed(messages,key={_,message->message.id.toString()}){index,message->
             Column{
             val day=java.util.Date(message.createdMillis)
@@ -378,6 +382,13 @@ import kotlinx.coroutines.withContext
                             Surface(shape=RoundedCornerShape(6.dp),color=MaterialTheme.colorScheme.secondaryContainer){
                                 Text(quoted?.text?.take(100)?:if(quoted?.voice!=null)"Голосовое сообщение" else "Сообщение недоступно",Modifier.padding(6.dp),style=MaterialTheme.typography.labelMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
                             }
+                        }
+                        val timestamp:@Composable ()->Unit={
+                            Row(Modifier,verticalAlignment=Alignment.CenterVertically){
+                            if(message.edited)Text("изм. ",style=MaterialTheme.typography.labelSmall)
+                            Text(java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).format(java.util.Date(message.createdMillis)),style=MaterialTheme.typography.labelSmall)
+                            if(message.sender==uid)Text(when(states[message.id.toString().replace("-","")]){"read"->"  ✓✓";"delivered"->"  ✓";"pending"->"  ◷";else->"  ·"},style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         }
                         if(message.attachment!=null){
                             val file=message.attachment
@@ -415,14 +426,27 @@ import kotlinx.coroutines.withContext
                         else {
                             val value=message.text.orEmpty()
                             val emojiOnly=value.codePointCount(0,value.length)<=6&&value.codePoints().allMatch{it in 0x1f000..0x1faff||it in 0x2600..0x27bf||it==0xfe0f||it==0x200d||it==32}
+                            if(message.reaction!=null){
                             Text(scmPrivateHighlight(value,query,MaterialTheme.colorScheme.tertiaryContainer,MaterialTheme.colorScheme.onTertiaryContainer),style=MaterialTheme.typography.bodyLarge,fontSize=if(emojiOnly)38.sp else 16.sp,lineHeight=if(emojiOnly)44.sp else 21.sp)
+                            }else androidx.compose.ui.layout.Layout(content={
+                            Text(scmPrivateHighlight(value,query,MaterialTheme.colorScheme.tertiaryContainer,MaterialTheme.colorScheme.onTertiaryContainer),style=MaterialTheme.typography.bodyLarge,fontSize=if(emojiOnly)38.sp else 16.sp,lineHeight=if(emojiOnly)44.sp else 21.sp)
+                                timestamp()
+                            }){children,bounds->
+                                val clock=children[1].measure(bounds.copy(minWidth=0,minHeight=0))
+                                val body=children[0].measure(bounds.copy(minWidth=0,minHeight=0))
+                                val gap=7.dp.roundToPx()
+                                val together=body.width+gap+clock.width
+                                val inline=together<=bounds.maxWidth
+                                val w=if(inline)together else maxOf(body.width,clock.width)
+                                val h=if(inline)maxOf(body.height,clock.height)else body.height+clock.height
+                                layout(w,h){
+                                    body.placeRelative(0,0)
+                                    clock.placeRelative(w-clock.width,h-clock.height)
+                                }
+                            }
                         }
                         message.reaction?.let{Text(it,style=MaterialTheme.typography.bodyMedium)}
-                        Row(Modifier.align(Alignment.End),verticalAlignment=Alignment.CenterVertically){
-                            if(message.edited)Text("изм. ",style=MaterialTheme.typography.labelSmall)
-                            Text(java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).format(java.util.Date(message.createdMillis)),style=MaterialTheme.typography.labelSmall)
-                            if(message.sender==uid)Text(when(states[message.id.toString().replace("-","")]){"read"->"  ✓✓";"delivered"->"  ✓";"pending"->"  ◷";else->"  ·"},style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                        if(message.voice!=null||message.attachment!=null||message.reaction!=null)Box(Modifier.align(Alignment.End)){timestamp()}
                     }
                 }
             }
@@ -486,6 +510,10 @@ import kotlinx.coroutines.withContext
     val hasFiles=draftEntries.isNotEmpty()&&editing==null
     key(uid,dialog.room){
     ScmPrivateVoice(context,foreground=foreground,enabled=!importing&&!clearing&&!savingText&&editing==null&&selected.isEmpty(),onStartRecording={scmStopPrivateVoice(voicePlayer);activeVoice=null},onTranscript={input=it.take(16000)},onSave={recording->
+        if(token.isNotBlank()&&(!directReady||remote==null)){
+            directPanel=true;refreshKeys++
+            throw IllegalStateException("Device verification required")
+        }
         importing=true
         try{
             val quote=reply?.id
@@ -497,7 +525,7 @@ import kotlinx.coroutines.withContext
             catch(e:CancellationException){throw e}catch(_:Exception){textError=true}
         }finally{importing=false}
     },showSend=input.isNotBlank()||hasFiles,sendEnabled=selected.isEmpty()&&(input.isNotBlank()||hasFiles)&&!savingText&&!loading&&!clearing&&!importing,onSend={scope.launch{
-            if(hasFiles&&(!directReady||remote==null)){directPanel=true;refreshKeys++;return@launch}
+            if(editing==null&&token.isNotBlank()&&(!directReady||remote==null)){directPanel=true;refreshKeys++;return@launch}
             savingText=true;textError=false
             val value=input.trim()
             val targetId=reply?.id
@@ -532,12 +560,31 @@ import kotlinx.coroutines.withContext
         }}){
         ScmMessageBar(input,{input=it},!savingText&&!importing,if(editing==null)({emojiOpen=false;attachmentMenu=true})else null,hasFiles,emojiOpen,{emojiOpen=it})
         Box{
-            if(attachmentMenu)ModalBottomSheet(onDismissRequest={attachmentMenu=false}){
-                Text("Вложения",Modifier.padding(16.dp),style=MaterialTheme.typography.titleMedium)
-                DropdownMenuItem(text={Text("Галерея · фото и видео")},onClick={attachmentMenu=false;picker.launch(arrayOf("image/*","video/*"))})
-                DropdownMenuItem(text={Text("Камера")},onClick={attachmentMenu=false;if(context.checkSelfPermission(android.Manifest.permission.CAMERA)==android.content.pm.PackageManager.PERMISSION_GRANTED)launchCamera()else cameraPermission.launch(android.Manifest.permission.CAMERA)})
-                listOf("Фотографии" to "image/*","Видео" to "video/*","Аудио" to "audio/*","Документы и файлы" to "*/*").forEach{(label,mime)->
-                    DropdownMenuItem(text={Text(label)},onClick={attachmentMenu=false;picker.launch(arrayOf(mime))})
+            if(attachmentMenu)ModalBottomSheet(onDismissRequest={attachmentMenu=false},sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),containerColor=MaterialTheme.colorScheme.surface){
+                Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal=8.dp,vertical=10.dp)){
+                    val options=listOf("🌄" to "Галерея","📷" to "Камера","🎥" to "Снять видео","🎵" to "Аудио","🎬" to "Видео","📄" to "Файл")
+                    options.chunked(3).forEach{line->
+                        Row(Modifier.fillMaxWidth()){
+                            line.forEach{(icon,label)->
+                                Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable{
+                                    attachmentMenu=false
+                                    when(label){
+                                        "Камера","Снять видео"->{
+                                            videoCapture=label=="Снять видео"
+                                            if(context.checkSelfPermission(android.Manifest.permission.CAMERA)==android.content.pm.PackageManager.PERMISSION_GRANTED)launchCamera()else cameraPermission.launch(android.Manifest.permission.CAMERA)
+                                        }
+                                        "Галерея"->picker.launch(arrayOf("image/*","video/*"))
+                                        "Видео"->picker.launch(arrayOf("video/*"))
+                                        "Аудио"->picker.launch(arrayOf("audio/*"))
+                                        else->picker.launch(arrayOf("*/*"))
+                                    }
+                                }.padding(vertical=10.dp),horizontalAlignment=Alignment.CenterHorizontally){
+                                    Box(Modifier.size(52.dp).background(MaterialTheme.colorScheme.secondaryContainer,CircleShape),contentAlignment=Alignment.Center){Text(icon,fontSize=24.sp)}
+                                    Text(label,Modifier.padding(top=6.dp),style=MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

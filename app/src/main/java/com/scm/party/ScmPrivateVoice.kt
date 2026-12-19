@@ -158,8 +158,8 @@ import androidx.compose.ui.platform.LocalConfiguration
                     }
                 }
             }else composer()
-            if(showSend&&!recording)IconButton(onClick=onSend,enabled=sendEnabled,modifier=Modifier.size(46.dp).background(Color(0xFF176044),CircleShape).testTag("chat_send")){GoldChatSendGlyph(sendEnabled)}
-            else Box(Modifier.size(46.dp).drawBehind{
+            if(showSend&&!recording)IconButton(onClick=onSend,enabled=sendEnabled,modifier=Modifier.align(Alignment.Bottom).size(46.dp).background(Color(0xFF176044),CircleShape).testTag("chat_send")){GoldChatSendGlyph(sendEnabled)}
+            else Box(Modifier.align(Alignment.Bottom).size(46.dp).drawBehind{
                 if(recording&&!locked){
                     val p=(-travel.y/lockDistance).coerceIn(0f,1f)
                     val x=size.width/2

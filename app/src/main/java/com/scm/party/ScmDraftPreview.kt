@@ -23,12 +23,13 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.*
 
-private fun previewBitmap(drafts:ScmDirectDraft,entry:ScmDirectDraft.Entry,side:Int):Bitmap?=
+private fun previewBitmap(drafts:ScmDirectDraft,entry:ScmDirectDraft.Entry,side:Int,onDuration:(Long)->Unit):Bitmap?=
     drafts.openMedia(entry).use{source->
         if(entry.mime.startsWith("video/")){
             val reader=MediaMetadataRetriever()
             try{
                 reader.setDataSource(source)
+                reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.let(onDuration)
                 val w=reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()?:return null
                 val h=reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()?:return null
                 val ratio=side.toFloat()/maxOf(w,h,1)
@@ -66,14 +67,16 @@ internal fun ScmDraftPreview(drafts:ScmDirectDraft,entry:ScmDirectDraft.Entry,la
         var open by remember{mutableStateOf(false)}
         var bitmap by remember{mutableStateOf<Bitmap?>(null)}
         var failed by remember{mutableStateOf(false)}
+        var seconds by remember{mutableLongStateOf(0L)}
         LaunchedEffect(open&&!video){
             try{
-                bitmap=withContext(Dispatchers.IO){previewBitmap(drafts,entry,if(open)2048 else if(large)768 else 192)}
+                bitmap=withContext(Dispatchers.IO){previewBitmap(drafts,entry,if(open)2048 else if(large)768 else 192){seconds=(it+999)/1000}}
                 failed=bitmap==null
             }catch(e:CancellationException){throw e}catch(_:Exception){failed=true}
         }
         Box((if(large)Modifier.width(246.dp).height(176.dp) else Modifier.size(82.dp)).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).background(androidx.compose.ui.graphics.Color.Black).clickable{open=true},contentAlignment=Alignment.Center){
             bitmap?.let{Image(it.asImageBitmap(),entry.name,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)}
+            if(video&&seconds>0)Text("%d:%02d".format(seconds/60,seconds%60),modifier=Modifier.align(Alignment.TopStart).padding(5.dp).background(androidx.compose.ui.graphics.Color.Black.copy(.6f),androidx.compose.foundation.shape.CircleShape).padding(horizontal=6.dp,vertical=2.dp),color=androidx.compose.ui.graphics.Color.White,style=MaterialTheme.typography.labelSmall)
             if(video)Box(Modifier.size(42.dp).background(androidx.compose.ui.graphics.Color.Black.copy(.55f),androidx.compose.foundation.shape.CircleShape),contentAlignment=Alignment.Center){Text("▶",color=androidx.compose.ui.graphics.Color.White)}else if(failed)Text("!")
         }
         if(open)Dialog(onDismissRequest={open=false},properties=DialogProperties(usePlatformDefaultWidth=false)){
