@@ -136,8 +136,8 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
                 }
             }
         }else identityDetails(Modifier.fillMaxWidth())
+        if((editable||profileView)&&owner>0)ScmOwnBio(owner,editable)
         if(editable){
-            if(owner>0)ScmOwnBio(owner)
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(status.isNotBlank())ScmBanner(status)
         }
@@ -589,19 +589,20 @@ internal fun ownPaymentState(row:JSONObject):String{
         if(role.isNotBlank())GoldRoleBadge(role)
     }
 }
-@Composable private fun ScmOwnBio(uid:Long){
+@Composable private fun ScmOwnBio(uid:Long,editable:Boolean){
     val ctx=LocalContext.current
     val prefs=remember(ctx,uid){ctx.getSharedPreferences("scm_profile_draft_$uid",Context.MODE_PRIVATE)}
     var bio by remember(uid){mutableStateOf(prefs.getString("bio","").orEmpty())}
     var edit by remember(uid){mutableStateOf(false)}
     var draft by remember(uid){mutableStateOf("")}
-    Row(Modifier.fillMaxWidth().clickable{draft=bio;edit=true}.padding(horizontal=12.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically){
+    var expanded by remember(uid){mutableStateOf(false)}
+    Row(Modifier.fillMaxWidth().clickable{if(editable){draft=bio;edit=true}else expanded=!expanded}.padding(horizontal=12.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically){
         Column(Modifier.weight(1f)){
             Text("О себе",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.secondary)
-            Text(bio.ifBlank{"Добавить информацию о себе"},style=MaterialTheme.typography.bodyMedium)
-            Text("Локальный черновик",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(bio.ifBlank{if(editable)"Добавить информацию о себе" else "Не указано"},style=MaterialTheme.typography.bodyMedium,maxLines=if(editable||expanded)Int.MAX_VALUE else 1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if(editable)Text("Локальный черновик",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Icon(painterResource(R.drawable.ic_scm_edit),"Редактировать",Modifier.size(20.dp))
+        if(editable)Icon(painterResource(R.drawable.ic_scm_edit),"Редактировать",Modifier.size(20.dp)) else Text(if(expanded)"⌃" else "⌄",color=MaterialTheme.colorScheme.secondary)
     }
     if(edit)AlertDialog(onDismissRequest={edit=false},title={Text("О себе")},text={
         Column{
