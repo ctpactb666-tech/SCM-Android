@@ -64,3 +64,48 @@ import org.json.JSONObject
         if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
     }},confirmButton={ScmButton({scope.launch{action("game_profile_create",json("nickname" to nickname.trim(),"tag" to tag.trim()))}},enabled=!busy&&nickname.isNotBlank()&&tag.isNotBlank()){Text(scmTr("Создать"))}},dismissButton={TextButton(onClick={create=false},enabled=!busy){Text(scmTr("Отмена"))}})
 }
+
+@Composable internal fun GoldQuickGameSwitch(token:String,changed:(JSONObject)->Unit){
+    var data by remember(token){mutableStateOf<JSONObject?>(null)}
+    var opened by remember(token){mutableStateOf(false)}
+    var busy by remember(token){mutableStateOf(false)}
+    var error by remember(token){mutableStateOf("")}
+    var notice by remember(token){mutableStateOf("")}
+    val scope=rememberCoroutineScope()
+    LaunchedEffect(token){
+        try{data=goldAction(token,"collections","game_profiles")}
+        catch(e:CancellationException){throw e}catch(_:Exception){}
+    }
+    LaunchedEffect(notice){if(notice.isNotBlank()){kotlinx.coroutines.delay(3000);notice=""}}
+    val profiles=data?.rows("profiles").orEmpty()
+    if(profiles.size>=2){
+        Column(horizontalAlignment=Alignment.CenterHorizontally){
+            IconButton(onClick={opened=true},enabled=!busy){
+                Text("⇄",style=MaterialTheme.typography.headlineMedium,color=MaterialTheme.colorScheme.secondary)
+            }
+            Text("${data?.optInt("active")}/2",style=MaterialTheme.typography.labelSmall)
+            if(notice.isNotBlank())Text(notice,style=MaterialTheme.typography.labelSmall)
+        }
+    }
+    if(opened)ScmDialog(onDismissRequest={if(!busy)opened=false},title={Text("Игровой профиль")},text={
+        Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
+            profiles.forEach{row->
+                val slot=row.optInt("slot")
+                GoldProfileRow("Профиль №$slot · "+row.str("nickname"),row.str("tag")+(if(slot==data?.optInt("active"))" · Активен" else ""),R.drawable.scm_city_profile,!busy){
+                    if(slot==data?.optInt("active"))opened=false
+                    else scope.launch{
+                        busy=true;error=""
+                        try{
+                            val result=goldAction(token,"collections","game_profile_switch",json("slot" to slot))
+                            check(result.optInt("active")==slot){"Сервер не подтвердил переключение"}
+                            data=result;changed(result);opened=false;notice="Профиль №$slot"
+                        }catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}
+                    }
+                }
+            }
+            Text("Активный профиль для участия в сборах",style=MaterialTheme.typography.bodySmall)
+            if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+            if(error.isNotBlank())ScmBanner(error,true)
+        }
+    },confirmButton={TextButton(onClick={opened=false},enabled=!busy){Text("Закрыть")}})
+}

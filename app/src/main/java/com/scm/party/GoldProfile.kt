@@ -73,7 +73,7 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
     }
     Box(Modifier.size(size).clip(CircleShape).border(2.dp,metalEdge(),CircleShape),contentAlignment=Alignment.Center){val b=bitmap;if(b!=null)Image(b.asImageBitmap(),"Аватар",Modifier.fillMaxSize().then(scmReveal(version,0f)),contentScale=ContentScale.Crop)else Image(painterResource(R.drawable.scm_avatar_default),"Аватар по умолчанию",Modifier.fillMaxSize(),contentScale=ContentScale.Crop)}
 }
-@Composable internal fun GoldIdentity(token:String,home:JSONObject,user:JSONObject?,editable:Boolean=false,onChanged:(JSONObject)->Unit={},onRating:(()->Unit)?=null,profileView:Boolean=false){
+@Composable internal fun GoldIdentity(token:String,home:JSONObject,user:JSONObject?,editable:Boolean=false,onChanged:(JSONObject)->Unit={},onRating:(()->Unit)?=null,profileView:Boolean=false,gameSwitch:(@Composable ()->Unit)?=null){
     val ctx=LocalContext.current;val scope=rememberCoroutineScope()
     var error by remember(token){mutableStateOf("")};var status by remember(token){mutableStateOf("")}
     var busy by remember(token){mutableStateOf(false)};var confirmRemove by remember(token){mutableStateOf(false)};var photoMenu by remember(token){mutableStateOf(false)}
@@ -119,13 +119,16 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
     Column(Modifier.fillMaxWidth().padding(vertical=2.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
         if(editable||profileView){
             Column(Modifier.fillMaxWidth().padding(vertical=2.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
-                Box(contentAlignment=Alignment.BottomEnd){
+                Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
+                    if(gameSwitch!=null)Box(Modifier.align(Alignment.CenterStart)){gameSwitch()}
+                    Box(contentAlignment=Alignment.BottomEnd){
                     GoldAvatar(token,user?.str("avatar_version").orEmpty(),size=96.dp)
                     if(editable)IconButton(onClick={photoMenu=true},enabled=!busy,modifier=Modifier.size(40.dp).background(MaterialTheme.colorScheme.surface,CircleShape)){Icon(painterResource(R.drawable.ic_scm_edit),"Изменить фото",Modifier.size(20.dp))}
                     if(editable)DropdownMenu(expanded=photoMenu,onDismissRequest={photoMenu=false}){
                         DropdownMenuItem(text={Text("Выбрать фото")},onClick={photoMenu=false;picker.launch("image/*")})
                         if(!user?.str("avatar_version").isNullOrBlank())DropdownMenuItem(text={Text("Удалить фото")},onClick={photoMenu=false;confirmRemove=true})
                     }
+                }
                 }
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     Box(Modifier.weight(1f)){ScmProfileIdentity(profile.str("nickname"),profile.str("tag"),profile.str("role"),user!=null)}
