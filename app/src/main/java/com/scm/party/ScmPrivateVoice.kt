@@ -89,7 +89,7 @@ import kotlinx.coroutines.CancellationException
                 val seekEnabled=playing&&!saving
                 Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant,RoundedCornerShape(20.dp)).padding(horizontal=8.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically){
                     IconButton(enabled=!saving,onClick={
-                        try{if(playing){paused=player.togglePause()?:paused}else{playing=true;paused=false;position=0;player.play(audio.audio,{playing=false;position=0},{playing=false;error="Ошибка воспроизведения"})}}catch(_:Exception){playing=false;error="Ошибка воспроизведения"}
+                        try{if(playing){paused=player.togglePause()?:paused}else{playing=true;paused=false;position=0;player.changeSpeed(speed);player.play(audio.audio,{playing=false;position=0},{playing=false;error="Ошибка воспроизведения"})}}catch(_:Exception){playing=false;error="Ошибка воспроизведения"}
                     }){Icon(painterResource(if(playing&&!paused)R.drawable.ic_scm_voice_pause else R.drawable.ic_scm_voice_play),if(playing&&!paused)"Пауза" else "Слушать",tint=GoldLight)}
                     Column(Modifier.weight(1f)){
                         Canvas(Modifier.fillMaxWidth().height(28.dp).pointerInput(seekEnabled,audio){
@@ -110,7 +110,7 @@ import kotlinx.coroutines.CancellationException
                 }
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
                     TextButton(enabled=!saving,onClick={player.close();playing=false;draft=null}){Text("Удалить")}
-                    TextButton(enabled=enabled&&!saving,onClick={enqueue(audio)}){Text("В очередь")}
+                    TextButton(enabled=enabled&&!saving,onClick={enqueue(audio)}){Text("Сохранить")}
                 }
             }
         }

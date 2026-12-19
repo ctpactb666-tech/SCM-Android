@@ -41,7 +41,7 @@ import java.util.UUID
         }
     }
     DisposableEffect(room,id,player){
-        onDispose{if(playerOwner[player]==id){player.close();playerOwner.remove(player)}}
+        onDispose{if(playerOwner[player]==id){player.close();playerOwner.remove(player);setActive(null)}}
     }
     Row(Modifier.widthIn(min=180.dp,max=260.dp).fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
         IconButton(enabled=!loading,onClick={

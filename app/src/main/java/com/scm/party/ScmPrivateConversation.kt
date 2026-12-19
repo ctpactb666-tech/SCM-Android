@@ -155,7 +155,7 @@ import kotlinx.coroutines.withContext
             try{withContext(Dispatchers.IO){drafts.clear()};refreshDrafts()}catch(e:CancellationException){throw e}catch(_:Exception){importError=true}finally{importing=false}
         }}){Text("Очистить вложения")}
     }
-    ScmPrivateVoice(context,enabled=!importing,onSave={recording->
+    ScmPrivateVoice(context,enabled=!importing&&!clearing&&!savingText,onSave={recording->
         importing=true
         try{
             withContext(Dispatchers.IO){history.saveRecording(dialog.room,uid,recording)}
@@ -163,7 +163,7 @@ import kotlinx.coroutines.withContext
             try{withContext(Dispatchers.IO){ScmPrivateDirectory(context,uid).upsert(dialog.copy(updatedMillis=System.currentTimeMillis()))}}
             catch(e:CancellationException){throw e}catch(_:Exception){textError=true}
         }finally{importing=false}
-    },showSend=input.isNotBlank(),sendEnabled=input.isNotBlank()&&!savingText&&!loading&&!clearing,onSend={scope.launch{
+    },showSend=input.isNotBlank(),sendEnabled=input.isNotBlank()&&!savingText&&!loading&&!clearing&&!importing,onSend={scope.launch{
             savingText=true;textError=false
             val value=input.trim()
             try{
