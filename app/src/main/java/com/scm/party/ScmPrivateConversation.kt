@@ -6,6 +6,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -37,6 +41,8 @@ import kotlinx.coroutines.withContext
     var textError by remember(uid,dialog.room){mutableStateOf(false)}
     var searchOpen by remember(uid,dialog.room){mutableStateOf(false)}
     var query by remember(uid,dialog.room){mutableStateOf("")}
+    var resultIndex by remember(uid,dialog.room,query){mutableIntStateOf(0)}
+    val chatListState=androidx.compose.foundation.lazy.rememberLazyListState()
     var clearBoth by remember(uid,dialog.room){mutableStateOf(false)}
     var confirmClear by remember(uid,dialog.room){mutableStateOf(false)}
     var menu by remember(uid,dialog.room){mutableStateOf(false)}
@@ -116,9 +122,18 @@ import kotlinx.coroutines.withContext
     }
     if(searchOpen)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){OutlinedTextField(value=query,onValueChange={query=it.take(200)},modifier=Modifier.weight(1f),singleLine=true,placeholder={Text("Поиск сообщений")});TextButton(onClick={query="";searchOpen=false}){Text("Закрыть")}}
     if(confirmClear)AlertDialog(onDismissRequest={confirmClear=false},title={Text("Очистить историю?")},text={Column{Text("Сообщения и локальные записи этой переписки будут удалены только на этом устройстве. Подготовленные вложения сохранятся.");Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=clearBoth,onCheckedChange={clearBoth=it});Text("Также очистить у собеседника")};if(clearBoth)Text("Защищённая доставка команд ещё не подключена.",color=MaterialTheme.colorScheme.error)}},confirmButton={TextButton(enabled=!clearBoth,onClick={confirmClear=false;scope.launch{clearing=true;try{voicePlayer.close();activeVoice=null;withContext(Dispatchers.IO){check(history.clearRoom(dialog.room))};load(false)}catch(e:CancellationException){throw e}catch(_:Exception){error=true}finally{clearing=false}}}){Text("Очистить")}},dismissButton={TextButton(onClick={confirmClear=false}){Text("Отмена")}})
-    val chatListState=androidx.compose.foundation.lazy.rememberLazyListState()
-    LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(8.dp),state=chatListState,reverseLayout=true,verticalArrangement=Arrangement.spacedBy(4.dp)){
-        items(messages,key={it.id.toString()}){message->
+    val dateFormat=remember{java.text.SimpleDateFormat("yyyyMMdd",java.util.Locale.getDefault())}
+    val dateLabel=remember{java.text.SimpleDateFormat("d MMMM yyyy",java.util.Locale.getDefault())}
+    Box(Modifier.weight(1f).fillMaxWidth()){
+    LazyColumn(Modifier.fillMaxSize().padding(8.dp),state=chatListState,reverseLayout=true,verticalArrangement=Arrangement.spacedBy(4.dp)){
+        itemsIndexed(messages,key={_,message->message.id.toString()}){index,message->
+            Column{
+            val day=java.util.Date(message.createdMillis)
+            if(index==messages.lastIndex||dateFormat.format(day)!=dateFormat.format(java.util.Date(messages[index+1].createdMillis))){
+                Box(Modifier.fillMaxWidth().padding(vertical=6.dp),contentAlignment=Alignment.Center){
+                    Surface(shape=CircleShape,color=MaterialTheme.colorScheme.surfaceVariant.copy(alpha=.88f)){Text(dateLabel.format(day),Modifier.padding(horizontal=12.dp,vertical=4.dp),style=MaterialTheme.typography.labelSmall)}
+                }
+            }
             Row(Modifier.fillMaxWidth(),horizontalArrangement=if(message.sender==uid)Arrangement.End else Arrangement.Start){
                 val glass=(LocalScmChatStyle.current?:LocalScmStyle.current)==ScmStyle.LIQUID_GLASS
                 val shape=RoundedCornerShape(topStart=18.dp,topEnd=18.dp,bottomStart=if(message.sender==uid)18.dp else 4.dp,bottomEnd=if(message.sender==uid)4.dp else 18.dp)
@@ -131,7 +146,7 @@ import kotlinx.coroutines.withContext
                                 scope.launch{chatListState.scrollToItem(index-1);activeVoice=next}
                             }
                         })
-                        else Text(message.text.orEmpty(),style=MaterialTheme.typography.bodyLarge)
+                        else Text(scmPrivateHighlight(message.text.orEmpty(),query,MaterialTheme.colorScheme.tertiaryContainer,MaterialTheme.colorScheme.onTertiaryContainer),style=MaterialTheme.typography.bodyLarge)
                         Row(Modifier.align(Alignment.End),verticalAlignment=Alignment.CenterVertically){
                             Text(java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).format(java.util.Date(message.createdMillis)),style=MaterialTheme.typography.labelSmall)
                             if(message.sender==uid)Text("  ◷",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -140,7 +155,16 @@ import kotlinx.coroutines.withContext
                 }
             }
         }
+        }
         if(more)item{TextButton(onClick={scope.launch{load(true)}},enabled=!loading){Text("Загрузить предыдущие")}}
+    }
+    if(chatListState.firstVisibleItemIndex>1&&query.isBlank())FilledTonalIconButton(onClick={scope.launch{chatListState.animateScrollToItem(0)}},modifier=Modifier.align(Alignment.BottomEnd).padding(10.dp),shape=CircleShape){Text("↓",style=MaterialTheme.typography.titleLarge)}
+    }
+    if(searchOpen&&query.isNotBlank())Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+        val current=resultIndex.coerceIn(0,(messages.size-1).coerceAtLeast(0))
+        Text(if(messages.isEmpty())"Нет совпадений" else "${current+1} / ${messages.size}"+if(more)"+" else "",Modifier.weight(1f).padding(start=12.dp),style=MaterialTheme.typography.labelMedium)
+        TextButton(enabled=!loading&&current>0,onClick={resultIndex=current-1;scope.launch{chatListState.animateScrollToItem(resultIndex)}}){Text("↓")}
+        TextButton(enabled=!loading&&current<messages.lastIndex,onClick={resultIndex=current+1;scope.launch{chatListState.animateScrollToItem(resultIndex)}}){Text("↑")}
     }
     if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())
     if(error)Text("Не удалось прочитать локальную историю",color=MaterialTheme.colorScheme.error)
@@ -203,4 +227,17 @@ import kotlinx.coroutines.withContext
     }
     if(textError)Text("Не удалось обновить локальную переписку",color=MaterialTheme.colorScheme.error)
     Text("◷ Ожидает доставки · SCM Direct пока не подключён",style=MaterialTheme.typography.labelSmall)
+}
+
+private fun scmPrivateHighlight(text:String,query:String,background:Color,foreground:Color)=buildAnnotatedString{
+    val term=query.trim()
+    if(term.isEmpty()){append(text);return@buildAnnotatedString}
+    var start=0
+    while(start<text.length){
+        val match=text.indexOf(term,start,ignoreCase=true)
+        if(match<0){append(text.substring(start));break}
+        append(text.substring(start,match))
+        withStyle(SpanStyle(background=background,color=foreground)){append(text.substring(match,match+term.length))}
+        start=match+term.length
+    }
 }
