@@ -14,7 +14,9 @@ internal data class ScmPrivateMessage(
     val voice:UUID?,
     val replyTo:UUID?=null,
     val reaction:String?=null,
-    val edited:Boolean=false
+    val edited:Boolean=false,
+    val attachment:ScmDirectDraft.Entry?=null,
+    val downloaded:Boolean=true
 ){
     init{
         require(sender>0&&createdMillis>0)
@@ -22,6 +24,8 @@ internal data class ScmPrivateMessage(
         require(text==null||text.isNotBlank()&&text.length<=16000)
     }
     fun encode():ByteArray=JSONObject().put("schema",1).put("id",id.toString())
+        .put("media",attachment?.let{JSONObject().put("id",it.id.toString()).put("name",it.name).put("mime",it.mime).put("size",it.size)})
+        .put("downloaded",downloaded)
         .put("room",room.toString()).put("sender",sender).put("created",createdMillis)
         .put("text",text?:JSONObject.NULL).put("voice",voice?.toString()?:JSONObject.NULL)
         .put("replyTo",replyTo?.toString()?:JSONObject.NULL).put("reaction",reaction?:JSONObject.NULL).put("edited",edited)
@@ -35,13 +39,15 @@ internal data class ScmPrivateMessage(
                 if(obj.isNull("text"))null else obj.getString("text"),
                 if(obj.isNull("voice"))null else UUID.fromString(obj.getString("voice")),
                 if(obj.isNull("replyTo"))null else UUID.fromString(obj.getString("replyTo")),
-                if(obj.isNull("reaction"))null else obj.getString("reaction"),obj.optBoolean("edited",false))
+                if(obj.isNull("reaction"))null else obj.getString("reaction"),obj.optBoolean("edited",false),
+                obj.optJSONObject("media")?.let{ScmDirectDraft.Entry(UUID.fromString(it.getString("id")),it.getString("name"),it.getLong("size"),it.getString("mime"))},
+                obj.optBoolean("downloaded",true))
         }
     }
 }
 
 /** Authenticated local account storage. No network calls or plaintext files. */
-internal class ScmPrivateHistory(context:Context,uid:Long){
+internal class ScmPrivateHistory(private val context:Context,private val uid:Long){
     private val vault=ScmPrivateVault(context,uid)
     private fun slot(kind:String,id:UUID)=UUID.nameUUIDFromBytes("scm-private-v1:$kind:$id".toByteArray(Charsets.UTF_8))
     private data class Entry(val id:UUID,val time:Long)
@@ -91,6 +97,7 @@ internal class ScmPrivateHistory(context:Context,uid:Long){
         writeIndex(room,entries.filterNot{it.id in ids})
         rows.forEach{row->
             row.voice?.let{removeVoice(room,it)}
+            row.attachment?.id?.let{ScmDirectDraft(context,uid,room).delete(it)}
             vault.remove(room,slot("message",row.id))
         }
     }
@@ -117,6 +124,6 @@ internal class ScmPrivateHistory(context:Context,uid:Long){
     }
     fun removeMessage(room:UUID,id:UUID)=synchronized(historyLock){writeIndex(room,index(room).filterNot{it.id==id});vault.remove(room,slot("message",id))}
     fun removeVoice(room:UUID,id:UUID){vault.remove(room,slot("voice",id))}
-    fun clearRoom(room:UUID):Boolean=synchronized(historyLock){vault.clearRoom(room)}
+    fun clearRoom(room:UUID):Boolean=synchronized(historyLock){ScmDirectDraft(context,uid,room).eraseHistory();vault.clearRoom(room)}
     companion object{private val historyLock=Any()}
 }

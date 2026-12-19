@@ -27,6 +27,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.graphics.Color
@@ -51,6 +53,8 @@ import kotlinx.coroutines.withContext
     var states by remember(session){mutableStateOf<Map<String,String>>(emptyMap())}
     var refreshKeys by remember(session){mutableIntStateOf(0)}
     var blocked by remember(session){mutableStateOf(false)}
+    var linked by remember(session){mutableStateOf(false)}
+    val progress=remember(session){mutableStateMapOf<java.util.UUID,Long>()}
     var directReady by remember(session){mutableStateOf(false)}
     val voicePlayer=remember(context,uid,dialog.room){GoldVoicePlayer(context)}
     var activeVoice by remember(uid,dialog.room){mutableStateOf<java.util.UUID?>(null)}
@@ -163,13 +167,38 @@ import kotlinx.coroutines.withContext
                 blocked->"Собеседник заблокирован"
                 saved!=null&&remote==null->"Устройство недоступно · проверьте код"
                 remote==null->"Только на устройстве"
-                else->"SCM Direct · подключено"
+                else->"Соединяем устройства…"
             }
         }catch(e:CancellationException){throw e}catch(_:Exception){directStatus="SCM Direct недоступен · проверьте подключение"}
     }
     LaunchedEffect(session,foreground,remote,directReady){
         val verified=remote?:return@LaunchedEffect
-        if(!directReady||!foreground)return@LaunchedEffect
+        if(!foreground||!directReady)return@LaunchedEffect
+        while(true){
+            try{
+                directStatus="Соединяем устройства…"
+                withContext(Dispatchers.IO){
+                    session.link(verified,connected={connected->scope.launch{
+                        linked=connected
+                        if(!connected)progress.clear()
+                        directStatus=if(connected)"В сети · прямое соединение" else "Соединение закрыто"
+                    }},changed={
+                        scope.launch{
+                            val bottom=chatListState.firstVisibleItemIndex==0
+                            load(false)
+                            if(bottom&&messages.isNotEmpty())chatListState.scrollToItem(0)
+                        }
+                    },progress={id,amount->scope.launch{progress[id]=amount}})
+                }
+            }catch(_:kotlinx.coroutines.TimeoutCancellationException){directStatus="Нет прямой связи · ждём собеседника"}
+            catch(e:CancellationException){throw e}
+            catch(_:Exception){directStatus="Нет прямой связи · повтор через 5 с"}
+            kotlinx.coroutines.delay(5000)
+        }
+    }
+    LaunchedEffect(session,foreground,remote,directReady,linked){
+        val verified=remote?:return@LaunchedEffect
+        if(!directReady||!foreground||!linked)return@LaunchedEffect
         var cycle=0
         while(true){
             try{
@@ -186,10 +215,10 @@ import kotlinx.coroutines.withContext
                             else chatListState.layoutInfo.visibleItemsInfo.map{it.key.toString()}.toSet()
                         states=withContext(Dispatchers.IO){session.receipts(verified,snapshot,visible)}
                     }
-                    directStatus="SCM Direct · подключено"
+                    directStatus="В сети · прямое соединение"
                 }
-                kotlinx.coroutines.delay(2400)
-            }catch(e:CancellationException){throw e}catch(_:Exception){
+                kotlinx.coroutines.delay(550)
+            }catch(_:kotlinx.coroutines.TimeoutCancellationException){kotlinx.coroutines.delay(1500)}catch(e:CancellationException){throw e}catch(_:Exception){
                 directStatus="Доставка приостановлена · повтор через 10 с"
                 kotlinx.coroutines.delay(10000)
             }
@@ -199,7 +228,7 @@ import kotlinx.coroutines.withContext
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)){
             Text("SCM Direct",style=MaterialTheme.typography.titleLarge)
             Text(directStatus)
-            Text("Откройте этот раздел на обоих телефонах. Сверьте коды с собеседником по другому каналу. После подтверждения новые тексты и голосовые будут отправляться на выбранное устройство, пока открыт диалог. Старые сообщения и вложения остаются здесь.")
+            Text("Откройте этот раздел на обоих телефонах. Сверьте коды с собеседником по другому каналу. После подтверждения откройте диалог на обоих устройствах для прямой передачи. Устройства узнают сетевые адреса друг друга. Старые сообщения остаются здесь.")
             if(ownCode.isNotEmpty()){
                 Text("Мой код",style=MaterialTheme.typography.titleMedium)
                 Text(ownCode)
@@ -286,11 +315,12 @@ import kotlinx.coroutines.withContext
     }
     LaunchedEffect(notice){if(notice.isNotEmpty()){kotlinx.coroutines.delay(3000);notice=""}}
     if(notice.isNotEmpty())Text(notice)
+    androidx.activity.compose.BackHandler(enabled=emojiOpen){emojiOpen=false}
     if(selected.isNotEmpty()){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             IconButton(onClick={selected=emptySet()}){Text("×")}
             Text(selected.size.toString(),Modifier.weight(1f))
-            TextButton(enabled=!savingText&&!importing,onClick={scope.launch{
+            TextButton(enabled=!savingText&&!importing&&messages.none{it.id in selected&&it.attachment!=null},onClick={scope.launch{
                 try{destinations=withContext(Dispatchers.IO){ScmPrivateDirectory(context,uid).list().filter{it.room!=dialog.room}}}
                 catch(e:CancellationException){throw e}catch(_:Exception){textError=true}
             }}){Text("Переслать")}
@@ -298,8 +328,8 @@ import kotlinx.coroutines.withContext
         }
     } else {
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            FilledTonalIconButton(onClick=onBack,shape=CircleShape){Text("‹",style=MaterialTheme.typography.headlineMedium)}
-            Surface(Modifier.weight(1f).padding(horizontal=4.dp),shape=RoundedCornerShape(28.dp),color=MaterialTheme.colorScheme.surface.copy(alpha=.92f)){
+            FilledTonalIconButton(onClick=onBack,shape=CircleShape){Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_scm_back),"Назад",Modifier.size(21.dp))}
+            Surface(Modifier.weight(1f).padding(horizontal=4.dp).clickable{directPanel=true;refreshKeys++},shape=RoundedCornerShape(28.dp),color=MaterialTheme.colorScheme.surface.copy(alpha=.92f)){
                 Row(Modifier.padding(6.dp),verticalAlignment=Alignment.CenterVertically){
                     Surface(Modifier.size(40.dp),shape=CircleShape,color=MaterialTheme.colorScheme.primaryContainer){Box(contentAlignment=Alignment.Center){Text(dialog.nickname.firstOrNull()?.uppercaseChar()?.toString()?:"SCM")}}
                     Column(Modifier.weight(1f).padding(start=8.dp)){
@@ -308,7 +338,7 @@ import kotlinx.coroutines.withContext
                     }
                 }
             }
-            Box{TextButton(onClick={menu=true}){Text("⋮")};DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
+            Box{FilledTonalIconButton(onClick={menu=true}){Text("⋮",fontSize=22.sp)};DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
                 DropdownMenuItem(text={Text("SCM Direct · устройства")},onClick={menu=false;directPanel=true;refreshKeys++})
                 DropdownMenuItem(text={Text("Поиск сообщений")},onClick={menu=false;searchOpen=true})
                 DropdownMenuItem(text={Text("Очистить мою историю")},enabled=!loading&&!savingText&&!importing&&!clearing,onClick={menu=false;clearBoth=false;confirmClear=true})
@@ -349,14 +379,44 @@ import kotlinx.coroutines.withContext
                                 Text(quoted?.text?.take(100)?:if(quoted?.voice!=null)"Голосовое сообщение" else "Сообщение недоступно",Modifier.padding(6.dp),style=MaterialTheme.typography.labelMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
                             }
                         }
-                        if(message.voice!=null)ScmPrivateVoiceBubble(history,dialog.room,message.voice,voicePlayer,activeVoice,{activeVoice=it},onFinished={finished->
+                        if(message.attachment!=null){
+                            val file=message.attachment
+                            val transferred=progress[message.id]
+                            if(message.downloaded){
+                                when{
+                                    file.mime.startsWith("image/")||file.mime.startsWith("video/")->ScmDraftPreview(drafts,file,large=true)
+                                    file.mime.startsWith("audio/")->ScmAudioTrack(drafts,file)
+                                    else->{Text(file.name,maxLines=2);ScmFileExport(drafts,file)}
+                                }
+                                if(message.sender==uid&&transferred!=null&&transferred<file.size)LinearProgressIndicator(progress={transferred.toFloat()/file.size},modifier=Modifier.width(220.dp))
+                            }else{
+                                Text(file.name,maxLines=2,overflow=TextOverflow.Ellipsis)
+                                val size=android.text.format.Formatter.formatFileSize(context,file.size)
+                                if(transferred!=null){
+                                    LinearProgressIndicator(progress={transferred.toFloat()/file.size},modifier=Modifier.width(220.dp))
+                                    TextButton(onClick={session.cancel(message.id);progress.remove(message.id)}){Text("Отмена · $size")}
+                                }else TextButton(enabled=linked,onClick={
+                                    val verified=remote?:return@TextButton
+                                    progress[message.id]=0L
+                                    scope.launch{
+                                        try{withContext(Dispatchers.IO){session.download(message,verified)};load(false)}
+                                        catch(e:CancellationException){throw e}catch(_:Exception){progress.remove(message.id);notice="Не удалось загрузить вложение"}
+                                    }
+                                }){Text(if(linked)"↓ Скачать · $size" else "Ждём собеседника · $size")}
+                            }
+                            if(message.text!=file.name)Text(message.text.orEmpty())
+                        }else if(message.voice!=null)ScmPrivateVoiceBubble(history,dialog.room,message.voice,voicePlayer,activeVoice,{activeVoice=it},onFinished={finished->
                             val index=messages.indexOfFirst{it.voice==finished}
                             val next=if(index>0)messages[index-1].voice else null
                             if(next!=null&&query.isBlank()&&!clearing){
                                 scope.launch{chatListState.scrollToItem(index-1);activeVoice=next}
                             }
                         })
-                        else Text(scmPrivateHighlight(message.text.orEmpty(),query,MaterialTheme.colorScheme.tertiaryContainer,MaterialTheme.colorScheme.onTertiaryContainer),style=MaterialTheme.typography.bodyLarge)
+                        else {
+                            val value=message.text.orEmpty()
+                            val emojiOnly=value.codePointCount(0,value.length)<=6&&value.codePoints().allMatch{it in 0x1f000..0x1faff||it in 0x2600..0x27bf||it==0xfe0f||it==0x200d||it==32}
+                            Text(scmPrivateHighlight(value,query,MaterialTheme.colorScheme.tertiaryContainer,MaterialTheme.colorScheme.onTertiaryContainer),style=MaterialTheme.typography.bodyLarge,fontSize=if(emojiOnly)38.sp else 16.sp,lineHeight=if(emojiOnly)44.sp else 21.sp)
+                        }
                         message.reaction?.let{Text(it,style=MaterialTheme.typography.bodyMedium)}
                         Row(Modifier.align(Alignment.End),verticalAlignment=Alignment.CenterVertically){
                             if(message.edited)Text("изм. ",style=MaterialTheme.typography.labelSmall)
@@ -392,27 +452,14 @@ import kotlinx.coroutines.withContext
         }
     }
     if(importError)Text("Не удалось обработать все вложения. Проверьте доступ и свободную память.",color=MaterialTheme.colorScheme.error)
-    if(draftEntries.isNotEmpty()){
-        Text("Вложения: "+draftEntries.size+" · "+android.text.format.Formatter.formatFileSize(context,draftEntries.sumOf{it.size}),style=MaterialTheme.typography.labelLarge)
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max=144.dp)){
-            items(draftEntries){entry->
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                    ScmDraftPreview(drafts,entry)
-                    Column(Modifier.weight(1f)){
-                        Text(entry.name,maxLines=1)
-                        Text(android.text.format.Formatter.formatFileSize(context,entry.size),style=MaterialTheme.typography.labelSmall)
-                    }
-                    if(entry.id!=null)TextButton(enabled=!importing,onClick={scope.launch{
-                        importing=true
-                        try{withContext(Dispatchers.IO){drafts.delete(entry.id)};refreshDrafts()}catch(e:CancellationException){throw e}catch(_:Exception){importError=true}finally{importing=false}
-                    }}){Text("Удалить")}
-                }
-            }
-        }
-        TextButton(enabled=!importing,onClick={scope.launch{
+    if(draftEntries.isNotEmpty()&&editing==null)ScmAttachmentTray(drafts,draftEntries){entry->
+        if(!importing&&!savingText)scope.launch{
             importing=true
-            try{withContext(Dispatchers.IO){drafts.clear()};refreshDrafts()}catch(e:CancellationException){throw e}catch(_:Exception){importError=true}finally{importing=false}
-        }}){Text("Очистить вложения")}
+            try{
+                withContext(Dispatchers.IO){if(entry.id!=null)drafts.delete(entry.id)else drafts.clear()}
+                refreshDrafts()
+            }catch(e:CancellationException){throw e}catch(_:Exception){importError=true}finally{importing=false}
+        }
     }
     actionMessage?.let{m->
         AlertDialog(onDismissRequest={actionMessage=null},title={Text("Действия на устройстве")},text={Column(Modifier.verticalScroll(rememberScrollState())){
@@ -424,7 +471,7 @@ import kotlinx.coroutines.withContext
             m.voice?.let{id->ScmLocalSpeech(audio={checkNotNull(history.loadVoice(dialog.room,id))})}
             m.text?.let{value->
                 TextButton(onClick={clipboard.setText(AnnotatedString(value));actionMessage=null}){Text("Копировать")}
-                if(m.sender==uid&&System.currentTimeMillis()-m.createdMillis in 0L..300000L)TextButton(onClick={if(editing==null)beforeEdit=input;editing=m;reply=null;input=value;actionMessage=null}){Text("Редактировать на устройстве")}
+                if(m.attachment==null&&m.sender==uid&&System.currentTimeMillis()-m.createdMillis in 0L..300000L)TextButton(onClick={if(editing==null)beforeEdit=input;editing=m;reply=null;input=value;actionMessage=null}){Text("Редактировать на устройстве")}
             }
         }},confirmButton={TextButton(onClick={actionMessage=null}){Text("Закрыть")}})
     }
@@ -436,13 +483,7 @@ import kotlinx.coroutines.withContext
             }
         }
     }
-    if(emojiOpen)ModalBottomSheet(onDismissRequest={emojiOpen=false}){
-        listOf("😀 😁 😂 😍 🥰 😎 🤔","😅 😢 😡 😱 🙏 🤝 👏","👍 👎 ❤️ 🔥 💯 🎉 🥳","👋 😉 😘 😇 😴 🤣 💚").forEach{line->
-            Row(Modifier.fillMaxWidth()){line.split(" ").forEach{emoji->
-                TextButton(modifier=Modifier.weight(1f),contentPadding=PaddingValues(0.dp),onClick={if(input.length+emoji.length<=16000)input+=emoji}){Text(emoji,style=MaterialTheme.typography.titleLarge)}
-            }}
-        }
-    }
+    val hasFiles=draftEntries.isNotEmpty()&&editing==null
     key(uid,dialog.room){
     ScmPrivateVoice(context,foreground=foreground,enabled=!importing&&!clearing&&!savingText&&editing==null&&selected.isEmpty(),onStartRecording={scmStopPrivateVoice(voicePlayer);activeVoice=null},onTranscript={input=it.take(16000)},onSave={recording->
         importing=true
@@ -455,16 +496,33 @@ import kotlinx.coroutines.withContext
             try{withContext(Dispatchers.IO){ScmPrivateDirectory(context,uid).upsert(dialog.copy(updatedMillis=System.currentTimeMillis()))}}
             catch(e:CancellationException){throw e}catch(_:Exception){textError=true}
         }finally{importing=false}
-    },showSend=input.isNotBlank(),sendEnabled=selected.isEmpty()&&input.isNotBlank()&&!savingText&&!loading&&!clearing&&!importing,onSend={scope.launch{
+    },showSend=input.isNotBlank()||hasFiles,sendEnabled=selected.isEmpty()&&(input.isNotBlank()||hasFiles)&&!savingText&&!loading&&!clearing&&!importing,onSend={scope.launch{
+            if(hasFiles&&(!directReady||remote==null)){directPanel=true;refreshKeys++;return@launch}
             savingText=true;textError=false
             val value=input.trim()
             val targetId=reply?.id
             try{
                 val edit=editing
                 if(edit!=null)require(edit.sender==uid&&System.currentTimeMillis()-edit.createdMillis in 0L..300000L)
-                val created=if(edit!=null)edit.copy(text=value,edited=true) else ScmPrivateMessage(java.util.UUID.randomUUID(),dialog.room,uid,System.currentTimeMillis(),value,null,replyTo=targetId)
-                withContext(Dispatchers.IO){history.save(created)}
-                if(edit==null)queueNew(created)
+                if(hasFiles){
+                    val verified=checkNotNull(remote)
+                    for((index,file) in draftEntries.withIndex()){
+                        val id=checkNotNull(file.id)
+                        require(file.size>0)
+                        val message=ScmPrivateMessage(id,dialog.room,uid,System.currentTimeMillis(),if(index==0&&value.isNotBlank())value else file.name,null,replyTo=targetId,attachment=file)
+                        withContext(Dispatchers.IO){
+                            history.save(message)
+                            session.enqueue(message,verified)
+                            drafts.publish(id)
+                        }
+                        draftEntries=draftEntries.filterNot{it.id==id}
+                    }
+                }else{
+                    val created=if(edit!=null)edit.copy(text=value,edited=true) else ScmPrivateMessage(java.util.UUID.randomUUID(),dialog.room,uid,System.currentTimeMillis(),value,null,replyTo=targetId)
+                    withContext(Dispatchers.IO){history.save(created)}
+                    if(edit==null)queueNew(created)
+                }
+                emojiOpen=false
                 input=if(edit!=null)beforeEdit else "";editing=null;reply=null
                 if(edit==null){query="";searchOpen=false}
                 load(false)
@@ -472,12 +530,11 @@ import kotlinx.coroutines.withContext
                 withContext(Dispatchers.IO){ScmPrivateDirectory(context,uid).upsert(dialog.copy(updatedMillis=System.currentTimeMillis()))}
             }catch(e:CancellationException){throw e}catch(_:Exception){textError=true}finally{savingText=false}
         }}){
-        IconButton(onClick={emojiOpen=true},modifier=Modifier.size(38.dp)){Text("☺",style=MaterialTheme.typography.headlineSmall)}
-        OutlinedTextField(value=input,onValueChange={input=it.take(16000)},modifier=Modifier.weight(1f),placeholder={Text("Сообщение",maxLines=1)},maxLines=4,enabled=!savingText,shape=RoundedCornerShape(26.dp))
+        ScmMessageBar(input,{input=it},!savingText&&!importing,if(editing==null)({emojiOpen=false;attachmentMenu=true})else null,hasFiles,emojiOpen,{emojiOpen=it})
         Box{
-            IconButton(enabled=!importing&&editing==null,onClick={attachmentMenu=true},modifier=Modifier.size(40.dp)){Text("📎")}
             if(attachmentMenu)ModalBottomSheet(onDismissRequest={attachmentMenu=false}){
                 Text("Вложения",Modifier.padding(16.dp),style=MaterialTheme.typography.titleMedium)
+                DropdownMenuItem(text={Text("Галерея · фото и видео")},onClick={attachmentMenu=false;picker.launch(arrayOf("image/*","video/*"))})
                 DropdownMenuItem(text={Text("Камера")},onClick={attachmentMenu=false;if(context.checkSelfPermission(android.Manifest.permission.CAMERA)==android.content.pm.PackageManager.PERMISSION_GRANTED)launchCamera()else cameraPermission.launch(android.Manifest.permission.CAMERA)})
                 listOf("Фотографии" to "image/*","Видео" to "video/*","Аудио" to "audio/*","Документы и файлы" to "*/*").forEach{(label,mime)->
                     DropdownMenuItem(text={Text(label)},onClick={attachmentMenu=false;picker.launch(arrayOf(mime))})
@@ -486,8 +543,8 @@ import kotlinx.coroutines.withContext
         }
     }
     }
-    if(textError)Text("Не удалось обновить локальную переписку",color=MaterialTheme.colorScheme.error)
-    Text(if(remote==null)"· Только здесь   ⋮ → SCM Direct" else "· Локально   ◷ В очереди   ✓ Доставлено   ✓✓ Прочитано",style=MaterialTheme.typography.labelSmall)
+
+    if(textError)Text("Не удалось обновить переписку",color=MaterialTheme.colorScheme.error)
 }
 
 private fun scmPrivateHighlight(text:String,query:String,background:Color,foreground:Color)=buildAnnotatedString{

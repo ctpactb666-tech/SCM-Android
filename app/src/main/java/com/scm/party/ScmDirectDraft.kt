@@ -23,7 +23,39 @@ internal class ScmDirectDraft(private val context:Context,uid:Long,private val r
     data class Entry(val id:UUID?,val name:String,val size:Long,val mime:String="")
     fun entries():List<Entry>{
         val a=legacy()
-        return (0 until a.length()).map{val m=a.getJSONObject(it);Entry(null,m.getString("name"),m.getLong("size"))}+manifests().filter{it.second.optBoolean("complete")}.map{(id,m)->Entry(id,m.getString("name"),m.getLong("size"),m.optString("mime"))}
+        return (0 until a.length()).map{val m=a.getJSONObject(it);Entry(null,m.getString("name"),m.getLong("size"))}+manifests().filter{it.second.optBoolean("complete")&&!it.second.optBoolean("chat")}.map{(id,m)->Entry(id,m.getString("name"),m.getLong("size"),m.optString("mime"))}
+    }
+    private fun manifest(id:UUID)=JSONObject(checkNotNull(vault.get(draftRoom,id)).decodeToString())
+    private fun persist(id:UUID,m:JSONObject)=vault.put(draftRoom,id,m.toString().toByteArray())
+    fun contains(id:UUID)=vault.get(draftRoom,id)!=null
+    fun publish(id:UUID){
+        val m=manifest(id)
+        require(m.getBoolean("complete"))
+        persist(id,m.put("chat",true))
+    }
+    fun eraseHistory(){manifests().filter{it.second.optBoolean("chat")}.forEach{(id,m)->remove(id,m)}}
+    fun startTransfer(entry:Entry):Long{
+        val id=checkNotNull(entry.id)
+        require(id.version()==4&&entry.size>0&&entry.name.length in 1..180&&entry.mime.length<=160)
+        if(vault.get(draftRoom,id)==null){
+            persist(id,JSONObject().put("name",entry.name).put("mime",entry.mime).put("size",entry.size)
+                .put("chunks",0L).put("blockBytes",262144).put("complete",false).put("chat",true).put("incoming",true))
+        }
+        val m=manifest(id)
+        check(m.optBoolean("incoming")&&m.getLong("size")==entry.size)
+        return minOf(entry.size,m.getLong("chunks")*262144L)
+    }
+    fun acceptBlock(id:UUID,offset:Long,data:ByteArray):Boolean{
+        val m=manifest(id)
+        val count=m.getLong("chunks")
+        val remaining=m.getLong("size")-offset
+        check(m.optBoolean("incoming")&&!m.optBoolean("complete")&&count*262144L==offset)
+        require(remaining>0&&data.size.toLong()==minOf(262144L,remaining))
+        check(context.noBackupFilesDir.usableSpace>data.size+131072L)
+        vault.put(draftRoom,chunk(id,count),data)
+        val complete=data.size.toLong()==remaining
+        persist(id,m.put("chunks",count+1).put("complete",complete))
+        return complete
     }
     fun openMedia(entry:Entry):android.media.MediaDataSource{
         val id=checkNotNull(entry.id)
@@ -139,7 +171,7 @@ internal class ScmDirectDraft(private val context:Context,uid:Long,private val r
         }catch(e:Exception){remove(id,meta);throw e}
     }
     fun clear(){
-        manifests().forEach{(id,meta)->remove(id,meta)}
+        manifests().filterNot{it.second.optBoolean("chat")}.forEach{(id,meta)->remove(id,meta)}
         val a=legacy()
         for(i in 0 until a.length()){
             val chunks=a.getJSONObject(i).getJSONArray("chunks")

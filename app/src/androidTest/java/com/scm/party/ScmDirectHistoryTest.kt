@@ -3,6 +3,7 @@ package com.scm.party
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
 import org.junit.Test
+import kotlinx.coroutines.*
 import org.json.JSONObject
 import org.json.JSONArray
 import java.util.UUID
@@ -17,10 +18,14 @@ class ScmDirectHistoryTest {
         val target=ScmPrivateHistory(ctx,recipient)
         val keys=mutableMapOf<Long,String>()
         val pending=linkedMapOf<String,JSONObject>()
+        val signals=java.util.concurrent.ConcurrentHashMap<Long,JSONObject>()
         val states=JSONObject()
         fun session(uid:Long,dialog:ScmPrivateDialog)=ScmDirectSession(ctx,uid,dialog,"test"){action,body->
             when(action){
                 "register"->{keys[uid]=body.getString("public_key");JSONObject().put("kid",uid.toString())}
+                "signal"->{signals[uid]=body;JSONObject()}
+                "signal_get"->JSONObject().put("signal",signals[body.getLong("peer")])
+                "keys"->JSONObject().put("keys",JSONArray().put(JSONObject().put("kid",dialog.peer.toString()).put("public_key",keys.getValue(dialog.peer))))
                 "put"->{
                     val nonce=body.getString("nonce")
                     pending[nonce]=body.put("sender",uid).put("source",uid.toString())
@@ -64,6 +69,39 @@ class ScmDirectHistoryTest {
             val result=reopened.receipts(b,source.page(from.room),emptySet())
             assertEquals("read",result[text.id.toString().replace("-","")])
             assertEquals("delivered",result[voice.id.toString().replace("-","")])
+            withTimeout(75000L){
+                val readyA=CompletableDeferred<Unit>()
+                val readyB=CompletableDeferred<Unit>()
+                val jobs=listOf(
+                    launch(Dispatchers.IO){left.link(b,{if(it)readyA.complete(Unit)},{},{_,_->})},
+                    launch(Dispatchers.IO){right.link(a,{if(it)readyB.complete(Unit)},{},{_,_->})})
+                try{
+                    readyA.await();readyB.await()
+                    val media=ScmDirectDraft(ctx,sender,from.room)
+                    val received=ScmDirectDraft(ctx,recipient,to.room)
+                    val f=java.io.File.createTempFile("p2p",".mp4",ctx.cacheDir)
+                    try{f.writeBytes(bytes);media.add(android.net.Uri.fromFile(f))}finally{f.delete()}
+                    val file=media.entries().single()
+                    val mid=checkNotNull(file.id)
+                    val photo=ScmPrivateMessage(mid,from.room,sender,55,"video",null,attachment=file)
+                    source.save(photo);media.publish(mid)
+                    left.enqueue(photo,b);left.sync(b)
+                    check(pending.isEmpty())
+                    val copy=checkNotNull(target.load(to.room,mid))
+                    check(!copy.downloaded)
+                    right.download(copy,a)
+                    while(target.load(to.room,mid)?.downloaded!=true)delay(100)
+                    received.openMedia(checkNotNull(copy.attachment)).use{sourceFile->
+                        val data=ByteArray(bytes.size)
+                        var at=0
+                        while(at<data.size){
+                            val amount=sourceFile.readAt(at.toLong(),data,at,data.size-at)
+                            require(amount>0);at+=amount
+                        }
+                        assertArrayEquals(bytes,data)
+                    }
+                }finally{jobs.forEach{it.cancel()};jobs.joinAll()}
+            }
         }finally{source.clearRoom(from.room);target.clearRoom(to.room)}
     }
 
