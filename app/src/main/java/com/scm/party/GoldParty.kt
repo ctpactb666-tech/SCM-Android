@@ -490,7 +490,28 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                 },onReset={deviceApproval=null;error=""})
                 if(error.isNotBlank())ScmBanner(error,true)
             }else{
-                // Personal password login temporarily disabled; Telegram remains available.
+                var passwordExpanded by remember{mutableStateOf(false)}
+                ScmOutline({passwordExpanded=!passwordExpanded;error=""},Modifier.fillMaxWidth(),!busy&&challenge==null){Text(if(passwordExpanded)"Скрыть вход по паролю" else "Войти по логину и паролю SCM")}
+                if(passwordExpanded&&challenge==null)GoldPasswordLogin(busy){login,password->
+                    scope.launch{
+                        busy=true;error=""
+                        try{
+                            val key=ScmTrustedDeviceKey.publicKey()
+                            val proof=gold("/auth/device/start",data=json("login" to login,"password" to password,"public_key" to key))
+                            val uid=proof.getLong("uid")
+                            val sig=ScmTrustedDeviceKey.sign(uid,proof.str("generation"),proof.str("purpose"),proof.str("request_id"),proof.str("nonce"))
+                            if(proof.optBoolean("trusted")){
+                                val result=gold("/auth/device/complete",data=json("request_id" to proof.str("request_id"),"public_key" to key,"signature" to sig))
+                                val next=result.getString("access_token")
+                                vault.rememberTrusted(uid);vault.save(next);token=next;verified=true;logoutNotice=""
+                            }else{
+                                val pending=gold("/auth/security/request",data=json("request_id" to proof.str("request_id"),"public_key" to key,"signature" to sig,"label" to (Build.MANUFACTURER+" "+Build.MODEL).trim().take(100)))
+                                require(pending.str("request_id").isNotBlank())
+                                deviceApproval=pending
+                            }
+                        }catch(e:CancellationException){throw e}catch(e:Exception){error=passwordError(e)}finally{busy=false}
+                    }
+                }
             }
             ScmOutline({showTelegramRecovery=true;error=""},Modifier.fillMaxWidth(),!busy){
                 Text("Потерял доступ к старому Telegram")
