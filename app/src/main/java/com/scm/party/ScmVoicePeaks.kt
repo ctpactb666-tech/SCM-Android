@@ -7,7 +7,7 @@ import android.media.MediaFormat
 import android.media.AudioFormat
 
 /** Decode actual PCM peaks in time buckets; never synthesize a waveform. */
-internal fun scmVoicePeaks(audio:ByteArray,buckets:Int=40):List<Float>{
+internal fun scmVoicePeaks(audio:ByteArray,buckets:Int=40,onDuration:(Long)->Unit={},pcm:java.io.OutputStream?=null):List<Float>{
     val extractor=MediaExtractor()
     var decoder:MediaCodec?=null
     val source=object:MediaDataSource(){
@@ -25,7 +25,9 @@ internal fun scmVoicePeaks(audio:ByteArray,buckets:Int=40):List<Float>{
         val track=(0 until extractor.trackCount).firstOrNull{extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/")==true}?:return emptyList()
         val format=extractor.getTrackFormat(track)
         val duration=format.getLong(MediaFormat.KEY_DURATION)
-        if(duration<=0||duration>181000000L)return emptyList()
+        if(duration<=0)return emptyList()
+        onDuration(duration)
+        if(pcm!=null&&(format.getInteger(MediaFormat.KEY_SAMPLE_RATE)!=16000||format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)!=1))return emptyList()
         extractor.selectTrack(track)
         val codec=MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)?:return emptyList())
         decoder=codec
@@ -36,7 +38,7 @@ internal fun scmVoicePeaks(audio:ByteArray,buckets:Int=40):List<Float>{
         var inputDone=false
         var outputDone=false
         var pcm16=true
-        val deadline=android.os.SystemClock.elapsedRealtime()+5000L
+        val deadline=android.os.SystemClock.elapsedRealtime()+if(pcm==null)15000L else duration/1000+15000L
         while(!outputDone&&android.os.SystemClock.elapsedRealtime()<deadline){
             if(!inputDone){
                 val index=codec.dequeueInputBuffer(5000)
@@ -57,6 +59,11 @@ internal fun scmVoicePeaks(audio:ByteArray,buckets:Int=40):List<Float>{
                 if(pcm16&&buffer!=null&&info.size>=2){
                     buffer.position(info.offset);buffer.limit(info.offset+info.size)
                     buffer.order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                    if(pcm!=null){
+                        val bytes=ByteArray(buffer.remaining())
+                        buffer.duplicate().get(bytes)
+                        pcm.write(bytes)
+                    }
                     val bucket=(info.presentationTimeUs.coerceIn(0,duration-1)*buckets/duration).toInt()
                     while(buffer.remaining()>=2)peaks[bucket]=maxOf(peaks[bucket],kotlin.math.abs(buffer.short.toInt())/32768f)
                 }

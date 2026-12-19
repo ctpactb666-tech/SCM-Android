@@ -22,7 +22,7 @@ internal class GoldVoicePlayer(private val context: Context) : AutoCloseable {
     fun play(audio: ByteArray, onEnd: () -> Unit, onError: () -> Unit) {
         GoldVoiceStore.cleanInterruptedFiles(context)
         close()
-        require(audio.isNotEmpty() && audio.size <= GoldVoiceApi.MAX_BYTES)
+        require(audio.isNotEmpty() && audio.size <= GoldVoiceRecorder.DIRECT_BYTES)
         try {
             val p = MediaPlayer()
             player = p

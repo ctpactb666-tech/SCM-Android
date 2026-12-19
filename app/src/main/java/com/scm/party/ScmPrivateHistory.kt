@@ -76,15 +76,45 @@ internal class ScmPrivateHistory(context:Context,uid:Long){
     fun load(room:UUID,id:UUID):ScmPrivateMessage?=vault.get(room,slot("message",id))?.let{
         ScmPrivateMessage.decode(it).also{message->require(message.room==room&&message.id==id)}
     }
-    fun saveRecording(room:UUID,sender:Long,recording:GoldVoiceRecorder.Recording):ScmPrivateMessage=synchronized(historyLock){
+    fun saveRecording(room:UUID,sender:Long,recording:GoldVoiceRecorder.Recording,replyTo:UUID?=null):ScmPrivateMessage=synchronized(historyLock){
         val id=UUID.randomUUID()
-        val message=ScmPrivateMessage(id,room,sender,System.currentTimeMillis(),null,id)
+        val message=ScmPrivateMessage(id,room,sender,System.currentTimeMillis(),null,id,replyTo=replyTo)
         saveVoice(room,id,recording.audio)
         try{save(message)}catch(e:Exception){removeVoice(room,id);throw e}
         message
     }
-    fun saveVoice(room:UUID,id:UUID,audio:ByteArray){require(audio.size in 1..GoldVoiceApi.MAX_BYTES);vault.put(room,slot("voice",id),audio)}
+    fun saveVoice(room:UUID,id:UUID,audio:ByteArray){require(audio.size in 1..GoldVoiceRecorder.DIRECT_BYTES);vault.put(room,slot("voice",id),audio)}
     fun loadVoice(room:UUID,id:UUID):ByteArray?=vault.get(room,slot("voice",id))
+    fun deleteSelected(room:UUID,ids:Set<UUID>)=synchronized(historyLock){
+        val entries=index(room)
+        val rows=entries.filter{it.id in ids}.map{checkNotNull(load(room,it.id))}
+        writeIndex(room,entries.filterNot{it.id in ids})
+        rows.forEach{row->
+            row.voice?.let{removeVoice(room,it)}
+            vault.remove(room,slot("message",row.id))
+        }
+    }
+
+    fun forwardLocal(from:UUID,to:UUID,sender:Long,ids:Set<UUID>)=synchronized(historyLock){
+        require(from!=to&&ids.isNotEmpty())
+        val rows=ids.map{checkNotNull(load(from,it))}.sortedBy{it.createdMillis}
+        val existing=index(to)
+        val start=maxOf(System.currentTimeMillis(),(existing.maxOfOrNull{it.time}?:0L)+1)
+        val added=mutableListOf<Entry>()
+        try{
+            rows.forEachIndexed{i,row->
+                val id=UUID.randomUUID()
+                added.add(Entry(id,start+i))
+                row.voice?.let{saveVoice(to,id,checkNotNull(loadVoice(from,it)))}
+                val copy=ScmPrivateMessage(id,to,sender,start+i,row.text,row.voice?.let{id})
+                vault.put(to,slot("message",id),copy.encode())
+            }
+            writeIndex(to,existing+added)
+        }catch(e:Exception){
+            added.forEach{entry->runCatching{removeVoice(to,entry.id);vault.remove(to,slot("message",entry.id))}}
+            throw e
+        }
+    }
     fun removeMessage(room:UUID,id:UUID)=synchronized(historyLock){writeIndex(room,index(room).filterNot{it.id==id});vault.remove(room,slot("message",id))}
     fun removeVoice(room:UUID,id:UUID){vault.remove(room,slot("voice",id))}
     fun clearRoom(room:UUID):Boolean=synchronized(historyLock){vault.clearRoom(room)}

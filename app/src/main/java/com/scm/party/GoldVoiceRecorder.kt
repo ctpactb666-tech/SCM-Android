@@ -6,7 +6,7 @@ import android.os.Build
 import android.os.SystemClock
 import java.io.File
 
-internal class GoldVoiceRecorder(private val context: Context) : AutoCloseable {
+internal class GoldVoiceRecorder(private val context: Context, private val direct:Boolean=false) : AutoCloseable {
     private var recorder: MediaRecorder? = null
     private var file: File? = null
     private var started = 0L
@@ -36,8 +36,8 @@ internal class GoldVoiceRecorder(private val context: Context) : AutoCloseable {
             r.setAudioChannels(1)
             r.setAudioSamplingRate(16000)
             r.setAudioEncodingBitRate(24000)
-            r.setMaxDuration(GoldVoiceApi.MAX_DURATION_MS - 1000)
-            r.setMaxFileSize((GoldVoiceApi.MAX_BYTES - 16000).toLong())
+            if(!direct) r.setMaxDuration(GoldVoiceApi.MAX_DURATION_MS - 1000)
+            r.setMaxFileSize(((if(direct) DIRECT_BYTES else GoldVoiceApi.MAX_BYTES) - 16000).toLong())
             r.setOutputFile(target.absolutePath)
             r.setOnInfoListener { source, what, _ ->
                 if (recorder === source && (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED ||
@@ -55,16 +55,18 @@ internal class GoldVoiceRecorder(private val context: Context) : AutoCloseable {
     fun finish(): Recording {
         val r = checkNotNull(recorder)
         val target = checkNotNull(file)
-        val duration = elapsedMs().coerceAtMost(GoldVoiceApi.MAX_DURATION_MS.toLong()).toInt()
+        val duration = elapsedMs().coerceAtMost(if(direct) Int.MAX_VALUE.toLong() else GoldVoiceApi.MAX_DURATION_MS.toLong()).toInt()
         try {
             r.stop()
             require(duration >= GoldVoiceApi.MIN_DURATION_MS)
-            require(target.length() in 1L..GoldVoiceApi.MAX_BYTES.toLong())
+            require(target.length() in 1L..(if(direct) DIRECT_BYTES else GoldVoiceApi.MAX_BYTES).toLong())
             return Recording(target.readBytes(), duration)
         } finally {
             close()
         }
     }
+
+    companion object { const val DIRECT_BYTES = 2 * 1024 * 1024 }
 
     override fun close() {
         val r = recorder

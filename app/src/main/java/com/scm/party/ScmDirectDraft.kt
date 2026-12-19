@@ -20,10 +20,49 @@ internal class ScmDirectDraft(private val context:Context,uid:Long,private val r
     private fun manifests()=vault.records(draftRoom).mapNotNull{id->
         if(id.version()!=4)null else vault.get(draftRoom,id)?.let{ id to JSONObject(it.toString(Charsets.UTF_8)) }
     }
-    data class Entry(val id:UUID?,val name:String,val size:Long)
+    data class Entry(val id:UUID?,val name:String,val size:Long,val mime:String="")
     fun entries():List<Entry>{
         val a=legacy()
-        return (0 until a.length()).map{val m=a.getJSONObject(it);Entry(null,m.getString("name"),m.getLong("size"))}+manifests().filter{it.second.optBoolean("complete")}.map{(id,m)->Entry(id,m.getString("name"),m.getLong("size"))}
+        return (0 until a.length()).map{val m=a.getJSONObject(it);Entry(null,m.getString("name"),m.getLong("size"))}+manifests().filter{it.second.optBoolean("complete")}.map{(id,m)->Entry(id,m.getString("name"),m.getLong("size"),m.optString("mime"))}
+    }
+    fun openMedia(entry:Entry):android.media.MediaDataSource{
+        val id=checkNotNull(entry.id)
+        require(id.version()==4)
+        val meta=JSONObject(checkNotNull(vault.get(draftRoom,id)).toString(Charsets.UTF_8))
+        check(meta.getBoolean("complete")&&meta.getLong("size")==entry.size)
+        val count=meta.getLong("chunks")
+        return object:android.media.MediaDataSource(){
+            private val offsets=mutableListOf(0L)
+            private var cached=-1L
+            private var data=ByteArray(0)
+            private var closed=false
+            private fun block(index:Long){
+                if(index==cached)return
+                check(index in 0L until count)
+                data=checkNotNull(vault.get(draftRoom,chunk(id,index)))
+                check(data.isNotEmpty())
+                cached=index
+            }
+            override fun getSize()=entry.size
+            @Synchronized override fun readAt(position:Long,buffer:ByteArray,offset:Int,size:Int):Int{
+                if(size==0)return 0
+                if(closed||position<0||position>=entry.size)return -1
+                try{
+                    while(offsets.last()<=position){
+                        block(offsets.lastIndex.toLong())
+                        offsets.add(offsets.last()+data.size)
+                    }
+                    val found=offsets.binarySearch(position)
+                    val index=if(found>=0)found else -found-2
+                    block(index.toLong())
+                    val start=(position-offsets[index]).toInt()
+                    val length=minOf(size,data.size-start)
+                    data.copyInto(buffer,offset,start,start+length)
+                    return length
+                }catch(e:Exception){throw java.io.IOException(e)}
+            }
+            @Synchronized override fun close(){closed=true;data=ByteArray(0)}
+        }
     }
     fun delete(id:UUID){require(id.version()==4);val m=vault.get(draftRoom,id)?.let{JSONObject(it.toString(Charsets.UTF_8))}?:return;remove(id,m)}
     fun names():List<String>{

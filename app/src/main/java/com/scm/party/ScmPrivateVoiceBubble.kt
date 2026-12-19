@@ -33,6 +33,19 @@ import java.util.UUID
     var speed by remember(room,id){mutableFloatStateOf(1f)}
     val current=active==id
     val finished by rememberUpdatedState(onFinished)
+    LaunchedEffect(room,id){
+        delay(150)
+        try{
+            val preview=withContext(previewDispatcher){
+                var length=0
+                val audio=checkNotNull(history.loadVoice(room,id))
+                val samples=scmVoicePeaks(audio,onDuration={length=(it/1000).toInt()})
+                length to samples
+            }
+            if(duration==0)duration=preview.first
+            bars=preview.second
+        }catch(e:CancellationException){throw e}catch(_:Exception){failed=true}
+    }
     LaunchedEffect(current){
         if(!current){position=0;paused=false}
         while(current){
@@ -89,12 +102,14 @@ import java.util.UUID
                     drawLine(color.copy(alpha=if((i+.5f)/waveform.size<=position.toFloat()/duration.coerceAtLeast(1))1f else .4f),Offset((i+.5f)*step,(size.height-height)/2),Offset((i+.5f)*step,(size.height+height)/2),minOf(2.dp.toPx(),step*.55f),StrokeCap.Round)
                 }
             }
-            Text(if(failed)"Не удалось открыть запись" else if(loading)"Загрузка…" else if(duration==0)"Голосовое сообщение" else "%d:%02d / %d:%02d".format(position/60000,position/1000%60,duration/60000,duration/1000%60),style=MaterialTheme.typography.labelSmall)
+            Text(if(failed)"Не удалось открыть запись" else if(loading)"Загрузка…" else if(duration==0)"Голосовое сообщение" else if(!current)"%d:%02d".format(duration/60000,duration/1000%60) else "%d:%02d / %d:%02d".format(position/60000,position/1000%60,duration/60000,duration/1000%60),style=MaterialTheme.typography.labelSmall)
         }
-        TextButton(contentPadding=PaddingValues(2.dp),onClick={
+        if(current)TextButton(contentPadding=PaddingValues(2.dp),onClick={
             speed=when(speed){1f->1.5f;1.5f->2f;else->1f}
             if(current&&playerOwner[player]==id)try{player.changeSpeed(speed)}catch(_:Exception){failed=true}
         }){Text("${speed}×")}
     }
 }
+internal fun scmStopPrivateVoice(player:GoldVoicePlayer){playerOwner.remove(player);player.close()}
+private val previewDispatcher=Dispatchers.IO.limitedParallelism(1)
 private val playerOwner=java.util.WeakHashMap<GoldVoicePlayer,UUID>()
