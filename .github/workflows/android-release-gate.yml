@@ -152,6 +152,8 @@ jobs:
           data=apk.read_bytes()
           assert hashlib.sha256(data).hexdigest()==info['sha256']
           assert len(data)==info['size'] and info['package']=='com.scm.party'
+          if not 0 < len(data) <= 100*1024*1024:
+              raise SystemExit("APK exceeds the in-app updater limit of 100 MiB")
           assert info['debuggable'] is False
           pathlib.Path('SCM-Party-Android.apk').write_bytes(data)
           with open(os.environ['GITHUB_ENV'],'a') as out:

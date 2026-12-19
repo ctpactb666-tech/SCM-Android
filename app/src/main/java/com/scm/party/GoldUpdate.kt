@@ -77,7 +77,9 @@ internal data class Release(val code:Long,val name:String,val sha:String,val siz
             val asset=candidates.single()
             val size=asset.optLong("size")
             val digest=asset.str("digest")
-            require(digest.matches(Regex("sha256:[a-f0-9]{64}"))&&size in 1..APK_LIMIT){"Нет проверенной контрольной суммы"}
+            require(digest.matches(Regex("sha256:[a-f0-9]{64}"))){"Нет проверенной контрольной суммы"}
+            require(size>0){"GitHub не указал размер APK"}
+            require(size<=APK_LIMIT){"Размер APK превышает 100 МиБ"}
             val url=asset.str("browser_download_url")
             require(url=="https://github.com/ctpactb666-tech/SCM-Android/releases/download/$tag/${asset.str("name")}"){"Неверный адрес APK"}
             val name=r.str("name").ifBlank{tag}.take(80)
@@ -96,7 +98,20 @@ private suspend fun githubRelease(tester:Boolean,published:Long,exactCode:Long?=
         conn.setRequestProperty("X-GitHub-Api-Version","2022-11-28")
         conn.setRequestProperty("User-Agent","SCM-Party-Android")
         when(conn.responseCode){
-            200->{val rows=org.json.JSONArray(conn.inputStream.use{it.goldRead(512*1024)}.toString(Charsets.UTF_8)); (0 until rows.length()).mapNotNull{ i->val row=rows.getJSONObject(i); val tag=row.str("tag_name"); val code=tag.takeIf{it.matches(Regex("(android-v|scm-)[1-9][0-9]{0,9}"))}?.removePrefix("android-v")?.removePrefix("scm-")?.toLongOrNull(); if(row.optBoolean("draft")||code==null||(if(exactCode==null)code<=BuildConfig.VERSION_CODE else code!=exactCode)||(!tester&&code>published))null else Release.fromGithub(row) }.maxByOrNull{it.code}}
+            200->{
+                val rows=org.json.JSONArray(conn.inputStream.use{it.goldRead(512*1024)}.toString(Charsets.UTF_8))
+                // Only validate the newest authorized asset. Never silently downgrade on validation failure.
+                val newest=(0 until rows.length()).mapNotNull{ i->
+                    val row=rows.getJSONObject(i)
+                    val tag=row.str("tag_name")
+                    val code=tag.takeIf{it.matches(Regex("(android-v|scm-)[1-9][0-9]{0,9}"))}
+                        ?.removePrefix("android-v")?.removePrefix("scm-")?.toLongOrNull()?:return@mapNotNull null
+                    if(row.optBoolean("draft")||(!tester&&code>published))return@mapNotNull null
+                    if(if(exactCode==null)code<=BuildConfig.VERSION_CODE else code!=exactCode)return@mapNotNull null
+                    code to row
+                }.maxByOrNull{it.first}
+                newest?.let{Release.fromGithub(it.second)}
+            }
             404->null
             else->throw IllegalStateException("GitHub Releases: HTTP ${conn.responseCode}")
         }

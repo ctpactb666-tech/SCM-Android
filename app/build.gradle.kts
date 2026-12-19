@@ -15,8 +15,8 @@ android {
         minSdk = 26
         targetSdk = 35
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 306
-        versionName = "0.306.0-alpha"
+        versionCode = 307
+        versionName = "0.307.0-alpha"
         val expectedSigner = System.getenv("SCM_APK_SIGNER_SHA256").orEmpty().replace(":", "").lowercase()
         require(expectedSigner.isEmpty() || expectedSigner.matches(Regex("[0-9a-f]{64}")))
         buildConfigField("String", "SCM_RELEASE_SIGNER_SHA256", "\"$expectedSigner\"")
@@ -37,6 +37,8 @@ android {
         }
         buildTypes.getByName("release").signingConfig = signingConfigs.getByName("scmRelease")
     }
+    // Compress all ABIs so existing clients can install within their 100 MiB cap.
+    packaging.jniLibs.useLegacyPackaging = true
     androidResources { noCompress += "mp4"; ignoreAssetsPattern = "live_icon.zip" }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
