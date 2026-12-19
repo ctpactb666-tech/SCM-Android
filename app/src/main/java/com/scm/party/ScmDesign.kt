@@ -334,12 +334,14 @@ internal fun ScmFloatingNavigation(page:ScmPage,busy:Boolean,unreadChats:Int,onP
 @Composable
 internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Boolean, canRefresh: Boolean, serverOnline: Boolean,
                       onPage: (ScmPage) -> Unit, onRefresh: () -> Unit, onNotifications: () -> Unit,
-                      unreadChats: Int = 0, onStaffMode:(Boolean)->Unit={onPage(ScmPage.STAFF)}, routeKey: Any? = page, onBack: (() -> Unit)? = null, screenTitle: String? = null, onOverlay:(()->Unit)?=null, unreadNotices:Boolean=false, cinemaToken:String?=null, content: @Composable ColumnScope.() -> Unit) {
+                      unreadChats: Int = 0, onStaffMode:(Boolean)->Unit={onPage(ScmPage.STAFF)}, routeKey: Any? = page, onBack: (() -> Unit)? = null, screenTitle: String? = null, onOverlay:(()->Unit)?=null, unreadNotices:Boolean=false, cinemaToken:String?=null, cinemaForeground:Boolean=true, content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
     val ctx=LocalContext.current
     val configuration = LocalConfiguration.current
     val wide = useSideNavigation(configuration.screenWidthDp, configuration.screenHeightDp)
     val chatKeyboard = page==ScmPage.CHAT && WindowInsets.ime.getBottom(LocalDensity.current)>0
+    val cinema=remember(cinemaToken){CinemaState()}
+    if(cinemaToken!=null)ScmCinema(cinemaToken,role,cinema,cinemaForeground)
     val compactChat = connected && page==ScmPage.CHAT && (chatKeyboard || (wide && configuration.screenHeightDp<480))
     Box(Modifier.fillMaxSize()) {
     // Chat has its own existing colour theme, never a city image or video.
@@ -359,7 +361,7 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
                     if(onBack!=null)IconButton(onClick=onBack,modifier=Modifier.size(48.dp)){Icon(painterResource(R.drawable.ic_scm_back),"Назад",Modifier.size(22.dp),tint=colors.secondary)}
                     else if(staffMenu)ScmBurgerMenu(page,role,busy,canRefresh,unreadChats,onPage,onRefresh,onStaffMode) else Spacer(Modifier.size(44.dp))
                     Box(Modifier.weight(1f),contentAlignment=Alignment.CenterStart){ScmServerStatus(serverOnline)}
-                    if(connected&&!stackActions&&cinemaToken!=null)ScmCinema(cinemaToken,role)
+                    if(connected&&!stackActions&&cinemaToken!=null)CinemaButton(cinema)
                     if(connected && !stackActions)ScmHeaderActions({openScmMainTopic(ctx)},onNotifications,onOverlay,unreadNotices)
                     if(staffMenu&&onBack!=null)ScmBurgerMenu(page,role,busy,canRefresh,unreadChats,onPage,onRefresh,onStaffMode)
                     if(!connected)IconButton(enabled = !busy && canRefresh, onClick = onRefresh) {
@@ -367,7 +369,7 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
                     }
                 }
                 if(stackActions) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,verticalAlignment=Alignment.CenterVertically){
-                    if(cinemaToken!=null)ScmCinema(cinemaToken,role)
+                    if(cinemaToken!=null)CinemaButton(cinema)
                     ScmHeaderActions({openScmMainTopic(ctx)},onNotifications,onOverlay,unreadNotices)
                 }
                 if(screenTitle!=null&&(!connected||onBack!=null))Text(scmTr(screenTitle),Modifier.fillMaxWidth().padding(bottom=2.dp),style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold,color=colors.onSurface,textAlign=TextAlign.Center,maxLines=2)
@@ -378,10 +380,12 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
         Box(Modifier.weight(1f).fillMaxWidth()) {
             Row(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+                    CompositionLocalProvider(LocalCinema provides cinema.takeIf{cinemaToken!=null}){
                     key(page,routeKey) {
                         Column(Modifier.widthIn(max = 960.dp).fillMaxWidth().then(scmReveal(routeKey)).then(if(page==ScmPage.CHAT && connected) Modifier.fillMaxHeight() else Modifier.verticalScroll(rememberScrollState()))
                         .padding(horizontal = if(compactChat)8.dp else if (wide) 24.dp else 12.dp, vertical = if(compactChat)4.dp else 7.dp),
                         verticalArrangement = Arrangement.spacedBy(if(page==ScmPage.CHAT)4.dp else 7.dp), content = content) }
+                    }
                 }
             }
         }

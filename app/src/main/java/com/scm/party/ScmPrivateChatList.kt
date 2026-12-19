@@ -37,7 +37,6 @@ import kotlinx.coroutines.launch
     var participantQuery by remember(uid){mutableStateOf("")}
     var chatQuery by remember(uid){mutableStateOf("")}
     var archive by remember(uid){mutableStateOf(false)}
-    var filter by remember(uid){mutableStateOf("Все")}
     var searchOpen by remember(uid){mutableStateOf(false)}
     var menu by remember(uid){mutableStateOf<ScmPrivateDialog?>(null)}
     var muteMenu by remember(uid){mutableStateOf<ScmPrivateDialog?>(null)}
@@ -54,7 +53,7 @@ import kotlinx.coroutines.launch
     fun set(d:ScmPrivateDialog,key:String,value:Boolean){prefs.edit().putBoolean("${d.room}:$key",value).apply();revision++}
     fun muted(d:ScmPrivateDialog)=prefs.getLong("${d.room}:mute",0L)>System.currentTimeMillis()
     fun mute(d:ScmPrivateDialog,until:Long){prefs.edit().putLong("${d.room}:mute",until).apply();revision++}
-    val visible=remember(dialogs,archive,revision,removed,chatQuery,filter){dialogs.filter{it.room !in removed&&flag(it,"archive")==archive&&(archive||filter!="Группы")&&(archive||filter!="Непрочитанные"||flag(it,"unread"))&&(it.nickname.contains(chatQuery.trim(),true)||it.tag.contains(chatQuery.trim(),true))}.sortedWith(compareByDescending<ScmPrivateDialog>{flag(it,"pin")}.thenByDescending{it.updatedMillis})}
+    val visible=remember(dialogs,archive,revision,removed,chatQuery){dialogs.filter{it.room !in removed&&flag(it,"archive")==archive&&(it.nickname.contains(chatQuery.trim(),true)||it.tag.contains(chatQuery.trim(),true))}.sortedWith(compareByDescending<ScmPrivateDialog>{flag(it,"pin")}.thenByDescending{it.updatedMillis})}
     BackHandler(archive||directory){archive=false;directory=false;participantQuery=""}
     if(directory){
         ScmSection("Участники SCM","Поиск по никнейму и игровому тегу")
@@ -70,19 +69,15 @@ import kotlinx.coroutines.launch
     }
     Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
         Text(if(archive)"Архив чатов" else "Чаты",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+        if(!archive&&!searchOpen)LocalCinema.current?.let{CinemaButton(it)}
         if(archive)TextButton(onClick={archive=false;chatQuery=""}){Text("Назад")}
         IconButton(onClick={searchOpen=!searchOpen;if(!searchOpen)chatQuery=""}){Text("⌕",style=MaterialTheme.typography.headlineMedium)}
     }
     if(searchOpen)OutlinedTextField(chatQuery,{chatQuery=it.take(100)},Modifier.fillMaxWidth().padding(horizontal=12.dp),singleLine=true,placeholder={Text("Поиск чатов")})
-    if(!archive)Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=8.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)){
-        listOf("Все","Группы","Личные","Непрочитанные").forEach{label->
-            FilterChip(selected=filter==label,onClick={filter=label},label={Text(label,maxLines=1,style=MaterialTheme.typography.labelSmall)})
-        }
-    }
     Box(Modifier.weight(1f).fillMaxWidth()){
         LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=84.dp)){
             val archived=dialogs.filter{it.room !in removed&&flag(it,"archive")}
-            if(!archive&&filter=="Все"&&chatQuery.isBlank())item{
+            if(!archive&&chatQuery.isBlank())item{
                 ScmCompactDialogRow("Архив чатов",if(archived.isEmpty())"Нет архивированных чатов" else archived.joinToString(", "){it.nickname.ifBlank{"Участник SCM"}},null,"↓",false,false,false,false,{archive=true;chatQuery=""},{archive=true;chatQuery=""})
             }
             if(deleteError)item{Text("Не удалось полностью удалить локальную переписку",color=MaterialTheme.colorScheme.error)}
@@ -91,7 +86,7 @@ import kotlinx.coroutines.launch
             items(visible.take(pinnedCount),key={it.room.toString()}){d->
                 ScmLocalDialogRow(d,previews[d.room],uid,flag(d,"pin"),muted(d),flag(d,"unread"),{if(flag(d,"unread"))set(d,"unread",false);onOpen(d)},{menu=d})
             }
-            if(!archive&&filter in listOf("Все","Группы")&&"Общий чат SCM".contains(chatQuery.trim(),true))item{
+            if(!archive&&"Общий чат SCM".contains(chatQuery.trim(),true))item{
                 ScmCompactDialogRow("Общий чат SCM","Общение участников SCM Party",null,"SCM",false,false,false,false,onCommon,onCommon)
             }
             items(visible.drop(pinnedCount),key={it.room.toString()}){d->
