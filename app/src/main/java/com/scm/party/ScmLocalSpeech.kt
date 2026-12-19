@@ -8,6 +8,11 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.compose.material3.*
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.*
 import kotlinx.coroutines.*
 
@@ -35,7 +40,7 @@ internal fun ScmLocalSpeech(audio:suspend ()->ByteArray,onText:((String)->Unit)?
     if(pending)TextButton(onClick={job?.cancel()}){Text("Отмена")}
     if(failure)Text("Не удалось распознать речь. Нужны Android 13 или новее и локальная русская модель с поддержкой аудиофайлов.",style=MaterialTheme.typography.bodySmall)
     if(transcript.isNotEmpty()){
-        androidx.compose.foundation.text.selection.SelectionContainer{Text(transcript)}
+        androidx.compose.foundation.text.selection.SelectionContainer{Text(transcript,Modifier.heightIn(max=140.dp).verticalScroll(rememberScrollState()))}
         if(onText!=null)TextButton(onClick={onText(transcript)}){Text("Вставить в сообщение")}
     }
 }

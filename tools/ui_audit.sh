@@ -57,6 +57,11 @@ timeout 20s adb logcat -c || true
 status=0
 timeout 90s adb install -r app/build/outputs/apk/debug/app-debug.apk || exit 1
 timeout 90s adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk || exit 1
+if [ "$2" = chatMessageGesturesAndMenu ]; then
+  timeout 2m adb shell am instrument -w -r -e class com.scm.party.ScmDirectHistoryTest com.scm.party.test/androidx.test.runner.AndroidJUnitRunner > ui-audit/direct-history.txt 2>&1 || status=$?
+  cat ui-audit/direct-history.txt
+  grep -Fq 'OK (1 test)' ui-audit/direct-history.txt || status=1
+fi
 timeout 10m adb shell am instrument -w -r -e class "com.scm.party.GoldEmeraldUiTest#$2" com.scm.party.test/androidx.test.runner.AndroidJUnitRunner > ui-audit/instrumentation.txt 2>&1 || status=$?
 cat ui-audit/instrumentation.txt
 if ! grep -Eq "OK \(1 test\)" ui-audit/instrumentation.txt; then status=1; fi

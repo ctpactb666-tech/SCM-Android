@@ -27,6 +27,22 @@ class ScmDirectHistoryTest {
             assertTrue(history.page(a).isEmpty())
             assertNull(history.loadVoice(a,reply.id))
             assertArrayEquals(bytes,history.loadVoice(b,checkNotNull(copies.first().voice)))
+            val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+            val drafts=ScmDirectDraft(ctx,Long.MAX_VALUE-298,b)
+            val file=java.io.File.createTempFile("draft-test",".mp4",ctx.cacheDir)
+            try{
+                file.writeBytes(bytes)
+                kotlinx.coroutines.runBlocking{drafts.add(android.net.Uri.fromFile(file))}
+                drafts.openMedia(drafts.entries().single()).use{source->
+                    val out=ByteArray(32)
+                    for(position in listOf(600000,0,262141,262144,bytes.size-1)){
+                        val n=source.readAt(position.toLong(),out,0,out.size)
+                        assertTrue(n>0)
+                        assertArrayEquals(bytes.copyOfRange(position,position+n),out.copyOf(n))
+                    }
+                    assertEquals(-1,source.readAt(bytes.size.toLong(),out,0,out.size))
+                }
+            }finally{file.delete();drafts.clear()}
         } finally {
             history.clearRoom(a)
             history.clearRoom(b)

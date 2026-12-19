@@ -27,6 +27,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -114,15 +116,18 @@ import kotlinx.coroutines.withContext
         }catch(_:Exception){capturePath?.let{java.io.File(it).delete()};capturePath=null;importError=true}
     }
     val cameraPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->if(granted)launchCamera()else importError=true}
+    var generation by remember(uid,dialog.room){mutableLongStateOf(0L)}
     suspend fun load(older:Boolean){
+        val request=++generation
         loading=true;error=false
         try{
             val cursor=if(older)messages.lastOrNull()?.id else null
             val term=query.trim()
             val page=withContext(Dispatchers.IO){if(term.isBlank())history.page(dialog.room,cursor)else history.search(dialog.room,term,cursor)}
+            if(request!=generation||term!=query.trim())return
             messages=if(older)(messages+page).distinctBy{it.id}else page
             more=page.size==50
-        }catch(e:CancellationException){throw e}catch(_:Exception){error=true}finally{loading=false}
+        }catch(e:CancellationException){throw e}catch(_:Exception){if(request==generation)error=true}finally{if(request==generation)loading=false}
     }
     fun updateLocal(message:ScmPrivateMessage){
         if(savingText||clearing||importing)return
@@ -232,9 +237,15 @@ import kotlinx.coroutines.withContext
                         detectHorizontalDragGestures(onDragStart={distance=0f},onDragEnd={if(kotlin.math.abs(distance)>swipeThreshold&&selected.isEmpty()&&!savingText&&!clearing&&!importing){cancelEdit();reply=message};distance=0f},onDragCancel={distance=0f}){change,amount->distance+=amount;change.consume()}
                     }.padding(horizontal=10.dp,vertical=5.dp)){
                         message.replyTo?.let{target->
-                            val quoted=messages.firstOrNull{it.id==target}
+                            val loaded=messages.firstOrNull{it.id==target}
+                            val quoted by produceState(loaded,dialog.room,target,loaded,messages.size){
+                                value=loaded
+                                if(loaded==null)try{
+                                    value=withContext(Dispatchers.IO){history.load(dialog.room,target)}
+                                }catch(e:CancellationException){throw e}catch(_:Exception){value=null}
+                            }
                             Surface(shape=RoundedCornerShape(6.dp),color=MaterialTheme.colorScheme.secondaryContainer){
-                                Text(quoted?.text?.take(100)?:if(quoted?.voice!=null)"Голосовое сообщение" else "Ответ на сообщение",Modifier.padding(6.dp),style=MaterialTheme.typography.labelMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
+                                Text(quoted?.text?.take(100)?:if(quoted?.voice!=null)"Голосовое сообщение" else "Сообщение недоступно",Modifier.padding(6.dp),style=MaterialTheme.typography.labelMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
                             }
                         }
                         if(message.voice!=null)ScmPrivateVoiceBubble(history,dialog.room,message.voice,voicePlayer,activeVoice,{activeVoice=it},onFinished={finished->
@@ -264,7 +275,10 @@ import kotlinx.coroutines.withContext
         val current=resultIndex.coerceIn(0,(messages.size-1).coerceAtLeast(0))
         Text(if(messages.isEmpty())"Нет совпадений" else "${current+1} / ${messages.size}"+if(more)"+" else "",Modifier.weight(1f).padding(start=12.dp),style=MaterialTheme.typography.labelMedium)
         TextButton(enabled=!loading&&current>0,onClick={resultIndex=current-1;scope.launch{chatListState.animateScrollToItem(resultIndex)}}){Text("↓")}
-        TextButton(enabled=!loading&&current<messages.lastIndex,onClick={resultIndex=current+1;scope.launch{chatListState.animateScrollToItem(resultIndex)}}){Text("↑")}
+        TextButton(enabled=!loading&&(current<messages.lastIndex||more),onClick={scope.launch{
+            if(current==messages.lastIndex&&more)load(true)
+            if(current<messages.lastIndex){resultIndex=current+1;chatListState.animateScrollToItem(resultIndex)}
+        }}){Text("↑")}
     }
     if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())
     if(error)Text("Не удалось прочитать локальную историю",color=MaterialTheme.colorScheme.error)
@@ -299,9 +313,9 @@ import kotlinx.coroutines.withContext
         }}){Text("Очистить вложения")}
     }
     actionMessage?.let{m->
-        AlertDialog(onDismissRequest={actionMessage=null},title={Text("Действия с сообщением")},text={Column{
+        AlertDialog(onDismissRequest={actionMessage=null},title={Text("Действия с сообщением")},text={Column(Modifier.verticalScroll(rememberScrollState())){
             Row(horizontalArrangement=Arrangement.SpaceEvenly,modifier=Modifier.fillMaxWidth()){
-                listOf("👍","❤️","🔥","😂","👏").forEach{emoji->TextButton(contentPadding=PaddingValues(0.dp),onClick={actionMessage=null;updateLocal(m.copy(reaction=if(m.reaction==emoji)null else emoji))}){Text(emoji)}}
+                listOf("👍","❤️","🔥","😂","👏").forEach{emoji->TextButton(modifier=Modifier.weight(1f),contentPadding=PaddingValues(0.dp),onClick={actionMessage=null;updateLocal(m.copy(reaction=if(m.reaction==emoji)null else emoji))}){Text(emoji)}}
             }
             TextButton(onClick={toggle(m);actionMessage=null}){Text("Выбрать")}
             TextButton(onClick={cancelEdit();reply=m;actionMessage=null}){Text("Ответить")}
@@ -341,10 +355,11 @@ import kotlinx.coroutines.withContext
     },showSend=input.isNotBlank(),sendEnabled=selected.isEmpty()&&input.isNotBlank()&&!savingText&&!loading&&!clearing&&!importing,onSend={scope.launch{
             savingText=true;textError=false
             val value=input.trim()
+            val targetId=reply?.id
             try{
                 val edit=editing
                 if(edit!=null)require(edit.sender==uid&&System.currentTimeMillis()-edit.createdMillis in 0L..300000L)
-                withContext(Dispatchers.IO){history.save(if(edit!=null)edit.copy(text=value,edited=true) else ScmPrivateMessage(java.util.UUID.randomUUID(),dialog.room,uid,System.currentTimeMillis(),value,null,replyTo=reply?.id))}
+                withContext(Dispatchers.IO){history.save(if(edit!=null)edit.copy(text=value,edited=true) else ScmPrivateMessage(java.util.UUID.randomUUID(),dialog.room,uid,System.currentTimeMillis(),value,null,replyTo=targetId))}
                 input=if(edit!=null)beforeEdit else "";editing=null;reply=null
                 if(edit==null){query="";searchOpen=false}
                 load(false)

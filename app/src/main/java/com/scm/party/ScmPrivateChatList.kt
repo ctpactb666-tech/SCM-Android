@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.draw.clip
@@ -72,7 +74,7 @@ import kotlinx.coroutines.launch
         IconButton(onClick={searchOpen=!searchOpen;if(!searchOpen)chatQuery=""}){Text("⌕",style=MaterialTheme.typography.headlineMedium)}
     }
     if(searchOpen)OutlinedTextField(chatQuery,{chatQuery=it.take(100)},Modifier.fillMaxWidth().padding(horizontal=12.dp),singleLine=true,placeholder={Text("Поиск чатов")})
-    if(!archive)Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+    if(!archive)Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=8.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)){
         listOf("Все","Группы","Личные","Непрочитанные").forEach{label->
             FilterChip(selected=filter==label,onClick={filter=label},label={Text(label,maxLines=1,style=MaterialTheme.typography.labelSmall)})
         }

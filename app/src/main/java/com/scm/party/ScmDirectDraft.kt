@@ -31,6 +31,7 @@ internal class ScmDirectDraft(private val context:Context,uid:Long,private val r
         val meta=JSONObject(checkNotNull(vault.get(draftRoom,id)).toString(Charsets.UTF_8))
         check(meta.getBoolean("complete")&&meta.getLong("size")==entry.size)
         val count=meta.getLong("chunks")
+        val fixedBlocks=meta.optInt("blockBytes")==256*1024
         return object:android.media.MediaDataSource(){
             private val offsets=mutableListOf(0L)
             private var cached=-1L
@@ -48,6 +49,14 @@ internal class ScmDirectDraft(private val context:Context,uid:Long,private val r
                 if(size==0)return 0
                 if(closed||position<0||position>=entry.size)return -1
                 try{
+                    if(fixedBlocks){
+                        block(position/(256*1024))
+                        val start=(position%(256*1024)).toInt()
+                        val sizeToRead=minOf(size,data.size-start)
+                        check(sizeToRead>0)
+                        data.copyInto(buffer,offset,start,start+sizeToRead)
+                        return sizeToRead
+                    }
                     while(offsets.last()<=position){
                         block(offsets.lastIndex.toLong())
                         offsets.add(offsets.last()+data.size)
@@ -83,7 +92,15 @@ internal class ScmDirectDraft(private val context:Context,uid:Long,private val r
                 val buffer=ByteArray(256*1024)
                 while(true){
                     currentCoroutineContext().ensureActive()
-                    val n=input.read(buffer);if(n<0)break;if(n==0)continue
+                    var n=0
+                    while(n<buffer.size){
+                        currentCoroutineContext().ensureActive()
+                        val read=input.read(buffer,n,buffer.size-n)
+                        if(read<0)break
+                        check(read>0)
+                        n+=read
+                    }
+                    if(n==0)break
                     check(context.noBackupFilesDir.usableSpace>n.toLong()+65536L){"Insufficient storage"}
                     meta.put("chunks",count+1);save()
                     vault.put(draftRoom,chunk(id,count),buffer.copyOf(n))
@@ -93,7 +110,7 @@ internal class ScmDirectDraft(private val context:Context,uid:Long,private val r
                 }
             }
             onProgress(size)
-            meta.put("size",size).put("sha256",digest.digest().joinToString(""){"%02x".format(it.toInt() and 255)}).put("complete",true);save()
+            meta.put("blockBytes",256*1024).put("size",size).put("sha256",digest.digest().joinToString(""){"%02x".format(it.toInt() and 255)}).put("complete",true);save()
         }catch(e:Exception){remove(id,meta);throw e}
     }
     private fun remove(id:UUID,meta:JSONObject){
