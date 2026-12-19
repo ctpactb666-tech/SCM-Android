@@ -39,9 +39,19 @@ import kotlinx.coroutines.withContext
 
 /** Local history viewer. Sending stays unavailable until authenticated transport is connected. */
 @OptIn(ExperimentalFoundationApi::class,ExperimentalMaterial3Api::class)
-@Composable internal fun ColumnScope.ScmPrivateConversation(context:Context,uid:Long,dialog:ScmPrivateDialog,onBack:()->Unit){
+@Composable internal fun ColumnScope.ScmPrivateConversation(context:Context,uid:Long,dialog:ScmPrivateDialog,token:String="",foreground:Boolean=true,onBack:()->Unit){
     val scope=rememberCoroutineScope()
     val history=remember(context,uid){ScmPrivateHistory(context,uid)}
+    val session=remember(token,uid,dialog.room){ScmDirectSession(context,uid,dialog,token)}
+    var remote by remember(session){mutableStateOf<DirectPeer?>(null)}
+    var ownCode by remember(session){mutableStateOf("")}
+    var directPanel by remember(session){mutableStateOf(false)}
+    var remoteKeys by remember(session){mutableStateOf<List<DirectPeer>>(emptyList())}
+    var directStatus by remember(session){mutableStateOf("Только на устройстве")}
+    var states by remember(session){mutableStateOf<Map<String,String>>(emptyMap())}
+    var refreshKeys by remember(session){mutableIntStateOf(0)}
+    var blocked by remember(session){mutableStateOf(false)}
+    var directReady by remember(session){mutableStateOf(false)}
     val voicePlayer=remember(context,uid,dialog.room){GoldVoicePlayer(context)}
     var activeVoice by remember(uid,dialog.room){mutableStateOf<java.util.UUID?>(null)}
     DisposableEffect(voicePlayer){onDispose{voicePlayer.close()}}
@@ -129,6 +139,95 @@ import kotlinx.coroutines.withContext
             more=page.size==50
         }catch(e:CancellationException){throw e}catch(_:Exception){if(request==generation)error=true}finally{if(request==generation)loading=false}
     }
+    suspend fun queueNew(message:ScmPrivateMessage){
+        val verified=remote?:return
+        if(!directReady)return
+        try{
+            withContext(Dispatchers.IO){session.enqueue(message,verified)}
+        }catch(e:CancellationException){throw e}catch(_:Exception){notice="Сообщение сохранено только на устройстве"}
+    }
+    LaunchedEffect(session,foreground,refreshKeys){
+        if(!foreground||token.isBlank())return@LaunchedEffect
+        directReady=false
+        remoteKeys=emptyList()
+        try{
+            val saved=withContext(Dispatchers.IO){session.pin()}
+            if(saved==null&&!directPanel)return@LaunchedEffect
+            directStatus="Проверка устройств…"
+            ownCode=withContext(Dispatchers.IO){session.register()}
+            blocked=withContext(Dispatchers.IO){session.isBlocked()}
+            remoteKeys=if(blocked)emptyList() else withContext(Dispatchers.IO){session.keys()}
+            remote=saved?.takeIf{it in remoteKeys}
+            directReady=remote!=null
+            directStatus=when{
+                blocked->"Собеседник заблокирован"
+                saved!=null&&remote==null->"Устройство недоступно · проверьте код"
+                remote==null->"Только на устройстве"
+                else->"SCM Direct · подключено"
+            }
+        }catch(e:CancellationException){throw e}catch(_:Exception){directStatus="SCM Direct недоступен · проверьте подключение"}
+    }
+    LaunchedEffect(session,foreground,remote,directReady){
+        val verified=remote?:return@LaunchedEffect
+        if(!directReady||!foreground)return@LaunchedEffect
+        var cycle=0
+        while(true){
+            try{
+                if(!clearing&&!savingText&&!importing){
+                    val changed=withContext(Dispatchers.IO){session.sync(verified)}
+                    if(changed){
+                        val atBottom=chatListState.firstVisibleItemIndex==0
+                        load(false)
+                        if(atBottom&&messages.isNotEmpty())chatListState.scrollToItem(0)
+                    }
+                    if(changed||cycle++%2==0){
+                        val snapshot=messages
+                        val visible=if(searchOpen||directPanel||actionMessage!=null||confirmClear||deletePrompt)emptySet()
+                            else chatListState.layoutInfo.visibleItemsInfo.map{it.key.toString()}.toSet()
+                        states=withContext(Dispatchers.IO){session.receipts(verified,snapshot,visible)}
+                    }
+                    directStatus="SCM Direct · подключено"
+                }
+                kotlinx.coroutines.delay(2400)
+            }catch(e:CancellationException){throw e}catch(_:Exception){
+                directStatus="Доставка приостановлена · повтор через 10 с"
+                kotlinx.coroutines.delay(10000)
+            }
+        }
+    }
+    if(directPanel)ModalBottomSheet(onDismissRequest={directPanel=false}){
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)){
+            Text("SCM Direct",style=MaterialTheme.typography.titleLarge)
+            Text(directStatus)
+            Text("Откройте этот раздел на обоих телефонах. Сверьте коды с собеседником по другому каналу. После подтверждения новые тексты и голосовые будут отправляться на выбранное устройство, пока открыт диалог. Старые сообщения и вложения остаются здесь.")
+            if(ownCode.isNotEmpty()){
+                Text("Мой код",style=MaterialTheme.typography.titleMedium)
+                Text(ownCode)
+            }
+            if(remoteKeys.isEmpty()&&!blocked)Text("Нет доступных устройств собеседника")
+            remoteKeys.forEach{candidate->
+                Text("Код собеседника",style=MaterialTheme.typography.titleMedium)
+                Text(directCode(candidate.bundle))
+                TextButton(onClick={scope.launch{
+                    try{
+                        val choice=candidate.takeUnless{it==remote}
+                        withContext(Dispatchers.IO){session.trust(choice)}
+                        remote=choice;refreshKeys++
+                    }catch(e:CancellationException){throw e}catch(_:Exception){directStatus="Не удалось сохранить выбор"}
+                }}){Text(if(candidate==remote)"Отключить доставку" else "Код совпадает · подключить")}
+            }
+            Row{
+                TextButton(onClick={refreshKeys++}){Text("Обновить")}
+                TextButton(onClick={scope.launch{
+                    try{
+                        withContext(Dispatchers.IO){session.block(!blocked)}
+                        remote=null;remoteKeys=emptyList();blocked=!blocked;refreshKeys++
+                    }catch(e:CancellationException){throw e}catch(_:Exception){directStatus="Не удалось изменить блокировку"}
+                }}){Text(if(blocked)"Разблокировать" else "Заблокировать")}
+            }
+            TextButton(onClick={directPanel=false}){Text("Закрыть")}
+        }
+    }
     fun updateLocal(message:ScmPrivateMessage){
         if(savingText||clearing||importing)return
         savingText=true
@@ -205,18 +304,19 @@ import kotlinx.coroutines.withContext
                     Surface(Modifier.size(40.dp),shape=CircleShape,color=MaterialTheme.colorScheme.primaryContainer){Box(contentAlignment=Alignment.Center){Text(dialog.nickname.firstOrNull()?.uppercaseChar()?.toString()?:"SCM")}}
                     Column(Modifier.weight(1f).padding(start=8.dp)){
                         Text(dialog.nickname.ifBlank{"Личная переписка"},maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleMedium)
-                        Text("Личная переписка",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(directStatus,maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
             Box{TextButton(onClick={menu=true}){Text("⋮")};DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
+                DropdownMenuItem(text={Text("SCM Direct · устройства")},onClick={menu=false;directPanel=true;refreshKeys++})
                 DropdownMenuItem(text={Text("Поиск сообщений")},onClick={menu=false;searchOpen=true})
                 DropdownMenuItem(text={Text("Очистить мою историю")},enabled=!loading&&!savingText&&!importing&&!clearing,onClick={menu=false;clearBoth=false;confirmClear=true})
             }}
         }
     }
     if(searchOpen&&selected.isEmpty())Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){OutlinedTextField(value=query,onValueChange={query=it.take(200)},modifier=Modifier.weight(1f),singleLine=true,placeholder={Text("Поиск сообщений")});TextButton(onClick={query="";searchOpen=false}){Text("Закрыть")}}
-    if(confirmClear)AlertDialog(onDismissRequest={confirmClear=false},title={Text("Очистить историю?")},text={Column{Text("Сообщения и локальные записи этой переписки будут удалены только на этом устройстве. Подготовленные вложения сохранятся.");Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=clearBoth,onCheckedChange={clearBoth=it});Text("Также очистить у собеседника")};if(clearBoth)Text("Защищённая доставка команд ещё не подключена.",color=MaterialTheme.colorScheme.error)}},confirmButton={TextButton(enabled=!clearBoth,onClick={confirmClear=false;scope.launch{clearing=true;try{scmStopPrivateVoice(voicePlayer);activeVoice=null;withContext(Dispatchers.IO){check(history.clearRoom(dialog.room))};cancelEdit();reply=null;load(false)}catch(e:CancellationException){throw e}catch(_:Exception){error=true}finally{clearing=false}}}){Text("Очистить")}},dismissButton={TextButton(onClick={confirmClear=false}){Text("Отмена")}})
+    if(confirmClear)AlertDialog(onDismissRequest={confirmClear=false},title={Text("Очистить историю?")},text={Column{Text("Сообщения и локальные записи этой переписки будут удалены только на этом устройстве. Подготовленные вложения сохранятся.");Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=clearBoth,onCheckedChange={clearBoth=it});Text("Также очистить у собеседника")};if(clearBoth)Text("Защищённая доставка команд ещё не подключена.",color=MaterialTheme.colorScheme.error)}},confirmButton={TextButton(enabled=!clearBoth,onClick={confirmClear=false;scope.launch{clearing=true;try{scmStopPrivateVoice(voicePlayer);activeVoice=null;withContext(Dispatchers.IO){session.clear()};remote=null;directReady=false;directStatus="Только на устройстве";states=emptyMap();cancelEdit();reply=null;load(false)}catch(e:CancellationException){throw e}catch(_:Exception){error=true}finally{clearing=false}}}){Text("Очистить")}},dismissButton={TextButton(onClick={confirmClear=false}){Text("Отмена")}})
     val dateFormat=remember{java.text.SimpleDateFormat("yyyyMMdd",java.util.Locale.getDefault())}
     val dateLabel=remember{java.text.SimpleDateFormat("d MMMM yyyy",java.util.Locale.getDefault())}
     Box(Modifier.weight(1f).fillMaxWidth()){
@@ -261,7 +361,7 @@ import kotlinx.coroutines.withContext
                         Row(Modifier.align(Alignment.End),verticalAlignment=Alignment.CenterVertically){
                             if(message.edited)Text("изм. ",style=MaterialTheme.typography.labelSmall)
                             Text(java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).format(java.util.Date(message.createdMillis)),style=MaterialTheme.typography.labelSmall)
-                            if(message.sender==uid)Text("  ◷",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            if(message.sender==uid)Text(when(states[message.id.toString().replace("-","")]){"read"->"  ✓✓";"delivered"->"  ✓";"pending"->"  ◷";else->"  ·"},style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -315,7 +415,7 @@ import kotlinx.coroutines.withContext
         }}){Text("Очистить вложения")}
     }
     actionMessage?.let{m->
-        AlertDialog(onDismissRequest={actionMessage=null},title={Text("Действия с сообщением")},text={Column(Modifier.verticalScroll(rememberScrollState())){
+        AlertDialog(onDismissRequest={actionMessage=null},title={Text("Действия на устройстве")},text={Column(Modifier.verticalScroll(rememberScrollState())){
             Row(horizontalArrangement=Arrangement.SpaceEvenly,modifier=Modifier.fillMaxWidth()){
                 listOf("👍","❤️","🔥","😂","👏").forEach{emoji->TextButton(modifier=Modifier.weight(1f),contentPadding=PaddingValues(0.dp),onClick={actionMessage=null;updateLocal(m.copy(reaction=if(m.reaction==emoji)null else emoji))}){Text(emoji)}}
             }
@@ -324,7 +424,7 @@ import kotlinx.coroutines.withContext
             m.voice?.let{id->ScmLocalSpeech(audio={checkNotNull(history.loadVoice(dialog.room,id))})}
             m.text?.let{value->
                 TextButton(onClick={clipboard.setText(AnnotatedString(value));actionMessage=null}){Text("Копировать")}
-                if(m.sender==uid&&System.currentTimeMillis()-m.createdMillis in 0L..300000L)TextButton(onClick={if(editing==null)beforeEdit=input;editing=m;reply=null;input=value;actionMessage=null}){Text("Редактировать")}
+                if(m.sender==uid&&System.currentTimeMillis()-m.createdMillis in 0L..300000L)TextButton(onClick={if(editing==null)beforeEdit=input;editing=m;reply=null;input=value;actionMessage=null}){Text("Редактировать на устройстве")}
             }
         }},confirmButton={TextButton(onClick={actionMessage=null}){Text("Закрыть")}})
     }
@@ -348,7 +448,8 @@ import kotlinx.coroutines.withContext
         importing=true
         try{
             val quote=reply?.id
-            withContext(Dispatchers.IO){history.saveRecording(dialog.room,uid,recording,quote)}
+            val created=withContext(Dispatchers.IO){history.saveRecording(dialog.room,uid,recording,quote)}
+            queueNew(created)
             reply=null;query="";searchOpen=false;load(false)
             if(messages.isNotEmpty())chatListState.scrollToItem(0)
             try{withContext(Dispatchers.IO){ScmPrivateDirectory(context,uid).upsert(dialog.copy(updatedMillis=System.currentTimeMillis()))}}
@@ -361,7 +462,9 @@ import kotlinx.coroutines.withContext
             try{
                 val edit=editing
                 if(edit!=null)require(edit.sender==uid&&System.currentTimeMillis()-edit.createdMillis in 0L..300000L)
-                withContext(Dispatchers.IO){history.save(if(edit!=null)edit.copy(text=value,edited=true) else ScmPrivateMessage(java.util.UUID.randomUUID(),dialog.room,uid,System.currentTimeMillis(),value,null,replyTo=targetId))}
+                val created=if(edit!=null)edit.copy(text=value,edited=true) else ScmPrivateMessage(java.util.UUID.randomUUID(),dialog.room,uid,System.currentTimeMillis(),value,null,replyTo=targetId)
+                withContext(Dispatchers.IO){history.save(created)}
+                if(edit==null)queueNew(created)
                 input=if(edit!=null)beforeEdit else "";editing=null;reply=null
                 if(edit==null){query="";searchOpen=false}
                 load(false)
@@ -384,7 +487,7 @@ import kotlinx.coroutines.withContext
     }
     }
     if(textError)Text("Не удалось обновить локальную переписку",color=MaterialTheme.colorScheme.error)
-    Text("◷ Только на этом устройстве · Доставка отключена",style=MaterialTheme.typography.labelSmall)
+    Text(if(remote==null)"· Только здесь   ⋮ → SCM Direct" else "· Локально   ◷ В очереди   ✓ Доставлено   ✓✓ Прочитано",style=MaterialTheme.typography.labelSmall)
 }
 
 private fun scmPrivateHighlight(text:String,query:String,background:Color,foreground:Color)=buildAnnotatedString{

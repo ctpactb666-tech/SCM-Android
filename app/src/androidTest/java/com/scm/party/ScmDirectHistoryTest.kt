@@ -3,9 +3,70 @@ package com.scm.party
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
 import org.junit.Test
+import org.json.JSONObject
+import org.json.JSONArray
 import java.util.UUID
 
 class ScmDirectHistoryTest {
+    private suspend fun verifyDirect(ctx:android.content.Context){
+        val sender=901L
+        val recipient=902L
+        val from=ScmPrivateDialog(UUID.randomUUID(),recipient,0)
+        val to=ScmPrivateDialog(UUID.randomUUID(),sender,0)
+        val source=ScmPrivateHistory(ctx,sender)
+        val target=ScmPrivateHistory(ctx,recipient)
+        val keys=mutableMapOf<Long,String>()
+        val pending=linkedMapOf<String,JSONObject>()
+        val states=JSONObject()
+        fun session(uid:Long,dialog:ScmPrivateDialog)=ScmDirectSession(ctx,uid,dialog,"test"){action,body->
+            when(action){
+                "register"->{keys[uid]=body.getString("public_key");JSONObject().put("kid",uid.toString())}
+                "put"->{
+                    val nonce=body.getString("nonce")
+                    pending[nonce]=body.put("sender",uid).put("source",uid.toString())
+                    states.put(nonce,"pending")
+                    JSONObject().put("state","pending")
+                }
+                "pull"->JSONObject().put("packets",JSONArray(pending.values.filter{it.getLong("peer")==uid}.take(4)))
+                "ack"->{
+                    val nonce=body.getString("nonce")
+                    pending.remove(nonce)
+                    states.put(nonce,body.getString("state"))
+                }
+                "status"->JSONObject().put("states",states)
+                else->error("unexpected action")
+            }
+        }
+        try{
+            val left=session(sender,from)
+            val right=session(recipient,to)
+            left.register();right.register()
+            val a=DirectPeer(sender.toString(),keys.getValue(sender))
+            val b=DirectPeer(recipient.toString(),keys.getValue(recipient))
+            left.trust(b);right.trust(a)
+            val text=ScmPrivateMessage(UUID.randomUUID(),from.room,sender,1,"Личное сообщение",null)
+            source.save(text);left.enqueue(text,b)
+            val bytes=ByteArray(280001){it.toByte()}
+            val voice=source.saveRecording(from.room,sender,GoldVoiceRecorder.Recording(bytes,90000),text.id)
+            left.enqueue(voice,b)
+            val reopened=session(sender,from)
+            reopened.register()
+            assertEquals(b,reopened.pin())
+            reopened.sync(b)
+            assertEquals(6,pending.size)
+            assertTrue(right.sync(a))
+            assertTrue(right.sync(a))
+            assertTrue(pending.isEmpty())
+            assertEquals(text.text,target.load(to.room,text.id)?.text)
+            assertEquals(text.id,target.load(to.room,voice.id)?.replyTo)
+            assertArrayEquals(bytes,target.loadVoice(to.room,voice.id))
+            right.receipts(a,target.page(to.room),setOf(text.id.toString()))
+            val result=reopened.receipts(b,source.page(from.room),emptySet())
+            assertEquals("read",result[text.id.toString().replace("-","")])
+            assertEquals("delivered",result[voice.id.toString().replace("-","")])
+        }finally{source.clearRoom(from.room);target.clearRoom(to.room)}
+    }
+
     @Test fun voiceReplyForwardAndDeleteStayScopedToTheirRooms() {
         val history=ScmPrivateHistory(InstrumentationRegistry.getInstrumentation().targetContext,Long.MAX_VALUE-298)
         val a=UUID.randomUUID()
@@ -29,6 +90,7 @@ class ScmDirectHistoryTest {
             assertArrayEquals(bytes,history.loadVoice(b,checkNotNull(copies.first().voice)))
             val ctx=InstrumentationRegistry.getInstrumentation().targetContext
             val drafts=ScmDirectDraft(ctx,Long.MAX_VALUE-298,b)
+            kotlinx.coroutines.runBlocking{verifyDirect(ctx)}
             val file=java.io.File.createTempFile("draft-test",".mp4",ctx.cacheDir)
             try{
                 file.writeBytes(bytes)

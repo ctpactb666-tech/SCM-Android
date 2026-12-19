@@ -85,7 +85,7 @@ import org.json.JSONArray
         }
         BackHandler(commonOpen||privateOpen!=null){commonOpen=false;privateOpen=null}
         if(privateOpen!=null){
-            ScmPrivateConversation(privateContext,actorId,privateOpen!!){privateOpen=null}
+            ScmPrivateConversation(privateContext,actorId,privateOpen!!,token,foreground){privateOpen=null}
         }else if(commonOpen){
             key(token,actorId){GoldRoom(token,common,actorId,role,foreground,{commonOpen=false},{},focusMessage=noticeMessage,onApplications=onApplications,pendingApplications=pendingApplications,openModeration=openModeration,onPrivate={person->
                 privateScope.launch{try{
