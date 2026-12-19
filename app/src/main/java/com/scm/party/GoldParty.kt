@@ -601,7 +601,6 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                 when(sub){
                     "account"->{
                         GoldIdentity(t,h,identityData,editable=true,onChanged=::updateIdentity)
-                        ScmSection("Игровые профили")
                         GoldGameProfiles(t){result->val selected=result.rows("profiles").firstOrNull{it.optInt("slot")==result.optInt("active")};if(selected!=null){home=JSONObject(h.toString()).apply{put("profile",JSONObject(h.optJSONObject("profile")!!.toString()).put("nickname",selected.str("nickname")).put("tag",selected.str("tag")))}};scope.launch{refresh()}}
                         var confirmLogout by remember(t){mutableStateOf(false)}
                         TextButton(onClick={confirmLogout=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=!busy,colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text(scmTr("Выйти из аккаунта"))}
@@ -620,6 +619,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                                 if(!pinEnabled&&biometricEnabled&&!staffBiometric)ScmBanner("Используйте системную защиту устройства или повторный вход.",true)
                             }
                         }
+                        GoldCredentialSettings(t)
                         GoldTrustedDeviceSettings(t,actorId,vault)
                     }
                     "notice_inbox"->{GoldNoticeSettings(t,isStaffRole(role),actorId=actorId,openNotice={target->openNotice(target)}){target->openApplication(target)}}

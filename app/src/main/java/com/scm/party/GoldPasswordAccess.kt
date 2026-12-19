@@ -271,3 +271,20 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
         }
     }
 }
+
+@Composable internal fun GoldCredentialSettings(token:String){
+    var status by remember(token){mutableStateOf<JSONObject?>(null)}
+    var error by remember(token){mutableStateOf("")}
+    var retry by remember(token){mutableIntStateOf(0)}
+    LaunchedEffect(token,retry){
+        try{status=gold("/auth/password/status",token);error=""}
+        catch(e:CancellationException){throw e}catch(e:Exception){error=passwordError(e)}
+    }
+    val current=status
+    if(current!=null)GoldPasswordSettings(token,current){status=it}
+    else{
+        ScmSection("Логин и пароль SCM")
+        if(error.isNotBlank()){ScmBanner(error,true);TextButton(onClick={retry++}){Text("Повторить")}}
+        else LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
+}
