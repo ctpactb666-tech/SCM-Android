@@ -27,7 +27,11 @@ internal fun scmVoicePeaks(audio:ByteArray,buckets:Int=40,onDuration:(Long)->Uni
         val duration=format.getLong(MediaFormat.KEY_DURATION)
         if(duration<=0)return emptyList()
         onDuration(duration)
-        if(pcm!=null&&(format.getInteger(MediaFormat.KEY_SAMPLE_RATE)!=16000||format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)!=1))return emptyList()
+        var rate=format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+        var channels=format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+        var phase=0
+        var sum=0L
+        var frames=0
         extractor.selectTrack(track)
         val codec=MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)?:return emptyList())
         decoder=codec
@@ -53,6 +57,8 @@ internal fun scmVoicePeaks(audio:ByteArray,buckets:Int=40,onDuration:(Long)->Uni
             val index=codec.dequeueOutputBuffer(info,5000)
             if(index==MediaCodec.INFO_OUTPUT_FORMAT_CHANGED){
                 val out=codec.outputFormat
+                rate=out.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                channels=out.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
                 pcm16=!out.containsKey(MediaFormat.KEY_PCM_ENCODING)||out.getInteger(MediaFormat.KEY_PCM_ENCODING)==AudioFormat.ENCODING_PCM_16BIT
             }else if(index>=0){
                 val buffer=codec.getOutputBuffer(index)
@@ -60,9 +66,26 @@ internal fun scmVoicePeaks(audio:ByteArray,buckets:Int=40,onDuration:(Long)->Uni
                     buffer.position(info.offset);buffer.limit(info.offset+info.size)
                     buffer.order(java.nio.ByteOrder.LITTLE_ENDIAN)
                     if(pcm!=null){
-                        val bytes=ByteArray(buffer.remaining())
-                        buffer.duplicate().get(bytes)
-                        pcm.write(bytes)
+                        require(rate in 8000..192000 && channels in 1..8)
+                        val src=buffer.duplicate().order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                        val out=java.io.ByteArrayOutputStream()
+                        while(src.remaining()>=2*channels){
+                            var mono=0
+                            repeat(channels){mono+=src.short.toInt()}
+                            sum+=mono/channels
+                            frames++
+                            phase+=16000
+                            if(phase>=rate){
+                                val sample=(sum/frames).toInt()
+                                while(phase>=rate){
+                                    out.write(sample and 255)
+                                    out.write((sample shr 8) and 255)
+                                    phase-=rate
+                                }
+                                sum=0L;frames=0
+                            }
+                        }
+                        if(out.size()>0)out.writeTo(pcm)
                     }
                     val bucket=(info.presentationTimeUs.coerceIn(0,duration-1)*buckets/duration).toInt()
                     while(buffer.remaining()>=2)peaks[bucket]=maxOf(peaks[bucket],kotlin.math.abs(buffer.short.toInt())/32768f)

@@ -43,6 +43,7 @@ class ScmDirectUiTest{
         rule.waitForIdle()
         val inst=InstrumentationRegistry.getInstrumentation()
         inst.waitForIdleSync()
+        android.os.SystemClock.sleep(400)
         val shot=checkNotNull(inst.uiAutomation.takeScreenshot())
         try{
             val dir=File(requireNotNull(inst.targetContext.getExternalFilesDir(null)),"ui-audit").apply{mkdirs()}
@@ -58,6 +59,7 @@ class ScmDirectUiTest{
         rule.onNodeWithText("Пауза").assertDoesNotExist()
         rule.onNodeWithText("Настройки трансляции").performClick()
         rule.onNodeWithText("Завершить сеанс").assertDoesNotExist()
+        captureCinema("cinema-settings")
         rule.onNodeWithText("Google Диск").performScrollTo().performClick()
         rule.onNodeWithText("Подключить Google Диск").performScrollTo().assertIsDisplayed()
         captureCinema("cinema-drive")
