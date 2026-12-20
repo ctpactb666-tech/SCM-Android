@@ -195,7 +195,7 @@ private fun pageIcon(page: ScmPage) = when (page) {
 }
 
 @Composable
-private fun ScmNavIcon(page:ScmPage,unreadChats:Int,selected:Boolean){
+internal fun ScmNavIcon(page:ScmPage,unreadChats:Int,selected:Boolean){
     BadgedBox(badge={if(page==ScmPage.CHAT&&unreadChats>0)Badge(containerColor=GoldMid,contentColor=Color(0xFF211600)){Text(if(unreadChats>99)"99+" else unreadChats.toString())}}){
         val cityIcon=when(page){
             ScmPage.HOME->R.drawable.scm_city_home
@@ -342,6 +342,10 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
     val chatKeyboard = page==ScmPage.CHAT && WindowInsets.ime.getBottom(LocalDensity.current)>0
     val cinema=remember(cinemaToken){CinemaState()}
     if(cinemaToken!=null)ScmCinema(cinemaToken,role,cinema,cinemaForeground)
+    val prism=LocalFoldStyle.current
+    val arc=connected && page==ScmPage.HOME && onBack==null && prism?.enabled==true &&
+        prism.expanded && configuration.screenWidthDp>=600 && configuration.screenHeightDp>=560 &&
+        WindowInsets.ime.getBottom(LocalDensity.current)==0
     val compactChat = connected && page==ScmPage.CHAT && (chatKeyboard || (wide && configuration.screenHeightDp<480))
     Box(Modifier.fillMaxSize()) {
     // Chat has its own existing colour theme, never a city image or video.
@@ -378,7 +382,8 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
         }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.secondary)
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            Row(Modifier.fillMaxSize()) {
+            if(arc)FoldArc(busy,unreadChats,onPage,Modifier.align(Alignment.CenterEnd))
+            Row(Modifier.fillMaxSize().padding(end=if(arc)154.dp else 0.dp)) {
                 Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
                     CompositionLocalProvider(LocalCinema provides cinema.takeIf{cinemaToken!=null}){
                     key(page,routeKey) {
@@ -389,7 +394,7 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
                 }
             }
         }
-        if (connected && !chatKeyboard) ScmFloatingNavigation(page,busy,unreadChats,onPage)
+        if (connected && !chatKeyboard && !arc) ScmFloatingNavigation(page,busy,unreadChats,onPage)
     }
     }
 }

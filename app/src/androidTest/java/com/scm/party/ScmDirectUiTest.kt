@@ -12,6 +12,41 @@ import java.io.File
 
 class ScmDirectUiTest{
     @get:Rule val rule=createComposeRule()
+    @Test fun unfoldKeepsContent(){
+        check(foldChange(360,360)==0 && foldChange(360,720)==1 && foldChange(720,360)==-1)
+        check(foldChange(360,395)==0 && foldChange(700,840)==0)
+        val width=androidx.compose.runtime.mutableIntStateOf(360)
+        var page=ScmPage.HOME
+        var remembered:Any?=null
+        rule.setContent{
+            val config=android.content.res.Configuration(androidx.compose.ui.platform.LocalConfiguration.current)
+            config.screenWidthDp=width.intValue
+            config.screenHeightDp=820
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalConfiguration provides config){
+                ScmTheme(false){
+                    ScmFoldFrame(true){
+                        val same=androidx.compose.runtime.remember{Any()}
+                        androidx.compose.runtime.SideEffect{remembered=same}
+                        Box(Modifier.fillMaxSize()){
+                            ScmCityBackground(Modifier.matchParentSize(),animate=false,city=true)
+                            androidx.compose.material3.Text("SCM Party",Modifier.align(androidx.compose.ui.Alignment.CenterStart))
+                            if(LocalFoldStyle.current?.expanded==true)
+                                FoldArc(false,2,{page=it},Modifier.align(androidx.compose.ui.Alignment.CenterEnd))
+                        }
+                    }
+                }
+            }
+        }
+        rule.onNodeWithTag("scm_prism_arc").assertDoesNotExist()
+        val instance=rule.runOnIdle{checkNotNull(remembered)}
+        rule.runOnIdle{width.intValue=720}
+        rule.onNodeWithTag("scm_nav_CHAT").assertIsDisplayed().performClick()
+        rule.runOnIdle{check(page==ScmPage.CHAT && instance===remembered)}
+        captureCinema("prism-open")
+        rule.runOnIdle{width.intValue=360}
+        rule.onNodeWithTag("scm_prism_arc").assertDoesNotExist()
+        rule.runOnIdle{check(instance===remembered)}
+    }
     @Test fun outgoingReceipts(){
         rule.setContent{ScmTheme(false){Row{
             listOf("pending","sent","delivered","read").forEach{ScmReceiptMark(it)}
