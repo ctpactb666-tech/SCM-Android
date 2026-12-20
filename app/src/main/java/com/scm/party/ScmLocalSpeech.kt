@@ -22,24 +22,57 @@ internal fun ScmLocalSpeech(audio:suspend ()->ByteArray,onText:((String)->Unit)?
     val context=androidx.compose.ui.platform.LocalContext.current
     var pending by remember{mutableStateOf(false)}
     var transcript by remember{mutableStateOf("")}
-    var failure by remember{mutableStateOf(false)}
+    var note by remember{mutableStateOf("")}
+    var download by remember{mutableStateOf(false)}
+    var progress by remember{mutableIntStateOf(-1)}
     val scope=rememberCoroutineScope()
     var job by remember{mutableStateOf<Job?>(null)}
-    TextButton(enabled=!pending,onClick={
-        if(transcript.isNotEmpty()){transcript="";return@TextButton}
-        pending=true;failure=false
+    fun runSpeech(install:Boolean){
+        if(pending)return
+        pending=true;note="";progress=-1;download=false
         job=scope.launch{
             try{
-                check(android.os.Build.VERSION.SDK_INT>=33 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context))
+                if(install){
+                    progress=0
+                    try{ScmRussianSpeech.install(context){progress=it}}
+                    catch(e:CancellationException){throw e}
+                    catch(e:Exception){
+                        note=if(e is IllegalArgumentException&&e.message?.contains("180 МБ")==true)"Освободите 180 МБ для установки модели." else "Не удалось загрузить модель. Проверьте интернет и повторите."
+                        download=true;return@launch
+                    }finally{progress=-1}
+                }
+                val installed=withContext(Dispatchers.IO){ScmRussianSpeech.ready(context)}
+                if(!installed&&android.os.Build.VERSION.SDK_INT<33){download=true;return@launch}
                 val bytes=withContext(Dispatchers.IO){audio()}
-                val result=withTimeoutOrNull(120000L){recognizeRecording(context,bytes)}
-                transcript=checkNotNull(result).trim()
-                check(transcript.isNotEmpty())
-            }catch(e:CancellationException){throw e}catch(_:Exception){failure=true}finally{pending=false}
+                if(installed){
+                    transcript=ScmRussianSpeech.recognize(context,bytes)
+                    if(transcript.isBlank())note="Речь не разобрана. Возможно, запись слишком тихая."
+                }else{
+                    val text=try{
+                        if(android.os.Build.VERSION.SDK_INT>=33&&SpeechRecognizer.isOnDeviceRecognitionAvailable(context))
+                            withTimeoutOrNull(120000L){recognizeRecording(context,bytes)} else null
+                    }catch(e:CancellationException){throw e}catch(_:Exception){null}
+                    if(text.isNullOrBlank())download=true else transcript=text.trim()
+                }
+            }catch(e:CancellationException){throw e}
+            catch(_:LinkageError){note="Распознавание недоступно для этого процессора."}
+            catch(_:Exception){note="Не удалось прочитать запись или запустить распознавание."}
+            finally{pending=false}
         }
-    }){Text(if(pending)"Распознавание…" else if(transcript.isEmpty())"В текст" else "Скрыть текст")}
-    if(pending)TextButton(onClick={job?.cancel()}){Text("Отмена")}
-    if(failure)Text("Не удалось распознать речь. Нужны Android 13 или новее и локальная русская модель с поддержкой аудиофайлов.",style=MaterialTheme.typography.bodySmall)
+    }
+    if(!download&&!pending)TextButton(onClick={if(transcript.isNotEmpty())transcript="" else runSpeech(false)}){
+        Text(if(transcript.isEmpty())"В текст" else "Скрыть текст")
+    }
+    if(download){
+        Text("Для распознавания на телефоне один раз скачайте русскую модель Vosk. Голосовые остаются на устройстве.",style=MaterialTheme.typography.bodyMedium)
+        Button(onClick={runSpeech(true)}){Text("Скачать модель · 46 МБ")}
+    }
+    if(pending){
+        Text(when(progress){-1->"Распознавание…";100->"Установка модели…";else->"Загрузка модели · $progress%"})
+        if(progress>=0)LinearProgressIndicator(progress={progress/100f})
+        TextButton(onClick={job?.cancel()}){Text("Отмена")}
+    }
+    if(note.isNotEmpty())Text(note,style=MaterialTheme.typography.bodySmall)
     if(transcript.isNotEmpty()){
         androidx.compose.foundation.text.selection.SelectionContainer{Text(transcript,Modifier.heightIn(max=140.dp).verticalScroll(rememberScrollState()))}
         if(onText!=null)TextButton(onClick={onText(transcript)}){Text("Вставить в сообщение")}

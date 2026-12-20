@@ -15,8 +15,8 @@ android {
         minSdk = 26
         targetSdk = 35
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 308
-        versionName = "0.308.0-alpha"
+        versionCode = 309
+        versionName = "0.309.0-alpha"
         val expectedSigner = System.getenv("SCM_APK_SIGNER_SHA256").orEmpty().replace(":", "").lowercase()
         require(expectedSigner.isEmpty() || expectedSigner.matches(Regex("[0-9a-f]{64}")))
         buildConfigField("String", "SCM_RELEASE_SIGNER_SHA256", "\"$expectedSigner\"")
@@ -50,6 +50,8 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-dash:1.5.1")
     implementation("androidx.media3:media3-ui:1.5.1")
     implementation("com.google.android.gms:play-services-auth:21.3.0")
+    implementation("net.java.dev.jna:jna:5.18.1@aar")
+    implementation("com.alphacephei:vosk-android:0.3.75@aar")
     implementation(platform("androidx.compose:compose-bom:2024.10.01"))
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.fragment:fragment-ktx:1.8.5")
@@ -121,4 +123,23 @@ android.sourceSets.getByName("main").res.srcDir(liveIconRes)
 tasks.named("preBuild").configure { dependsOn(generateLiveIcon) }
 tasks.configureEach {
     if ((name.startsWith("merge") || name.startsWith("package")) && name.endsWith("Resources")) dependsOn(generateLiveIcon)
+}
+
+// Preserve original PNGs in source; override large artwork with lossless WebP at build time.
+val compactDrawables = layout.buildDirectory.dir("generated/compactArtwork")
+val compressArtwork = tasks.register<Exec>("compressArtwork") {
+    val generator = rootProject.file("tools/compact_artwork.py")
+    val res = file("src/main/res")
+    inputs.file(generator)
+    inputs.files(fileTree(res){include("drawable*/*.png")})
+    outputs.dir(compactDrawables)
+    commandLine(if(System.getProperty("os.name").startsWith("Windows")) "python" else "python3",
+        generator.absolutePath,res.absolutePath,compactDrawables.get().asFile.absolutePath)
+}
+listOf("debug","release").forEach { variant ->
+    android.sourceSets.getByName(variant).res.srcDir(compactDrawables)
+}
+tasks.named("preBuild").configure { dependsOn(compressArtwork) }
+tasks.configureEach {
+    if ((name.startsWith("merge") || name.startsWith("package")) && name.endsWith("Resources")) dependsOn(compressArtwork)
 }
