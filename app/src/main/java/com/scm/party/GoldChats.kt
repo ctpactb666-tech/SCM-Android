@@ -67,7 +67,7 @@ import androidx.compose.runtime.collectAsState
 import org.json.JSONObject
 import org.json.JSONArray
 
-@Composable internal fun ColumnScope.GoldChats(token:String,role:String?,foreground:Boolean,supportOnly:Boolean=false,actorId:Long=0,onBack:()->Unit={},noticeRoom:String="",noticeMessage:Long=0,onApplications:()->Unit={},pendingApplications:Int=0,openModeration:Boolean=false){
+@Composable internal fun ColumnScope.GoldChats(token:String,role:String?,foreground:Boolean,supportOnly:Boolean=false,actorId:Long=0,onBack:()->Unit={},noticeRoom:String="",noticeMessage:Long=0,onApplications:()->Unit={},pendingApplications:Int=0,openModeration:Boolean=false,commonUnread:Int=0,onCommonVisible:(Boolean)->Unit={}){
     if(!supportOnly){
         if(actorId<=0){LinearProgressIndicator(Modifier.fillMaxWidth());return}
         val common=remember(token){json("id" to "scm","kind" to "public","title" to "SCM CHAT")}
@@ -94,6 +94,7 @@ import org.json.JSONArray
         if(privateOpen!=null){
             ScmPrivateConversation(privateContext,actorId,privateOpen!!,token,foreground){privateOpen=null}
         }else if(commonOpen){
+            DisposableEffect(Unit){onCommonVisible(true);onDispose{onCommonVisible(false)}}
             key(token,actorId){GoldRoom(token,common,actorId,role,foreground,{commonOpen=false},{},focusMessage=noticeMessage,onApplications=onApplications,pendingApplications=pendingApplications,openModeration=openModeration,onPrivate={person->
                 privateScope.launch{try{
                     val dialog=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){ScmPrivateDirectory(privateContext,actorId).open(person.optLong("uid"),person.str("nickname"),person.str("tag"))}
@@ -101,7 +102,7 @@ import org.json.JSONArray
                 }catch(e:CancellationException){throw e}catch(_:Exception){privateError=true}}
             })}
         }else{
-            ScmPrivateChatList(privateContext,actorId,privateDialogs,privateError,onCommon={commonOpen=true},onOpen={privateOpen=it})
+            ScmPrivateChatList(privateContext,actorId,privateDialogs,privateError,onCommon={commonOpen=true},onOpen={privateOpen=it},commonUnread=commonUnread)
         }
         return
     }

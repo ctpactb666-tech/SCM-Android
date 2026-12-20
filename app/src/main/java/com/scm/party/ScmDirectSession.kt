@@ -9,6 +9,8 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+internal val scmReceiptUpdates=kotlinx.coroutines.flow.MutableStateFlow(0L)
+internal fun scmReceiptSlot(nonce:String)=UUID.nameUUIDFromBytes("direct-v1:state:$nonce".toByteArray())
 internal data class DirectPeer(val id:String,val bundle:String)
 internal class ScmDirectSession(context:Context,private val uid:Long,private val dialog:ScmPrivateDialog,private val token:String,private val transport:(suspend (String,JSONObject)->JSONObject)?=null){
     private val app=context.applicationContext
@@ -34,17 +36,18 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
     private val receiptLock=Any()
     val receiptVersion=kotlinx.coroutines.flow.MutableStateFlow(0L)
     private fun advanceReceipt(id:String,value:String)=synchronized(receiptLock){
-        val key=slot("state:$id")
+        val key=scmReceiptSlot(id)
         val old=vault.get(room,key)?.decodeToString().orEmpty()
         val stages=listOf("pending","sent","delivered","read")
         if(stages.indexOf(value)>stages.indexOf(old)){
             vault.put(room,key,value.toByteArray())
             receiptVersion.value++
+            scmReceiptUpdates.value++
         }
     }
     fun savedReceipts(messages:List<ScmPrivateMessage>):Map<String,String> =
         messages.asSequence().filter{it.sender==uid}.map{idOf(it.id)}.associateWith{id->
-            vault.get(room,slot("state:$id"))?.decodeToString().orEmpty()
+            vault.get(room,scmReceiptSlot(id))?.decodeToString().orEmpty()
         }
     fun hasWaiting()=json("waiting").length()>0
     suspend fun queue(message:ScmPrivateMessage)=mutex.withLock{
@@ -370,7 +373,7 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
         val states=if(transport!=null&&channel==null)call("status",request().put("target",remote.id).put("nonces",JSONArray(ids))).getJSONObject("states") else JSONObject()
         val result=mutableMapOf<String,String>()
         for(id in ids){
-            val key=slot("state:$id")
+            val key=scmReceiptSlot(id)
             val state=states.optString(id)
             if(state.isNotBlank())advanceReceipt(id,state)
             result[id]=vault.get(room,key)?.decodeToString().orEmpty()
@@ -390,12 +393,30 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
         requests[id]=offset
         pipe.send(JSONObject().put("action","get").put("id",id.toString()).put("offset",offset))
     }
+    private val signaling=Mutex()
+    private var announcement:JSONObject?=null
+    private var announcedPending=false
+    suspend fun advertiseQueued(remote:DirectPeer){
+        if(!hasWaiting())return
+        bindWaiting(remote)
+        signaling.withLock{
+            if(channel==null && !announcedPending && pending(remote)){
+                announcement?.let{publishSignal(remote,it)}
+            }
+        }
+    }
+    private suspend fun publishSignal(remote:DirectPeer,body:JSONObject){
+        val n=idOf(UUID.randomUUID())
+        val bytes=crypto.seal(remote.bundle,binding(self,remote.id,uid,peer,"rtc:$n"),body.toString().toByteArray())
+        val start=pending(remote)
+        call("signal",request().put("target",remote.id).put("payload",bytes.direct64()).put("nonce",n).put("start",start))
+        announcement=body
+        announcedPending=start
+    }
     private suspend fun signal(remote:DirectPeer,body:JSONObject?):JSONObject?{
         val arg=request().put("target",remote.id)
         if(body!=null){
-            val n=idOf(UUID.randomUUID())
-            val bytes=crypto.seal(remote.bundle,binding(self,remote.id,uid,peer,"rtc:$n"),body.toString().toByteArray())
-            call("signal",arg.put("payload",bytes.direct64()).put("nonce",n).put("start",pending(remote)))
+            signaling.withLock{publishSignal(remote,body)}
             return null
         }
         val value=call("signal_get",arg).optJSONObject("signal")?:return null
@@ -405,6 +426,7 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
     }
     suspend fun link(remote:DirectPeer,connected:(Boolean)->Unit,changed:()->Unit,progress:(UUID,Long)->Unit,incoming:(UUID)->Unit={})=coroutineScope{
         check(pin()==remote)
+        signaling.withLock{announcement=null;announcedPending=false}
         if(uid>peer)signal(remote,JSONObject().put("type","knock").put("round",UUID.randomUUID().toString()))
         val pipe=ScmPeerPipe(app,uid<peer){local->
             val other=signal(remote,local)
@@ -418,7 +440,8 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
             connected(true)
             val monitor=launch{
                 while(true){
-                    delay(20000)
+                    delay(15000)
+                    check(lastPresence==0L || android.os.SystemClock.elapsedRealtime()-lastPresence<24000L)
                     check(pin()==remote&&remote in keys())
                 }
             }
@@ -493,6 +516,7 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
                 }
             }finally{monitor.cancel()}
         }finally{
+            if(pipe.acceptedRound.isNotEmpty())lastRound=pipe.acceptedRound
             lastPresence=0L;peerActivity="offline";peerKeepAlive=false
             channel=null
             connected(false)

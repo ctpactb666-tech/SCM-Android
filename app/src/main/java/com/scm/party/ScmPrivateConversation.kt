@@ -170,6 +170,7 @@ import kotlinx.coroutines.withContext
         states=states+(message.id.toString().replace("-","") to "pending")
     }
     val peerActivity by live.peerStatus.collectAsState()
+    val connectionLabel by live.status.collectAsState()
     LaunchedEffect(session,foreground,refreshKeys,directPanel,linked){
         if(!foreground||token.isBlank())return@LaunchedEffect
         try{
@@ -236,6 +237,7 @@ import kotlinx.coroutines.withContext
     if(directPanel)ModalBottomSheet(onDismissRequest={directPanel=false}){
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)){
             Text("Настройки переписки",style=MaterialTheme.typography.titleLarge)
+            if(!linked&&!blocked){Text(connectionLabel);TextButton(onClick={live.retry();refreshKeys++}){Text("Подключиться повторно")}}
             if(directStatus.startsWith("Не удалось"))Text(directStatus)
             if(remoteKeys.isNotEmpty()&&remote!=null&&remoteKeys.none{it==remote}){
                 Text("У собеседника изменилось устройство. Проверьте новое устройство перед подключением.")
@@ -361,7 +363,7 @@ import kotlinx.coroutines.withContext
                         Text(dialog.nickname.ifBlank{"Личная переписка"},maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleMedium)
                         Text(when{
                             blocked->"Заблокирован"
-                            !linked->"не в сети"
+                            !linked->connectionLabel
                             peerActivity=="typing"->"печатает…"
                             peerActivity=="recording"->"записывает голосовое…"
                             peerActivity=="online"->"в сети"
@@ -424,7 +426,7 @@ import kotlinx.coroutines.withContext
                             val transferred=progress[message.id]
                             if(message.downloaded){
                                 when{
-                                    file.mime.startsWith("image/")||file.mime.startsWith("video/")->ScmDraftPreview(drafts,file,large=true)
+                                    file.mime.startsWith("image/")||file.mime.startsWith("video/")->ScmDraftPreview(drafts,file,large=true,author=if(message.sender==uid)"Вы" else dialog.nickname.ifBlank{"Собеседник"},sentAt=message.createdMillis)
                                     file.mime.startsWith("audio/")->ScmAudioTrack(drafts,file)
                                     else->{Text(file.name,maxLines=2);ScmFileExport(drafts,file)}
                                 }
@@ -509,7 +511,7 @@ import kotlinx.coroutines.withContext
         }
     }
     if(importError)Text("Не удалось обработать все вложения. Проверьте доступ и свободную память.",color=MaterialTheme.colorScheme.error)
-    if(draftEntries.isNotEmpty()&&editing==null)ScmAttachmentTray(drafts,draftEntries){entry->
+    if(draftEntries.isNotEmpty()&&editing==null)ScmVideoTray(drafts,draftEntries){entry->
         if(!importing&&!savingText)scope.launch{
             importing=true
             try{
@@ -648,7 +650,13 @@ private fun scmPrivateHighlight(text:String,query:String,background:Color,foregr
     }
     val tint=if(state=="read")androidx.compose.ui.graphics.Color(0xFF35A9FF) else LocalContentColor.current.copy(alpha=.78f)
     val modifier=Modifier.padding(start=4.dp).semantics{contentDescription=label}
-    if(state=="pending")Text("◷",modifier,style=MaterialTheme.typography.labelSmall,color=tint)
+    if(state=="pending")androidx.compose.foundation.Canvas(modifier.size(16.dp)){
+        val px=size.minDimension/16f
+        val cap=androidx.compose.ui.graphics.StrokeCap.Round
+        drawCircle(tint,6.65f*px,style=androidx.compose.ui.graphics.drawscope.Stroke(1.55f*px))
+        drawLine(tint,center,androidx.compose.ui.geometry.Offset(8*px,4*px),1.55f*px,cap)
+        drawLine(tint,center,androidx.compose.ui.geometry.Offset(11*px,9.8f*px),1.55f*px,cap)
+    }
     else androidx.compose.foundation.Canvas(modifier.size(if(state=="sent")14.dp else 20.dp,14.dp)){
         val px=size.height/14f
         fun tick(x:Float,short:Boolean){

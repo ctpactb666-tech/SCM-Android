@@ -31,11 +31,12 @@ internal class ScmPeerPipe(context:Context,private val initiator:Boolean,private
     private val writer=Mutex()
     @Volatile private var closed=false
     private val pc=checkNotNull(factory(context).createPeerConnection(
-        PeerConnection.RTCConfiguration(listOf(PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer())),
+        PeerConnection.RTCConfiguration(listOf("stun:stun.l.google.com:19302","stun:stun.cloudflare.com:3478")
+            .map{PeerConnection.IceServer.builder(it).createIceServer()}),
         object:PeerConnection.Observer{
             override fun onSignalingChange(state:PeerConnection.SignalingState){}
             override fun onIceConnectionChange(state:PeerConnection.IceConnectionState){
-                if(state==PeerConnection.IceConnectionState.FAILED||state==PeerConnection.IceConnectionState.CLOSED)packets.close()
+                if(state==PeerConnection.IceConnectionState.FAILED||state==PeerConnection.IceConnectionState.CLOSED){packets.close();opened.completeExceptionally(java.io.IOException("ICE closed"))}
             }
             override fun onIceConnectionReceivingChange(receiving:Boolean){}
             override fun onIceGatheringChange(state:PeerConnection.IceGatheringState){
@@ -85,7 +86,7 @@ internal class ScmPeerPipe(context:Context,private val initiator:Boolean,private
         val value=checkNotNull(pc.localDescription)
         signal(JSONObject().put("changes",1).put("round",round).put("type",value.type.canonicalForm()).put("sdp",value.description))
     }
-    suspend fun connect()=withTimeout(42000L){
+    suspend fun connect()=withTimeout(32000L){
         val round=UUID.randomUUID().toString()
         if(initiator)publish(round)
         while(true){

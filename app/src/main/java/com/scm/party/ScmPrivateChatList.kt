@@ -24,8 +24,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalFoundationApi::class)
-@Composable internal fun ColumnScope.ScmPrivateChatList(context:Context,uid:Long,dialogs:List<ScmPrivateDialog>,failed:Boolean,onCommon:()->Unit,onOpen:(ScmPrivateDialog)->Unit){
+@Composable internal fun ColumnScope.ScmPrivateChatList(context:Context,uid:Long,dialogs:List<ScmPrivateDialog>,failed:Boolean,onCommon:()->Unit,onOpen:(ScmPrivateDialog)->Unit,commonUnread:Int=0){
     val prefs=remember(context,uid){context.getSharedPreferences("scm_private_chat_options_$uid",Context.MODE_PRIVATE)}
+    val badges by ScmDirectDelivery.badgeRevision.collectAsState()
     var revision by remember(uid){mutableIntStateOf(0)}
     val scope=rememberCoroutineScope()
     var removed by remember(uid,dialogs){mutableStateOf<Set<java.util.UUID>>(emptySet())}
@@ -42,7 +43,7 @@ import kotlinx.coroutines.launch
     var muteMenu by remember(uid){mutableStateOf<ScmPrivateDialog?>(null)}
     var previews by remember(uid){mutableStateOf<Map<java.util.UUID,ScmPrivateMessage?>>(emptyMap())}
     var previewError by remember(uid){mutableStateOf(false)}
-    LaunchedEffect(uid,dialogs){
+    LaunchedEffect(uid,dialogs,badges){
         previewError=false
         try{previews=withContext(Dispatchers.IO){
             val history=ScmPrivateHistory(context,uid)
@@ -50,10 +51,15 @@ import kotlinx.coroutines.launch
         }}catch(e:CancellationException){throw e}catch(_:Exception){previewError=true}
     }
     fun flag(d:ScmPrivateDialog,key:String)=prefs.getBoolean("${d.room}:$key",false)
-    fun set(d:ScmPrivateDialog,key:String,value:Boolean){prefs.edit().putBoolean("${d.room}:$key",value).apply();revision++}
+    fun set(d:ScmPrivateDialog,key:String,value:Boolean){
+        if(key=="unread"){
+            if(value)ScmDirectDelivery.markUnread(context,uid,d.room) else ScmDirectDelivery.seen(context,uid,d.room)
+        }else prefs.edit().putBoolean("${d.room}:$key",value).apply()
+        revision++
+    }
     fun muted(d:ScmPrivateDialog)=prefs.getLong("${d.room}:mute",0L)>System.currentTimeMillis()
     fun mute(d:ScmPrivateDialog,until:Long){prefs.edit().putLong("${d.room}:mute",until).apply();revision++}
-    val visible=remember(dialogs,archive,revision,removed,chatQuery){dialogs.filter{it.room !in removed&&flag(it,"archive")==archive&&(it.nickname.contains(chatQuery.trim(),true)||it.tag.contains(chatQuery.trim(),true))}.sortedWith(compareByDescending<ScmPrivateDialog>{flag(it,"pin")}.thenByDescending{it.updatedMillis})}
+    val visible=remember(dialogs,archive,revision,removed,chatQuery,badges){dialogs.filter{it.room !in removed&&flag(it,"archive")==archive&&(it.nickname.contains(chatQuery.trim(),true)||it.tag.contains(chatQuery.trim(),true))}.sortedWith(compareByDescending<ScmPrivateDialog>{flag(it,"pin")}.thenByDescending{it.updatedMillis})}
     BackHandler(archive||directory){archive=false;directory=false;participantQuery=""}
     if(directory){
         ScmSection("Участники SCM","Поиск по никнейму и игровому тегу")
@@ -78,19 +84,19 @@ import kotlinx.coroutines.launch
         LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=84.dp)){
             val archived=dialogs.filter{it.room !in removed&&flag(it,"archive")}
             if(!archive&&chatQuery.isBlank())item{
-                ScmCompactDialogRow("Архив чатов",if(archived.isEmpty())"Нет архивированных чатов" else archived.joinToString(", "){it.nickname.ifBlank{"Участник SCM"}},null,"↓",false,false,false,false,{archive=true;chatQuery=""},{archive=true;chatQuery=""})
+                ScmCompactDialogRow("Архив чатов",if(archived.isEmpty())"Нет архивированных чатов" else archived.joinToString(", "){it.nickname.ifBlank{"Участник SCM"}},null,"↓",false,false,archived.sumOf{ScmDirectDelivery.unread(context,uid,it.room)},null,{archive=true;chatQuery=""},{archive=true;chatQuery=""})
             }
             if(deleteError)item{Text("Не удалось полностью удалить локальную переписку",color=MaterialTheme.colorScheme.error)}
             if(failed||previewError)item{Text("Не удалось прочитать часть локальных данных",color=MaterialTheme.colorScheme.error)}
             val pinnedCount=if(archive)visible.size else visible.count{flag(it,"pin")}
             items(visible.take(pinnedCount),key={it.room.toString()}){d->
-                ScmLocalDialogRow(d,previews[d.room],uid,flag(d,"pin"),muted(d),flag(d,"unread"),{if(flag(d,"unread"))set(d,"unread",false);onOpen(d)},{menu=d})
+                ScmLocalDialogRow(d,previews[d.room],uid,flag(d,"pin"),muted(d),ScmDirectDelivery.unread(context,uid,d.room),{if(flag(d,"unread"))set(d,"unread",false);onOpen(d)},{menu=d})
             }
             if(!archive&&"Общий чат SCM".contains(chatQuery.trim(),true))item{
-                ScmCompactDialogRow("Общий чат SCM","Общение участников SCM Party",null,"SCM",false,false,false,false,onCommon,onCommon)
+                ScmCompactDialogRow("Общий чат SCM","Общение участников SCM Party",null,"SCM",false,false,commonUnread,null,onCommon,onCommon)
             }
             items(visible.drop(pinnedCount),key={it.room.toString()}){d->
-                ScmLocalDialogRow(d,previews[d.room],uid,flag(d,"pin"),muted(d),flag(d,"unread"),{if(flag(d,"unread"))set(d,"unread",false);onOpen(d)},{menu=d})
+                ScmLocalDialogRow(d,previews[d.room],uid,flag(d,"pin"),muted(d),ScmDirectDelivery.unread(context,uid,d.room),{if(flag(d,"unread"))set(d,"unread",false);onOpen(d)},{menu=d})
             }
             if(archive&&visible.isEmpty())item{Text("Архив пуст",Modifier.padding(16.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)}
         }
@@ -119,18 +125,25 @@ import kotlinx.coroutines.launch
     }},confirmButton={TextButton(onClick={muteMenu=null}){Text("Отмена")}})}
 }
 
-@Composable private fun ScmLocalDialogRow(d:ScmPrivateDialog,last:ScmPrivateMessage?,uid:Long,pinned:Boolean,muted:Boolean,unread:Boolean,onOpen:()->Unit,onMenu:()->Unit){
+@Composable private fun ScmLocalDialogRow(d:ScmPrivateDialog,last:ScmPrivateMessage?,uid:Long,pinned:Boolean,muted:Boolean,unread:Int,onOpen:()->Unit,onMenu:()->Unit){
     val title=d.nickname.ifBlank{"Участник SCM"}
+    val context=androidx.compose.ui.platform.LocalContext.current
+    val change by scmReceiptUpdates.collectAsState()
+    val state by produceState<String?>(null,last?.id,change,uid){
+        value=if(last!=null && last.sender==uid)withContext(Dispatchers.IO){
+            runCatching{ScmPrivateVault(context,uid).get(d.room,scmReceiptSlot(last.id.toString().replace("-","")))?.decodeToString()}.getOrNull()
+        }else null
+    }
     val initials=title.trim().split(Regex("\\s+")).take(2).mapNotNull{it.firstOrNull()?.uppercaseChar()}.joinToString("")
     val time=last?.let{
         val today=java.text.SimpleDateFormat("yyyyMMdd",java.util.Locale.getDefault())
         java.text.SimpleDateFormat(if(today.format(java.util.Date(it.createdMillis))==today.format(java.util.Date()))"HH:mm" else "dd.MM",java.util.Locale.getDefault()).format(java.util.Date(it.createdMillis))
     }
-    ScmCompactDialogRow(title,last?.text?:if(last?.voice!=null)"Голосовое сообщение" else d.tag.ifBlank{"Личная переписка"},time,initials,pinned,muted,unread,last?.sender==uid,onOpen,onMenu,last?.voice!=null)
+    ScmCompactDialogRow(title,last?.text?:if(last?.voice!=null)"Голосовое сообщение" else d.tag.ifBlank{"Личная переписка"},time,initials,pinned,muted,unread,state,onOpen,onMenu,last?.voice!=null)
 }
 
 @OptIn(ExperimentalFoundationApi::class)
-@Composable private fun ScmCompactDialogRow(title:String,preview:String,time:String?,initials:String,pinned:Boolean,muted:Boolean,unread:Boolean,pending:Boolean,onOpen:()->Unit,onMenu:()->Unit,voice:Boolean=false){
+@Composable private fun ScmCompactDialogRow(title:String,preview:String,time:String?,initials:String,pinned:Boolean,muted:Boolean,unread:Int,receipt:String?,onOpen:()->Unit,onMenu:()->Unit,voice:Boolean=false){
     Row(Modifier.fillMaxWidth().combinedClickable(onClick=onOpen,onLongClick=onMenu).heightIn(min=72.dp).padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
         Surface(modifier=Modifier.size(52.dp),shape=CircleShape,color=MaterialTheme.colorScheme.primaryContainer){
             Box(contentAlignment=Alignment.Center){Text(initials,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.onPrimaryContainer)}
@@ -139,13 +152,13 @@ import kotlinx.coroutines.launch
             Row(verticalAlignment=Alignment.CenterVertically){
                 Text(title,Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
                 if(muted)Text(" ♫̸",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                if(pending)Text(" ◷",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                if(receipt!=null)ScmReceiptMark(receipt)
                 if(time!=null)Text("  "+time,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Row(verticalAlignment=Alignment.CenterVertically){
                 Text(preview,Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodyMedium,color=if(voice)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 if(pinned)Text("  ◆",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                if(unread)Badge{Text("•")}
+                if(unread>0)Badge{Text(if(unread>99)"99+" else unread.toString())}
             }
         }
     }
