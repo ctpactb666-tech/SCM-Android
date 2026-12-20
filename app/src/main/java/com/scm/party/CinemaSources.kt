@@ -123,11 +123,11 @@ private suspend fun playable(url:String)=withContext(Dispatchers.IO){
     var error by remember{mutableStateOf("")}
     fun choose(link:String){
         if(validMovie(link))select(link,browser?.title.orEmpty())
-        else error="Нужен открытый поток HTTPS. Защищённое видео и закрытые плееры недоступны."
+        else error="Совместимый открытый видеопоток не найден. Выберите прямую HTTPS-ссылку на разрешённое видео."
     }
-    Dialog(onDismissRequest=close,properties=DialogProperties(usePlatformDefaultWidth=false)){
+    Dialog(onDismissRequest=close,properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)){
         Surface(Modifier.fillMaxSize()){
-            Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()){
+            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()){
                 Row{
                     TextButton(onClick=close){Text("Закрыть")}
                     OutlinedTextField(address,{address=it},Modifier.weight(1f),placeholder={Text("Поиск или адрес")},singleLine=true)
@@ -168,15 +168,21 @@ private suspend fun playable(url:String)=withContext(Dispatchers.IO){
                         loadUrl("https://www.google.com/")
                     }
                 })
-                if(error.isNotBlank())Text(error)
-                Row{
-                    TextButton(onClick={browser?.goBack()}){Text("Назад")}
-                    Button(onClick={
+                Surface(tonalElevation=4.dp,modifier=Modifier.fillMaxWidth()){
+                    Column(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp)){
+                    if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error,maxLines=3,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
+                        TextButton(onClick={browser?.goBack();error=""}){Text("Назад")}
+                        TextButton(onClick={browser?.goForward();error=""}){Text("Вперёд")}
+                        TextButton(onClick={browser?.reload();error=""}){Text("Обновить")}
+                    }
+                    Button(modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),onClick={
                         browser?.evaluateJavascript("Array.from(document.querySelectorAll('video')).sort((a,b)=>a.paused-b.paused).map(v=>v.currentSrc||v.src).find(s=>s.startsWith('https://'))||''"){raw->
                             val link=runCatching{JSONTokener(raw).nextValue() as String}.getOrDefault("")
                             choose(link.ifBlank{address.takeIf{Regex("[.](mp4|webm|m3u8|mpd)([?]|$)",RegexOption.IGNORE_CASE).containsMatchIn(it)}.orEmpty()})
                         }
-                    }){Text("Выбрать видео")}
+                    }){Text("Воспроизвести в SCM Cinema")}
+                    }
                 }
             }
         }
