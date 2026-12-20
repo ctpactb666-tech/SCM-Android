@@ -37,7 +37,8 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
     draft:String,edit:(String)->Unit,post:()->Unit,control:(String,Int)->Unit,end:()->Unit,exit:()->Unit,settings:(()->Unit)?=null
 ){
     val wide=LocalConfiguration.current.orientation==Configuration.ORIENTATION_LANDSCAPE
-    var full by remember(wide){mutableStateOf(wide)}
+    var full by remember{mutableStateOf(wide)}
+    var chatVisible by remember{mutableStateOf(true)}
     var controls by remember(full){mutableStateOf(true)}
     var mute by remember{mutableStateOf(false)}
     var retry by remember{mutableIntStateOf(0)}
@@ -52,6 +53,12 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
     val paused=info.optString("state")=="paused"
     val host=canEnd&&info.optBoolean("host")
     val view=LocalView.current
+    val activity=generateSequence(view.context){(it as? android.content.ContextWrapper)?.baseContext}.filterIsInstance<android.app.Activity>().firstOrNull()
+    DisposableEffect(full,activity){
+        val previous=activity?.requestedOrientation
+        if(full)activity?.requestedOrientation=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        onDispose{if(full&&previous!=null)activity?.requestedOrientation=previous}
+    }
     DisposableEffect(full,view){
         val window=(view.parent as? DialogWindowProvider)?.window
         val bars=window?.let{WindowCompat.getInsetsController(it,view)}
@@ -132,9 +139,10 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
         Column(Modifier.fillMaxWidth().background(Color(0xED09211B)).padding(horizontal=12.dp)){
             Row(verticalAlignment=Alignment.CenterVertically){
                 Text(info.optString("title"),Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,color=Color.White)
-                TextButton(onClick=exit){Text("Выйти",color=gold)}
+                if(full)TextButton(onClick={full=false}){Text("‹ Назад",color=gold)}
+                else TextButton(onClick=exit){Text("Выйти",color=gold)}
             }
-            if(settings!=null)FilledTonalButton(onClick=settings,modifier=Modifier.fillMaxWidth().padding(bottom=6.dp),
+            if(settings!=null&&!full)FilledTonalButton(onClick=settings,modifier=Modifier.fillMaxWidth().padding(bottom=6.dp),
                 colors=ButtonDefaults.filledTonalButtonColors(containerColor=emerald,contentColor=gold)){
                 Text("Настройки трансляции")
             }
@@ -149,14 +157,14 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
             if(host&&!failed&&!ended)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){
                 TextButton(enabled=!busy,onClick={control("seek",(seconds-30).coerceAtLeast(0))}){Text("−30 с",color=gold)}
                 Button(enabled=!busy,onClick={control(if(paused)"resume" else "pause",0)},colors=ButtonDefaults.buttonColors(containerColor=gold,contentColor=Color.Black)){Text(if(paused)"Продолжить" else "Пауза")}
-                TextButton(enabled=!busy,onClick={control("seek",seconds+30)}){Text("+30 с",color=gold)}
+                TextButton(enabled=!busy,onClick={control("seek",(seconds+30).coerceAtMost(if(duration>0)duration else Int.MAX_VALUE))}){Text("+30 с",color=gold)}
             }
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
                 if(!failed&&!ended){
-                    Text(cinemaClock(scrub?.toInt()?:seconds),color=Color.White,style=MaterialTheme.typography.labelMedium)
+                    Text(cinemaClock(scrub?.toInt()?:seconds)+" / "+cinemaClock(duration),color=Color.White,style=MaterialTheme.typography.labelMedium)
                     TextButton(onClick={mute=!mute;player?.volume=if(mute)0f else 1f}){Text(if(mute)"Вкл. звук" else "Без звука",color=Color.White)}
                 }else if(host)TextButton(enabled=!busy,onClick=end){Text("Завершить",color=Color(0xFFFFB8AB))}
-                if(!failed&&!ended)TextButton(onClick={full=!full}){Text(if(full)"Чат" else "Развернуть",color=gold)}
+                if(!failed&&!ended)TextButton(onClick={full=!full}){Text(if(full)"Свернуть" else "Развернуть",color=gold)}
             }
         }
     }
@@ -168,7 +176,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                 full||split->Modifier.weight(1f)
                 typing->Modifier.height(68.dp)
                 failed||ended->Modifier.height(156.dp)
-                else->Modifier.height((LocalConfiguration.current.screenWidthDp*9f/16f).coerceIn(112f,260f).dp)
+                else->Modifier.weight(if(chatVisible)1f else 3f)
             }).background(Color.Black)){
                 AndroidView(factory={(android.view.LayoutInflater.from(it).inflate(R.layout.scm_cinema_player,null) as PlayerView).apply{useController=false;keepScreenOn=true}},update={it.player=player},modifier=Modifier.fillMaxSize().testTag(if(firstFrame)"cinema_frame" else "cinema_loading"))
                 if(full)Box(Modifier.matchParentSize().clickable{controls=!controls})
@@ -191,7 +199,10 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                 }
             }
             if(!full&&!typing)actions()
-            if(!full&&!wide)CinemaChat(info,draft,edit,post,busy,Modifier.weight(1f))
+            if(!full&&!wide){
+                TextButton(onClick={chatVisible=!chatVisible}){Text(if(chatVisible)"Скрыть чат" else "Показать чат",color=gold)}
+                if(chatVisible)CinemaChat(info,draft,edit,post,busy,Modifier.weight(1f))
+            }
         }
         if(split)CinemaChat(info,draft,edit,post,busy,Modifier.fillMaxWidth(.42f))
     }
