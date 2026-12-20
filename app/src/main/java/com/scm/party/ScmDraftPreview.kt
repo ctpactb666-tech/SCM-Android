@@ -8,6 +8,7 @@ import android.view.Surface
 import android.view.TextureView
 import android.graphics.SurfaceTexture
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.rememberTransformableState
@@ -63,7 +64,34 @@ private fun previewBitmap(drafts:ScmDirectDraft,entry:ScmDirectDraft.Entry,side:
     }
 
 @Composable
-internal fun ScmDraftPreview(drafts:ScmDirectDraft,entry:ScmDirectDraft.Entry,large:Boolean=false){
+internal fun ScmVideoTray(drafts:ScmDirectDraft,entries:List<ScmDirectDraft.Entry>,remove:(ScmDirectDraft.Entry)->Unit){
+    if(entries.none{it.mime.startsWith("video/") && it.id!=null}){
+        ScmAttachmentTray(drafts,entries,remove)
+        return
+    }
+    val config=androidx.compose.ui.platform.LocalConfiguration.current
+    val keyboard=WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)>0
+    val height=(config.screenHeightDp*(if(keyboard).17f else .34f)).coerceIn(88f,300f).dp
+    val width=(config.screenWidthDp*.76f).coerceIn(140f,370f).dp
+    androidx.compose.foundation.lazy.LazyRow(Modifier.fillMaxWidth().padding(vertical=4.dp),
+        horizontalArrangement=Arrangement.spacedBy(8.dp,Alignment.End),reverseLayout=true){
+        items(entries.size){index->
+            val entry=entries[entries.lastIndex-index]
+            if(entry.id!=null && entry.mime.startsWith("video/")){
+                Box(Modifier.width(width).heightIn(max=height).testTag("draft_video_card")){
+                    ScmDraftPreview(drafts,entry,large=true,author="Вы · Предпросмотр",draft=true)
+                    TextButton(onClick={remove(entry)},modifier=Modifier.align(Alignment.TopEnd).size(48.dp),contentPadding=PaddingValues(0.dp)){
+                        Text("×",Modifier.background(Color.Black.copy(.7f),androidx.compose.foundation.shape.CircleShape).padding(horizontal=10.dp,vertical=2.dp)
+                            .then(Modifier.semantics{contentDescription="Убрать видео"}),color=Color.White,style=MaterialTheme.typography.titleLarge)
+                    }
+                }
+            }else Box(Modifier.width(180.dp)){ScmAttachmentTray(drafts,listOf(entry),remove)}
+        }
+    }
+}
+
+@Composable
+internal fun ScmDraftPreview(drafts:ScmDirectDraft,entry:ScmDirectDraft.Entry,large:Boolean=false,author:String="Вы",sentAt:Long=0,draft:Boolean=false){
     val video=entry.mime.startsWith("video/")
     if(entry.id==null||(!video&&!entry.mime.startsWith("image/")))return
     key(drafts,entry.id){
@@ -78,8 +106,8 @@ internal fun ScmDraftPreview(drafts:ScmDirectDraft,entry:ScmDirectDraft.Entry,la
             }catch(e:CancellationException){throw e}catch(_:Exception){failed=true}
         }
         val ratio=bitmap?.let{it.width.toFloat()/it.height.coerceAtLeast(1)}?:1.45f
-        Box((if(large)Modifier.widthIn(max=380.dp).fillMaxWidth(.96f).aspectRatio(ratio.coerceIn(.75f,2f)) else Modifier.size(82.dp)).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).background(androidx.compose.ui.graphics.Color.Black).clickable{open=true},contentAlignment=Alignment.Center){
-            bitmap?.let{Image(it.asImageBitmap(),entry.name,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)}
+        Box((if(draft)Modifier.fillMaxWidth().aspectRatio(ratio.coerceIn(.75f,2f)) else if(large)Modifier.widthIn(max=380.dp).fillMaxWidth(.96f).aspectRatio(ratio.coerceIn(.75f,2f)) else Modifier.size(82.dp)).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).background(androidx.compose.ui.graphics.Color.Black).clickable{open=true},contentAlignment=Alignment.Center){
+            bitmap?.let{Image(it.asImageBitmap(),entry.name,Modifier.fillMaxSize(),contentScale=if(draft)androidx.compose.ui.layout.ContentScale.Fit else androidx.compose.ui.layout.ContentScale.Crop)}
             if(video&&seconds>0)Text("%d:%02d".format(seconds/60,seconds%60),modifier=Modifier.align(Alignment.TopStart).padding(5.dp).background(androidx.compose.ui.graphics.Color.Black.copy(.6f),androidx.compose.foundation.shape.CircleShape).padding(horizontal=6.dp,vertical=2.dp),color=androidx.compose.ui.graphics.Color.White,style=MaterialTheme.typography.labelSmall)
             if(video)Box(Modifier.testTag("direct_video_preview").size(if(large)60.dp else 42.dp).background(androidx.compose.ui.graphics.Color.Black.copy(.55f),androidx.compose.foundation.shape.CircleShape),contentAlignment=Alignment.Center){Text("▶",color=androidx.compose.ui.graphics.Color.White)}else if(failed)Text("!")
         }
@@ -87,7 +115,16 @@ internal fun ScmDraftPreview(drafts:ScmDirectDraft,entry:ScmDirectDraft.Entry,la
             Surface(Modifier.fillMaxSize(),color=Color.Black,contentColor=Color.White){
                 Column(Modifier.fillMaxSize().safeDrawingPadding(),horizontalAlignment=Alignment.CenterHorizontally){
                     if(!video)TextButton(onClick={open=false}){Text("Закрыть",color=Color.White)}
-                    if(video)DraftVideo(drafts,entry,bitmap){open=false}
+                    if(video){
+                        Row(Modifier.fillMaxWidth().padding(horizontal=10.dp),verticalAlignment=Alignment.CenterVertically){
+                            TextButton(onClick={open=false}){Text("Закрыть",color=Color.White)}
+                            Column(Modifier.weight(1f).padding(start=8.dp)){
+                                Text(author,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,color=Color.White)
+                                if(sentAt>0)Text(java.text.SimpleDateFormat("dd.MM.yyyy · HH:mm",java.util.Locale.getDefault()).format(java.util.Date(sentAt)),color=Color.LightGray,style=MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                        DraftVideo(drafts,entry,bitmap)
+                    }
                     else if(failed)Text("Не удалось открыть фото")
                     else bitmap?.let{
                         var zoom by remember{mutableFloatStateOf(1f)}
@@ -107,7 +144,7 @@ internal fun ScmDraftPreview(drafts:ScmDirectDraft,entry:ScmDirectDraft.Entry,la
 }
 
 @Composable
-private fun ColumnScope.DraftVideo(drafts:ScmDirectDraft,entry:ScmDirectDraft.Entry,cover:Bitmap?,close:()->Unit){
+private fun ColumnScope.DraftVideo(drafts:ScmDirectDraft,entry:ScmDirectDraft.Entry,cover:Bitmap?){
     var attempt by remember{mutableIntStateOf(0)}
     key(attempt){
         val player=remember{MediaPlayer()}
@@ -198,7 +235,7 @@ private fun ColumnScope.DraftVideo(drafts:ScmDirectDraft,entry:ScmDirectDraft.En
                 TextButton(onClick={attempt++}){Text("Повторить")}
                 ScmFileExport(drafts,entry)
             }
-            TextButton(onClick=close,modifier=Modifier.align(Alignment.TopStart).background(Color.Black.copy(.55f),androidx.compose.foundation.shape.CircleShape)){Text("Закрыть",color=Color.White)}
+
         }
     }
 }

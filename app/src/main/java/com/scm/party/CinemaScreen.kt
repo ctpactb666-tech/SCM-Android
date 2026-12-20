@@ -60,7 +60,20 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
         }
         onDispose{if(full)bars?.show(WindowInsetsCompat.Type.systemBars())}
     }
-    BackHandler(full){full=false}
+    var mini by remember(full){mutableStateOf(false)}
+    val messages=info.optJSONArray("chat")
+    val latest=messages?.optJSONObject(0)?.optLong("id")
+    var seen by remember{mutableStateOf<Long?>(null)}
+    LaunchedEffect(latest,mini,full){
+        if(latest!=null && (seen==null||mini||!full))seen=latest
+    }
+    val unread=(0 until (messages?.length()?:0)).count{i->
+        val m=messages!!.getJSONObject(i)
+        !m.optBoolean("mine")&&m.optLong("id")>(seen?:Long.MAX_VALUE)
+    }
+    val keyboard=androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    fun foldChat(){keyboard?.hide();mini=false}
+    BackHandler(full){if(mini)foldChat() else full=false}
     LaunchedEffect(foreground,controls,paused,full,failed,scrub,ended){
         if(foreground&&full&&controls&&!paused&&!failed&&scrub==null&&!ended){delay(4200);controls=false}
     }
@@ -88,10 +101,22 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
             })
             player.setAudioAttributes(AudioAttributes.DEFAULT,true)
             player.volume=if(mute)0f else 1f
-            player.setMediaItem(MediaItem.fromUri(cinemaSource(info.getString("url"))))
+            val startMs=(info.optDouble("seconds",0.0)*1000).toLong().coerceAtLeast(0)
+            player.setMediaItem(MediaItem.fromUri(cinemaSource(info.getString("url"))),startMs)
             player.prepare()
         }
         onDispose{player?.release()}
+    }
+    LaunchedEffect(player,firstFrame,failed,ended){
+        val p=player?:return@LaunchedEffect
+        if(firstFrame||failed||ended)return@LaunchedEffect
+        // Some decoders drop the first paused frame when the output surface changes.
+        delay(5500)
+        if(!firstFrame && p.playbackState==Player.STATE_READY)p.seekTo(p.currentPosition)
+        delay(10000)
+        if(!firstFrame&&!ended&&p.playbackState==Player.STATE_READY){
+            failed=true;loading=false;reason="Первый кадр не появился. Повторите запуск."
+        }
     }
     LaunchedEffect(player,info,stamp,failed){
         val p=player?:return@LaunchedEffect
@@ -165,7 +190,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                 else->Modifier.height((LocalConfiguration.current.screenWidthDp*9f/16f).coerceIn(112f,260f).dp)
             }).background(Color.Black)){
                 AndroidView(factory={(android.view.LayoutInflater.from(it).inflate(R.layout.scm_cinema_player,null) as PlayerView).apply{useController=false;keepScreenOn=true}},update={it.player=player},modifier=Modifier.fillMaxSize().testTag(if(firstFrame)"cinema_frame" else "cinema_loading"))
-                if(full)Box(Modifier.matchParentSize().clickable{controls=!controls})
+                if(full)Box(Modifier.matchParentSize().clickable{if(mini)foldChat() else controls=!controls})
                 if(loading&&!failed&&!ended)CircularProgressIndicator(Modifier.align(Alignment.Center),color=gold)
                 if(failed||ended){
                     Column(Modifier.fillMaxSize().background(emerald).verticalScroll(rememberScrollState()).padding(12.dp),
@@ -179,9 +204,29 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                         }
                     }
                 }
-                if(full&&showing){
+                if(full&&!mini&&showing){
                     Box(Modifier.align(Alignment.TopCenter).statusBarsPadding()){header()}
                     Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding()){actions()}
+                }
+                if(full&&!failed&&!ended){
+                    if(!mini){
+                        Box(Modifier.align(if(showing)Alignment.CenterEnd else Alignment.BottomEnd).safeDrawingPadding().padding(10.dp)){
+                            Button(onClick={mini=true},colors=ButtonDefaults.buttonColors(containerColor=Color(0x99051D19),contentColor=Color.White)){
+                                Text(if(unread==0)"Мини-чат" else "Мини-чат · $unread")
+                            }
+                        }
+                    }else{
+                        BoxWithConstraints(Modifier.matchParentSize().safeDrawingPadding().imePadding().padding(8.dp)){
+                            val panelHeight=minOf(maxHeight,if(wide)348.dp else 380.dp)
+                            Surface(Modifier.align(Alignment.BottomEnd).widthIn(max=if(wide)340.dp else 370.dp).fillMaxWidth().height(panelHeight),
+                                shape=androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+                                color=Color(0xBB041915),contentColor=Color.White,border=BorderStroke(1.dp,Color.White.copy(.24f))){
+                                MaterialTheme(colorScheme=darkColorScheme(primary=gold,onSurface=Color.White,onSurfaceVariant=Color(0xFFE1E9E7))){
+                                    CinemaChat(info,draft,edit,post,busy,Modifier.fillMaxSize(),{foldChat()},panelHeight<180.dp,error)
+                                }
+                            }
+                        }
+                    }
                 }
             }
             if(!full&&!typing)actions()
@@ -191,10 +236,14 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
     }
 }
 
-@Composable internal fun CinemaChat(info:JSONObject,draft:String,edit:(String)->Unit,post:()->Unit,busy:Boolean,modifier:Modifier){
+@Composable internal fun CinemaChat(info:JSONObject,draft:String,edit:(String)->Unit,post:()->Unit,busy:Boolean,modifier:Modifier,collapse:(()->Unit)?=null,compact:Boolean=false,error:String=""){
     val messages=info.optJSONArray("chat")
     Column(modifier.padding(horizontal=12.dp,vertical=8.dp)){
-        Text("Чат кинозала",style=MaterialTheme.typography.titleMedium)
+        if(!compact)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            Text("Чат кинозала",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
+            if(collapse!=null)TextButton(onClick=collapse){Text("Свернуть")}
+        }
+        if(error.isNotBlank())Text(error,color=Color(0xFFFFB8AB),maxLines=1)
         val scroll=androidx.compose.foundation.lazy.rememberLazyListState()
         LaunchedEffect(messages?.optJSONObject(0)?.optLong("id")){
             if(scroll.firstVisibleItemIndex<=1)scroll.scrollToItem(0)
@@ -212,7 +261,8 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
             }
         }
         Row(verticalAlignment=Alignment.CenterVertically){
-            OutlinedTextField(draft,edit,Modifier.weight(1f),placeholder={Text("Сообщение")},maxLines=3)
+            OutlinedTextField(draft,edit,Modifier.weight(1f),placeholder={Text("Сообщение")},maxLines=if(compact)1 else 3)
+            if(compact&&collapse!=null)TextButton(onClick=collapse){Text("Скрыть")}
             TextButton(enabled=!busy&&draft.isNotBlank(),onClick=post){Text("Отправить")}
         }
     }

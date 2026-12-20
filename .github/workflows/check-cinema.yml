@@ -9,6 +9,9 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - run: |
+          git grep -n 'fun .*ScmAttachmentTray' -- '*.kt'
+          ls .github/workflows/
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -59,9 +62,9 @@ jobs:
             adb shell wm density 480
             adb install app/build/outputs/apk/debug/app-debug.apk
             adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            adb shell am instrument -w -e class com.scm.party.ScmDirectUiTest#cinemaBrowserLaunchVisible com.scm.party.test/androidx.test.runner.AndroidJUnitRunner | tee results
+            adb shell am instrument -w -e class com.scm.party.ScmDirectUiTest#cinemaBrowserLaunchVisible,com.scm.party.ScmDirectUiTest#cinemaPlaybackModes,com.scm.party.ScmDirectUiTest#encryptedVideoRendersOnFirstTap com.scm.party.test/androidx.test.runner.AndroidJUnitRunner | tee results
             adb pull /sdcard/Android/data/com.scm.party/files/ui-audit ./shots
-            grep 'OK (1 test)' results
+            grep 'OK (3 tests)' results
       - uses: actions/upload-artifact@v4
         if: always()
         with:
