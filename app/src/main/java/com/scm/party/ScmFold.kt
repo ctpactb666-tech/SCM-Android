@@ -48,9 +48,13 @@ internal fun ScmFoldFrame(motion:Boolean,content:@Composable ()->Unit){
     val config=LocalConfiguration.current
     val short=min(config.screenWidthDp,config.screenHeightDp)
     var baseline by rememberSaveable{mutableIntStateOf(short)}
-    var unfolded by rememberSaveable{mutableStateOf(false)}
+    var unfolded by rememberSaveable{
+        mutableStateOf(short>=560 && android.os.Build.VERSION.SDK_INT>=30 &&
+            ctx.getSystemService(android.hardware.SensorManager::class.java)?.getDefaultSensor(android.hardware.Sensor.TYPE_HINGE_ANGLE)!=null)
+    }
     var sequence by remember{mutableIntStateOf(0)}
     var closing by remember{mutableStateOf(false)}
+    var lastPreview by remember{mutableIntStateOf(0)}
     val progress=remember{Animatable(1f)}
     LaunchedEffect(short){
         if(short<=0)return@LaunchedEffect
@@ -64,6 +68,7 @@ internal fun ScmFoldFrame(motion:Boolean,content:@Composable ()->Unit){
         style.expanded=unfolded && short>=560
     }
     LaunchedEffect(sequence,style.preview){
+        if(style.preview!=lastPreview){closing=false;lastPreview=style.preview}
         if(!style.enabled || !motion || sequence==0 && style.preview==0 || !android.animation.ValueAnimator.areAnimatorsEnabled()){
             progress.snapTo(1f)
         }else{
@@ -166,7 +171,13 @@ internal fun FoldArc(busy:Boolean,unread:Int,onPage:(ScmPage)->Unit,modifier:Mod
                 .semantics{contentDescription=label}
                 .selectable(selected=selected,enabled=!busy,role=Role.Tab,onClick={onPage(page)})
                 .testTag("scm_nav_"+page.name),contentAlignment=Alignment.Center){
-                ScmNavIcon(page,unread,selected)
+                ScmNavIcon(page,0,selected,34)
+                if(page==ScmPage.CHAT && unread>0){
+                    Badge(Modifier.align(Alignment.TopEnd).offset(4.dp,(-3).dp),
+                        containerColor=gold,contentColor=Color(0xFF092C23)){
+                        Text(if(unread>99)"99+" else unread.toString())
+                    }
+                }
             }
         }
     }

@@ -27,11 +27,8 @@ class ScmDirectUiTest{
                     ScmFoldFrame(true){
                         val same=androidx.compose.runtime.remember{Any()}
                         androidx.compose.runtime.SideEffect{remembered=same}
-                        Box(Modifier.fillMaxSize()){
-                            ScmCityBackground(Modifier.matchParentSize(),animate=false,city=true)
-                            androidx.compose.material3.Text("SCM Party",Modifier.align(androidx.compose.ui.Alignment.CenterStart))
-                            if(LocalFoldStyle.current?.expanded==true)
-                                FoldArc(false,2,{page=it},Modifier.align(androidx.compose.ui.Alignment.CenterEnd))
+                        ScmShell(ScmPage.HOME,"user",true,false,true,true,{page=it},{},{},unreadChats=2){
+                            androidx.compose.material3.Text("SCM Party")
                         }
                     }
                 }
@@ -40,6 +37,7 @@ class ScmDirectUiTest{
         rule.onNodeWithTag("scm_prism_arc").assertDoesNotExist()
         val instance=rule.runOnIdle{checkNotNull(remembered)}
         rule.runOnIdle{width.intValue=720}
+        rule.onNodeWithTag("scm_prism_arc").assertIsDisplayed()
         rule.onNodeWithTag("scm_nav_CHAT").assertIsDisplayed().performClick()
         rule.runOnIdle{check(page==ScmPage.CHAT && instance===remembered)}
         captureCinema("prism-open")

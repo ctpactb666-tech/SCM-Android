@@ -55,6 +55,8 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 3072 -cores 2
           disable-animations: false
           script: |
+            adb shell wm size 1768x2208
+            adb shell wm density 360
             adb install app/build/outputs/apk/debug/app-debug.apk
             adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             adb shell am instrument -w -e class com.scm.party.ScmDirectUiTest#unfoldKeepsContent com.scm.party.test/androidx.test.runner.AndroidJUnitRunner | tee results
