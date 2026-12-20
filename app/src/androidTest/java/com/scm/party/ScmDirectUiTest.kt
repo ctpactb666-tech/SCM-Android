@@ -57,6 +57,8 @@ class ScmDirectUiTest{
         check(foldChange(360,360)==0 && foldChange(360,720)==1 && foldChange(720,360)==-1)
         check(foldChange(360,395)==0 && foldChange(700,840)==0)
         val width=androidx.compose.runtime.mutableIntStateOf(360)
+        val current=androidx.compose.runtime.mutableStateOf(ScmPage.HOME)
+        var shortcut=""
         var page=ScmPage.HOME
         var remembered:Any?=null
         rule.setContent{
@@ -68,7 +70,9 @@ class ScmDirectUiTest{
                     ScmFoldFrame(true){
                         val same=androidx.compose.runtime.remember{Any()}
                         androidx.compose.runtime.SideEffect{remembered=same}
-                        ScmShell(ScmPage.HOME,"user",true,false,true,true,{page=it},{},{},unreadChats=2){
+                        ScmShell(current.value,"superadmin",true,false,true,true,{page=it;current.value=it},{},{},unreadChats=2,
+                            onArcShortcut={shortcut=it;current.value=ScmPage.STAFF},
+                            onBack=if(current.value==ScmPage.HOME)null else ({current.value=ScmPage.HOME})){
                             androidx.compose.material3.Text("SCM Party")
                         }
                     }
@@ -81,7 +85,18 @@ class ScmDirectUiTest{
         rule.onNodeWithTag("scm_prism_arc").assertIsDisplayed()
         rule.onNodeWithTag("scm_nav_CHAT").assertIsDisplayed().performClick()
         rule.runOnIdle{check(page==ScmPage.CHAT && instance===remembered)}
+        rule.onNodeWithTag("scm_prism_arc").assertDoesNotExist()
+        rule.onNodeWithTag("scm_nav_SETTINGS").assertDoesNotExist()
+        rule.runOnIdle{current.value=ScmPage.HOME}
         captureCinema("prism-open")
+        rule.onNodeWithTag("scm_prism_arc").performTouchInput{
+            swipe(center.copy(y=height*.73f),center.copy(y=height*.33f),1000)
+        }
+        rule.waitForIdle()
+        captureCinema("prism-staff")
+        rule.onNodeWithTag("scm_nav_INBOX").assertIsDisplayed().performClick()
+        rule.runOnIdle{check(shortcut=="inbox");current.value=ScmPage.HOME}
+        rule.onNodeWithTag("scm_nav_INBOX").assertIsDisplayed()
         rule.runOnIdle{width.intValue=360}
         rule.onNodeWithTag("scm_prism_arc").assertDoesNotExist()
         rule.runOnIdle{check(instance===remembered)}

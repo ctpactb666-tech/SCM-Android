@@ -3,6 +3,12 @@ package com.scm.party
 import android.content.Context
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.*
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.shape.RoundedCornerShape
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -29,6 +35,7 @@ import kotlin.math.*
 internal class FoldStyle(enabled:Boolean){
     var enabled by mutableStateOf(enabled)
     var expanded by mutableStateOf(false)
+    var wheel by mutableFloatStateOf(0f)
     var preview by mutableIntStateOf(0)
 }
 
@@ -78,49 +85,65 @@ internal fun ScmFoldFrame(motion:Boolean,content:@Composable ()->Unit){
     }
     LaunchedEffect(style.enabled,motion){if(!style.enabled || !motion)progress.snapTo(1f)}
     val layer=rememberGraphicsLayer()
+    val camera=remember{android.graphics.Camera()}
+    val matrix=remember{android.graphics.Matrix()}
     CompositionLocalProvider(LocalFoldStyle provides style){
         Box(Modifier.fillMaxSize().drawWithContent{
             val t=progress.value
             if(!motion || !style.enabled || t>=1f || size.minDimension<=0f){ drawContent();return@drawWithContent }
             // One live display list, clipped into facets. Never capture the chat to a bitmap.
             layer.record{this@drawWithContent.drawContent()}
-            drawPrism(t,closing){drawLayer(layer)}
+            drawPrism(t,closing,camera,matrix){drawLayer(layer)}
         }){content()}
     }
 }
 
-internal fun DrawScope.drawPrism(t:Float,closing:Boolean,paint:DrawScope.()->Unit){
+internal fun DrawScope.drawPrism(t:Float,closing:Boolean,camera:android.graphics.Camera,transform:android.graphics.Matrix,paint:DrawScope.()->Unit){
     val w=size.width
     val h=size.height
-    val phase=FastOutSlowInEasing.transform(t)
-    val gleam=Color(0xFFFFE6A7)
+    val gold=Color(0xFFFFE6A7)
     drawRect(Color(0xFF02110F))
-    val core=w*(if(closing) .64f+.36f*phase else .33f+.67f*phase)
-    val left=(w-core)/2
-    clipRect(left,0f,w-left,h){paint()}
-    for(side in listOf(-1,1)){
-        val seam=if(side<0)left else w-left
-        val spread=min(left,36.dp.toPx())
-        if(spread<.2f)continue
-        drawRect(Brush.horizontalGradient(listOf(Color.Transparent,gleam.copy(alpha=(1-phase)*.55f),Color.Transparent),seam-spread,seam+spread),
-            Offset(seam-spread,0f),Size(spread*2,h))
-        for(i in 0..5){
-            val p=FastOutSlowInEasing.transform(((t-(i%3)*.06f)/.8f).coerceIn(0f,1f))
-            val seed=(i*7+side*3+12)%5
-            val x=seam+side*left*(.36f+seed*.07f)
-            val y=h*(i+.48f)/6
-            val r=min(w*.086f,h*.069f)*(1-p)
-            if(r<1f)continue
-            val path=Path().apply{
-                moveTo(x-r,y-r*.86f);lineTo(x+r*.75f,y-r*1.13f)
-                lineTo(x+r,y+r*.82f);lineTo(x-r*.74f,y+r);close()
+    val rows=5
+    val cols=if(closing)4 else 6
+    val width=w/cols
+    val height=h/rows
+    val canvas=drawContext.canvas.nativeCanvas
+    // Hinges along each tile edge. The two sides converge towards the same live display list.
+    for(i in 0 until cols)for(j in 0 until rows){
+        val sign=if(i<cols/2)-1f else 1f
+        val distance=abs(i+.5f-cols/2f)-.5f
+        val lag=(if(closing)cols/2-1-distance else distance)*.096f+abs(j-2)*.046f
+        val start=if(distance==0f).72f else 0f
+        val p=start+(1f-start)*FastOutSlowInEasing.transform(((t-lag)/.71f).coerceIn(0f,1f))
+        val x=width*i
+        val y=height*j
+        val pivot=if(sign<0)x+width else x
+        val k=1f-p
+        val angle=sign*k*(if(closing)-76f else 88f)
+        if(p<=0f)continue
+        camera.save()
+        camera.setLocation(0f,0f,-max(10f,width/24f))
+        camera.rotateY(angle)
+        camera.rotateX((j-2)*5f*k)
+        camera.getMatrix(transform)
+        camera.restore()
+        transform.preTranslate(-pivot,-y-height/2f)
+        transform.postTranslate(pivot-sign*distance*width*.55f*k,y+height/2f+(2-j)*height*.2f*k)
+        canvas.save()
+        try{
+            canvas.concat(transform)
+            val gap=3.dp.toPx()*k
+            clipRect(x+gap,y+gap,x+width-gap+.55f,y+height-gap+.55f){
+                paint()
+                if(k>.001f){
+                    val glow=if(sign>0)p else k
+                    val mid=x+glow*width
+                    drawRect(Color.Black.copy(alpha=.46f*k))
+                    drawRect(Brush.horizontalGradient(listOf(Color.Transparent,gold.copy(alpha=.48f*k),Color.Transparent),mid-width*.28f,mid+width*.28f))
+                    drawRect(gold.copy(alpha=.8f*k),Offset(x+gap,y+gap),Size(width-2*gap,height-2*gap),style=Stroke(1.6.dp.toPx()))
+                }
             }
-            rotate(side*(1-p)*(if(i%2==0)38f else -31f),Offset(x,y)){
-                clipPath(path){translate(side*r*.46f,r*.25f){paint()}}
-                drawPath(path,Brush.linearGradient(listOf(Color(0x9952DABD),Color(0x1203171C),Color(0x77FFF0BD)),Offset(x-r,y-r),Offset(x+r,y+r)))
-                drawPath(path,gleam.copy(alpha=.78f*(1-p)),style=Stroke(1.dp.toPx()))
-            }
-        }
+        }finally{canvas.restore()}
     }
 }
 
@@ -128,7 +151,7 @@ internal fun DrawScope.drawPrism(t:Float,closing:Boolean,paint:DrawScope.()->Uni
 internal fun FoldPreferences(motion:Boolean){
     val style=LocalFoldStyle.current ?: return
     val ctx=LocalContext.current
-    ScmSettingSwitch("Призма","Стеклянный переход при раскрытии и меню по дуге на главной",style.enabled){
+    ScmSettingSwitch("Призма","Объёмное раскрытие и вращающееся меню на большом экране",style.enabled){
         style.enabled=it
         ctx.getSharedPreferences("scm_appearance",Context.MODE_PRIVATE).edit().putBoolean("fold_prism",it).apply()
     }
@@ -137,46 +160,93 @@ internal fun FoldPreferences(motion:Boolean){
     }
 }
 
+private data class WheelItem(val id:String,val title:String,val page:ScmPage,val action:()->Unit)
 @Composable
-internal fun FoldArc(busy:Boolean,unread:Int,onPage:(ScmPage)->Unit,modifier:Modifier=Modifier){
-    val items=mainNavigation()
-    val gold=Color(0xFFFFDE94)
-    val entrance=remember{Animatable(0f)}
-    val animate=LocalScmMotion.current
-    LaunchedEffect(animate){
-        if(animate)entrance.animateTo(1f,tween(670,150)) else entrance.snapTo(1f)
+internal fun FoldArc(busy:Boolean,unread:Int,onPage:(ScmPage)->Unit,modifier:Modifier=Modifier,
+    role:String?=null,onStaff:(Boolean)->Unit={},onShortcut:((String)->Unit)?=null,
+    onNotifications:()->Unit={},onCinema:(()->Unit)?=null){
+    val style=LocalFoldStyle.current?:return
+    val items=mainNavigation().map{page->WheelItem(page.name,scmTr(page.label),page){onPage(page)}}.toMutableList()
+    if(isStaffRole(role)){
+        items+=WheelItem("STAFF","Админ",ScmPage.STAFF){onStaff(false)}
+        if(onShortcut!=null){
+            items+=WheelItem("INBOX","Заявки",ScmPage.STAFF){onShortcut("inbox")}
+            items+=WheelItem("CREATE","Создать сбор",ScmPage.COLLECTIONS){onShortcut("create")}
+        }
+        if(role=="superadmin")items+=WheelItem("SUPER","Суперадмин",ScmPage.STAFF){onStaff(true)}
     }
-    Box(modifier.size(154.dp,330.dp).selectableGroup().testTag("scm_prism_arc")
-        .graphicsLayer{
-            alpha=entrance.value
-            translationX=(1-entrance.value)*size.width
-        }){
+    items+=WheelItem("NOTIFICATIONS","Уведомления",ScmPage.NOTIFICATIONS,onNotifications)
+    if(onCinema!=null)items+=WheelItem("MOVIE","Кинотеатр",ScmPage.PROFILE,onCinema)
+    val count=items.size
+    val animate=LocalScmMotion.current
+    val gold=Color(0xFFFFDE94)
+    val pitch=with(LocalDensity.current){77.dp.toPx()}
+    val scope=rememberCoroutineScope()
+    var settling by remember{mutableStateOf<kotlinx.coroutines.Job?>(null)}
+    fun settle(delta:Float){
+        settling?.cancel()
+        val target=(style.wheel+delta).roundToInt().toFloat()
+        if(!animate){style.wheel=target%count;return}
+        settling=scope.launch{
+            androidx.compose.animation.core.animate(style.wheel,target,animationSpec=spring(dampingRatio=.86f,stiffness=380f)){v,_->style.wheel=v}
+            style.wheel=target%count
+        }
+    }
+    val drag=rememberDraggableState{dy->style.wheel-=dy/pitch}
+    val enter=remember{Animatable(if(animate)0f else 1f)}
+    LaunchedEffect(animate){if(animate)enter.animateTo(1f,tween(470,90)) else enter.snapTo(1f)}
+    Box(modifier.size(188.dp,404.dp).selectableGroup().testTag("scm_prism_arc")
+        .graphicsLayer{alpha=enter.value;translationX=(1-enter.value)*size.width}
+        .draggable(drag,Orientation.Vertical,enabled=!busy,
+            onDragStarted={settling?.cancel()},onDragStopped={v->settle((-v/pitch*.095f).coerceIn(-3f,3f))})
+        .semantics{customActions=listOf(
+            CustomAccessibilityAction("Следующий раздел"){settle(1f);true},
+            CustomAccessibilityAction("Предыдущий раздел"){settle(-1f);true})}){
         Canvas(Modifier.matchParentSize()){
-            val origin=Offset(size.width+18.dp.toPx(),center.y)
-            val radius=134.dp.toPx()
-            drawCircle(Brush.radialGradient(listOf(Color(0xF2001613),Color(0xCC0D4236),Color.Transparent),origin,radius*1.24f),radius*1.24f,origin)
-            for(k in listOf(.49f,.73f,1f,1.19f)){
+            val origin=Offset(size.width+98.dp.toPx(),center.y)
+            val radius=222.dp.toPx()
+            drawCircle(Brush.radialGradient(listOf(Color(0xF2001613),Color(0xCE0D4236),Color.Transparent),origin,radius*1.3f),radius*1.3f,origin)
+            for(k in listOf(.76f,1f,1.22f)){
                 val r=radius*k
-                drawArc(gold.copy(alpha=if(k==1f).85f else .39f),111f,138f,false,origin-Offset(r,r),Size(r*2,r*2),style=Stroke(1.dp.toPx()))
+                drawArc(gold.copy(alpha=if(k==1f).85f else .39f),132f,96f,false,origin-Offset(r,r),Size(r*2,r*2),style=Stroke(1.dp.toPx()))
+            }
+            for(i in -12..12){
+                val a=(i-style.wheel%1*5)*.068f
+                if(abs(a)<.77f)drawCircle(gold.copy(alpha=.62f),1.6.dp.toPx(),origin-Offset(radius*cos(a),radius*sin(a)))
             }
         }
-        items.forEachIndexed{i,page->
-            val angle=Math.toRadians(51.0-102.0*i/(items.size-1).coerceAtLeast(1))
-            val selected=page==ScmPage.HOME
-            val label=scmTr(page.label)
-            Box(Modifier.align(Alignment.CenterEnd)
-                .offset((44-134*cos(angle)).dp,(-134*sin(angle)).dp)
-                .size(52.dp).background(if(selected)Color(0xFF156046) else Color(0xFF082620),CircleShape)
-                .border(if(selected)2.dp else 1.dp,gold.copy(alpha=if(selected)1f else .6f),CircleShape)
-                .semantics{contentDescription=label}
-                .selectable(selected=selected,enabled=!busy,role=Role.Tab,onClick={onPage(page)})
-                .testTag("scm_nav_"+page.name),contentAlignment=Alignment.Center){
-                ScmNavIcon(page,0,selected,34)
-                if(page==ScmPage.CHAT && unread>0){
-                    Badge(Modifier.align(Alignment.TopEnd).offset(4.dp,(-3).dp),
-                        containerColor=gold,contentColor=Color(0xFF092C23)){
-                        Text(if(unread>99)"99+" else unread.toString())
+        val centerIndex=style.wheel.roundToInt()
+        for(i in centerIndex-2..centerIndex+2){
+            val index=Math.floorMod(i+2,count)
+            val item=items[index]
+            val distance=i-style.wheel
+            val a=distance*.35f
+            val selected=item.page==ScmPage.HOME
+            key(item.id){
+                Column(Modifier.align(Alignment.CenterEnd)
+                    .offset((156f-222f*cos(a)).dp,(222f*sin(a)).dp)
+                    .size(110.dp,66.dp).graphicsLayer{
+                        alpha=((2.49f-abs(distance))*2.2f).coerceIn(.02f,1f)
+                        scaleX=1f-.054f*abs(distance);scaleY=scaleX
                     }
+                    .semantics{contentDescription=item.title}
+                    .selectable(selected=selected,enabled=!busy,role=Role.Tab,onClick={
+                        settling?.cancel();style.wheel=i.toFloat()%count;item.action()
+                    }).testTag("scm_nav_"+item.id),
+                    horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
+                    Box(Modifier.size(42.dp).background(if(selected)Color(0xFF156046) else Color(0xFF082620),CircleShape)
+                        .border(if(selected)2.dp else 1.dp,gold.copy(alpha=if(selected)1f else .7f),CircleShape),contentAlignment=Alignment.Center){
+                        CompositionLocalProvider(LocalContentColor provides gold){
+                            when(item.id){
+                                "SUPER"->ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(24.dp))
+                                "MOVIE"->Text("▶",color=gold)
+                                "INBOX"->ScmGlyph(R.drawable.ic_scm_folder,Modifier.size(24.dp))
+                                else->ScmNavIcon(item.page,if(item.page==ScmPage.CHAT)unread else 0,selected,30)
+                            }
+                        }
+                    }
+                    Text(item.title,Modifier.background(Color(0xF0092C23),RoundedCornerShape(10.dp)).padding(horizontal=6.dp,vertical=1.dp),
+                        fontSize=12.sp,lineHeight=15.sp,color=gold,maxLines=1,overflow=TextOverflow.Ellipsis)
                 }
             }
         }

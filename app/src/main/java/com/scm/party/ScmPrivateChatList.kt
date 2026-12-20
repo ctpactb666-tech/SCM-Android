@@ -129,8 +129,9 @@ import kotlinx.coroutines.launch
     val title=d.nickname.ifBlank{"Участник SCM"}
     val context=androidx.compose.ui.platform.LocalContext.current
     val change by scmReceiptUpdates.collectAsState()
-    val state by produceState<String?>(null,last?.id,change,uid){
-        value=if(last!=null && last.sender==uid)withContext(Dispatchers.IO){
+    var state by remember(d.room,last?.id,uid){mutableStateOf<String?>(null)}
+    LaunchedEffect(d.room,last?.id,change,uid){
+        state=if(last!=null && last.sender==uid)withContext(Dispatchers.IO){
             runCatching{ScmPrivateVault(context,uid).get(d.room,scmReceiptSlot(last.id.toString().replace("-","")))?.decodeToString()}.getOrNull()
         }else null
     }

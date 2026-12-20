@@ -334,7 +334,7 @@ internal fun ScmFloatingNavigation(page:ScmPage,busy:Boolean,unreadChats:Int,onP
 @Composable
 internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Boolean, canRefresh: Boolean, serverOnline: Boolean,
                       onPage: (ScmPage) -> Unit, onRefresh: () -> Unit, onNotifications: () -> Unit,
-                      unreadChats: Int = 0, onStaffMode:(Boolean)->Unit={onPage(ScmPage.STAFF)}, routeKey: Any? = page, onBack: (() -> Unit)? = null, screenTitle: String? = null, onOverlay:(()->Unit)?=null, unreadNotices:Boolean=false, cinemaToken:String?=null, cinemaForeground:Boolean=true, content: @Composable ColumnScope.() -> Unit) {
+                      unreadChats: Int = 0, onStaffMode:(Boolean)->Unit={onPage(ScmPage.STAFF)}, routeKey: Any? = page, onBack: (() -> Unit)? = null, screenTitle: String? = null, onOverlay:(()->Unit)?=null, unreadNotices:Boolean=false, cinemaToken:String?=null, cinemaForeground:Boolean=true, onArcShortcut:((String)->Unit)?=null, content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
     val ctx=LocalContext.current
     val configuration = LocalConfiguration.current
@@ -343,9 +343,9 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
     val cinema=remember(cinemaToken){CinemaState()}
     if(cinemaToken!=null)ScmCinema(cinemaToken,role,cinema,cinemaForeground)
     val prism=LocalFoldStyle.current
-    val arc=connected && page==ScmPage.HOME && onBack==null && prism?.enabled==true &&
-        prism.expanded && configuration.screenWidthDp>=600 && configuration.screenHeightDp>=560 &&
-        WindowInsets.ime.getBottom(LocalDensity.current)==0
+    val prismMode=connected && prism?.enabled==true && prism.expanded &&
+        configuration.screenWidthDp>=560 && configuration.screenHeightDp>=560
+    val arc=prismMode && page==ScmPage.HOME && onBack==null && WindowInsets.ime.getBottom(LocalDensity.current)==0
     val compactChat = connected && page==ScmPage.CHAT && (chatKeyboard || (wide && configuration.screenHeightDp<480))
     Box(Modifier.fillMaxSize()) {
     // Chat has its own existing colour theme, never a city image or video.
@@ -382,8 +382,9 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
         }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.secondary)
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            if(arc)FoldArc(busy,unreadChats,onPage,Modifier.align(Alignment.CenterEnd))
-            Row(Modifier.fillMaxSize().padding(end=if(arc)154.dp else 0.dp)) {
+            if(arc)FoldArc(busy,unreadChats,onPage,Modifier.align(Alignment.CenterEnd),role,onStaffMode,
+                onArcShortcut,onNotifications,if(cinemaToken!=null)({cinema.show=true})else null)
+            Row(Modifier.fillMaxSize().padding(end=if(arc)188.dp else 0.dp)) {
                 Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
                     CompositionLocalProvider(LocalCinema provides cinema.takeIf{cinemaToken!=null}){
                     key(page,routeKey) {
@@ -394,7 +395,7 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
                 }
             }
         }
-        if (connected && !chatKeyboard && !arc) ScmFloatingNavigation(page,busy,unreadChats,onPage)
+        if (connected && !chatKeyboard && !prismMode) ScmFloatingNavigation(page,busy,unreadChats,onPage)
     }
     }
 }
