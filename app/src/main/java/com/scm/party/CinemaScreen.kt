@@ -53,12 +53,6 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
     val paused=info.optString("state")=="paused"
     val host=canEnd&&info.optBoolean("host")
     val view=LocalView.current
-    val activity=generateSequence(view.context){(it as? android.content.ContextWrapper)?.baseContext}.filterIsInstance<android.app.Activity>().firstOrNull()
-    DisposableEffect(full,activity){
-        val previous=activity?.requestedOrientation
-        if(full)activity?.requestedOrientation=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        onDispose{if(full&&previous!=null)activity?.requestedOrientation=previous}
-    }
     DisposableEffect(full,view){
         val window=(view.parent as? DialogWindowProvider)?.window
         val bars=window?.let{WindowCompat.getInsetsController(it,view)}
