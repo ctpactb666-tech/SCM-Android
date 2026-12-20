@@ -29,8 +29,10 @@ internal class CinemaState {
     val active=state=="playing"||state=="paused"
     val start=java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).format(java.util.Date(info.optLong("starts")*1000))
     FilledTonalButton(onClick={cinema.show=true},shape=CircleShape,
-        contentPadding=PaddingValues(horizontal=10.dp,vertical=0.dp),modifier=Modifier.height(36.dp),
-        colors=ButtonDefaults.filledTonalButtonColors(containerColor=if(active)Color(0xFF146346)else MaterialTheme.colorScheme.surfaceVariant,contentColor=if(active)Color.White else MaterialTheme.colorScheme.onSurface)){
+        border=androidx.compose.foundation.BorderStroke(1.dp,Color(if(active)0xFF77DEAF else 0xFFC9A458)),
+        contentPadding=PaddingValues(horizontal=10.dp,vertical=0.dp),modifier=Modifier.heightIn(min=42.dp),
+        colors=ButtonDefaults.filledTonalButtonColors(containerColor=if(active)Color(0xFF146346)else Color(0xFF0B3028),contentColor=if(active)Color.White else Color(0xFFFFDE94))){
+        if(!active)Text("▶ ",style=MaterialTheme.typography.labelSmall)
         Text(when(state){"planned"->"Кинотеатр · $start";"playing"->"▶ Кинотеатр";"paused"->"Ⅱ Кинотеатр";else->"Кинотеатр"},style=MaterialTheme.typography.labelMedium,maxLines=1)
     }
 }

@@ -224,6 +224,16 @@ import kotlinx.coroutines.withContext
             directStatus="Ожидаем прямого соединения…"
         }
     }
+    var recordingVoice by remember(live){mutableStateOf(false)}
+    val autoplayKey by remember(chatListState,dialog.room){derivedStateOf{
+        val layout=chatListState.layoutInfo
+        layout.visibleItemsInfo.mapNotNull{item->
+            val msg=messages.getOrNull(item.index)?:return@mapNotNull null
+            if(msg.id.toString()!=item.key||!msg.downloaded||msg.attachment?.mime?.startsWith("video/")!=true)return@mapNotNull null
+            val visible=minOf(item.offset+item.size,layout.viewportEndOffset)-maxOf(item.offset,layout.viewportStartOffset)
+            if(visible*2<minOf(item.size,layout.viewportEndOffset-layout.viewportStartOffset))null else msg.id to visible
+        }.maxByOrNull{it.second}?.first
+    }}
     val chatWindow=androidx.compose.ui.platform.LocalWindowInfo.current
     LaunchedEffect(session,foreground,remote,directReady,linked){
         val verified=remote?:return@LaunchedEffect
@@ -249,6 +259,7 @@ import kotlinx.coroutines.withContext
     if(directPanel)ModalBottomSheet(onDismissRequest={directPanel=false}){
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)){
             Text("Настройки переписки",style=MaterialTheme.typography.titleLarge)
+            if(linked)Text(connectionLabel)
             if(!linked&&!blocked){Text(connectionLabel);TextButton(onClick={live.retry();refreshKeys++}){Text("Подключиться повторно")}}
             if(directStatus.startsWith("Не удалось"))Text(directStatus)
             if(remoteKeys.isNotEmpty()&&remote!=null&&remoteKeys.none{it==remote}){
@@ -375,7 +386,7 @@ import kotlinx.coroutines.withContext
                         Text(dialog.nickname.ifBlank{"Личная переписка"},maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleMedium)
                         Text(when{
                             blocked->"Заблокирован"
-                            !linked&&activeOnScm==true->"В SCM · "+connectionLabel.lowercase()
+                            !linked&&activeOnScm==true->"В сети · "+connectionLabel.lowercase()
                             !linked&&activeOnScm==false&&connectionLabel=="Подключаемся…"->"Не в сети · подключаемся…"
                             !linked->connectionLabel
                             peerActivity=="typing"->"печатает…"
@@ -440,7 +451,8 @@ import kotlinx.coroutines.withContext
                             val transferred=progress[message.id]
                             if(message.downloaded){
                                 when{
-                                    file.mime.startsWith("image/")||file.mime.startsWith("video/")->ScmDraftPreview(drafts,file,large=true,author=if(message.sender==uid)"Вы" else dialog.nickname.ifBlank{"Собеседник"},sentAt=message.createdMillis)
+                                    file.mime.startsWith("image/")||file.mime.startsWith("video/")->ScmDraftPreview(drafts,file,large=true,author=if(message.sender==uid)"Вы" else dialog.nickname.ifBlank{"Собеседник"},sentAt=message.createdMillis,
+                                        autoplay=foreground&&chatWindow.isWindowFocused&&!recordingVoice&&activeVoice==null&&selected.isEmpty()&&autoplayKey==message.id)
                                     file.mime.startsWith("audio/")->ScmAudioTrack(drafts,file)
                                     else->{Text(file.name,maxLines=2);ScmFileExport(drafts,file)}
                                 }
@@ -559,7 +571,7 @@ import kotlinx.coroutines.withContext
     }
     val hasFiles=draftEntries.isNotEmpty()&&editing==null
     key(uid,dialog.room){
-    ScmPrivateVoice(context,foreground=foreground,enabled=!blocked&&!importing&&!clearing&&!savingText&&editing==null&&selected.isEmpty(),recordState={live.recording=it},onStartRecording={scmStopPrivateVoice(voicePlayer);activeVoice=null},onTranscript={input=it.take(16000)},onSave={recording->
+    ScmPrivateVoice(context,foreground=foreground,enabled=!blocked&&!importing&&!clearing&&!savingText&&editing==null&&selected.isEmpty(),recordState={live.recording=it;recordingVoice=it},onStartRecording={scmStopPrivateVoice(voicePlayer);activeVoice=null},onTranscript={input=it.take(16000)},onSave={recording->
         importing=true
         try{
             val quote=reply?.id

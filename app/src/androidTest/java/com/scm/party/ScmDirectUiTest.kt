@@ -173,7 +173,11 @@ class ScmDirectUiTest{
         try{
             media.startTransfer(file)
             check(media.acceptBlock(id,0,data))
-            rule.setContent{ScmTheme(false){ScmVideoTray(media,listOf(file)){} }}
+            val sent=androidx.compose.runtime.mutableStateOf(false)
+            rule.setContent{ScmTheme(false){
+                if(sent.value)ScmDraftPreview(media,file,large=true,autoplay=true)
+                else ScmVideoTray(media,listOf(file)){}
+            }}
             captureCinema("draft-video")
             rule.onNodeWithTag("direct_video_preview",useUnmergedTree=true).performTouchInput{click()}
             rule.waitUntil(20000){rule.onAllNodesWithTag("direct_video_frame",useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty()}
@@ -189,6 +193,15 @@ class ScmDirectUiTest{
             rule.onNodeWithText("Пауза").performClick()
             rule.onNodeWithText("Смотреть").assertIsDisplayed()
             rule.onNodeWithText("Закрыть").performClick()
+            rule.runOnIdle{sent.value=true}
+            rule.waitUntil(20000){rule.onAllNodesWithContentDescription("Включить звук").fetchSemanticsNodes().isNotEmpty()}
+            rule.onNodeWithContentDescription("Включить звук").performClick()
+            rule.onNodeWithContentDescription("Выключить звук").assertIsDisplayed()
+            rule.onNodeWithTag("direct_inline_frame",useUnmergedTree=true).performTouchInput{click()}
+            rule.waitUntil(20000){rule.onAllNodesWithText("Пауза").fetchSemanticsNodes().isNotEmpty()}
+            rule.onNodeWithText("Закрыть").performClick()
+            rule.waitUntil(20000){rule.onAllNodesWithContentDescription("Включить звук").fetchSemanticsNodes().isNotEmpty()}
+            rule.runOnIdle{sent.value=false}
             rule.waitForIdle()
         }finally{media.delete(id)}
     }

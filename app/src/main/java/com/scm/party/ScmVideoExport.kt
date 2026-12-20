@@ -23,11 +23,16 @@ internal suspend fun compactVideo(ctx:Context,uri:Uri,original:Long,progress:(Lo
         val meta=MediaMetadataRetriever()
         val ms:Long
         val short:Int
+        val displayHeight:Int
         try{
             meta.setDataSource(ctx,uri)
             ms=meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?:return null
-            short=minOf(meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()?:720,
-                meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()?:720)
+            val width=meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()?:return null
+            val height=meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()?:return null
+            val rotation=meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull()?:0
+            short=minOf(width,height)
+            if(short<=0)return null
+            displayHeight=if(rotation%180==0)height else width
         }finally{meta.release()}
         if(ms<=0)return null
         val bitrate=(SCM_FILE_LIMIT*7400L/ms-160000L).coerceIn(180000L,2300000L).toInt()
@@ -47,7 +52,7 @@ internal suspend fun compactVideo(ctx:Context,uri:Uri,original:Long,progress:(Lo
                     }
                 }).build()
             val item=EditedMediaItem.Builder(MediaItem.fromUri(uri))
-                .setEffects(Effects(emptyList(),listOf(Presentation.createForHeight(edge.coerceAtLeast(2)/2*2)))).build()
+                .setEffects(Effects(emptyList(),listOf(Presentation.createForHeight((edge.toLong()*displayHeight/short).coerceIn(2L,1920L).toInt()/2*2)))).build()
             try{
                 transformer.start(item,tmp.absolutePath)
                 val state=ProgressHolder()
