@@ -187,11 +187,23 @@ import kotlinx.coroutines.withContext
     LaunchedEffect(transferState,linked){
         if(!linked)progress.clear() else progress.putAll(transferState)
     }
-    LaunchedEffect(live,revision,foreground){
+    // A single owner for initial history, incoming revisions and search.
+    // Avoid competing first-page loads and remeasure only after the list is committed.
+    var lastQuery by remember(uid,dialog.room){mutableStateOf<String?>(null)}
+    LaunchedEffect(live,revision,foreground,query){
         if(!foreground)return@LaunchedEffect
+        val changed=lastQuery!=query
+        if(changed){
+            selected=emptySet()
+            if(query.isNotBlank())kotlinx.coroutines.delay(300)
+        }
         val bottom=chatListState.firstVisibleItemIndex==0
         load(false)
-        if(bottom&&messages.isNotEmpty())chatListState.requestScrollToItem(0)
+        lastQuery=query
+        if((changed||bottom)&&messages.isNotEmpty()){
+            withFrameNanos{}
+            chatListState.scrollToItem(0)
+        }
     }
     LaunchedEffect(live,directReady,remote,linked,foreground){
         if(foreground&&directReady&&!linked){
@@ -258,12 +270,7 @@ import kotlinx.coroutines.withContext
             catch(e:CancellationException){throw e}catch(_:Exception){textError=true}finally{savingText=false}
         }
     }
-    LaunchedEffect(uid,dialog.room,query){
-        selected=emptySet()
-        if(query.isNotBlank())kotlinx.coroutines.delay(300)
-        load(false)
-        if(messages.isNotEmpty())chatListState.requestScrollToItem(0)
-    }
+
     androidx.activity.compose.BackHandler(enabled=selected.isNotEmpty()||searchOpen||editing!=null||reply!=null){
         when{selected.isNotEmpty()->selected=emptySet();searchOpen->{query="";searchOpen=false};editing!=null->cancelEdit();else->reply=null}
     }

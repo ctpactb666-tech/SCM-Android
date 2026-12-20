@@ -148,7 +148,13 @@ class ScmDirectUiTest{
             history.save(ScmPrivateMessage(UUID.randomUUID(),room,852,System.currentTimeMillis()-5000,"Как дела?",null))
             history.save(ScmPrivateMessage(UUID.randomUUID(),room,851,System.currentTimeMillis(),"Всё хорошо!",null))
             rule.setContent{ScmTheme(false){Column(Modifier.fillMaxSize().safeDrawingPadding()){ScmPrivateConversation(ctx,851L,dialog){}}}}
-            rule.waitUntil(25000){rule.onAllNodesWithText("Как дела?").fetchSemanticsNodes().isNotEmpty()}
+            try{
+                rule.waitUntil(25000){rule.onAllNodesWithText("Как дела?").fetchSemanticsNodes().isNotEmpty()}
+            }catch(t:Throwable){
+                capture("history-failure.png")
+                android.util.Log.e("ScmHistoryTest",rule.onRoot().printToString())
+                throw t
+            }
             rule.onNodeWithText("Сообщение").assertIsDisplayed()
             capture("direct.png")
             rule.onNodeWithContentDescription("Эмодзи").performClick()
