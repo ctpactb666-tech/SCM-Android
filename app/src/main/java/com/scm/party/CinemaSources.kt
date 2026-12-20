@@ -176,7 +176,7 @@ private suspend fun playable(url:String)=withContext(Dispatchers.IO){
                     val rootInsets=androidx.core.view.ViewCompat.getRootWindowInsets(view)
                     val navigationBottom=with(density){(rootInsets?.getInsetsIgnoringVisibility(androidx.core.view.WindowInsetsCompat.Type.navigationBars())?.bottom?:0).toDp()}
                     val keyboardVisible=WindowInsets.ime.getBottom(density)>0
-                    Column(Modifier.fillMaxWidth().padding(bottom=if(keyboardVisible)0.dp else maxOf(navigationBottom,WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding())).padding(horizontal=12.dp,vertical=8.dp)){
+                    Column(Modifier.fillMaxWidth().padding(bottom=if(keyboardVisible)0.dp else maxOf(navigationBottom,WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())).padding(horizontal=12.dp,vertical=8.dp)){
                     if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error,maxLines=3,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
                         TextButton(onClick={browser?.goBack();error=""}){Text("Назад")}
