@@ -33,13 +33,14 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable internal fun CinemaScreen(
     info:JSONObject,stamp:Long,foreground:Boolean,busy:Boolean,canEnd:Boolean,error:String,
-    draft:String,edit:(String)->Unit,post:()->Unit,control:(String,Int)->Unit,end:()->Unit,exit:()->Unit
+    draft:String,edit:(String)->Unit,post:()->Unit,control:(String,Int)->Unit,end:()->Unit,exit:()->Unit,settings:(()->Unit)?=null
 ){
     val wide=LocalConfiguration.current.orientation==Configuration.ORIENTATION_LANDSCAPE
     var full by remember(wide){mutableStateOf(wide)}
     var controls by remember(full){mutableStateOf(true)}
     var mute by remember{mutableStateOf(false)}
     var retry by remember{mutableIntStateOf(0)}
+    var reason by remember(retry){mutableStateOf("")}
     var failed by remember(retry){mutableStateOf(false)}
     var firstFrame by remember(foreground,retry){mutableStateOf(false)}
     var loading by remember(retry){mutableStateOf(true)}
@@ -48,7 +49,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
     var duration by remember{mutableIntStateOf(0)}
     var scrub by remember{mutableStateOf<Float?>(null)}
     val paused=info.optString("state")=="paused"
-    val host=info.optBoolean("host")
+    val host=canEnd&&info.optBoolean("host")
     val view=LocalView.current
     DisposableEffect(full,view){
         val window=(view.parent as? DialogWindowProvider)?.window
@@ -60,8 +61,8 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
         onDispose{if(full)bars?.show(WindowInsetsCompat.Type.systemBars())}
     }
     BackHandler(full){full=false}
-    LaunchedEffect(controls,paused,full,failed,scrub,ended){
-        if(full&&controls&&!paused&&!failed&&scrub==null&&!ended){delay(4200);controls=false}
+    LaunchedEffect(foreground,controls,paused,full,failed,scrub,ended){
+        if(foreground&&full&&controls&&!paused&&!failed&&scrub==null&&!ended){delay(4200);controls=false}
     }
     val ctx=LocalContext.current
     val player=remember(foreground,retry){
@@ -70,10 +71,16 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
     DisposableEffect(player){
         if(player!=null){
             loading=true
+            ended=false
             failed=false
             player.addListener(object:Player.Listener{
                 override fun onRenderedFirstFrame(){firstFrame=true}
-                override fun onPlayerError(error:PlaybackException){failed=true;loading=false;controls=true}
+                override fun onPlayerError(error:PlaybackException){failed=true;loading=false;controls=true
+                    reason=when(error.errorCode){
+                        PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS->"Сайт отклонил запрос. Проверьте доступ по ссылке."
+                        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT->"Нет связи с источником. Проверьте интернет."
+                        else->"Проверьте прямую ссылку и формат видео."
+                    }}
                 override fun onPlaybackStateChanged(state:Int){
                     loading=state==Player.STATE_BUFFERING
                     if(state==Player.STATE_ENDED){ended=true;controls=true}
@@ -99,45 +106,85 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                     p.seekTo(target)
                     ended=false
                 }
+                if(ended&&target+500<p.duration){ended=false;p.seekTo(target)}
                 if(!ended&&p.playWhenReady==paused)p.playWhenReady=!paused
             }
             delay(750)
         }
     }
     val split=wide&&!full
-    Row(Modifier.fillMaxSize().then(if(full)Modifier else Modifier.safeDrawingPadding().imePadding())){
+    val showing=controls||failed||paused||ended||error.isNotBlank()||!full
+    val density=androidx.compose.ui.platform.LocalDensity.current
+    val typing=WindowInsets.ime.getBottom(density)>0&&!full
+    val bottom=with(density){
+        val sys=androidx.core.view.ViewCompat.getRootWindowInsets(view)?.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars())?.bottom?:0
+        sys.toDp()
+    }
+    val emerald=Color(0xFF103E32)
+    val gold=Color(0xFFFFDA85)
+    val header:@Composable ()->Unit={
+        Column(Modifier.fillMaxWidth().background(Color(0xED09211B)).padding(horizontal=12.dp)){
+            Row(verticalAlignment=Alignment.CenterVertically){
+                Text(info.optString("title"),Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,color=Color.White)
+                TextButton(onClick=exit){Text("Выйти",color=gold)}
+            }
+            if(settings!=null)FilledTonalButton(onClick=settings,modifier=Modifier.fillMaxWidth().padding(bottom=6.dp),
+                colors=ButtonDefaults.filledTonalButtonColors(containerColor=emerald,contentColor=gold)){
+                Text("Настройки трансляции")
+            }
+            if(error.isNotBlank())Text(error,color=Color(0xFFFFB8AB))
+        }
+    }
+    val actions:@Composable ()->Unit={
+        Column(Modifier.fillMaxWidth().background(Color(0xED09211B)).padding(horizontal=10.dp)){
+            if(!failed&&!ended&&duration>0&&host)Slider(scrub?:seconds.coerceAtMost(duration).toFloat(),{scrub=it},
+                Modifier.fillMaxWidth().height(32.dp),enabled=!busy,valueRange=0f..duration.toFloat(),
+                onValueChangeFinished={scrub?.let{control("seek",it.toInt())};scrub=null})
+            if(host&&!failed&&!ended)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){
+                TextButton(enabled=!busy,onClick={control("seek",(seconds-30).coerceAtLeast(0))}){Text("−30 с",color=gold)}
+                Button(enabled=!busy,onClick={control(if(paused)"resume" else "pause",0)},colors=ButtonDefaults.buttonColors(containerColor=gold,contentColor=Color.Black)){Text(if(paused)"Продолжить" else "Пауза")}
+                TextButton(enabled=!busy,onClick={control("seek",seconds+30)}){Text("+30 с",color=gold)}
+            }
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
+                if(!failed&&!ended){
+                    Text(cinemaClock(scrub?.toInt()?:seconds),color=Color.White,style=MaterialTheme.typography.labelMedium)
+                    TextButton(onClick={mute=!mute;player?.volume=if(mute)0f else 1f}){Text(if(mute)"Вкл. звук" else "Без звука",color=Color.White)}
+                }else if(host)TextButton(enabled=!busy,onClick=end){Text("Завершить",color=Color(0xFFFFB8AB))}
+                if(!failed&&!ended)TextButton(onClick={full=!full}){Text(if(full)"Чат" else "Развернуть",color=gold)}
+            }
+        }
+    }
+    LaunchedEffect(failed,ended){if(failed||ended)full=false}
+    Row(Modifier.fillMaxSize().then(if(full)Modifier else Modifier.imePadding().padding(bottom=if(typing)0.dp else bottom).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal+WindowInsetsSides.Top)))){
         Column(Modifier.weight(1f).fillMaxHeight()){
-            Box(Modifier.fillMaxWidth().then(if(full||split)Modifier.weight(1f) else Modifier.fillMaxHeight(0.35f)).background(Color.Black)){
-                AndroidView(factory={PlayerView(it).apply{useController=false}},update={it.player=player},modifier=Modifier.fillMaxSize().testTag(if(firstFrame)"cinema_frame" else "cinema_loading"))
+            if(!full&&!typing)header()
+            Box(Modifier.fillMaxWidth().then(when{
+                full||split->Modifier.weight(1f)
+                typing->Modifier.height(68.dp)
+                failed||ended->Modifier.height(156.dp)
+                else->Modifier.heightIn(max=260.dp).aspectRatio(16f/9)
+            }).background(Color.Black)){
+                AndroidView(factory={PlayerView(it).apply{useController=false;keepScreenOn=true}},update={it.player=player},modifier=Modifier.fillMaxSize().testTag(if(firstFrame)"cinema_frame" else "cinema_loading"))
                 Box(Modifier.matchParentSize().clickable{controls=!controls})
-                if(loading)CircularProgressIndicator(Modifier.align(Alignment.Center))
-                if(controls||failed||paused||ended||error.isNotBlank())CompositionLocalProvider(LocalContentColor provides Color.White){
-                    Column(Modifier.fillMaxWidth().align(Alignment.TopCenter).background(Color.Black.copy(alpha=.65f)).then(if(full)Modifier.statusBarsPadding() else Modifier)){
-                        Row(verticalAlignment=Alignment.CenterVertically){
-                            TextButton(onClick=exit){Text("Выйти",color=Color.White)}
-                            Text(info.optString("title"),Modifier.weight(1f),maxLines=1)
-                            TextButton(onClick={mute=!mute;player?.volume=if(mute)0f else 1f}){Text(if(mute)"Вкл. звук" else "Без звука",color=Color.White)}
-                            TextButton(onClick={full=!full}){Text(if(full)"Чат" else "Развернуть",color=Color.White)}
-                        }
-                        if(error.isNotBlank())Text(error)
-                    }
-                    Column(Modifier.fillMaxWidth().align(Alignment.BottomCenter).background(Color.Black.copy(alpha=.68f)).then(if(full)Modifier.navigationBarsPadding() else Modifier)){
-                        if(failed)TextButton(onClick={retry++}){Text("Видео недоступно · Повторить",color=Color.White)}
-                        if(host&&duration>0&&!failed)Slider(scrub?:seconds.coerceAtMost(duration).toFloat(),{scrub=it},
-                            Modifier.fillMaxWidth().padding(horizontal=12.dp),enabled=!busy,valueRange=0f..duration.toFloat(),
-                            onValueChangeFinished={scrub?.let{control("seek",it.toInt())};scrub=null})
-                        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){
-                            Text((if(ended)"Конец · " else if(paused)"Пауза · " else "")+cinemaClock(scrub?.toInt()?:seconds))
-                            if(host){
-                                TextButton(enabled=!busy,onClick={control("seek",(seconds-30).coerceAtLeast(0))}){Text("−30",color=Color.White)}
-                                TextButton(enabled=!busy,onClick={control(if(paused)"resume" else "pause",0)}){Text(if(paused)"Продолжить" else "Пауза",color=Color.White)}
-                                TextButton(enabled=!busy,onClick={control("seek",seconds+30)}){Text("+30",color=Color.White)}
-                            }
-                            if(canEnd)TextButton(enabled=!busy,onClick=end){Text("Завершить",color=Color.White)}
+                if(loading&&!failed&&!ended)CircularProgressIndicator(Modifier.align(Alignment.Center),color=gold)
+                if(failed||ended){
+                    Column(Modifier.fillMaxSize().background(emerald).verticalScroll(rememberScrollState()).padding(12.dp),
+                        horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
+                        Text(if(ended)"Показ окончен" else "Видео недоступно",style=MaterialTheme.typography.titleMedium,color=gold)
+                        if(!typing){
+                            Text(if(ended)if(host)"Запустите фильм заново или выберите другой в настройках." else "Ожидаем следующего показа." else reason,
+                                color=Color.White,style=MaterialTheme.typography.bodyMedium,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                            if(!ended)TextButton(onClick={retry++}){Text("Повторить",color=gold)}
+                            else if(host)TextButton(enabled=!busy,onClick={control("seek",0)}){Text("С начала",color=gold)}
                         }
                     }
                 }
+                if(full&&showing){
+                    Box(Modifier.align(Alignment.TopCenter).statusBarsPadding()){header()}
+                    Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding()){actions()}
+                }
             }
+            if(!full&&!typing)actions()
             if(!full&&!wide)CinemaChat(info,draft,edit,post,busy,Modifier.weight(1f))
         }
         if(split)CinemaChat(info,draft,edit,post,busy,Modifier.fillMaxWidth(.42f))
@@ -146,13 +193,16 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
 
 @Composable internal fun CinemaChat(info:JSONObject,draft:String,edit:(String)->Unit,post:()->Unit,busy:Boolean,modifier:Modifier){
     val messages=info.optJSONArray("chat")
-    Column(modifier.padding(8.dp)){
+    Column(modifier.padding(horizontal=12.dp,vertical=8.dp)){
         Text("Чат кинозала",style=MaterialTheme.typography.titleMedium)
         val scroll=androidx.compose.foundation.lazy.rememberLazyListState()
         LaunchedEffect(messages?.optJSONObject(0)?.optLong("id")){
             if(scroll.firstVisibleItemIndex<=1)scroll.scrollToItem(0)
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=scroll,reverseLayout=true){
+            if(messages==null||messages.length()==0)item{
+                Text("Напишите первое сообщение",Modifier.padding(vertical=12.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             items(messages?.length()?:0,key={messages!!.getJSONObject(it).getLong("id")}){i->
                 val m=messages!!.getJSONObject(i)
                 Column(Modifier.fillMaxWidth().padding(vertical=4.dp)){

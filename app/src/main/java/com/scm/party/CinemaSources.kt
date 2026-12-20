@@ -60,7 +60,7 @@ private suspend fun playable(url:String)=withContext(Dispatchers.IO){
     }
 }
 
-@Composable internal fun CinemaSources(busy:Boolean,schedule:(JSONObject)->Unit){
+@Composable internal fun CinemaSources(busy:Boolean,replacing:Boolean=false,canStart:Boolean=true,schedule:(JSONObject)->Unit){
     var mode by remember{mutableStateOf("")}
     var title by remember{mutableStateOf("")}
     var url by remember{mutableStateOf("")}
@@ -69,11 +69,22 @@ private suspend fun playable(url:String)=withContext(Dispatchers.IO){
     var error by remember{mutableStateOf("")}
     val scope=rememberCoroutineScope()
     val enabled=!checking&&!busy
-    Text("Выберите источник",style=MaterialTheme.typography.titleLarge)
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-        listOf("Ссылка","Google Диск","Браузер").forEach{item->
-            FilledTonalButton(enabled=enabled,onClick={mode=item;error=""},modifier=Modifier.weight(1f),contentPadding=PaddingValues(5.dp)){Text(item)}
+    Text(if(replacing&&canStart)"Сменить фильм" else "Источник видео",style=MaterialTheme.typography.titleMedium)
+    if(mode.isBlank()){
+        listOf("Google Диск" to "Подключить аккаунт и выбрать видео","Браузер" to "Найти фильм на сайте","Ссылка" to "Вставить прямую ссылку или ссылку Диска").forEach{(item,hint)->
+            OutlinedCard(onClick={mode=item;error=""},enabled=enabled,modifier=Modifier.fillMaxWidth()){
+                Row(Modifier.fillMaxWidth().padding(16.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                    Column(Modifier.weight(1f)){
+                        Text(item,style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.primary)
+                        Text(hint,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text("›",style=MaterialTheme.typography.headlineMedium)
+                }
+            }
         }
+    }else if(mode!="Браузер")Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+        Text(mode,Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
+        TextButton(enabled=enabled,onClick={mode="";error=""}){Text("Другой источник")}
     }
     fun select(link:String,name:String){
         url=link
@@ -89,7 +100,9 @@ private suspend fun playable(url:String)=withContext(Dispatchers.IO){
         Text("Все зрители увидят ссылку. Выберите общедоступное видео без пароля и личных ключей.")
         OutlinedTextField(minutes,{minutes=it.filter{c->c.isDigit()}.take(5)},enabled=enabled,label={Text("Через сколько минут начать")},singleLine=true)
         if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
-        Button(enabled=enabled&&validMovie(url)&&(minutes.toIntOrNull()?:-1) in 0..10080,onClick={
+        if(!canStart)Text("Показ уже идёт. Выбор доступен для предварительной настройки.")
+        if(url.isNotBlank()&&!validMovie(url))Text("Нужна открытая HTTPS-ссылка без пароля и токенов.",color=MaterialTheme.colorScheme.error)
+        Button(modifier=Modifier.fillMaxWidth(),enabled=canStart&&enabled&&validMovie(url)&&(minutes.toIntOrNull()?:-1) in 0..10080,onClick={
             checking=true
             scope.launch{
                 try{
@@ -99,7 +112,7 @@ private suspend fun playable(url:String)=withContext(Dispatchers.IO){
                 catch(_:Exception){error="Не удалось открыть ссылку. Проверьте адрес и интернет."}
                 finally{checking=false}
             }
-        }){Text(if(checking)"Проверяем видео…" else if(minutes.toIntOrNull()==0)"Начать показ" else "Запланировать")}
+        }){Text(if(checking)"Проверяем видео…" else if(replacing)"Сменить фильм" else if(minutes.toIntOrNull()==0)"Начать показ" else "Запланировать")}
     }
 }
 
@@ -185,8 +198,8 @@ private suspend fun playable(url:String)=withContext(Dispatchers.IO){
         token=runCatching{client?.getAuthorizationResultFromIntent(result.data)?.accessToken}.getOrNull()
         if(token==null)note=unavailable
     }
-    Text("SCM покажет список видео. Доступ к файлам не изменится. Для показа нужен доступ всем по ссылке.")
-    if(token==null)Button(onClick={
+    Text("Выберите аккаунт Google и разрешите просмотр списка видео. Фильм должен открываться у всех по ссылке.")
+    if(token==null)Button(modifier=Modifier.fillMaxWidth(),onClick={
         runCatching{
             val request=AuthorizationRequest.builder().setRequestedScopes(listOf(Scope("https://www.googleapis.com/auth/drive.metadata.readonly"))).build()
             requireNotNull(client).authorize(request).addOnSuccessListener{result->
@@ -222,6 +235,13 @@ private suspend fun playable(url:String)=withContext(Dispatchers.IO){
         catch(_:Exception){note=unavailable}
     }
     if(note.isNotEmpty())Text(note)
+    if(token==null){
+        OutlinedButton(modifier=Modifier.fillMaxWidth(),onClick={
+            runCatching{ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,Uri.parse("https://drive.google.com/drive/my-drive")))}.onFailure{note="Не удалось открыть Диск"}
+        }){Text("Открыть Диск отдельно")}
+        Text("Можно скопировать ссылку в Google Диске и вставить её здесь.")
+        TextButton(onClick={select("","")}){Text("Вставить ссылку с Диска")}
+    }else Text("Google Диск подключён",color=MaterialTheme.colorScheme.primary)
     if(videos.isNotEmpty())LazyColumn(Modifier.heightIn(max=340.dp)){
         items(videos){file->
             TextButton(onClick={

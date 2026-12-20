@@ -41,14 +41,17 @@ internal class CinemaState {
     var stamp by remember(token){mutableLongStateOf(0L)}
     var draft by remember(info.optDouble("starts",0.0)){mutableStateOf("")}
     val nonce by remember(draft){mutableStateOf(java.util.UUID.randomUUID().toString())}
-    var confirm by remember(show){mutableStateOf(false)}
+    var confirm by remember(show,info.optDouble("starts",0.0)){mutableStateOf(false)}
     var error by remember(token){mutableStateOf("")}
     var busy by remember(token){mutableStateOf(false)}
     val scope=rememberCoroutineScope()
     val state=info.optString("state","empty")
     val active=state=="playing"||state=="paused"
     val staff=info.optBoolean("staff",role in listOf("admin","moderator","superadmin"))
-    val host=info.optBoolean("host")
+    val host=staff&&info.optBoolean("host")
+    var settings by remember(show,info.optDouble("starts",0.0)){mutableStateOf(false)}
+    var pending by remember(show,settings,info.optDouble("starts",0.0)){mutableStateOf<JSONObject?>(null)}
+    val occupied=state!="empty"
     fun applyState(value:JSONObject){
         if(value.optLong("revision")>=info.optLong("revision")&&value.optDouble("server_time",0.0)>=info.optDouble("server_time",0.0)){
             info=value;stamp=android.os.SystemClock.elapsedRealtime()
@@ -57,10 +60,12 @@ internal class CinemaState {
     fun change(action:String,body:JSONObject){
         if(busy)return
         busy=true
+        if(action=="schedule"&&occupied)body.put("replace",true).put("starts",info.optDouble("starts"))
         body.put("chat",true).put("revision",info.optLong("revision"))
         scope.launch{
             try{
                 applyState(goldHttp("/chat/cinema_"+action,token,body).json())
+                if(action=="schedule")settings=false
                 if(action=="post"&&nonce==body.optString("nonce"))draft=""
                 error=""
             }
@@ -82,30 +87,50 @@ internal class CinemaState {
     }
 
     if(!show)return
-    Dialog(onDismissRequest={show=false},properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)){
+    Dialog(onDismissRequest={if(settings)settings=false else show=false},
+        properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=true)){
         Surface(Modifier.fillMaxSize()){
-            if(active)key(info.optString("url"),info.optDouble("starts")){
-                CinemaScreen(info,stamp,foreground,busy,host||role=="superadmin",error,draft,{draft=it.take(500)},
+            if(active&&!settings)key(info.optString("url"),info.optDouble("starts")){
+                CinemaScreen(info,stamp,foreground,busy,host,error,draft,{draft=it.take(500)},
                     {change("post",JSONObject().put("starts",info.getDouble("starts")).put("nonce",nonce).put("body",draft.trim()))},
-                    {cmd,pos->control(cmd,pos)},{confirm=true},{show=false})
-            }else Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                    {cmd,pos->control(cmd,pos)},{confirm=true},{show=false},
+                    if(staff)({settings=true;error=""}) else null)
+            }else Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                 Row(verticalAlignment=Alignment.CenterVertically){
-                    Text("Кинотеатр",Modifier.weight(1f),style=MaterialTheme.typography.headlineSmall)
-                    TextButton(onClick={show=false}){Text("Выйти")}
+                    Text(if(settings||(!occupied&&staff))"Настройки трансляции" else "Кинотеатр",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
+                    TextButton(onClick={if(settings)settings=false else show=false}){Text(if(settings)"Назад" else "Выйти")}
                 }
                 if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
-                if(state=="empty"){
-                    if(staff)CinemaSources(busy){change("schedule",it)}
-                    else Text("Сейчас нет сеансов")
-                }else{
-                    Text(info.optString("title"),style=MaterialTheme.typography.titleLarge)
-                    Text("Начало "+java.text.SimpleDateFormat("dd.MM · HH:mm",java.util.Locale.getDefault()).format(java.util.Date(info.optLong("starts")*1000)))
-                    if(host)Button(enabled=!busy,onClick={control("start")}){Text("Начать сейчас")}
-                    if(host||role=="superadmin")TextButton(enabled=!busy,onClick={confirm=true}){Text("Отменить сеанс")}
+                if(occupied){
+                    ElevatedCard(Modifier.fillMaxWidth()){
+                        Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                            Text(when{!active->"Запланировано";state=="paused"->"На паузе";else->"Сейчас в эфире"},color=MaterialTheme.colorScheme.primary)
+                            Text(info.optString("title"),style=MaterialTheme.typography.titleLarge)
+                            if(!active)Text("Начало "+java.text.SimpleDateFormat("dd.MM · HH:mm",java.util.Locale.getDefault()).format(java.util.Date(info.optLong("starts")*1000)))
+                            if(host){
+                                Text("Вы ведёте трансляцию")
+                                if(!active)Button(enabled=!busy,onClick={control("start")}){Text("Начать сейчас")}
+                                OutlinedButton(enabled=!busy,onClick={confirm=true}){Text(if(active)"Завершить сеанс" else "Отменить сеанс",color=MaterialTheme.colorScheme.error)}
+                            }else if(staff)Text("Управляет тот, кто запустил сеанс. Вы сможете начать свой показ после завершения этого.")
+                        }
+                    }
+                    if(staff&&!settings)Button(onClick={settings=true}){Text("Настройки трансляции")}
+                }else if(!staff)Text("Сейчас нет сеансов")
+                if(staff&&(!occupied||settings)){
+                    if(occupied&&host&&!info.optBoolean("can_replace"))Text("Для смены фильма обновите сервер SCM или завершите текущий сеанс.")
+                    CinemaSources(busy,occupied, !occupied||(host&&info.optBoolean("can_replace"))){body->
+                        if(occupied)pending=body else change("schedule",body)
+                    }
                 }
             }
         }
-        if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text("Завершить сеанс для всех?")},
+        pending?.let{movie->
+            AlertDialog(onDismissRequest={pending=null},title={Text("Сменить фильм для всех?")},
+                text={Text("Текущий сеанс завершится, чат очистится. Следующий фильм — "+movie.optString("title"))},
+                confirmButton={TextButton(enabled=host&&!busy,onClick={pending=null;change("schedule",movie)}){Text("Сменить фильм")}},
+                dismissButton={TextButton(onClick={pending=null}){Text("Отмена")}})
+        }
+        if(confirm&&host)AlertDialog(onDismissRequest={confirm=false},title={Text("Завершить сеанс для всех?")},
             confirmButton={TextButton(onClick={confirm=false;control("end")}){Text("Завершить")}},
             dismissButton={TextButton(onClick={confirm=false}){Text("Назад")}})
     }
