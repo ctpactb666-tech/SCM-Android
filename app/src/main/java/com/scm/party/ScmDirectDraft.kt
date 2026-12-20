@@ -36,7 +36,7 @@ internal class ScmDirectDraft(private val context:Context,uid:Long,private val r
     fun eraseHistory(){manifests().filter{it.second.optBoolean("chat")}.forEach{(id,m)->remove(id,m)}}
     fun startTransfer(entry:Entry):Long{
         val id=checkNotNull(entry.id)
-        require(id.version()==4&&entry.size>0&&entry.name.length in 1..180&&entry.mime.length<=160)
+        require(id.version()==4&&entry.size in 1..SCM_FILE_LIMIT&&entry.name.length in 1..180&&entry.mime.length<=160)
         if(vault.get(draftRoom,id)==null){
             persist(id,JSONObject().put("name",entry.name).put("mime",entry.mime).put("size",entry.size)
                 .put("chunks",0L).put("blockBytes",262144).put("complete",false).put("chat",true).put("incoming",true))
@@ -116,14 +116,18 @@ internal class ScmDirectDraft(private val context:Context,uid:Long,private val r
         val mime=context.contentResolver.getType(uri)?.takeUnless{it=="application/octet-stream"}
             ?:android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension((if(name=="Вложение")uri.lastPathSegment.orEmpty()else name).substringAfterLast('.',"").lowercase())
             ?:"application/octet-stream"
-        val meta=JSONObject().put("name",name).put("mime",mime).put("complete",false).put("chunks",0L)
+        val original=runCatching{context.contentResolver.openAssetFileDescriptor(uri,"r")?.use{it.length}?:-1L}.getOrDefault(-1L)
+        val compressed=if(mime.startsWith("video/"))compactVideo(context,uri,original,onProgress)else null
+        if(compressed==null && original>SCM_FILE_LIMIT)throw ScmFileTooLarge()
+        val meta=JSONObject().put("name",if(compressed==null)name else name.substringBeforeLast('.').take(176)+".mp4")
+            .put("mime",if(compressed==null)mime else "video/mp4").put("complete",false).put("chunks",0L)
         fun save(){vault.put(draftRoom,id,meta.toString().toByteArray(Charsets.UTF_8))}
         var count=0L
         var size=0L
         val digest=MessageDigest.getInstance("SHA-256")
-        save()
         try{
-            (context.contentResolver.openInputStream(uri)?:error("File unavailable")).use{input->
+            save()
+            (compressed?.inputStream()?:context.contentResolver.openInputStream(uri)?:error("File unavailable")).use{input->
                 val buffer=ByteArray(256*1024)
                 while(true){
                     currentCoroutineContext().ensureActive()
@@ -136,6 +140,7 @@ internal class ScmDirectDraft(private val context:Context,uid:Long,private val r
                         n+=read
                     }
                     if(n==0)break
+                    if(size+n>SCM_FILE_LIMIT)throw ScmFileTooLarge()
                     check(context.noBackupFilesDir.usableSpace>n.toLong()+65536L){"Insufficient storage"}
                     meta.put("chunks",count+1);save()
                     vault.put(draftRoom,chunk(id,count),buffer.copyOf(n))
@@ -146,7 +151,7 @@ internal class ScmDirectDraft(private val context:Context,uid:Long,private val r
             }
             onProgress(size)
             meta.put("blockBytes",256*1024).put("size",size).put("sha256",digest.digest().joinToString(""){"%02x".format(it.toInt() and 255)}).put("complete",true);save()
-        }catch(e:Exception){remove(id,meta);throw e}
+        }catch(e:Exception){remove(id,meta);throw e}finally{compressed?.delete()}
     }
     private fun remove(id:UUID,meta:JSONObject){
         var n=0L

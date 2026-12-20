@@ -12,7 +12,7 @@ import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
 /** The server exchanges signed descriptions only. DataChannel runs directly, without TURN. */
-internal class ScmPeerPipe(context:Context,private val initiator:Boolean,private val signal:suspend (JSONObject?)->JSONObject?){
+internal class ScmPeerPipe(context:Context,private val initiator:Boolean,private val signal:suspend (JSONObject?)->JSONObject?):ScmWire{
     companion object{
         private var factory:PeerConnectionFactory?=null
         @Synchronized private fun factory(context:Context):PeerConnectionFactory{
@@ -21,9 +21,9 @@ internal class ScmPeerPipe(context:Context,private val initiator:Boolean,private
             return PeerConnectionFactory.builder().createPeerConnectionFactory().also{factory=it}
         }
     }
-    var acceptedRound=""
+    override var acceptedRound=""
         private set
-    var supportsChanges=false
+    override var supportsChanges=false
         private set
     private val complete=CompletableDeferred<Unit>()
     private val opened=CompletableDeferred<Unit>()
@@ -86,9 +86,10 @@ internal class ScmPeerPipe(context:Context,private val initiator:Boolean,private
         val value=checkNotNull(pc.localDescription)
         signal(JSONObject().put("changes",1).put("round",round).put("type",value.type.canonicalForm()).put("sdp",value.description))
     }
-    suspend fun connect()=withTimeout(32000L){
+    override suspend fun connect()=withTimeout(32000L){
         val round=UUID.randomUUID().toString()
         if(initiator)publish(round)
+        var polls=0
         while(true){
             val other=signal(null)
             if(other!=null&&other.optString("type")==if(initiator)"answer" else "offer"){
@@ -101,11 +102,11 @@ internal class ScmPeerPipe(context:Context,private val initiator:Boolean,private
                     break
                 }
             }
-            delay(1250)
+            delay(when(++polls){1,2,3->1200L;4,5->2400L;else->4000L})
         }
-        withTimeout(16000L){opened.await()}
+        withTimeout(8500L){opened.await()}
     }
-    suspend fun send(row:JSONObject)=writer.withLock{
+    override suspend fun send(row:JSONObject)=writer.withLock{
         check(!closed)
         val bytes=row.toString().toByteArray()
         require(bytes.size<=524288)
@@ -120,7 +121,7 @@ internal class ScmPeerPipe(context:Context,private val initiator:Boolean,private
             at+=n
         }
     }
-    suspend fun read():JSONObject?{
+    override suspend fun read():JSONObject?{
         val out=ByteArrayOutputStream()
         while(true){
             val bytes=packets.receiveCatching().getOrNull()?:run{
@@ -132,7 +133,7 @@ internal class ScmPeerPipe(context:Context,private val initiator:Boolean,private
             if(bytes[0].toInt()==1)return JSONObject(out.toString("UTF-8"))
         }
     }
-    suspend fun close()=withContext(NonCancellable+Dispatchers.IO){
+    override suspend fun close()=withContext(NonCancellable+Dispatchers.IO){
         closed=true
         packets.close()
         writer.withLock{

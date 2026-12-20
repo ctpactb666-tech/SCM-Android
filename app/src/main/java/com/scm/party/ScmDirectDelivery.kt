@@ -54,6 +54,7 @@ internal class ScmDirectRoom(val session:ScmDirectSession){
     suspend fun exchange(remote:DirectPeer,notify:(UUID)->Unit,refresh:()->Unit)=coroutineScope{
         var sent=""
         var nextBeat=0L
+        var nextMedia=0L
         val link=async{
             session.link(remote,{open->
                 connected.value=open
@@ -86,6 +87,10 @@ internal class ScmDirectRoom(val session:ScmDirectSession){
                     }
                     peerStatus.value=if(now-session.lastPresence<10000L)session.peerActivity else "offline"
                     if(session.hasWaiting())session.bindWaiting(remote)
+                    if(now>=nextMedia){
+                        nextMedia=now+2500L
+                        session.waitingMedia()?.let{session.download(it,remote,false)}
+                    }
                     if(session.pending(remote)){
                         session.sync(remote)
                         touch()
@@ -206,9 +211,19 @@ internal object ScmDirectDelivery{
         fun start()=scope.launch{
             val directoryForInbox=ScmPrivateDirectory(ctx,uid)
             launch{
+                val privacy=ctx.getSharedPreferences("scm_privacy_draft_$uid",Context.MODE_PRIVATE)
                 while(isActive){
-                    try{discover(directoryForInbox)}catch(e:CancellationException){throw e}catch(_:Exception){inboxWorks=false;delay(8000)}
-                    delay(6000)
+                    if(privacy.getString("rule_2","all")=="all" && goldVault(ctx).read()==token){
+                        try{goldAction(token,"chat","heartbeat")}
+                        catch(e:CancellationException){throw e}catch(_:Exception){}
+                    }
+                    delay(45000L)
+                }
+            }
+            launch{
+                while(isActive){
+                    try{discover(directoryForInbox)}catch(e:CancellationException){throw e}catch(e:Exception){if(e is ApiError&&e.detail=="direct_registration_required")registration.invalidate();inboxWorks=false;delay(8000)}
+                    delay(if(foreground)6000L else 12000L)
                 }
             }
             val directory=ScmPrivateDirectory(ctx,uid)
@@ -246,7 +261,8 @@ internal object ScmDirectDelivery{
             r.job=scope.launch{
                 try{
                     val s=r.session
-                    if(!r.visible&&!r.invited&&!s.hasWaiting()){
+                    val resumeMedia=!r.visible&&s.waitingMedia()!=null
+                    if(!r.visible&&!r.invited&&!s.hasWaiting()&&!resumeMedia){
                         val previous=s.pin()?:return@launch
                         if(!s.pending(previous)){
                             if(inboxWorks)return@launch
@@ -263,7 +279,7 @@ internal object ScmDirectDelivery{
                     r.source=null
                     if(r.removed||goldVault(ctx).read()!=token||s.pin()!=remote)return@launch
                     s.bindWaiting(remote)
-                    if(!r.visible&&!s.pending(remote)&&!s.requested(remote)){r.invited=false;return@launch}
+                    if(!r.visible&&!resumeMedia&&!s.pending(remote)&&!s.requested(remote)){r.invited=false;return@launch}
                     r.invited=false
                     r.exchange(remote,{
                         if(!r.visible&&!r.removed&&goldVault(ctx).read()==token)runCatching{notify(ctx,uid,id)}
@@ -273,6 +289,7 @@ internal object ScmDirectDelivery{
                     })
                 }catch(_:TimeoutCancellationException){
                     r.status.value="Нет прямого соединения"
+                    if(!r.visible)r.nextPoll=android.os.SystemClock.elapsedRealtime()+30000L
                 }catch(e:CancellationException){throw e}catch(e:Exception){
                     if(e is ApiError && e.detail=="direct_registration_required")registration.invalidate()
                     r.status.value=when{
@@ -293,6 +310,11 @@ internal object ScmDirectDelivery{
         }
     }
     private var current:Account?=null
+    @Synchronized fun networkChanged(){
+        current?.rooms?.values?.forEach{room->
+            if(!room.connected.value && !room.removed)room.retry()
+        }
+    }
     @Synchronized private fun account(ctx:Context,uid:Long,token:String):Account{
         val old=current
         if(old!=null&&old.uid==uid&&old.token==token&&old.scope.isActive)return old

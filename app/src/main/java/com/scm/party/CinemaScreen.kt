@@ -157,6 +157,9 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
         Column(Modifier.fillMaxWidth().background(Color(0xED09211B)).padding(horizontal=12.dp)){
             Row(verticalAlignment=Alignment.CenterVertically){
                 Text(info.optString("title"),Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,color=Color.White)
+                if(info.has("starts")&&!failed&&!ended&&ctx.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)){
+                    TextButton(onClick={ctx.startActivity(android.content.Intent(ctx,CinemaWindow::class.java).putExtra("starts",info.optDouble("starts")).putExtra("mute",mute))}){Text("В окно",color=gold)}
+                }
                 if(full)TextButton(onClick={full=false}){Text("‹ Назад",color=gold)}
                 else TextButton(onClick=exit){Text("Выйти",color=gold)}
             }

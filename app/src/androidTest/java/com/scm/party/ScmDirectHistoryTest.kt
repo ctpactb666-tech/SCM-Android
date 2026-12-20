@@ -49,6 +49,14 @@ class ScmDirectHistoryTest {
             val a=DirectPeer(sender.toString(),keys.getValue(sender))
             val b=DirectPeer(recipient.toString(),keys.getValue(recipient))
             assertEquals(b,left.resolve());assertEquals(a,right.resolve())
+            val tx=LiveFrames(ScmDirectCrypto.load(ScmPrivateVault(ctx,sender)),b,a.id,"a","b")
+            val rx=LiveFrames(ScmDirectCrypto.load(ScmPrivateVault(ctx,recipient)),a,b.id,"b","a")
+            val block=ByteArray(262144){it.toByte()}
+            val frame=tx.encode(JSONObject().put("action","block").put("id",UUID.randomUUID().toString()).put("offset",0).put("data",block.direct64()))
+            assertTrue(frame.size<270000)
+            assertArrayEquals(block,rx.decode(frame).getString("data").directBytes())
+            assertTrue(runCatching{rx.decode(frame)}.isFailure)
+            assertEquals("hello",rx.decode(tx.encode(JSONObject().put("action","hello"))).getString("action"))
             val text=ScmPrivateMessage(UUID.randomUUID(),from.room,sender,1,"Личное сообщение",null)
             source.save(text);left.enqueue(text,b)
             val bytes=ByteArray(280001){it.toByte()}
@@ -90,6 +98,10 @@ class ScmDirectHistoryTest {
                     check(pending.isEmpty())
                     val copy=checkNotNull(target.load(to.room,mid))
                     check(!copy.downloaded)
+                    val waiting=checkNotNull(copy.attachment)
+                    assertEquals(0L,received.startTransfer(waiting))
+                    assertFalse(received.acceptBlock(mid,0L,bytes.copyOfRange(0,262144)))
+                    assertEquals(262144L,ScmDirectDraft(ctx,recipient,to.room).startTransfer(waiting))
                     right.download(copy,a)
                     while(target.load(to.room,mid)?.downloaded!=true)delay(100)
                     received.openMedia(checkNotNull(copy.attachment)).use{sourceFile->

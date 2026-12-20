@@ -31,17 +31,17 @@ internal fun ScmLocalSpeech(audio:suspend ()->ByteArray,onText:((String)->Unit)?
     var progress by remember{mutableIntStateOf(-1)}
     val scope=rememberCoroutineScope()
     var job by remember{mutableStateOf<Job?>(null)}
-    fun runSpeech(install:Boolean){
+    fun runSpeech(install:Boolean,source:android.net.Uri?=null){
         if(pending)return
         pending=true;note="";progress=-1;download=false
         job=scope.launch{
             try{
                 if(install){
                     progress=0
-                    try{ScmRussianSpeech.install(context){progress=it}}
+                    try{ScmRussianSpeech.install(context,source){progress=it}}
                     catch(e:CancellationException){throw e}
                     catch(e:Exception){
-                        note=if(e is IllegalArgumentException&&e.message?.contains("180 МБ")==true)"Освободите 180 МБ для установки модели." else "Не удалось загрузить модель. Проверьте интернет и повторите."
+                        note=if(e is IllegalArgumentException&&e.message?.contains("180 МБ")==true)"Освободите 180 МБ для установки модели." else if(source!=null)"Не удалось проверить ZIP. Нужен оригинальный vosk-model-small-ru-0.22.zip." else "Серверы модели недоступны или файл не прошёл проверку. Повторите или выберите скачанный ZIP."
                         download=true;return@launch
                     }finally{progress=-1}
                 }
@@ -64,6 +64,9 @@ internal fun ScmLocalSpeech(audio:suspend ()->ByteArray,onText:((String)->Unit)?
             finally{pending=false}
         }
     }
+    val picker=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()){uri->
+        if(uri!=null)runSpeech(true,uri)
+    }
     LaunchedEffect(Unit){if(autoStart)runSpeech(false)}
     if(!download&&!pending)TextButton(onClick={if(transcript.isNotEmpty())transcript="" else runSpeech(false)}){
         Text(if(transcript.isEmpty())"В текст" else "Скрыть текст")
@@ -71,9 +74,10 @@ internal fun ScmLocalSpeech(audio:suspend ()->ByteArray,onText:((String)->Unit)?
     if(download){
         Text("Для распознавания на телефоне один раз скачайте русскую модель Vosk. Голосовые остаются на устройстве.",style=MaterialTheme.typography.bodyMedium)
         Button(onClick={runSpeech(true)}){Text("Скачать модель · 46 МБ")}
+        TextButton(onClick={picker.launch(arrayOf("application/zip","application/x-zip-compressed","application/octet-stream"))}){Text("Установить из ZIP")}
     }
     if(pending){
-        Text(when(progress){-1->"Распознавание…";100->"Установка модели…";else->"Загрузка модели · $progress%"})
+        Text(when(progress){-2->"Подключаем резервный источник…";-1->"Распознавание…";100->"Установка модели…";else->"Загрузка модели · $progress%"})
         if(progress>=0)LinearProgressIndicator(progress={progress/100f})
         TextButton(onClick={job?.cancel()}){Text("Отмена")}
     }

@@ -103,14 +103,15 @@ import kotlinx.coroutines.withContext
     var progressBytes by remember(uid,dialog.room){mutableStateOf(0L)}
     var importing by remember(uid,dialog.room){mutableStateOf(false)}
     var importError by remember(uid,dialog.room){mutableStateOf(false)}
-    suspend fun refreshDrafts(){try{draftEntries=withContext(Dispatchers.IO){drafts.entries()}}catch(e:CancellationException){throw e}catch(_:Exception){importError=true}}
+    var tooLarge by remember(uid,dialog.room){mutableStateOf(false)}
+    suspend fun refreshDrafts(){try{draftEntries=withContext(Dispatchers.IO){drafts.entries()}}catch(e:CancellationException){throw e}catch(_:ScmFileTooLarge){tooLarge=true}catch(_:Exception){importError=true}}
     LaunchedEffect(drafts){refreshDrafts()}
     var attachmentMenu by remember{mutableStateOf(false)}
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()){uris->
         if(!importing&&uris.isNotEmpty())importJob=scope.launch{
-            importing=true;importError=false;progressBytes=0L
+            importing=true;importError=false;tooLarge=false;progressBytes=0L
             try{withContext(Dispatchers.IO){uris.forEach{uri->drafts.add(uri){bytes->progressBytes=bytes}}}}
-            catch(e:CancellationException){throw e}catch(_:Exception){importError=true}
+            catch(e:CancellationException){throw e}catch(_:ScmFileTooLarge){tooLarge=true}catch(_:Exception){importError=true}
             finally{importing=false;scope.launch{refreshDrafts()}}
         }
     }
@@ -122,11 +123,11 @@ import kotlinx.coroutines.withContext
         if(file!=null){
             if(ok&&file.length()>0&&!importing){
                 importJob=scope.launch{
-                    importing=true;importError=false;progressBytes=0L
+                    importing=true;importError=false;tooLarge=false;progressBytes=0L
                     try{withContext(Dispatchers.IO){
                         val uri=androidx.core.content.FileProvider.getUriForFile(context,context.packageName+".files",file)
                         drafts.add(uri){bytes->progressBytes=bytes}
-                    };refreshDrafts()}catch(e:CancellationException){throw e}catch(_:Exception){importError=true}
+                    };refreshDrafts()}catch(e:CancellationException){throw e}catch(_:ScmFileTooLarge){tooLarge=true}catch(_:Exception){importError=true}
                     finally{file.delete();importing=false}
                 }
             }else file.delete()
@@ -171,6 +172,17 @@ import kotlinx.coroutines.withContext
     }
     val peerActivity by live.peerStatus.collectAsState()
     val connectionLabel by live.status.collectAsState()
+    var activeOnScm by remember(session){mutableStateOf<Boolean?>(null)}
+    LaunchedEffect(session,foreground,linked,blocked){
+        activeOnScm=null
+        if(!foreground||linked||blocked||token.isBlank())return@LaunchedEffect
+        while(true){
+            activeOnScm=try{
+                goldAction(token,"chat","user_profile",json("room" to "scm","uid" to dialog.peer)).optBoolean("online")
+            }catch(e:CancellationException){throw e}catch(_:Exception){null}
+            kotlinx.coroutines.delay(20000)
+        }
+    }
     LaunchedEffect(session,foreground,refreshKeys,directPanel,linked){
         if(!foreground||token.isBlank())return@LaunchedEffect
         try{
@@ -363,6 +375,8 @@ import kotlinx.coroutines.withContext
                         Text(dialog.nickname.ifBlank{"Личная переписка"},maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleMedium)
                         Text(when{
                             blocked->"Заблокирован"
+                            !linked&&activeOnScm==true->"В SCM · "+connectionLabel.lowercase()
+                            !linked&&activeOnScm==false&&connectionLabel=="Подключаемся…"->"Не в сети · подключаемся…"
                             !linked->connectionLabel
                             peerActivity=="typing"->"печатает…"
                             peerActivity=="recording"->"записывает голосовое…"
@@ -506,10 +520,11 @@ import kotlinx.coroutines.withContext
     if(importing){
         LinearProgressIndicator(Modifier.fillMaxWidth())
         Row(verticalAlignment=Alignment.CenterVertically){
-            Text("Подготовлено: "+android.text.format.Formatter.formatFileSize(context,progressBytes),Modifier.weight(1f))
+            Text(if(progressBytes<0)"Сжатие видео · ${-progressBytes-1}%" else "Подготовлено "+android.text.format.Formatter.formatFileSize(context,progressBytes),Modifier.weight(1f))
             TextButton(onClick={importJob?.cancel()}){Text("Отмена")}
         }
     }
+    if(tooLarge)Text("Максимум 100 МБ на файл. Для большого видео выберите более короткий фрагмент.",color=MaterialTheme.colorScheme.error)
     if(importError)Text("Не удалось обработать все вложения. Проверьте доступ и свободную память.",color=MaterialTheme.colorScheme.error)
     if(draftEntries.isNotEmpty()&&editing==null)ScmVideoTray(drafts,draftEntries){entry->
         if(!importing&&!savingText)scope.launch{
@@ -517,7 +532,7 @@ import kotlinx.coroutines.withContext
             try{
                 withContext(Dispatchers.IO){if(entry.id!=null)drafts.delete(entry.id)else drafts.clear()}
                 refreshDrafts()
-            }catch(e:CancellationException){throw e}catch(_:Exception){importError=true}finally{importing=false}
+            }catch(e:CancellationException){throw e}catch(_:ScmFileTooLarge){tooLarge=true}catch(_:Exception){importError=true}finally{importing=false}
         }
     }
     actionMessage?.let{m->
@@ -565,6 +580,7 @@ import kotlinx.coroutines.withContext
                 if(hasFiles){
                     for((index,file) in draftEntries.withIndex()){
                         val id=checkNotNull(file.id)
+                        if(file.size>SCM_FILE_LIMIT){tooLarge=true;return@launch}
                         require(file.size>0)
                         val message=ScmPrivateMessage(id,dialog.room,uid,System.currentTimeMillis(),if(index==0&&value.isNotBlank())value else file.name,null,replyTo=targetId,attachment=file)
                         withContext(Dispatchers.IO){
