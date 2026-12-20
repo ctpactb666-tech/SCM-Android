@@ -1,0 +1,18 @@
+name: Check speech dependency footprint
+on:
+  push:
+    branches: [test/ru-local-transcript]
+permissions: {contents: read}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          set -eu
+          curl -fsSL --retry 2 https://repo.maven.apache.org/maven2/com/alphacephei/vosk-android/0.3.75/vosk-android-0.3.75.aar -o v.aar
+          unzip -lv v.aar | grep -E 'so |so$|classes.jar'
+          unzip -p v.aar classes.jar > v.jar
+          javap -cp v.jar org.vosk.Model org.vosk.Recognizer
+          curl -fsSL --max-time 120 https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip -o ru.zip
+          sha256sum ru.zip
+          unzip -l ru.zip | tail -22
