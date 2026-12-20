@@ -24,6 +24,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.*
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
 import org.json.JSONObject
@@ -65,11 +66,13 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
         if(foreground&&full&&controls&&!paused&&!failed&&scrub==null&&!ended){delay(4200);controls=false}
     }
     val ctx=LocalContext.current
-    val player=remember(foreground,retry){
-        if(foreground)ExoPlayer.Builder(ctx.applicationContext).build() else null
+    val source=info.getString("url")
+    val player=remember(foreground,retry,source){
+        if(foreground)ExoPlayer.Builder(ctx.applicationContext,DefaultRenderersFactory(ctx.applicationContext).setEnableDecoderFallback(true)).build() else null
     }
     DisposableEffect(player){
         if(player!=null){
+            firstFrame=false
             loading=true
             ended=false
             failed=false
@@ -79,6 +82,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                     reason=when(error.errorCode){
                         PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS->"Сайт отклонил запрос. Проверьте доступ по ссылке."
                         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT->"Нет связи с источником. Проверьте интернет."
+                        PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,PlaybackException.ERROR_CODE_DECODING_FAILED->"Не удалось декодировать видео. Попробуйте другой формат или источник."
                         else->"Проверьте прямую ссылку и формат видео."
                     }}
                 override fun onPlaybackStateChanged(state:Int){
@@ -88,7 +92,9 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
             })
             player.setAudioAttributes(AudioAttributes.DEFAULT,true)
             player.volume=if(mute)0f else 1f
-            player.setMediaItem(MediaItem.fromUri(cinemaSource(info.getString("url"))))
+            val initialPosition=(info.optDouble("seconds",0.0)*1000).toLong().coerceAtLeast(0L)
+            player.setMediaItem(MediaItem.fromUri(cinemaSource(source)),initialPosition)
+            player.playWhenReady=!paused
             player.prepare()
         }
         onDispose{player?.release()}
@@ -96,13 +102,13 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
     LaunchedEffect(player,info,stamp,failed){
         val p=player?:return@LaunchedEffect
         while(!failed){
-            val elapsed=(SystemClock.elapsedRealtime()-stamp).coerceAtLeast(0)
+            val elapsed=if(stamp>0L)(SystemClock.elapsedRealtime()-stamp).coerceAtLeast(0) else 0L
             val target=(info.optDouble("seconds",0.0)*1000).toLong()+if(paused)0L else elapsed
             duration=(p.duration.coerceAtLeast(0)/1000).coerceAtMost(43200).toInt()
             seconds=(target/1000).toInt()
             if(p.duration>0&&target>=p.duration){ended=true;seconds=duration;p.pause()}
             else{
-                if(p.isCurrentMediaItemSeekable&&kotlin.math.abs(p.currentPosition-target)>(if(paused)350L else 1700L)){
+                if(p.playbackState==Player.STATE_READY&&p.isCurrentMediaItemSeekable&&kotlin.math.abs(p.currentPosition-target)>(if(paused)350L else 1700L)){
                     p.seekTo(target)
                     ended=false
                 }
