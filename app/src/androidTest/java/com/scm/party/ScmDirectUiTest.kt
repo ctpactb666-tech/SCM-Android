@@ -68,6 +68,25 @@ class ScmDirectUiTest{
         rule.onNodeWithText("Архив чатов").performClick()
         rule.onNodeWithText("Архив пуст").assertExists()
     }
+    @Test fun cinemaBrowserLaunchVisible(){
+        rule.setContent{ScmTheme(false){
+            androidx.compose.ui.window.Dialog(onDismissRequest={},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)){
+                androidx.compose.material3.Surface(Modifier.fillMaxSize()){
+                    Column(Modifier.fillMaxSize().safeDrawingPadding()){
+                        CinemaSources(false){error("No movie selected")}
+                    }
+                }
+            }
+        }}
+        rule.onNodeWithText("Браузер").performClick()
+        val launch=rule.onNodeWithText("▶ В кинозал").assertIsDisplayed()
+        val rect=launch.fetchSemanticsNode().boundsInWindow
+        val height=InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.heightPixels
+        check(rect.top>0 && rect.bottom<height*.55f)
+        captureCinema("cinema-browser")
+        rule.onNodeWithText("Закрыть").performClick()
+        rule.onNodeWithText("Браузер").assertIsDisplayed()
+    }
     @Test fun cinemaMessagesAndSource(){
         check(!validMovie("https://example.org/v.mp4?access_token=secret"))
         check(!validMovie("file:///video"))
