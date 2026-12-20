@@ -19,6 +19,7 @@ internal class ScmDirectRegistration{
     private val lock=Mutex()
     private var expires=0L
     private var kid=""
+    suspend fun invalidate()=lock.withLock{expires=0L}
     suspend fun key(register:suspend ()->String):String=lock.withLock{
         if(kid.isBlank()||android.os.SystemClock.elapsedRealtime()>=expires){
             kid=register()
@@ -40,7 +41,9 @@ internal class ScmDirectRoom(val session:ScmDirectSession){
     @Volatile var invited=false
     val peerStatus=MutableStateFlow("offline")
     fun typed(value:String){composingUntil=if(value.isBlank())0L else android.os.SystemClock.elapsedRealtime()+4000L}
-    fun outgoing(){nextPoll=0L;if(!connected.value)job?.cancel()}
+    val status=MutableStateFlow("Подключаемся…")
+    fun outgoing(){touch();nextPoll=0L}
+    fun retry(){nextPoll=0L;if(!connected.value)job?.cancel()}
     
     @Volatile var nextPoll=0L
     @Volatile var job:Job?=null
@@ -51,9 +54,11 @@ internal class ScmDirectRoom(val session:ScmDirectSession){
     suspend fun exchange(remote:DirectPeer,notify:(UUID)->Unit,refresh:()->Unit)=coroutineScope{
         var sent=""
         var nextBeat=0L
+        var nextMedia=0L
         val link=async{
             session.link(remote,{open->
                 connected.value=open
+                status.value=if(!open)"Повторяем подключение…" else if(session.viaRelay)"Защищённая пересылка" else "Прямая связь"
                 if(!open){transfers.value=emptyMap();peerStatus.value="offline"}
                 touch()
             },{
@@ -67,6 +72,7 @@ internal class ScmDirectRoom(val session:ScmDirectSession){
         }
         try{
             while(isActive&&!link.isCompleted){
+                if(!connected.value)session.advertiseQueued(remote)
                 if(connected.value){
                     val now=android.os.SystemClock.elapsedRealtime()
                     if(!visible&&now-activity>60000L&&!(session.peerKeepAlive&&now-session.lastPresence<10000L))break
@@ -81,6 +87,10 @@ internal class ScmDirectRoom(val session:ScmDirectSession){
                     }
                     peerStatus.value=if(now-session.lastPresence<10000L)session.peerActivity else "offline"
                     if(session.hasWaiting())session.bindWaiting(remote)
+                    if(now>=nextMedia){
+                        nextMedia=now+2500L
+                        session.waitingMedia()?.let{session.download(it,remote,false)}
+                    }
                     if(session.pending(remote)){
                         session.sync(remote)
                         touch()
@@ -100,8 +110,27 @@ internal object ScmDirectDelivery{
     private const val NOTICE=41061
     private fun tag(uid:Long,room:UUID)="direct:$uid:$room"
     private fun prefs(ctx:Context,uid:Long)=ctx.getSharedPreferences("scm_private_chat_options_$uid",Context.MODE_PRIVATE)
-    fun seen(ctx:Context,uid:Long,id:UUID){
-        prefs(ctx,uid).edit().putBoolean("$id:unread",false).apply()
+    val badgeRevision=MutableStateFlow(0L)
+    fun unread(ctx:Context,uid:Long,id:UUID):Int{
+        val p=prefs(ctx,uid)
+        return if(p.getBoolean("$id:unread",false))p.getInt("$id:count",1).coerceAtLeast(1) else 0
+    }
+    fun total(ctx:Context,uid:Long):Int{
+        if(uid<=0)return 0
+        val all=prefs(ctx,uid).all
+        return all.entries.filter{it.key.endsWith(":unread")&&it.value==true}.sumOf{
+            (all[it.key.removeSuffix(":unread")+":count"] as? Int)?:1
+        }.coerceIn(0,999)
+    }
+    @Synchronized fun markUnread(ctx:Context,uid:Long,id:UUID):Int{
+        val count=(unread(ctx,uid,id)+1).coerceAtMost(999)
+        prefs(ctx,uid).edit().putBoolean("$id:unread",true).putInt("$id:count",count).apply()
+        badgeRevision.update{it+1}
+        return count
+    }
+    @Synchronized fun seen(ctx:Context,uid:Long,id:UUID){
+        prefs(ctx,uid).edit().putBoolean("$id:unread",false).remove("$id:count").apply()
+        badgeRevision.update{it+1}
         ctx.getSystemService(NotificationManager::class.java).cancel(tag(uid,id),NOTICE)
     }
     private fun ensureChannel(ctx:Context):NotificationManager{
@@ -124,9 +153,9 @@ internal object ScmDirectDelivery{
         return ScmNotifications.allowed(ctx)&&channel!=null&&channel.importance>=NotificationManager.IMPORTANCE_DEFAULT&&channel.sound!=null
     }
     @android.annotation.SuppressLint("MissingPermission")
-    private fun notify(ctx:Context,uid:Long,id:UUID){
+    @Synchronized private fun notify(ctx:Context,uid:Long,id:UUID){
         val prefs=prefs(ctx,uid)
-        prefs.edit().putBoolean("$id:unread",true).apply()
+        val count=markUnread(ctx,uid,id)
         if(prefs.getLong("$id:mute",0L)>System.currentTimeMillis()||!ScmNotifications.allowed(ctx))return
         val nm=ensureChannel(ctx)
         val intent=Intent(ctx,MainActivity::class.java)
@@ -135,7 +164,7 @@ internal object ScmDirectDelivery{
         intent.data=android.net.Uri.parse("scm-notice://direct/$id")
         val open=PendingIntent.getActivity(ctx,id.hashCode(),intent,PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n=NotificationCompat.Builder(ctx,CHANNEL).setSmallIcon(R.drawable.ic_scm_notification)
-            .setContentTitle("SCM Party").setContentText("Новое личное сообщение").setContentIntent(open)
+            .setContentTitle("SCM Party").setContentText(if(count==1)"Новое личное сообщение" else "Личные сообщения · +$count").setNumber(count).setContentIntent(open)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setOnlyAlertOnce(false).setAutoCancel(true).build()
         nm.notify(tag(uid,id),NOTICE,n)
     }
@@ -182,9 +211,19 @@ internal object ScmDirectDelivery{
         fun start()=scope.launch{
             val directoryForInbox=ScmPrivateDirectory(ctx,uid)
             launch{
+                val privacy=ctx.getSharedPreferences("scm_privacy_draft_$uid",Context.MODE_PRIVATE)
                 while(isActive){
-                    try{discover(directoryForInbox)}catch(e:CancellationException){throw e}catch(_:Exception){inboxWorks=false;delay(8000)}
-                    delay(6000)
+                    if(privacy.getString("rule_2","all")=="all" && goldVault(ctx).read()==token){
+                        try{goldAction(token,"chat","heartbeat")}
+                        catch(e:CancellationException){throw e}catch(_:Exception){}
+                    }
+                    delay(45000L)
+                }
+            }
+            launch{
+                while(isActive){
+                    try{discover(directoryForInbox)}catch(e:CancellationException){throw e}catch(e:Exception){if(e is ApiError&&e.detail=="direct_registration_required")registration.invalidate();inboxWorks=false;delay(8000)}
+                    delay(if(foreground)6000L else 12000L)
                 }
             }
             val directory=ScmPrivateDirectory(ctx,uid)
@@ -201,7 +240,7 @@ internal object ScmDirectDelivery{
                         val valid=list.map{it.room}.toSet()
                         rooms.entries.forEach{(id,r)->if(id !in valid&&!r.visible){r.removed=true;r.job?.cancel();rooms.remove(id,r)}}
                     }
-                    rooms.forEach{(id,r)->if(r.visible&&!r.removed)launchRoom(r,id,directory,now)}
+                    rooms.forEach{(id,r)->if((r.visible||r.invited)&&!r.removed)launchRoom(r,id,directory,now)}
                     if(list.isNotEmpty()){
                         repeat(minOf(4,list.size)){
                             val d=list[cursor%list.size]
@@ -222,7 +261,8 @@ internal object ScmDirectDelivery{
             r.job=scope.launch{
                 try{
                     val s=r.session
-                    if(!r.visible&&!r.invited&&!s.hasWaiting()){
+                    val resumeMedia=!r.visible&&s.waitingMedia()!=null
+                    if(!r.visible&&!r.invited&&!s.hasWaiting()&&!resumeMedia){
                         val previous=s.pin()?:return@launch
                         if(!s.pending(previous)){
                             if(inboxWorks)return@launch
@@ -230,11 +270,16 @@ internal object ScmDirectDelivery{
                             if(!s.requested(previous))return@launch
                         }
                     }
-                    val remote=s.resolve(r.source)?:return@launch
+                    r.status.value="Подключаемся…"
+                    val remote=s.resolve(r.source)?:run{
+                        r.status.value=if(s.pin()!=null)"Проверьте устройство собеседника" else "Устройство пока недоступно"
+                        r.source=null
+                        return@launch
+                    }
                     r.source=null
                     if(r.removed||goldVault(ctx).read()!=token||s.pin()!=remote)return@launch
                     s.bindWaiting(remote)
-                    if(!r.visible&&!s.pending(remote)&&!s.requested(remote)){r.invited=false;return@launch}
+                    if(!r.visible&&!resumeMedia&&!s.pending(remote)&&!s.requested(remote)){r.invited=false;return@launch}
                     r.invited=false
                     r.exchange(remote,{
                         if(!r.visible&&!r.removed&&goldVault(ctx).read()==token)runCatching{notify(ctx,uid,id)}
@@ -242,7 +287,20 @@ internal object ScmDirectDelivery{
                         if(!r.removed)runCatching{directory.touch(id)}
                         changes.update{it+1}
                     })
-                }catch(_:TimeoutCancellationException){}catch(e:CancellationException){throw e}catch(_:Exception){
+                }catch(_:TimeoutCancellationException){
+                    r.status.value="Нет прямого соединения"
+                    if(!r.visible)r.nextPoll=android.os.SystemClock.elapsedRealtime()+30000L
+                }catch(e:CancellationException){throw e}catch(e:Exception){
+                    if(e is ApiError && e.detail=="direct_registration_required")registration.invalidate()
+                    r.status.value=when{
+                        e is ApiError && e.detail=="direct_device_required"->"Подтвердите устройство в настройках"
+                        e is ApiError && e.detail=="direct_key_conflict"->"Конфликт ключей устройства"
+                        e is ApiError && e.detail=="direct_unavailable"->"Переписка недоступна"
+                        e is ApiError && e.status==429->"Слишком много попыток"
+                        e is ApiError->"Сервис чата недоступен (${e.status})"
+                        e is java.net.UnknownHostException->"Нет связи с сервером"
+                        else->"Нет прямого соединения"
+                    }
                     if(!r.visible)r.nextPoll=android.os.SystemClock.elapsedRealtime()+15000L
                 }finally{
                     if(r.visible&&r.nextPoll!=0L)r.nextPoll=android.os.SystemClock.elapsedRealtime()+3000L
@@ -252,6 +310,11 @@ internal object ScmDirectDelivery{
         }
     }
     private var current:Account?=null
+    @Synchronized fun networkChanged(){
+        current?.rooms?.values?.forEach{room->
+            if(!room.connected.value && !room.removed)room.retry()
+        }
+    }
     @Synchronized private fun account(ctx:Context,uid:Long,token:String):Account{
         val old=current
         if(old!=null&&old.uid==uid&&old.token==token&&old.scope.isActive)return old

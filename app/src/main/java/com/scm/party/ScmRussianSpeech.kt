@@ -23,7 +23,30 @@ internal object ScmRussianSpeech {
     private fun root(ctx:Context)=File(ctx.noBackupFilesDir,NAME)
     fun ready(ctx:Context)=File(root(ctx),"installed").isFile
 
-    suspend fun install(ctx:Context,progress:(Int)->Unit)=withContext(Dispatchers.IO){
+    private val sources=listOf(
+        "https://alphacephei.com/vosk/models/$NAME.zip",
+        "https://github.com/BartekReterski/VoskModels/releases/download/v1/$NAME.zip",
+        "https://huggingface.co/rhasspy/vosk-models/resolve/e7ac2109d134b5f2404ba95389b2fb51916d4cab/ru/$NAME.zip"
+    )
+    private suspend fun copyVerified(input:java.io.InputStream,archive:File,progress:(Int)->Unit){
+        val sha=MessageDigest.getInstance("SHA-256")
+        var size=0L
+        archive.outputStream().use{output->
+            val buf=ByteArray(65536)
+            while(true){
+                currentCoroutineContext().ensureActive()
+                val count=input.read(buf)
+                if(count<0)break
+                size+=count
+                require(size<=50000000)
+                sha.update(buf,0,count)
+                output.write(buf,0,count)
+                progress((size*100/46236750L).toInt().coerceIn(0,99))
+            }
+        }
+        require(sha.digest().joinToString(""){"%02x".format(it.toInt() and 255)}==SHA){"Не совпала контрольная сумма модели"}
+    }
+    suspend fun install(ctx:Context,source:android.net.Uri?=null,progress:(Int)->Unit)=withContext(Dispatchers.IO){
         lock.withLock{
             if(ready(ctx))return@withLock
             val base=ctx.noBackupFilesDir
@@ -33,30 +56,24 @@ internal object ScmRussianSpeech {
             archive.delete()
             require(base.usableSpace>180L*1024*1024){"Освободите 180 МБ для установки модели."}
             try{
-                val sha=MessageDigest.getInstance("SHA-256")
-                val request=Request.Builder().url("https://alphacephei.com/vosk/models/$NAME.zip").build()
-                http.newCall(request).execute().use{response->
-                    check(response.isSuccessful)
-                    val body=requireNotNull(response.body)
-                    var size=0L
-                    val total=body.contentLength().takeIf{it>0}?:46200000L
-                    body.byteStream().use{input->
-                        archive.outputStream().use{output->
-                            val buf=ByteArray(65536)
-                            while(true){
-                                ensureActive()
-                                val count=input.read(buf)
-                                if(count<0)break
-                                size+=count
-                                check(size<=50000000)
-                                sha.update(buf,0,count)
-                                output.write(buf,0,count)
-                                progress((size*100/total).toInt().coerceIn(0,99))
+                if(source!=null){
+                    require(source.scheme=="content")
+                    requireNotNull(ctx.contentResolver.openInputStream(source)).use{copyVerified(it,archive,progress)}
+                }else{
+                    for((index,url) in sources.withIndex()){
+                        ensureActive()
+                        progress(if(index==0)0 else -2)
+                        try{
+                            val request=Request.Builder().url(url).build()
+                            http.newCall(request).execute().use{response->
+                                check(response.isSuccessful){"HTTP "+response.code}
+                                requireNotNull(response.body).byteStream().use{copyVerified(it,archive,progress)}
                             }
-                        }
+                            break
+                        }catch(e:CancellationException){throw e}
+                        catch(e:Exception){if(index==sources.lastIndex)throw e}
                     }
                 }
-                check(sha.digest().joinToString(""){"%02x".format(it.toInt() and 255)}==SHA)
                 progress(100)
                 temp.mkdirs()
                 var expanded=0L

@@ -103,14 +103,15 @@ import kotlinx.coroutines.withContext
     var progressBytes by remember(uid,dialog.room){mutableStateOf(0L)}
     var importing by remember(uid,dialog.room){mutableStateOf(false)}
     var importError by remember(uid,dialog.room){mutableStateOf(false)}
-    suspend fun refreshDrafts(){try{draftEntries=withContext(Dispatchers.IO){drafts.entries()}}catch(e:CancellationException){throw e}catch(_:Exception){importError=true}}
+    var tooLarge by remember(uid,dialog.room){mutableStateOf(false)}
+    suspend fun refreshDrafts(){try{draftEntries=withContext(Dispatchers.IO){drafts.entries()}}catch(e:CancellationException){throw e}catch(_:ScmFileTooLarge){tooLarge=true}catch(_:Exception){importError=true}}
     LaunchedEffect(drafts){refreshDrafts()}
     var attachmentMenu by remember{mutableStateOf(false)}
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()){uris->
         if(!importing&&uris.isNotEmpty())importJob=scope.launch{
-            importing=true;importError=false;progressBytes=0L
+            importing=true;importError=false;tooLarge=false;progressBytes=0L
             try{withContext(Dispatchers.IO){uris.forEach{uri->drafts.add(uri){bytes->progressBytes=bytes}}}}
-            catch(e:CancellationException){throw e}catch(_:Exception){importError=true}
+            catch(e:CancellationException){throw e}catch(_:ScmFileTooLarge){tooLarge=true}catch(_:Exception){importError=true}
             finally{importing=false;scope.launch{refreshDrafts()}}
         }
     }
@@ -122,11 +123,11 @@ import kotlinx.coroutines.withContext
         if(file!=null){
             if(ok&&file.length()>0&&!importing){
                 importJob=scope.launch{
-                    importing=true;importError=false;progressBytes=0L
+                    importing=true;importError=false;tooLarge=false;progressBytes=0L
                     try{withContext(Dispatchers.IO){
                         val uri=androidx.core.content.FileProvider.getUriForFile(context,context.packageName+".files",file)
                         drafts.add(uri){bytes->progressBytes=bytes}
-                    };refreshDrafts()}catch(e:CancellationException){throw e}catch(_:Exception){importError=true}
+                    };refreshDrafts()}catch(e:CancellationException){throw e}catch(_:ScmFileTooLarge){tooLarge=true}catch(_:Exception){importError=true}
                     finally{file.delete();importing=false}
                 }
             }else file.delete()
@@ -170,6 +171,18 @@ import kotlinx.coroutines.withContext
         states=states+(message.id.toString().replace("-","") to "pending")
     }
     val peerActivity by live.peerStatus.collectAsState()
+    val connectionLabel by live.status.collectAsState()
+    var activeOnScm by remember(session){mutableStateOf<Boolean?>(null)}
+    LaunchedEffect(session,foreground,linked,blocked){
+        activeOnScm=null
+        if(!foreground||linked||blocked||token.isBlank())return@LaunchedEffect
+        while(true){
+            activeOnScm=try{
+                goldAction(token,"chat","user_profile",json("room" to "scm","uid" to dialog.peer)).optBoolean("online")
+            }catch(e:CancellationException){throw e}catch(_:Exception){null}
+            kotlinx.coroutines.delay(20000)
+        }
+    }
     LaunchedEffect(session,foreground,refreshKeys,directPanel,linked){
         if(!foreground||token.isBlank())return@LaunchedEffect
         try{
@@ -211,6 +224,16 @@ import kotlinx.coroutines.withContext
             directStatus="Ожидаем прямого соединения…"
         }
     }
+    var recordingVoice by remember(live){mutableStateOf(false)}
+    val autoplayKey by remember(chatListState,dialog.room){derivedStateOf{
+        val layout=chatListState.layoutInfo
+        layout.visibleItemsInfo.mapNotNull{item->
+            val msg=messages.getOrNull(item.index)?:return@mapNotNull null
+            if(msg.id.toString()!=item.key||!msg.downloaded||msg.attachment?.mime?.startsWith("video/")!=true)return@mapNotNull null
+            val visible=minOf(item.offset+item.size,layout.viewportEndOffset)-maxOf(item.offset,layout.viewportStartOffset)
+            if(visible*2<minOf(item.size,layout.viewportEndOffset-layout.viewportStartOffset))null else msg.id to visible
+        }.maxByOrNull{it.second}?.first
+    }}
     val chatWindow=androidx.compose.ui.platform.LocalWindowInfo.current
     LaunchedEffect(session,foreground,remote,directReady,linked){
         val verified=remote?:return@LaunchedEffect
@@ -236,6 +259,8 @@ import kotlinx.coroutines.withContext
     if(directPanel)ModalBottomSheet(onDismissRequest={directPanel=false}){
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)){
             Text("Настройки переписки",style=MaterialTheme.typography.titleLarge)
+            if(linked)Text(connectionLabel)
+            if(!linked&&!blocked){Text(connectionLabel);TextButton(onClick={live.retry();refreshKeys++}){Text("Подключиться повторно")}}
             if(directStatus.startsWith("Не удалось"))Text(directStatus)
             if(remoteKeys.isNotEmpty()&&remote!=null&&remoteKeys.none{it==remote}){
                 Text("У собеседника изменилось устройство. Проверьте новое устройство перед подключением.")
@@ -361,7 +386,9 @@ import kotlinx.coroutines.withContext
                         Text(dialog.nickname.ifBlank{"Личная переписка"},maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleMedium)
                         Text(when{
                             blocked->"Заблокирован"
-                            !linked->"не в сети"
+                            !linked&&activeOnScm==true->"В сети · "+connectionLabel.lowercase()
+                            !linked&&activeOnScm==false&&connectionLabel=="Подключаемся…"->"Не в сети · подключаемся…"
+                            !linked->connectionLabel
                             peerActivity=="typing"->"печатает…"
                             peerActivity=="recording"->"записывает голосовое…"
                             peerActivity=="online"->"в сети"
@@ -421,16 +448,18 @@ import kotlinx.coroutines.withContext
                         }
                         if(message.attachment!=null){
                             val file=message.attachment
-                            val transferred=progress[message.id]
+                            val transferred=progress[message.id]?.takeIf{it>=0L}
                             if(message.downloaded){
                                 when{
-                                    file.mime.startsWith("image/")||file.mime.startsWith("video/")->ScmDraftPreview(drafts,file,large=true)
+                                    file.mime.startsWith("image/")||file.mime.startsWith("video/")->ScmDraftPreview(drafts,file,large=true,author=if(message.sender==uid)"Вы" else dialog.nickname.ifBlank{"Собеседник"},sentAt=message.createdMillis,
+                                        autoplay=foreground&&chatWindow.isWindowFocused&&!recordingVoice&&activeVoice==null&&selected.isEmpty()&&autoplayKey==message.id)
                                     file.mime.startsWith("audio/")->ScmAudioTrack(drafts,file)
                                     else->{Text(file.name,maxLines=2);ScmFileExport(drafts,file)}
                                 }
                                 if(message.sender==uid&&transferred!=null&&transferred<file.size)LinearProgressIndicator(progress={transferred.toFloat()/file.size},modifier=Modifier.width(220.dp))
                             }else{
                                 Text(file.name,maxLines=2,overflow=TextOverflow.Ellipsis)
+                                if(progress[message.id]==-1L)Text("Вложение недоступно. Попробуйте ещё раз",style=MaterialTheme.typography.labelSmall)
                                 val size=android.text.format.Formatter.formatFileSize(context,file.size)
                                 if(transferred!=null){
                                     LinearProgressIndicator(progress={transferred.toFloat()/file.size},modifier=Modifier.width(220.dp))
@@ -504,18 +533,19 @@ import kotlinx.coroutines.withContext
     if(importing){
         LinearProgressIndicator(Modifier.fillMaxWidth())
         Row(verticalAlignment=Alignment.CenterVertically){
-            Text("Подготовлено: "+android.text.format.Formatter.formatFileSize(context,progressBytes),Modifier.weight(1f))
+            Text(if(progressBytes<0)"Сжатие видео · ${-progressBytes-1}%" else "Подготовлено "+android.text.format.Formatter.formatFileSize(context,progressBytes),Modifier.weight(1f))
             TextButton(onClick={importJob?.cancel()}){Text("Отмена")}
         }
     }
+    if(tooLarge)Text("Максимум 100 МБ на файл. Для большого видео выберите более короткий фрагмент.",color=MaterialTheme.colorScheme.error)
     if(importError)Text("Не удалось обработать все вложения. Проверьте доступ и свободную память.",color=MaterialTheme.colorScheme.error)
-    if(draftEntries.isNotEmpty()&&editing==null)ScmAttachmentTray(drafts,draftEntries){entry->
+    if(draftEntries.isNotEmpty()&&editing==null)ScmVideoTray(drafts,draftEntries){entry->
         if(!importing&&!savingText)scope.launch{
             importing=true
             try{
                 withContext(Dispatchers.IO){if(entry.id!=null)drafts.delete(entry.id)else drafts.clear()}
                 refreshDrafts()
-            }catch(e:CancellationException){throw e}catch(_:Exception){importError=true}finally{importing=false}
+            }catch(e:CancellationException){throw e}catch(_:ScmFileTooLarge){tooLarge=true}catch(_:Exception){importError=true}finally{importing=false}
         }
     }
     actionMessage?.let{m->
@@ -542,7 +572,7 @@ import kotlinx.coroutines.withContext
     }
     val hasFiles=draftEntries.isNotEmpty()&&editing==null
     key(uid,dialog.room){
-    ScmPrivateVoice(context,foreground=foreground,enabled=!blocked&&!importing&&!clearing&&!savingText&&editing==null&&selected.isEmpty(),recordState={live.recording=it},onStartRecording={scmStopPrivateVoice(voicePlayer);activeVoice=null},onTranscript={input=it.take(16000)},onSave={recording->
+    ScmPrivateVoice(context,foreground=foreground,enabled=!blocked&&!importing&&!clearing&&!savingText&&editing==null&&selected.isEmpty(),recordState={live.recording=it;recordingVoice=it},onStartRecording={scmStopPrivateVoice(voicePlayer);activeVoice=null},onTranscript={input=it.take(16000)},onSave={recording->
         importing=true
         try{
             val quote=reply?.id
@@ -563,6 +593,7 @@ import kotlinx.coroutines.withContext
                 if(hasFiles){
                     for((index,file) in draftEntries.withIndex()){
                         val id=checkNotNull(file.id)
+                        if(file.size>SCM_FILE_LIMIT){tooLarge=true;return@launch}
                         require(file.size>0)
                         val message=ScmPrivateMessage(id,dialog.room,uid,System.currentTimeMillis(),if(index==0&&value.isNotBlank())value else file.name,null,replyTo=targetId,attachment=file)
                         withContext(Dispatchers.IO){
@@ -648,7 +679,13 @@ private fun scmPrivateHighlight(text:String,query:String,background:Color,foregr
     }
     val tint=if(state=="read")androidx.compose.ui.graphics.Color(0xFF35A9FF) else LocalContentColor.current.copy(alpha=.78f)
     val modifier=Modifier.padding(start=4.dp).semantics{contentDescription=label}
-    if(state=="pending")Text("◷",modifier,style=MaterialTheme.typography.labelSmall,color=tint)
+    if(state=="pending")androidx.compose.foundation.Canvas(modifier.size(16.dp)){
+        val px=size.minDimension/16f
+        val cap=androidx.compose.ui.graphics.StrokeCap.Round
+        drawCircle(tint,6.65f*px,style=androidx.compose.ui.graphics.drawscope.Stroke(1.55f*px))
+        drawLine(tint,center,androidx.compose.ui.geometry.Offset(8*px,4*px),1.55f*px,cap)
+        drawLine(tint,center,androidx.compose.ui.geometry.Offset(11*px,9.8f*px),1.55f*px,cap)
+    }
     else androidx.compose.foundation.Canvas(modifier.size(if(state=="sent")14.dp else 20.dp,14.dp)){
         val px=size.height/14f
         fun tick(x:Float,short:Boolean){

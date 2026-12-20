@@ -65,8 +65,33 @@ class ScmDirectUiTest{
         rule.onNodeWithText("Кинотеатр").assertIsDisplayed()
         rule.onNodeWithText("Общий чат SCM").assertIsDisplayed()
         rule.onNodeWithText("Собеседник").assertIsDisplayed()
+        val room=dialogs.first().room
+        rule.runOnIdle{ScmDirectDelivery.markUnread(ctx,851L,room);ScmDirectDelivery.markUnread(ctx,851L,room)}
+        rule.onNodeWithText("2").assertIsDisplayed()
+        rule.onNodeWithText("Собеседник").performClick()
+        rule.onNodeWithText("2").assertDoesNotExist()
         rule.onNodeWithText("Архив чатов").performClick()
         rule.onNodeWithText("Архив пуст").assertExists()
+    }
+    @Test fun cinemaBrowserLaunchVisible(){
+        rule.setContent{ScmTheme(false){
+            androidx.compose.ui.window.Dialog(onDismissRequest={},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)){
+                androidx.compose.material3.Surface(Modifier.fillMaxSize()){
+                    Column(Modifier.fillMaxSize().safeDrawingPadding()){
+                        CinemaSources(false){error("No movie selected")}
+                    }
+                }
+            }
+        }}
+        rule.onNodeWithText("Браузер").performClick()
+        val launch=rule.onNodeWithText("▶ В кинозал").assertIsDisplayed()
+        val rect=launch.fetchSemanticsNode().boundsInWindow
+        val height=InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.heightPixels
+        check(rect.top>0 && rect.bottom<height*.55f)
+        android.os.SystemClock.sleep(2800)
+        captureCinema("cinema-browser")
+        rule.onNodeWithText("Закрыть").performClick()
+        rule.onNodeWithText("Браузер").assertIsDisplayed()
     }
     @Test fun cinemaMessagesAndSource(){
         check(!validMovie("https://example.org/v.mp4?access_token=secret"))
@@ -120,11 +145,17 @@ class ScmDirectUiTest{
                 CinemaScreen(info,0L,true,false,true,"","",{},{},{cmd,_->command=cmd},{},{},{})
             }}
             rule.waitUntil(20000){rule.onAllNodesWithTag("cinema_frame",useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty()}
+            if(rule.onAllNodesWithText("Свернуть").fetchSemanticsNodes().isNotEmpty())rule.onNodeWithText("Свернуть").performClick()
             rule.onNodeWithText("Чат кинозала").assertIsDisplayed()
             rule.onNodeWithText("Настройки трансляции").assertIsDisplayed()
             captureCinema("cinema-playback")
             rule.onNodeWithText("Развернуть").performClick()
             rule.onNodeWithText("Чат кинозала").assertDoesNotExist()
+            rule.onNodeWithText("Мини-чат").performClick()
+            rule.onNodeWithText("Свернуть").assertIsDisplayed()
+            captureCinema("cinema-mini")
+            rule.onNodeWithText("Свернуть").performClick()
+            rule.onNodeWithTag("cinema_frame",useUnmergedTree=true).assertIsDisplayed()
             rule.onNodeWithText("Продолжить").performClick()
             rule.runOnIdle{check(command=="resume")}
             rule.onNodeWithText("Свернуть").performClick()
@@ -142,7 +173,12 @@ class ScmDirectUiTest{
         try{
             media.startTransfer(file)
             check(media.acceptBlock(id,0,data))
-            rule.setContent{ScmTheme(false){ScmDraftPreview(media,file,true)}}
+            val sent=androidx.compose.runtime.mutableStateOf(false)
+            rule.setContent{ScmTheme(false){
+                if(sent.value)ScmDraftPreview(media,file,large=true,autoplay=true)
+                else ScmVideoTray(media,listOf(file)){}
+            }}
+            captureCinema("draft-video")
             rule.onNodeWithTag("direct_video_preview",useUnmergedTree=true).performTouchInput{click()}
             rule.waitUntil(20000){rule.onAllNodesWithTag("direct_video_frame",useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty()}
             rule.onNodeWithText("Пауза").assertIsDisplayed()
@@ -157,6 +193,15 @@ class ScmDirectUiTest{
             rule.onNodeWithText("Пауза").performClick()
             rule.onNodeWithText("Смотреть").assertIsDisplayed()
             rule.onNodeWithText("Закрыть").performClick()
+            rule.runOnIdle{sent.value=true}
+            rule.waitUntil(20000){rule.onAllNodesWithContentDescription("Включить звук").fetchSemanticsNodes().isNotEmpty()}
+            rule.onNodeWithContentDescription("Включить звук").performClick()
+            rule.onNodeWithContentDescription("Выключить звук").assertIsDisplayed()
+            rule.onNodeWithTag("direct_inline_frame",useUnmergedTree=true).performTouchInput{click()}
+            rule.waitUntil(20000){rule.onAllNodesWithText("Пауза").fetchSemanticsNodes().isNotEmpty()}
+            rule.onNodeWithText("Закрыть").performClick()
+            rule.waitUntil(20000){rule.onAllNodesWithContentDescription("Включить звук").fetchSemanticsNodes().isNotEmpty()}
+            rule.runOnIdle{sent.value=false}
             rule.waitForIdle()
         }finally{media.delete(id)}
     }

@@ -15,8 +15,8 @@ android {
         minSdk = 26
         targetSdk = 35
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 315
-        versionName = "0.315.0-alpha"
+        versionCode = 316
+        versionName = "0.316.0-alpha"
         val expectedSigner = System.getenv("SCM_APK_SIGNER_SHA256").orEmpty().replace(":", "").lowercase()
         require(expectedSigner.isEmpty() || expectedSigner.matches(Regex("[0-9a-f]{64}")))
         buildConfigField("String", "SCM_RELEASE_SIGNER_SHA256", "\"$expectedSigner\"")
@@ -49,6 +49,8 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-hls:1.5.1")
     implementation("androidx.media3:media3-exoplayer-dash:1.5.1")
     implementation("androidx.media3:media3-ui:1.5.1")
+    implementation("androidx.media3:media3-transformer:1.5.1")
+    implementation("androidx.media3:media3-effect:1.5.1")
     implementation("com.google.android.gms:play-services-auth:21.3.0")
     implementation("net.java.dev.jna:jna:5.18.1@aar")
     implementation("com.alphacephei:vosk-android:0.3.75@aar")

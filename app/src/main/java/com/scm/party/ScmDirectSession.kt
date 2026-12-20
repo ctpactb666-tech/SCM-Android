@@ -9,13 +9,16 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+internal val scmReceiptUpdates=kotlinx.coroutines.flow.MutableStateFlow(0L)
+internal fun scmReceiptSlot(nonce:String)=UUID.nameUUIDFromBytes("direct-v1:state:$nonce".toByteArray())
 internal data class DirectPeer(val id:String,val bundle:String)
 internal class ScmDirectSession(context:Context,private val uid:Long,private val dialog:ScmPrivateDialog,private val token:String,private val transport:(suspend (String,JSONObject)->JSONObject)?=null){
     private val app=context.applicationContext
     private val media=ScmDirectDraft(context,uid,dialog.room)
     private val requests=java.util.concurrent.ConcurrentHashMap<UUID,Long>()
     private val acknowledgements=java.util.concurrent.ConcurrentHashMap<String,CompletableDeferred<Unit>>()
-    @Volatile private var channel:ScmPeerPipe?=null
+    @Volatile private var channel:ScmWire?=null
+    val viaRelay get()=channel is ScmLivePipe
     private val vault=ScmPrivateVault(context,uid)
     private val history=ScmPrivateHistory(context,uid)
     private val room=dialog.room
@@ -29,22 +32,24 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
     @Volatile var peerActivity="offline"
     @Volatile var peerKeepAlive=false
     suspend fun presence(state:String,keepAlive:Boolean=false){
-        channel?.send(JSONObject().put("action","presence").put("state",state).put("keep_alive",keepAlive))
+        val show=app.getSharedPreferences("scm_privacy_draft_$uid",Context.MODE_PRIVATE).getString("rule_2","all")=="all"
+        channel?.send(JSONObject().put("action","presence").put("state",if(show)state else "offline").put("keep_alive",show&&keepAlive))
     }
     private val receiptLock=Any()
     val receiptVersion=kotlinx.coroutines.flow.MutableStateFlow(0L)
     private fun advanceReceipt(id:String,value:String)=synchronized(receiptLock){
-        val key=slot("state:$id")
+        val key=scmReceiptSlot(id)
         val old=vault.get(room,key)?.decodeToString().orEmpty()
         val stages=listOf("pending","sent","delivered","read")
         if(stages.indexOf(value)>stages.indexOf(old)){
             vault.put(room,key,value.toByteArray())
             receiptVersion.value++
+            scmReceiptUpdates.value++
         }
     }
     fun savedReceipts(messages:List<ScmPrivateMessage>):Map<String,String> =
         messages.asSequence().filter{it.sender==uid}.map{idOf(it.id)}.associateWith{id->
-            vault.get(room,slot("state:$id"))?.decodeToString().orEmpty()
+            vault.get(room,scmReceiptSlot(id))?.decodeToString().orEmpty()
         }
     fun hasWaiting()=json("waiting").length()>0
     suspend fun queue(message:ScmPrivateMessage)=mutex.withLock{
@@ -59,7 +64,7 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
         for(key in waiting.keys().asSequence().toList()){
             val id=UUID.fromString(key)
             val item=history.load(room,id)
-            if(item!=null&&System.currentTimeMillis()-waiting.getLong(key)<23*3600000L){
+            if(item!=null){
                 if(!json("out").has(key))pack(item,remote)
             }
             waiting.remove(key)
@@ -274,7 +279,7 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
             val id=UUID.fromString(key)
             val count=info.getInt("count")
             if(info.getString("target")!=remote.id||info.getString("source")!=self||
-                history.load(room,id)==null||System.currentTimeMillis()-info.getLong("created")>23*3600000L){
+                history.load(room,id)==null){
                 repeat(count){vault.remove(room,slot("tx:"+nonce(id,it,count)))}
                 out.remove(key);write("out",out);continue
             }
@@ -332,13 +337,14 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
         }
         val attachment=body.optJSONObject("media")?.let{m->
             val entry=ScmDirectDraft.Entry(id,m.getString("name"),m.getLong("size"),m.getString("mime"))
-            require(!voice&&entry.size>0&&entry.name.length in 1..180&&entry.mime.length<=160)
+            require(!voice&&entry.size in 1..SCM_FILE_LIMIT&&entry.name.length in 1..180&&entry.mime.length<=160)
             check(!media.contains(id))
             entry
         }
         write("owner:$id",JSONObject().put("target",remote.id))
         history.save(ScmPrivateMessage(id,room,peer,System.currentTimeMillis(),value,if(voice)id else null,replyTo=reply,attachment=attachment,downloaded=attachment==null,forwarded=body.optBoolean("forwarded")))
         vault.put(room,marker,byteArrayOf(1))
+        if(attachment!=null)rememberTransfer(id,false)
         if(voice)repeat(count){vault.remove(room,slot("rx:$id:$it"))}
         return true
     }
@@ -370,32 +376,101 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
         val states=if(transport!=null&&channel==null)call("status",request().put("target",remote.id).put("nonces",JSONArray(ids))).getJSONObject("states") else JSONObject()
         val result=mutableMapOf<String,String>()
         for(id in ids){
-            val key=slot("state:$id")
+            val key=scmReceiptSlot(id)
             val state=states.optString(id)
             if(state.isNotBlank())advanceReceipt(id,state)
             result[id]=vault.get(room,key)?.decodeToString().orEmpty()
         }
         return result
     }
-    suspend fun download(item:ScmPrivateMessage,remote:DirectPeer){
+    private val deadlines=java.util.concurrent.ConcurrentHashMap<UUID,Long>()
+    private val transferLock=Any()
+    private val transferPrefs=ScmDirectPreferences(app)
+    private fun autoAllowed(file:ScmDirectDraft.Entry):Boolean{
+        val cm=app.getSystemService(android.net.ConnectivityManager::class.java)?:return false
+        val caps=cm.getNetworkCapabilities(cm.activeNetwork)?:return false
+        val free=caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+        val kind=when(file.mime.substringBefore('/')){
+            "video"->ScmDirectPreferences.Kind.VIDEO
+            "image"->ScmDirectPreferences.Kind.PHOTO
+            "audio"->ScmDirectPreferences.Kind.AUDIO
+            else->ScmDirectPreferences.Kind.FILE
+        }
+        return file.size in 1..(if(free)100L else 12L)*1024*1024 &&
+            file.size<app.noBackupFilesDir.usableSpace-64L*1024*1024 && transferPrefs.autoDownload(kind,free)
+    }
+    private fun rememberTransfer(id:UUID,manual:Boolean)=synchronized(transferLock){
+        val q=json("downloads")
+        if(q.length()<128 || manual){
+            q.put(id.toString(),JSONObject().put("time",System.currentTimeMillis()).put("manual",manual))
+            write("downloads",q)
+        }
+    }
+    private fun forgetTransfer(id:UUID)=synchronized(transferLock){
+        val q=json("downloads")
+        if(q.remove(id.toString())!=null)write("downloads",q)
+    }
+    fun waitingMedia():ScmPrivateMessage?{
+        if(requests.isNotEmpty())return null
+        val q=synchronized(transferLock){json("downloads")}
+        for(key in q.keys()){
+            val id=UUID.fromString(key)
+            val row=q.getJSONObject(key)
+            val message=history.load(room,id)
+            val file=message?.attachment
+            if(message==null||file==null||message.downloaded||System.currentTimeMillis()-row.getLong("time")>=23*3600000L){
+                forgetTransfer(id);continue
+            }
+            if(json("owner:$id").optString("target")!=pin()?.id)continue
+            if(row.optBoolean("manual")||autoAllowed(file))return message
+        }
+        return null
+    }
+    suspend fun download(item:ScmPrivateMessage,remote:DirectPeer,manual:Boolean=true){
         require(item.sender==peer&&item.room==room&&!item.downloaded&&pin()==remote)
         check(json("owner:"+item.id).getString("target")==remote.id)
         val file=checkNotNull(item.attachment)
-        val offset=media.startTransfer(file)
-        if(offset==file.size){history.update(room,item.id){it.copy(downloaded=true)};return}
-        next(checkNotNull(channel),item.id,offset)
+        if(requests.putIfAbsent(item.id,-1L)!=null)return
+        try{
+            if(manual)rememberTransfer(item.id,true)
+            val offset=media.startTransfer(file)
+            if(offset==file.size){
+                history.update(room,item.id){it.copy(downloaded=true)}
+                forgetTransfer(item.id);requests.remove(item.id);return
+            }
+            next(checkNotNull(channel),item.id,offset)
+        }catch(e:Exception){requests.remove(item.id);throw e}
     }
-    fun cancel(id:UUID){requests.remove(id)}
-    private suspend fun next(pipe:ScmPeerPipe,id:UUID,offset:Long){
+    fun cancel(id:UUID){requests.remove(id);deadlines.remove(id);forgetTransfer(id)}
+    private suspend fun next(pipe:ScmWire,id:UUID,offset:Long){
+        deadlines[id]=android.os.SystemClock.elapsedRealtime()+45000L
         requests[id]=offset
         pipe.send(JSONObject().put("action","get").put("id",id.toString()).put("offset",offset))
+    }
+    private val signaling=Mutex()
+    private var announcement:JSONObject?=null
+    private var announcedPending=false
+    suspend fun advertiseQueued(remote:DirectPeer){
+        if(!hasWaiting())return
+        bindWaiting(remote)
+        signaling.withLock{
+            if(channel==null && !announcedPending && pending(remote)){
+                announcement?.let{publishSignal(remote,it)}
+            }
+        }
+    }
+    private suspend fun publishSignal(remote:DirectPeer,body:JSONObject){
+        val n=idOf(UUID.randomUUID())
+        val bytes=crypto.seal(remote.bundle,binding(self,remote.id,uid,peer,"rtc:$n"),body.toString().toByteArray())
+        val start=pending(remote)
+        call("signal",request().put("target",remote.id).put("payload",bytes.direct64()).put("nonce",n).put("start",start))
+        announcement=body
+        announcedPending=start
     }
     private suspend fun signal(remote:DirectPeer,body:JSONObject?):JSONObject?{
         val arg=request().put("target",remote.id)
         if(body!=null){
-            val n=idOf(UUID.randomUUID())
-            val bytes=crypto.seal(remote.bundle,binding(self,remote.id,uid,peer,"rtc:$n"),body.toString().toByteArray())
-            call("signal",arg.put("payload",bytes.direct64()).put("nonce",n).put("start",pending(remote)))
+            signaling.withLock{publishSignal(remote,body)}
             return null
         }
         val value=call("signal_get",arg).optJSONObject("signal")?:return null
@@ -405,20 +480,38 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
     }
     suspend fun link(remote:DirectPeer,connected:(Boolean)->Unit,changed:()->Unit,progress:(UUID,Long)->Unit,incoming:(UUID)->Unit={})=coroutineScope{
         check(pin()==remote)
+        signaling.withLock{announcement=null;announcedPending=false}
         if(uid>peer)signal(remote,JSONObject().put("type","knock").put("round",UUID.randomUUID().toString()))
-        val pipe=ScmPeerPipe(app,uid<peer){local->
+        var pipe:ScmWire=ScmPeerPipe(app,uid<peer){local->
             val other=signal(remote,local)
             if(other?.optString("type")=="knock")lastKnock=other.optString("round")
             if(other?.optString("type")=="offer"&&other.optString("round")==lastRound)null else other
         }
         try{
-            pipe.connect()
-            lastRound=pipe.acceptedRound
+            try{
+                pipe.connect()
+            }catch(e:Exception){
+                currentCoroutineContext().ensureActive()
+                if(transport!=null || e is ApiError)throw e
+                if(pipe.acceptedRound.isNotEmpty())lastRound=pipe.acceptedRound
+                val previous=pipe
+                pipe=ScmLivePipe(token,peer,self,remote,crypto)
+                previous.close()
+                pipe.connect()
+            }
+            if(pipe.acceptedRound.isNotEmpty())lastRound=pipe.acceptedRound
             channel=pipe
             connected(true)
             val monitor=launch{
                 while(true){
-                    delay(20000)
+                    delay(15000)
+                    val now=android.os.SystemClock.elapsedRealtime()
+                    deadlines.forEach{(id,due)->
+                        if(now>=due&&deadlines.remove(id,due)&&requests.remove(id)!=null){
+                            forgetTransfer(id);progress(id,-1L)
+                        }
+                    }
+                    check(lastPresence==0L || android.os.SystemClock.elapsedRealtime()-lastPresence<24000L)
                     check(pin()==remote&&remote in keys())
                 }
             }
@@ -461,9 +554,12 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
                         "get"->{
                             val id=UUID.fromString(row.getString("id"))
                             val offset=row.getLong("offset")
-                            val m=history.load(room,id)?:continue
-                            val file=m.attachment?:continue
-                            if(m.sender!=uid||json("owner:$id").optString("target")!=remote.id||offset !in 0L until file.size||offset%262144L!=0L)continue
+                            val m=history.load(room,id)
+                            val file=m?.attachment
+                            if(m==null||file==null||m.sender!=uid||json("owner:$id").optString("target")!=remote.id||offset !in 0L until file.size||offset%262144L!=0L){
+                                pipe.send(JSONObject().put("action","unavailable").put("id",id.toString()).put("offset",offset))
+                                continue
+                            }
                             val data=ByteArray(minOf(262144L,file.size-offset).toInt())
                             media.openMedia(file).use{source->
                                 var at=0
@@ -475,10 +571,16 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
                             pipe.send(row.put("action","block").put("data",data.direct64()))
                             progress(id,offset+data.size)
                         }
+                        "unavailable"->{
+                            val id=UUID.fromString(row.getString("id"))
+                            if(requests.remove(id,row.getLong("offset"))){
+                                deadlines.remove(id);forgetTransfer(id);progress(id,-1L)
+                            }
+                        }
                         "block"->{
                             val id=UUID.fromString(row.getString("id"))
                             val offset=row.getLong("offset")
-                            if(!requests.remove(id,offset))continue
+                            if(requests[id]!=offset)continue
                             val m=history.load(room,id)?:continue
                             if(m.sender!=peer||m.downloaded||m.attachment==null)continue
                             val bytes=row.getString("data").directBytes()
@@ -486,17 +588,19 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
                             progress(id,offset+bytes.size)
                             if(done){
                                 history.update(room,id){it.copy(downloaded=true)}
+                                requests.remove(id);deadlines.remove(id);forgetTransfer(id)
                                 changed()
-                            }else next(pipe,id,offset+bytes.size)
+                            }else if(requests[id]==offset)next(pipe,id,offset+bytes.size)
                         }
                     }
                 }
             }finally{monitor.cancel()}
         }finally{
+            if(pipe.acceptedRound.isNotEmpty())lastRound=pipe.acceptedRound
             lastPresence=0L;peerActivity="offline";peerKeepAlive=false
             channel=null
             connected(false)
-            requests.clear()
+            requests.clear();deadlines.clear()
             acknowledgements.values.forEach{it.completeExceptionally(java.io.IOException("Disconnected"))}
             pipe.close()
         }

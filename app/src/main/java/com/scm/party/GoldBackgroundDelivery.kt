@@ -89,7 +89,7 @@ class GoldBackgroundService:Service(){
         super.onCreate()
         val cm=getSystemService(android.net.ConnectivityManager::class.java)
         val callback=object:android.net.ConnectivityManager.NetworkCallback(){
-            override fun onAvailable(network:android.net.Network){reconnect.trySend(Unit)}
+            override fun onAvailable(network:android.net.Network){reconnect.trySend(Unit);ScmDirectDelivery.networkChanged()}
         }
         runCatching{cm.registerDefaultNetworkCallback(callback)}.onSuccess{networkCallback=callback}
     }

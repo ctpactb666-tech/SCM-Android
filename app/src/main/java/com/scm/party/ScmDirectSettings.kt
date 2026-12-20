@@ -17,7 +17,7 @@ import androidx.compose.ui.window.DialogProperties
 internal class ScmDirectPreferences(context:Context){
     private val prefs=context.getSharedPreferences("scm_direct_transfer_v1",Context.MODE_PRIVATE)
     enum class Kind{PHOTO,VIDEO,AUDIO,FILE}
-    fun autoDownload(kind:Kind,unmetered:Boolean):Boolean=prefs.getBoolean("auto_${unmetered}_${kind.name}",unmetered||kind==Kind.PHOTO||kind==Kind.AUDIO)
+    fun autoDownload(kind:Kind,unmetered:Boolean):Boolean=prefs.getBoolean("auto_${unmetered}_${kind.name}",unmetered||kind==Kind.PHOTO||kind==Kind.AUDIO||kind==Kind.VIDEO)
     fun setAutoDownload(kind:Kind,unmetered:Boolean,value:Boolean){prefs.edit().putBoolean("auto_${unmetered}_${kind.name}",value).apply()}
     fun gallery(kind:Kind):Boolean=kind in listOf(Kind.PHOTO,Kind.VIDEO)&&prefs.getBoolean("gallery_${kind.name}",false)
     fun setGallery(kind:Kind,value:Boolean){require(kind==Kind.PHOTO||kind==Kind.VIDEO);prefs.edit().putBoolean("gallery_${kind.name}",value).apply()}
@@ -30,11 +30,12 @@ internal class ScmDirectPreferences(context:Context){
     val kinds=listOf(ScmDirectPreferences.Kind.PHOTO to "Фотографии",ScmDirectPreferences.Kind.VIDEO to "Видео",ScmDirectPreferences.Kind.AUDIO to "Аудио и голосовые",ScmDirectPreferences.Kind.FILE to "Документы и файлы")
     Column(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                     Text("SCM Direct · Личные переписки",style=MaterialTheme.typography.titleMedium)
-                    Text("В подтверждённых чатах сообщения приходят на любом экране SCM. Вложение можно скачать, пока отправитель на связи. Автоэкспорт в галерею пока недоступен.",style=MaterialTheme.typography.bodySmall)
+                    Text("Файлы передаются между телефонами. После обрыва загрузка продолжится с сохранённой части. Автоэкспорт в галерею пока недоступен.",style=MaterialTheme.typography.bodySmall)
                     listOf(true to "Wi-Fi без тарификации",false to "Мобильная и тарифицируемая сеть").forEach{(unmetered,label)->
                         Surface(Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.surface.copy(alpha=.94f)){
                             Column(Modifier.padding(12.dp)){
                                 Text(label,style=MaterialTheme.typography.titleMedium)
+                                Text(if(unmetered)"Автозагрузка до 100 МБ" else "Автозагрузка до 12 МиБ",style=MaterialTheme.typography.bodySmall)
                                 kinds.forEach{(kind,name)->
                                     var enabled by remember(kind,unmetered){mutableStateOf(prefs.autoDownload(kind,unmetered))}
                                     ScmDirectToggle(name,enabled){enabled=it;prefs.setAutoDownload(kind,unmetered,it)}

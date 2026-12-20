@@ -37,7 +37,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
     draft:String,edit:(String)->Unit,post:()->Unit,control:(String,Int)->Unit,end:()->Unit,exit:()->Unit,settings:(()->Unit)?=null
 ){
     val wide=LocalConfiguration.current.orientation==Configuration.ORIENTATION_LANDSCAPE
-    var full by remember{mutableStateOf(wide)}
+    var full by remember{mutableStateOf(wide||info.optString("state")=="playing")}
     var chatVisible by remember{mutableStateOf(true)}
     var controls by remember(full){mutableStateOf(true)}
     var mute by remember{mutableStateOf(false)}
@@ -62,7 +62,20 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
         }
         onDispose{if(full)bars?.show(WindowInsetsCompat.Type.systemBars())}
     }
-    BackHandler(full){full=false}
+    var mini by remember(full){mutableStateOf(false)}
+    val messages=info.optJSONArray("chat")
+    val latest=if(messages==null)null else messages.optJSONObject(0)?.optLong("id")?:0L
+    var seen by remember{mutableStateOf<Long?>(null)}
+    LaunchedEffect(latest,mini,full){
+        if(latest!=null && (seen==null||mini||!full))seen=latest
+    }
+    val unread=(0 until (messages?.length()?:0)).count{i->
+        val m=messages!!.getJSONObject(i)
+        !m.optBoolean("mine")&&m.optLong("id")>(seen?:Long.MAX_VALUE)
+    }
+    val keyboard=androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    fun foldChat(){keyboard?.hide();mini=false;controls=true}
+    BackHandler(full){if(mini)foldChat() else full=false}
     LaunchedEffect(foreground,controls,paused,full,failed,scrub,ended){
         if(foreground&&full&&controls&&!paused&&!failed&&scrub==null&&!ended){delay(4200);controls=false}
     }
@@ -100,6 +113,17 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
         }
         onDispose{player?.release()}
     }
+    LaunchedEffect(player,firstFrame,failed,ended){
+        val p=player?:return@LaunchedEffect
+        if(firstFrame||failed||ended)return@LaunchedEffect
+        // Some decoders drop the first paused frame when the output surface changes.
+        delay(5500)
+        if(!firstFrame && p.playbackState==Player.STATE_READY)p.seekTo(p.currentPosition)
+        delay(10000)
+        if(!firstFrame&&!ended&&p.playbackState==Player.STATE_READY){
+            failed=true;loading=false;reason="Первый кадр не появился. Повторите запуск."
+        }
+    }
     LaunchedEffect(player,info,stamp,failed){
         val p=player?:return@LaunchedEffect
         while(!failed){
@@ -133,10 +157,14 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
         Column(Modifier.fillMaxWidth().background(Color(0xED09211B)).padding(horizontal=12.dp)){
             Row(verticalAlignment=Alignment.CenterVertically){
                 Text(info.optString("title"),Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,color=Color.White)
+                if(settings!=null&&full&&wide)TextButton(onClick=settings){Text("Настройки трансляции",color=gold)}
+                if(info.has("starts")&&!failed&&!ended&&ctx.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)){
+                    TextButton(onClick={ctx.startActivity(android.content.Intent(ctx,CinemaWindow::class.java).putExtra("starts",info.optDouble("starts")).putExtra("mute",mute))}){Text("В окно",color=gold)}
+                }
                 if(full)TextButton(onClick={full=false}){Text("‹ Назад",color=gold)}
                 else TextButton(onClick=exit){Text("Выйти",color=gold)}
             }
-            if(settings!=null&&!full)FilledTonalButton(onClick=settings,modifier=Modifier.fillMaxWidth().padding(bottom=6.dp),
+            if(settings!=null&&(!full||!wide))FilledTonalButton(onClick=settings,modifier=Modifier.fillMaxWidth().padding(bottom=6.dp),
                 colors=ButtonDefaults.filledTonalButtonColors(containerColor=emerald,contentColor=gold)){
                 Text("Настройки трансляции")
             }
@@ -155,7 +183,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
             }
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
                 if(!failed&&!ended){
-                    Text(cinemaClock(scrub?.toInt()?:seconds)+" / "+cinemaClock(duration),color=Color.White,style=MaterialTheme.typography.labelMedium)
+                    Text(cinemaClock(scrub?.toInt()?:seconds)+if(wide&&duration>0)" / "+cinemaClock(duration) else "",Modifier.weight(1f),maxLines=1,color=Color.White,style=MaterialTheme.typography.labelMedium)
                     TextButton(onClick={mute=!mute;player?.volume=if(mute)0f else 1f}){Text(if(mute)"Вкл. звук" else "Без звука",color=Color.White)}
                 }else if(host)TextButton(enabled=!busy,onClick=end){Text("Завершить",color=Color(0xFFFFB8AB))}
                 if(!failed&&!ended)TextButton(onClick={full=!full}){Text(if(full)"Свернуть" else "Развернуть",color=gold)}
@@ -173,7 +201,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                 else->Modifier.weight(if(chatVisible)1f else 3f)
             }).background(Color.Black)){
                 AndroidView(factory={(android.view.LayoutInflater.from(it).inflate(R.layout.scm_cinema_player,null) as PlayerView).apply{useController=false;keepScreenOn=true}},update={it.player=player},modifier=Modifier.fillMaxSize().testTag(if(firstFrame)"cinema_frame" else "cinema_loading"))
-                if(full)Box(Modifier.matchParentSize().clickable{controls=!controls})
+                if(full)Box(Modifier.matchParentSize().clickable{if(mini)foldChat() else controls=!controls})
                 if(loading&&!failed&&!ended)CircularProgressIndicator(Modifier.align(Alignment.Center),color=gold)
                 if(failed||ended){
                     Column(Modifier.fillMaxSize().background(emerald).verticalScroll(rememberScrollState()).padding(12.dp),
@@ -187,14 +215,34 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                         }
                     }
                 }
-                if(full&&showing){
+                if(full&&!mini&&showing){
                     Box(Modifier.align(Alignment.TopCenter).statusBarsPadding()){header()}
                     Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding()){actions()}
+                }
+                if(full&&!failed&&!ended){
+                    if(!mini){
+                        Box(Modifier.align(if(showing)Alignment.CenterEnd else Alignment.BottomEnd).safeDrawingPadding().padding(10.dp)){
+                            Button(onClick={mini=true},colors=ButtonDefaults.buttonColors(containerColor=Color(0x99051D19),contentColor=Color.White)){
+                                Text(if(unread==0)"Мини-чат" else "Мини-чат · $unread")
+                            }
+                        }
+                    }else{
+                        BoxWithConstraints(Modifier.matchParentSize().safeDrawingPadding().imePadding().padding(8.dp)){
+                            val panelHeight=minOf(maxHeight,if(wide)320.dp else 300.dp)
+                            Surface(Modifier.align(Alignment.BottomEnd).widthIn(max=if(wide)340.dp else 338.dp).fillMaxWidth().height(panelHeight),
+                                shape=androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+                                color=Color(0xBB041915),contentColor=Color.White,border=BorderStroke(1.dp,Color.White.copy(.24f))){
+                                MaterialTheme(colorScheme=darkColorScheme(primary=gold,onSurface=Color.White,onSurfaceVariant=Color(0xFFE1E9E7))){
+                                    CinemaChat(info,draft,edit,post,busy,Modifier.fillMaxSize(),{foldChat()},panelHeight<180.dp,error)
+                                }
+                            }
+                        }
+                    }
                 }
             }
             if(!full&&!typing)actions()
             if(!full&&!wide){
-                TextButton(onClick={chatVisible=!chatVisible}){Text(if(chatVisible)"Скрыть чат" else "Показать чат",color=gold)}
+                if(!typing)TextButton(onClick={chatVisible=!chatVisible}){Text(if(chatVisible)"Скрыть чат" else "Показать чат",color=gold)}
                 if(chatVisible)CinemaChat(info,draft,edit,post,busy,Modifier.weight(1f))
             }
         }
@@ -202,10 +250,14 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
     }
 }
 
-@Composable internal fun CinemaChat(info:JSONObject,draft:String,edit:(String)->Unit,post:()->Unit,busy:Boolean,modifier:Modifier){
+@Composable internal fun CinemaChat(info:JSONObject,draft:String,edit:(String)->Unit,post:()->Unit,busy:Boolean,modifier:Modifier,collapse:(()->Unit)?=null,compact:Boolean=false,error:String=""){
     val messages=info.optJSONArray("chat")
     Column(modifier.padding(horizontal=12.dp,vertical=8.dp)){
-        Text("Чат кинозала",style=MaterialTheme.typography.titleMedium)
+        if(!compact)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            Text("Чат кинозала",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
+            if(collapse!=null)TextButton(onClick=collapse){Text("Свернуть")}
+        }
+        if(error.isNotBlank())Text(error,color=Color(0xFFFFB8AB),maxLines=1)
         val scroll=androidx.compose.foundation.lazy.rememberLazyListState()
         LaunchedEffect(messages?.optJSONObject(0)?.optLong("id")){
             if(scroll.firstVisibleItemIndex<=1)scroll.scrollToItem(0)
@@ -223,7 +275,8 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
             }
         }
         Row(verticalAlignment=Alignment.CenterVertically){
-            OutlinedTextField(draft,edit,Modifier.weight(1f),placeholder={Text("Сообщение")},maxLines=3)
+            OutlinedTextField(draft,edit,Modifier.weight(1f),placeholder={Text("Сообщение")},maxLines=if(compact)1 else 3)
+            if(compact&&collapse!=null)TextButton(onClick=collapse){Text("Скрыть")}
             TextButton(enabled=!busy&&draft.isNotBlank(),onClick=post){Text("Отправить")}
         }
     }
