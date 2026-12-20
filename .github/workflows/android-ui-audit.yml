@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   workflow_call:
   push:
-    branches: [feature/unified-app-unlock, feature/android-guest-statistics, feature/hms-push]
+    branches: [main, feature/unified-app-unlock, feature/android-guest-statistics, feature/hms-push]
     paths: ['.github/workflows/android-ui-audit.yml', 'app/src/main/**', 'app/src/androidTest/**', 'app/build.gradle.kts', 'tools/ui_audit.sh', 'tools/test_ui_audit_contract.py']
 permissions:
   contents: read
