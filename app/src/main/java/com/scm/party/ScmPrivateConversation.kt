@@ -90,6 +90,7 @@ import kotlinx.coroutines.withContext
     var query by remember(uid,dialog.room){mutableStateOf("")}
     var resultIndex by remember(uid,dialog.room,query){mutableIntStateOf(0)}
     val chatListState=androidx.compose.foundation.lazy.rememberLazyListState()
+    val jump=rememberJumpScroll(dialog.room)
     var clearBoth by remember(uid,dialog.room){mutableStateOf(false)}
     var confirmClear by remember(uid,dialog.room){mutableStateOf(false)}
     var menu by remember(uid,dialog.room){mutableStateOf(false)}
@@ -210,7 +211,7 @@ import kotlinx.coroutines.withContext
             selected=emptySet()
             if(query.isNotBlank())kotlinx.coroutines.delay(300)
         }
-        val bottom=chatListState.firstVisibleItemIndex==0
+        val bottom=!chatListState.canScrollBackward
         load(false)
         lastQuery=query
         if((changed||bottom)&&messages.isNotEmpty()){
@@ -409,7 +410,7 @@ import kotlinx.coroutines.withContext
     val dateFormat=remember{java.text.SimpleDateFormat("yyyyMMdd",java.util.Locale.getDefault())}
     val dateLabel=remember{java.text.SimpleDateFormat("d MMMM yyyy",java.util.Locale.forLanguageTag("ru"))}
     Box(Modifier.weight(1f).fillMaxWidth()){
-    LazyColumn(Modifier.fillMaxSize().padding(8.dp),state=chatListState,reverseLayout=true,verticalArrangement=Arrangement.spacedBy(4.dp,Alignment.Bottom)){
+    LazyColumn(Modifier.fillMaxSize().padding(8.dp).jumpScroll(jump),state=chatListState,reverseLayout=true,verticalArrangement=Arrangement.spacedBy(4.dp,Alignment.Bottom)){
         itemsIndexed(messages,key={_,message->message.id.toString()}){index,message->
             Column{
             val day=java.util.Date(message.createdMillis)
@@ -448,7 +449,7 @@ import kotlinx.coroutines.withContext
                         }
                         if(message.attachment!=null){
                             val file=message.attachment
-                            val transferred=progress[message.id]
+                            val transferred=progress[message.id]?.takeIf{it>=0L}
                             if(message.downloaded){
                                 when{
                                     file.mime.startsWith("image/")||file.mime.startsWith("video/")->ScmDraftPreview(drafts,file,large=true,author=if(message.sender==uid)"Вы" else dialog.nickname.ifBlank{"Собеседник"},sentAt=message.createdMillis,
@@ -459,6 +460,7 @@ import kotlinx.coroutines.withContext
                                 if(message.sender==uid&&transferred!=null&&transferred<file.size)LinearProgressIndicator(progress={transferred.toFloat()/file.size},modifier=Modifier.width(220.dp))
                             }else{
                                 Text(file.name,maxLines=2,overflow=TextOverflow.Ellipsis)
+                                if(progress[message.id]==-1L)Text("Вложение недоступно. Попробуйте ещё раз",style=MaterialTheme.typography.labelSmall)
                                 val size=android.text.format.Formatter.formatFileSize(context,file.size)
                                 if(transferred!=null){
                                     LinearProgressIndicator(progress={transferred.toFloat()/file.size},modifier=Modifier.width(220.dp))
@@ -515,8 +517,9 @@ import kotlinx.coroutines.withContext
         }
         if(more)item{TextButton(onClick={scope.launch{load(true)}},enabled=!loading){Text("Загрузить предыдущие")}}
     }
-    val showJump by remember(chatListState){derivedStateOf{chatListState.firstVisibleItemIndex>1}}
-    if(showJump&&query.isBlank())FilledTonalIconButton(onClick={scope.launch{chatListState.animateScrollToItem(0)}},modifier=Modifier.align(Alignment.BottomEnd).padding(10.dp),shape=CircleShape){Text("↓",style=MaterialTheme.typography.titleLarge)}
+    ScmJumpButton(chatListState,jump,true,
+        foreground&&!searchOpen&&query.isBlank()&&selected.isEmpty()&&!recordingVoice,
+        if(query.isBlank())remember(messages,uid){messages.map{it.id.toString() to (it.sender!=uid)}} else emptyList())
     }
     if(searchOpen&&query.isNotBlank())Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
         val current=resultIndex.coerceIn(0,(messages.size-1).coerceAtLeast(0))

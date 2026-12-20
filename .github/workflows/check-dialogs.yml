@@ -64,7 +64,7 @@ jobs:
             adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             adb shell am instrument -w -e class com.scm.party.ScmDirectHistoryTest,com.scm.party.ScmDirectUiTest com.scm.party.test/androidx.test.runner.AndroidJUnitRunner | tee results
             adb pull /sdcard/Android/data/com.scm.party/files/ui-audit ./shots
-            grep 'OK (10 tests)' results
+            grep 'OK (11 tests)' results
       - uses: actions/upload-artifact@v4
         if: always()
         with:

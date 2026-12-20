@@ -2,6 +2,8 @@ package com.scm.party
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
@@ -12,6 +14,45 @@ import java.io.File
 
 class ScmDirectUiTest{
     @get:Rule val rule=createComposeRule()
+    @Test fun jumpInBothChatDirections(){
+        val reversed=androidx.compose.runtime.mutableStateOf(false)
+        val count=androidx.compose.runtime.mutableIntStateOf(60)
+        val recording=androidx.compose.runtime.mutableStateOf(false)
+        rule.setContent{ScmTheme(false){
+            androidx.compose.runtime.key(reversed.value){
+                val reverse=reversed.value
+                val list=androidx.compose.foundation.lazy.rememberLazyListState(if(reverse)0 else 59)
+                val scroll=rememberJumpScroll(reverse)
+                Box(Modifier.fillMaxSize().safeDrawingPadding()){
+                    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize().jumpScroll(scroll).testTag("timeline"),
+                        state=list,reverseLayout=reverse){
+                        items(count.intValue,key={if(reverse)count.intValue-1-it else it}){i->
+                            androidx.compose.material3.Text("Строка "+i,Modifier.height(72.dp))
+                        }
+                    }
+                    ScmJumpButton(list,scroll,reverse,!recording.value,(count.intValue-1 downTo 0).map{it to true})
+                }
+            }
+        }}
+        for(reverse in listOf(false,true)){
+            rule.runOnIdle{reversed.value=reverse;count.intValue=60}
+            val timeline=rule.onNodeWithTag("timeline")
+            val jump=rule.onNodeWithContentDescription("К последнему сообщению")
+            jump.assertDoesNotExist()
+            timeline.performTouchInput{swipe(center.copy(y=height*.12f),center.copy(y=height*.88f),900)}
+            rule.waitForIdle()
+            jump.assertDoesNotExist()
+            timeline.performTouchInput{swipe(center.copy(y=height*.78f),center.copy(y=height*.48f),900)}
+            jump.assertIsDisplayed()
+            rule.runOnIdle{recording.value=true}
+            jump.assertDoesNotExist()
+            rule.runOnIdle{recording.value=false;count.intValue=61}
+            rule.onNodeWithText("1").assertIsDisplayed()
+            jump.performClick()
+            rule.waitForIdle()
+            jump.assertDoesNotExist()
+        }
+    }
     @Test fun unfoldKeepsContent(){
         check(foldChange(360,360)==0 && foldChange(360,720)==1 && foldChange(720,360)==-1)
         check(foldChange(360,395)==0 && foldChange(700,840)==0)

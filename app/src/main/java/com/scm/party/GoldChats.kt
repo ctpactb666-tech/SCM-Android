@@ -514,6 +514,8 @@ import org.json.JSONArray
             quoteJump=0L
         }
     }
+    val jump=rememberJumpScroll(id)
+    var recordingForJump by remember(id){mutableStateOf(false)}
     val last=displayMessages.lastOrNull()?.optLong("id")?:0
     var previousLast by remember(token,id){mutableLongStateOf(0)}
     var initialBottomReached by remember(token,id){mutableStateOf(false)}
@@ -577,7 +579,7 @@ import org.json.JSONArray
     if(!messagesLoaded&&displayMessages.isEmpty()&&connectionError.isBlank())LinearProgressIndicator(Modifier.fillMaxWidth())
     Box(Modifier.weight(1f).fillMaxWidth()){
 
-    LazyColumn(Modifier.fillMaxSize(),state=list,verticalArrangement=Arrangement.spacedBy(3.dp),contentPadding=PaddingValues(vertical=4.dp)){
+    LazyColumn(Modifier.fillMaxSize().jumpScroll(jump),state=list,verticalArrangement=Arrangement.spacedBy(3.dp),contentPadding=PaddingValues(vertical=4.dp)){
         if(messagesLoaded&&displayMessages.isEmpty())item(key="empty-chat"){Column(Modifier.fillMaxWidth().padding(vertical=24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){Icon(painterResource(R.drawable.ic_scm_chat),null,Modifier.size(36.dp),tint=GoldMid);Text(if(query.isNotBlank())scmTr("Ничего не найдено") else scmTr("Пока нет сообщений"),style=MaterialTheme.typography.titleSmall);Text(if(query.isNotBlank())scmTr("Попробуйте другой запрос") else scmTr("Напишите первое сообщение"),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}
         itemsIndexed(displayMessages,key={_,m->m.optLong("id")}){index,m->
             val own=uid>0&&m.optLong("uid")==uid
@@ -689,7 +691,7 @@ import org.json.JSONArray
     }
     }
     if(replyTargets.isNotEmpty()){
-        Surface(onClick={quoteJump=replyTargets.first()},modifier=Modifier.align(Alignment.BottomEnd).padding(end=10.dp,bottom=60.dp).size(48.dp),shape=androidx.compose.foundation.shape.CircleShape,color=MaterialTheme.colorScheme.surfaceVariant,contentColor=MaterialTheme.colorScheme.secondary,shadowElevation=4.dp){
+        Surface(onClick={quoteJump=replyTargets.first()},modifier=Modifier.align(Alignment.BottomEnd).padding(end=8.dp,bottom=68.dp).size(48.dp),shape=androidx.compose.foundation.shape.CircleShape,color=MaterialTheme.colorScheme.surfaceVariant,contentColor=MaterialTheme.colorScheme.secondary,shadowElevation=4.dp){
             Box(contentAlignment=Alignment.Center){
                 Column(horizontalAlignment=Alignment.CenterHorizontally){
                     Text("♥",fontSize=19.sp,modifier=Modifier.semantics{contentDescription="Непросмотренные ответы"})
@@ -698,21 +700,9 @@ import org.json.JSONArray
             }
         }
     }
-    if(query.isBlank()&&before==0L&&displayMessages.isNotEmpty()&&list.canScrollForward){
-        Surface(onClick={scope.launch{list.scrollToItem(displayMessages.lastIndex)}},
-            modifier=Modifier.align(Alignment.BottomEnd).padding(end=10.dp,bottom=8.dp).size(44.dp),
-            shape=androidx.compose.foundation.shape.CircleShape,color=Color(0xFF12372B),
-            contentColor=GoldLight,border=androidx.compose.foundation.BorderStroke(1.dp,GoldLight.copy(alpha=.8f)),shadowElevation=4.dp){
-            Box(contentAlignment=Alignment.Center){
-                androidx.compose.foundation.Canvas(Modifier.size(18.dp).then(Modifier.semantics{contentDescription="К последнему сообщению"})){
-                    val w=size.width;val h=size.height;val stroke=2.dp.toPx()
-                    drawLine(GoldLight,androidx.compose.ui.geometry.Offset(w*.5f,h*.12f),androidx.compose.ui.geometry.Offset(w*.5f,h*.84f),strokeWidth=stroke,cap=androidx.compose.ui.graphics.StrokeCap.Round)
-                    drawLine(GoldLight,androidx.compose.ui.geometry.Offset(w*.18f,h*.52f),androidx.compose.ui.geometry.Offset(w*.5f,h*.84f),strokeWidth=stroke,cap=androidx.compose.ui.graphics.StrokeCap.Round)
-                    drawLine(GoldLight,androidx.compose.ui.geometry.Offset(w*.82f,h*.52f),androidx.compose.ui.geometry.Offset(w*.5f,h*.84f),strokeWidth=stroke,cap=androidx.compose.ui.graphics.StrokeCap.Round)
-                }
-            }
-        }
-    }
+    ScmJumpButton(list,jump,false,
+        foreground&&!searchOpen&&query.isBlank()&&before==0L&&selection.isEmpty()&&!recordingForJump,
+        if(before==0L&&query.isBlank())remember(messages,uid){messages.asReversed().map{it.optLong("id") to (it.optLong("uid")!=uid)}} else emptyList())
     }
     (reply?:edit)?.let{m->
         Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant,RoundedCornerShape(10.dp)).padding(horizontal=5.dp,vertical=2.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
@@ -724,7 +714,7 @@ import org.json.JSONArray
     if(outbox.size>=GoldChatOutbox.LIMIT)Text(scmTr("Очередь заполнена. Дождитесь отправки или удалите неотправленные сообщения."),style=MaterialTheme.typography.bodySmall)
     val canSend=uid>0&&input.isNotBlank()&&(if(edit!=null)!busy else outbox.size<GoldChatOutbox.LIMIT)
     key(id,uid){
-        ScmPrivateVoice(ctx,enabled=foreground&&uid>0&&edit==null,privateRoom=false,foreground=foreground,
+        ScmPrivateVoice(ctx,enabled=foreground&&uid>0&&edit==null,privateRoom=false,foreground=foreground,recordState={recordingForJump=it},
             onStartRecording={
                 stopVoice()
                 voiceKey=java.util.UUID.randomUUID().toString().replace("-","")
