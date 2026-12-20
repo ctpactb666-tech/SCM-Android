@@ -57,7 +57,8 @@ class ScmDirectUiTest{
         }
         rule.setContent{ScmTheme(false){ScmCinema("test","moderator",room,false)}}
         rule.onNodeWithText("Пауза").assertDoesNotExist()
-        rule.onNodeWithText("Настройки трансляции").performClick()
+        rule.onNodeWithText("Настройки трансляции").assertIsDisplayed().performClick()
+        rule.waitUntil(10000){rule.onAllNodesWithText("Источник видео").fetchSemanticsNodes().isNotEmpty()}
         rule.onNodeWithText("Завершить сеанс").assertDoesNotExist()
         captureCinema("cinema-settings")
         rule.onNodeWithText("Google Диск").performScrollTo().performClick()

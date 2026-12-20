@@ -162,10 +162,10 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                 full||split->Modifier.weight(1f)
                 typing->Modifier.height(68.dp)
                 failed||ended->Modifier.height(156.dp)
-                else->Modifier.heightIn(max=260.dp).aspectRatio(16f/9)
+                else->Modifier.height((LocalConfiguration.current.screenWidthDp*9f/16f).coerceIn(112f,260f).dp)
             }).background(Color.Black)){
-                AndroidView(factory={PlayerView(it).apply{useController=false;keepScreenOn=true}},update={it.player=player},modifier=Modifier.fillMaxSize().testTag(if(firstFrame)"cinema_frame" else "cinema_loading"))
-                Box(Modifier.matchParentSize().clickable{controls=!controls})
+                AndroidView(factory={(android.view.LayoutInflater.from(it).inflate(R.layout.scm_cinema_player,null) as PlayerView).apply{useController=false;keepScreenOn=true}},update={it.player=player},modifier=Modifier.fillMaxSize().testTag(if(firstFrame)"cinema_frame" else "cinema_loading"))
+                if(full)Box(Modifier.matchParentSize().clickable{controls=!controls})
                 if(loading&&!failed&&!ended)CircularProgressIndicator(Modifier.align(Alignment.Center),color=gold)
                 if(failed||ended){
                     Column(Modifier.fillMaxSize().background(emerald).verticalScroll(rememberScrollState()).padding(12.dp),
