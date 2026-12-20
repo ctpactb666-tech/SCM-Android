@@ -27,8 +27,9 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
     @Volatile private var lastKnock=""
     @Volatile var lastPresence=0L
     @Volatile var peerActivity="offline"
-    suspend fun presence(state:String){
-        channel?.send(JSONObject().put("action","presence").put("state",state))
+    @Volatile var peerKeepAlive=false
+    suspend fun presence(state:String,keepAlive:Boolean=false){
+        channel?.send(JSONObject().put("action","presence").put("state",state).put("keep_alive",keepAlive))
     }
     fun hasWaiting()=json("waiting").length()>0
     suspend fun queue(message:ScmPrivateMessage)=mutex.withLock{
@@ -414,6 +415,7 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
                             val state=row.optString("state")
                             if(state in listOf("online","offline","typing","recording")){
                                 peerActivity=state
+                                peerKeepAlive=row.optBoolean("keep_alive")
                                 lastPresence=android.os.SystemClock.elapsedRealtime()
                             }
                         }
@@ -476,7 +478,7 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
                 }
             }finally{monitor.cancel()}
         }finally{
-            lastPresence=0L;peerActivity="offline"
+            lastPresence=0L;peerActivity="offline";peerKeepAlive=false
             channel=null
             connected(false)
             requests.clear()

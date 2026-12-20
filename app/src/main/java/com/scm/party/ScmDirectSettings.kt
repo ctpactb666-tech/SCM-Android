@@ -55,7 +55,31 @@ internal class ScmDirectPreferences(context:Context){
                     Surface(Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.surface.copy(alpha=.94f)){
                         Column(Modifier.padding(12.dp)){
                             var enabled by remember{mutableStateOf(prefs.background())}
-                            ScmDirectToggle("Фоновая передача",enabled){enabled=it;prefs.setBackground(it)}
+                            ScmDirectToggle("Фоновая передача",enabled){
+                                enabled=it;prefs.setBackground(it)
+                                if(it)GoldBackgroundDelivery.startIfEnabled(ctx)
+                            }
+                            var sound by remember{mutableStateOf(ScmDirectDelivery.soundEnabled(ctx))}
+                            var status by remember{mutableStateOf(GoldBackgroundDelivery.status(ctx))}
+                            LaunchedEffect(enabled){
+                                while(true){
+                                    sound=ScmDirectDelivery.soundEnabled(ctx)
+                                    status=GoldBackgroundDelivery.status(ctx)
+                                    kotlinx.coroutines.delay(3000)
+                                }
+                            }
+                            if(enabled){
+                                Text(status,style=MaterialTheme.typography.bodyMedium)
+                                if(!GoldBackgroundDelivery.running)OutlinedButton(onClick={
+                                    GoldBackgroundDelivery.setEnabled(ctx,true)
+                                    status=GoldBackgroundDelivery.status(ctx)
+                                }){Text("Включить фоновую доставку")}
+                            }
+                            OutlinedButton(onClick={
+                                runCatching{ctx.startActivity(ScmDirectDelivery.channelSettings(ctx))}.onFailure{
+                                    runCatching{ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+ctx.packageName)))}
+                                }
+                            }){Text(if(sound)"Звук личных сообщений" else "Настроить уведомления личных сообщений")}
                             Text("Для доставки при свёрнутом приложении нужны фоновая служба и разрешение на уведомления. Android может приостановить службу.",style=MaterialTheme.typography.bodySmall)
                         }
                     }

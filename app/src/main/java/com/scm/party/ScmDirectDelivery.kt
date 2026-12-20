@@ -68,16 +68,15 @@ internal class ScmDirectRoom(val session:ScmDirectSession){
         try{
             while(isActive&&!link.isCompleted){
                 if(connected.value){
-                    if(!visible&&android.os.SystemClock.elapsedRealtime()-activity>60000L)break
                     val now=android.os.SystemClock.elapsedRealtime()
+                    if(!visible&&now-activity>60000L&&!(session.peerKeepAlive&&now-session.lastPresence<10000L))break
                     val state=when{
                         visible&&recording->"recording"
                         visible&&now<composingUntil->"typing"
-                        visible||ScmDirectDelivery.foreground->"online"
-                        else->"offline"
+                        else->"online"
                     }
                     if(state!=sent||now>=nextBeat){
-                        session.presence(state)
+                        session.presence(state,visible)
                         sent=state;nextBeat=now+3500
                     }
                     peerStatus.value=if(now-session.lastPresence<10000L)session.peerActivity else "offline"
@@ -105,16 +104,31 @@ internal object ScmDirectDelivery{
         prefs(ctx,uid).edit().putBoolean("$id:unread",false).apply()
         ctx.getSystemService(NotificationManager::class.java).cancel(tag(uid,id),NOTICE)
     }
+    private fun ensureChannel(ctx:Context):NotificationManager{
+        val nm=ctx.getSystemService(NotificationManager::class.java)
+        if(nm.getNotificationChannel(CHANNEL)!=null)return nm
+        nm.createNotificationChannel(NotificationChannel(CHANNEL,"SCM · Личные сообщения",NotificationManager.IMPORTANCE_HIGH).apply{
+            setShowBadge(false)
+            lockscreenVisibility=android.app.Notification.VISIBILITY_PRIVATE
+        })
+        return nm
+    }
+    fun channelSettings(ctx:Context):Intent{
+        ensureChannel(ctx)
+        return Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,ctx.packageName)
+            .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID,CHANNEL)
+    }
+    fun soundEnabled(ctx:Context):Boolean{
+        val channel=ensureChannel(ctx).getNotificationChannel(CHANNEL)
+        return ScmNotifications.allowed(ctx)&&channel!=null&&channel.importance>=NotificationManager.IMPORTANCE_DEFAULT&&channel.sound!=null
+    }
     @android.annotation.SuppressLint("MissingPermission")
     private fun notify(ctx:Context,uid:Long,id:UUID){
         val prefs=prefs(ctx,uid)
         prefs.edit().putBoolean("$id:unread",true).apply()
         if(prefs.getLong("$id:mute",0L)>System.currentTimeMillis()||!ScmNotifications.allowed(ctx))return
-        val nm=ctx.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL,"SCM · Личные сообщения",NotificationManager.IMPORTANCE_HIGH).apply{
-            setShowBadge(false)
-            lockscreenVisibility=android.app.Notification.VISIBILITY_PRIVATE
-        })
+        val nm=ensureChannel(ctx)
         val intent=Intent(ctx,MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra("scm_notice_kind","direct").putExtra("scm_notice_room",id.toString())
@@ -122,7 +136,7 @@ internal object ScmDirectDelivery{
         val open=PendingIntent.getActivity(ctx,id.hashCode(),intent,PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n=NotificationCompat.Builder(ctx,CHANNEL).setSmallIcon(R.drawable.ic_scm_notification)
             .setContentTitle("SCM Party").setContentText("Новое личное сообщение").setContentIntent(open)
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setOnlyAlertOnce(true).setAutoCancel(true).build()
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setOnlyAlertOnce(false).setAutoCancel(true).build()
         nm.notify(tag(uid,id),NOTICE,n)
     }
     private class Account(val ctx:Context,val uid:Long,val token:String){

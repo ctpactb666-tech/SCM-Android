@@ -19,6 +19,7 @@ import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.google.android.gms.tasks.Tasks
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -124,8 +125,18 @@ internal object GoldPush {
         val constraints=Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
         val p=PeriodicWorkRequestBuilder<GoldPushWorker>(15,TimeUnit.MINUTES).setConstraints(constraints).addTag(PUSH_TAG).build()
         WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("gold_periodic",ExistingPeriodicWorkPolicy.KEEP,p)
+        val direct=PeriodicWorkRequestBuilder<ScmDirectRecoveryWorker>(15,TimeUnit.MINUTES)
+            .setConstraints(constraints).addTag(PUSH_TAG).build()
+        WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("scm_direct_recovery",ExistingPeriodicWorkPolicy.KEEP,direct)
         enqueueRegistration(ctx)
         enqueue(ctx)
+    }
+    fun recoverDirect(ctx:Context){
+        if(goldVault(ctx).read()==null||!GoldBackgroundDelivery.enabled(ctx)||!ScmDirectPreferences(ctx).background())return
+        val work=OneTimeWorkRequestBuilder<ScmDirectRecoveryWorker>()
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .addTag(PUSH_TAG).build()
+        WorkManager.getInstance(ctx).enqueueUniqueWork("scm_direct_boot",ExistingWorkPolicy.KEEP,work)
     }
     fun enqueueRegistration(ctx:Context){
         if(goldVault(ctx).read()==null||availableProviders(ctx).isEmpty())return
@@ -261,6 +272,28 @@ internal object GoldPush {
         true
     }
 }
+/** A bounded catch-up window after boot or OS reclamation. Never launch a service from a job. */
+class ScmDirectRecoveryWorker(ctx:Context,params:WorkerParameters):CoroutineWorker(ctx,params){
+    override suspend fun doWork():Result=withContext(Dispatchers.IO){
+        val app=applicationContext
+        val token=goldVault(app).read()?:return@withContext Result.success()
+        val prefs=ScmDirectPreferences(app)
+        fun needed()=!GoldBackgroundDelivery.running&&!ScmDirectDelivery.foreground&&
+            GoldBackgroundDelivery.enabled(app)&&prefs.background()&&ScmNotifications.allowed(app)&&goldVault(app).read()==token
+        if(!needed())return@withContext Result.success()
+        try{
+            val uid=goldHttp("/chat/profile",token,JSONObject(),connectMs=7000,readMs=15000).json().optLong("uid")
+            if(uid>0&&needed())kotlinx.coroutines.withTimeoutOrNull(45000L){
+                val client=launch{ScmDirectDelivery.run(app,uid,token)}
+                try{
+                    while(client.isActive&&needed())kotlinx.coroutines.delay(1500)
+                }finally{client.cancel()}
+            }
+            Result.success()
+        }catch(e:kotlinx.coroutines.CancellationException){throw e}
+        catch(_:Exception){if(runAttemptCount<2)Result.retry() else Result.success()}
+    }
+}
 class GoldPushRegisterWorker(ctx:Context,params:WorkerParameters):CoroutineWorker(ctx,params){override suspend fun doWork():Result=try{GoldPush.register(applicationContext);Result.success()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:ApiError){if(e.status in listOf(401,403))Result.success()else Result.retry()}catch(_:Exception){Result.retry()}}
 class GoldPushWorker(ctx:Context,params:WorkerParameters):CoroutineWorker(ctx,params){
     override suspend fun doWork():Result{
@@ -294,6 +327,7 @@ class GoldBootReceiver:android.content.BroadcastReceiver(){
         GoldPush.schedule(context)
         if(intent.action in listOf(Intent.ACTION_BOOT_COMPLETED,Intent.ACTION_MY_PACKAGE_REPLACED)){
             GoldPush.enqueue(context,urgent=true)
+            GoldPush.recoverDirect(context)
             // Boot recovery uses constrained WorkManager jobs. Foreground fallback starts from visible UI.
             GoldPush.enqueueRegistration(context)
         }

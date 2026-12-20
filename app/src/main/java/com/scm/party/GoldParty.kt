@@ -273,7 +273,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
             }
         }
     }
-    LaunchedEffect(token,foreground,ready){if(foreground&&ready){delay(1200);GoldBackgroundDelivery.startIfEnabled(ctx);GoldPush.schedule(ctx)}}
+    LaunchedEffect(token,foreground,ready){if(foreground&&ready){GoldBackgroundDelivery.startIfEnabled(ctx);delay(1200);GoldPush.schedule(ctx)}}
     LaunchedEffect(token,foreground,ready,receiptSnapshots){
         val current=token?:return@LaunchedEffect
         if(!foreground||!ready)return@LaunchedEffect
@@ -747,8 +747,8 @@ NoirSettingRow("Оформление","Темы, видеофоны и аним�
     val delivery=remember(tick){GoldBackgroundDelivery.enabled(ctx)}
     val deliveryStatus=remember(tick){GoldBackgroundDelivery.status(ctx)}
     ScmSettingSwitch("Фоновая доставка",deliveryStatus,delivery){value->GoldBackgroundDelivery.setEnabled(ctx,value);tick++}
-    if(delivery&&!GoldBackgroundDelivery.running&&!GoldPush.pushAvailable(ctx)&&goldVault(ctx).read()!=null&&granted)ScmOutline({GoldBackgroundDelivery.startIfEnabled(ctx);tick++},Modifier.fillMaxWidth()){Text(scmTr("Запустить фоновую доставку"))}
-    if(delivery&&!GoldPush.pushAvailable(ctx))Text(scmTr("В резервном режиме Android показывает тихое служебное уведомление. При доступном Push оно исчезнет."),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    if(delivery&&!GoldBackgroundDelivery.running&&goldVault(ctx).read()!=null&&granted)ScmOutline({GoldBackgroundDelivery.startIfEnabled(ctx);tick++},Modifier.fillMaxWidth()){Text(scmTr("Запустить фоновую доставку"))}
+    if(delivery)Text(scmTr("Тихое служебное уведомление поддерживает фоновую доставку. Звук личных сообщений настраивается отдельно."),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     val sound=remember(tick,granted){val channel=ctx.getSystemService(android.app.NotificationManager::class.java).getNotificationChannel(GoldPush.CHANNEL);granted&&channel!=null&&channel.importance!=android.app.NotificationManager.IMPORTANCE_NONE&&channel.sound!=null}
     GoldAccessRow(R.drawable.ic_scm_sound,"Звуковые оповещения","Звук канала уведомлений",sound){runCatching{ctx.startActivity(GoldPush.channelSettings(ctx))};Unit}
     SideEffect{onProgress?.invoke(2+(if(granted)1 else 0)+(if(background)1 else 0)+(if(sound)1 else 0)+(if(mic)1 else 0)+(if(camera)1 else 0)+(if(overlay)1 else 0))}

@@ -160,6 +160,9 @@ class ScmDirectHistoryTest {
                         while(right.pending(a))delay(50)
                         val key=msg.id.toString().replace("-","")
                         assertEquals("delivered",right.receipts(a,listOf(msg),emptySet())[key])
+                        withTimeout(9000){while(outgoing.peerStatus.value!="online")delay(50)}
+                        check(!idle.visible)
+                        assertEquals("delivered",right.receipts(a,listOf(msg),emptySet())[key])
                         idle.focus(true)
                         idle.typed("Набор текста")
                         withTimeout(7000){while(outgoing.peerStatus.value!="typing")delay(50)}
