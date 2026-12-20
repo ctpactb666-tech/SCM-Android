@@ -12,6 +12,14 @@ import java.io.File
 
 class ScmDirectUiTest{
     @get:Rule val rule=createComposeRule()
+    @Test fun outgoingReceipts(){
+        rule.setContent{ScmTheme(false){Row{
+            listOf("pending","sent","delivered","read").forEach{ScmReceiptMark(it)}
+        }}}
+        listOf("Ожидает отправки","Отправлено","Доставлено","Прочитано").forEach{
+            rule.onNodeWithContentDescription(it).assertIsDisplayed()
+        }
+    }
     @Test fun unifiedChats(){
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext
         val dialogs=listOf(ScmPrivateDialog(UUID.randomUUID(),852,100,"Собеседник"))

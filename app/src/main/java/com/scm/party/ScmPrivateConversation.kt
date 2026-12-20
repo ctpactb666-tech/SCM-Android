@@ -1,6 +1,8 @@
 package com.scm.party
 
 import android.content.Context
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -155,6 +157,12 @@ import kotlinx.coroutines.withContext
             more=page.size==50
         }catch(e:CancellationException){throw e}catch(_:Exception){if(request==generation)error=true}finally{if(request==generation)loading=false}
     }
+    val receiptVersion by session.receiptVersion.collectAsState()
+    LaunchedEffect(session,messages,receiptVersion){
+        val snapshot=messages
+        try{states=withContext(Dispatchers.IO){session.savedReceipts(snapshot)}}
+        catch(e:CancellationException){throw e}catch(_:Exception){error=true}
+    }
     suspend fun queueNew(message:ScmPrivateMessage){
         withContext(Dispatchers.IO){session.queue(message)}
         live.typed("")
@@ -191,6 +199,7 @@ import kotlinx.coroutines.withContext
             directStatus="Ожидаем прямого соединения…"
         }
     }
+    val chatWindow=androidx.compose.ui.platform.LocalWindowInfo.current
     LaunchedEffect(session,foreground,remote,directReady,linked){
         val verified=remote?:return@LaunchedEffect
         if(!directReady||!foreground||!linked)return@LaunchedEffect
@@ -200,9 +209,9 @@ import kotlinx.coroutines.withContext
                 if(!clearing&&!savingText&&!importing){
                     if(cycle++%2==0){
                         val snapshot=messages
-                        val visible=if(searchOpen||directPanel||actionMessage!=null||confirmClear||deletePrompt)emptySet()
+                        val visible=if(!chatWindow.isWindowFocused||!live.visible||menu||attachmentMenu||destinations!=null||searchOpen||directPanel||actionMessage!=null||confirmClear||deletePrompt)emptySet()
                             else chatListState.layoutInfo.visibleItemsInfo.map{it.key.toString()}.toSet()
-                        states=withContext(Dispatchers.IO){session.receipts(verified,snapshot,visible)}
+                        withContext(Dispatchers.IO){session.receipts(verified,snapshot,visible)}
                     }
                 }
                 kotlinx.coroutines.delay(550)
@@ -400,7 +409,7 @@ import kotlinx.coroutines.withContext
                             Row(Modifier,verticalAlignment=Alignment.CenterVertically){
                             if(message.edited)Text("изм. ",style=MaterialTheme.typography.labelSmall)
                             Text(java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).format(java.util.Date(message.createdMillis)),style=MaterialTheme.typography.labelSmall)
-                            if(message.sender==uid)Text(when(states[message.id.toString().replace("-","")]){"read"->"  ✓✓";"delivered"->"  ✓";"pending"->"  ◷";else->"  ·"},style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            if(message.sender==uid)ScmReceiptMark(states[message.id.toString().replace("-","")])
                         }
                         }
                         if(message.attachment!=null){
@@ -619,5 +628,29 @@ private fun scmPrivateHighlight(text:String,query:String,background:Color,foregr
         append(text.substring(start,match))
         withStyle(SpanStyle(background=background,color=foreground)){append(text.substring(match,match+term.length))}
         start=match+term.length
+    }
+}
+
+@Composable internal fun ScmReceiptMark(state:String?){
+    val label=when(state){
+        "pending"->"Ожидает отправки"
+        "sent"->"Отправлено"
+        "delivered"->"Доставлено"
+        "read"->"Прочитано"
+        else->return
+    }
+    val tint=if(state=="read")androidx.compose.ui.graphics.Color(0xFF35A9FF) else LocalContentColor.current.copy(alpha=.78f)
+    val modifier=Modifier.padding(start=4.dp).semantics{contentDescription=label}
+    if(state=="pending")Text("◷",modifier,style=MaterialTheme.typography.labelSmall,color=tint)
+    else androidx.compose.foundation.Canvas(modifier.size(if(state=="sent")14.dp else 20.dp,14.dp)){
+        val px=size.height/14f
+        fun tick(x:Float,short:Boolean){
+            val joint=androidx.compose.ui.geometry.Offset((x+4)*px,10.5f*px)
+            val cap=androidx.compose.ui.graphics.StrokeCap.Round
+            drawLine(tint,androidx.compose.ui.geometry.Offset((x+if(short)2.5f else 1f)*px,(if(short)9f else 7.5f)*px),joint,1.7f*px,cap)
+            drawLine(tint,joint,androidx.compose.ui.geometry.Offset((x+12)*px,2.5f*px),1.7f*px,cap)
+        }
+        tick(0f,false)
+        if(state!="sent")tick(5.5f,true)
     }
 }

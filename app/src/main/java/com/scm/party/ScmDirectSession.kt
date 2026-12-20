@@ -31,13 +31,28 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
     suspend fun presence(state:String,keepAlive:Boolean=false){
         channel?.send(JSONObject().put("action","presence").put("state",state).put("keep_alive",keepAlive))
     }
+    private val receiptLock=Any()
+    val receiptVersion=kotlinx.coroutines.flow.MutableStateFlow(0L)
+    private fun advanceReceipt(id:String,value:String)=synchronized(receiptLock){
+        val key=slot("state:$id")
+        val old=vault.get(room,key)?.decodeToString().orEmpty()
+        val stages=listOf("pending","sent","delivered","read")
+        if(stages.indexOf(value)>stages.indexOf(old)){
+            vault.put(room,key,value.toByteArray())
+            receiptVersion.value++
+        }
+    }
+    fun savedReceipts(messages:List<ScmPrivateMessage>):Map<String,String> =
+        messages.asSequence().filter{it.sender==uid}.map{idOf(it.id)}.associateWith{id->
+            vault.get(room,slot("state:$id"))?.decodeToString().orEmpty()
+        }
     fun hasWaiting()=json("waiting").length()>0
     suspend fun queue(message:ScmPrivateMessage)=mutex.withLock{
         require(message.sender==uid&&message.room==room)
         val waiting=json("waiting")
         waiting.put(message.id.toString(),System.currentTimeMillis())
         write("waiting",waiting)
-        vault.put(room,slot("state:"+idOf(message.id)),"pending".toByteArray())
+        advanceReceipt(idOf(message.id),"pending")
     }
     suspend fun bindWaiting(remote:DirectPeer)=mutex.withLock{
         val waiting=json("waiting")
@@ -270,12 +285,14 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
                 if(transport!=null&&channel==null){
                     val response=transport.invoke("put",packet)
                     check(response.getString("state") in setOf("pending","delivered","read"))
+                    if(i==count-1)advanceReceipt(n,"sent")
                 }else{
                     val pipe=checkNotNull(channel)
                     val wait=CompletableDeferred<Unit>()
                     acknowledgements[n]=wait
                     try{
                         pipe.send(packet.put("action","packet").put("source",self).put("sender",uid))
+                        if(i==count-1)advanceReceipt(n,"sent")
                         withTimeout(15000){wait.await()}
                     }finally{acknowledgements.remove(n)}
                 }
@@ -355,9 +372,8 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
         for(id in ids){
             val key=slot("state:$id")
             val state=states.optString(id)
-            val old=vault.get(room,key)?.decodeToString().orEmpty()
-            if(state.isNotBlank()&&state!=old)vault.put(room,key,state.toByteArray())
-            result[id]=state.ifBlank{old}
+            if(state.isNotBlank())advanceReceipt(id,state)
+            result[id]=vault.get(room,key)?.decodeToString().orEmpty()
         }
         return result
     }
@@ -439,8 +455,7 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
                         "read","delivered"->{
                             val n=row.getString("nonce")
                             require(n.matches(Regex("[a-f0-9]{32}")))
-                            val key=slot("state:$n")
-                            if(vault.get(room,key)?.decodeToString()!="read")vault.put(room,key,action.toByteArray())
+                            advanceReceipt(n,action)
                             acknowledgements[n]?.complete(Unit)
                         }
                         "get"->{

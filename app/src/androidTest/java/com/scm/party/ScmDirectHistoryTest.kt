@@ -59,6 +59,7 @@ class ScmDirectHistoryTest {
             assertEquals(b,reopened.pin())
             reopened.sync(b)
             assertEquals(6,pending.size)
+            assertEquals("sent",reopened.savedReceipts(listOf(text))[text.id.toString().replace("-","")])
             assertTrue(right.sync(a))
             assertTrue(right.sync(a))
             assertTrue(pending.isEmpty())
@@ -146,6 +147,7 @@ class ScmDirectHistoryTest {
             target.save(msg)
             right.queue(msg)
             check(right.hasWaiting())
+            assertEquals("pending",right.savedReceipts(listOf(msg))[msg.id.toString().replace("-","")])
             right.bindWaiting(a)
             check(!idle.visible&&!outgoing.visible&&right.pending(a))
             val arrived=CompletableDeferred<UUID>()
@@ -172,6 +174,7 @@ class ScmDirectHistoryTest {
                         withTimeout(7000){while(outgoing.peerStatus.value!="online")delay(50)}
                         left.receipts(b,source.page(from.room),setOf(msg.id.toString()))
                         while(right.receipts(a,listOf(msg),emptySet())[key]!="read")delay(50)
+                        assertEquals("read",session(recipient,to).savedReceipts(listOf(msg))[key])
                         val route=goldNoticeRoute("direct",0,from.room.toString(),"",0,0,9)
                         assertEquals(from.room.toString(),route?.room)
                         assertNull(goldNoticeRoute("direct",0,"invalid","",0,0,9))
