@@ -1,4 +1,4 @@
-name: Check cinema toolbar on Android 12
+name: Check media export and encrypted live pipe on Android 12
 on:
   push:
     branches: [test/android316-dialogs]
@@ -42,6 +42,13 @@ jobs:
           ffmpeg -hide_banner -encoders 2>/dev/null | grep 'libx264' >/dev/null
       - name: Compile
         run: |
+          mkdir -p app/src/androidTest/assets
+          espeak -v ru -s 125 -w test.wav 'один два три четыре пять'
+          ffmpeg -loglevel error -i test.wav -ar 44100 -ac 2 -c:a aac app/src/androidTest/assets/test.m4a
+          ffmpeg -loglevel error -f lavfi -i testsrc2=s=1280x720:r=25 -f lavfi -i sine=frequency=500 -t 3 -c:v libx264 -preset ultrafast -crf 10 -c:a aac app/src/androidTest/assets/sample.mp4
+          sed -i 's|GOLD_SERVER+"/direct-live"|"http://127.0.0.1:19871/api/party/android/direct-live"|' app/src/main/java/com/scm/party/ScmLivePipe.kt
+          sed -i 's/usesCleartextTraffic="false"/usesCleartextTraffic="true"/' app/src/main/AndroidManifest.xml
+          python -m pip install aiohttp
           gradle :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
           ls -l app/build/outputs/apk/debug/*.apk
           unzip -lv app/build/outputs/apk/debug/app-debug.apk | grep 'libvosk.so' 
@@ -50,6 +57,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - run: python tools/live_test/host.py > /tmp/test-server.log 2>&1 &
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 31
@@ -58,15 +66,10 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 3072 -cores 2
           disable-animations: false
           script: |
-            adb shell wm size 1080x2652
+            adb reverse tcp:19871 tcp:19871
             adb shell wm density 480
             adb install app/build/outputs/apk/debug/app-debug.apk
             adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            adb shell am instrument -w -e class com.scm.party.ScmDirectHistoryTest,com.scm.party.ScmDirectUiTest com.scm.party.test/androidx.test.runner.AndroidJUnitRunner | tee results
-            adb pull /sdcard/Android/data/com.scm.party/files/ui-audit ./shots
-            grep 'OK (10 tests)' results
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: dialog-check
-          path: shots
+            adb shell am instrument -w -e class com.scm.party.ScmMediaIntegrationTest com.scm.party.test/androidx.test.runner.AndroidJUnitRunner | tee results
+            adb logcat -d -s Check316
+            grep 'OK (3 tests)' results
