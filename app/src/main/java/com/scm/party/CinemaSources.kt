@@ -127,7 +127,7 @@ private suspend fun playable(url:String)=withContext(Dispatchers.IO){
     }
     Dialog(onDismissRequest=close,properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)){
         Surface(Modifier.fillMaxSize()){
-            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()){
+            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top+WindowInsetsSides.Horizontal)).imePadding()){
                 Row{
                     TextButton(onClick=close){Text("Закрыть")}
                     OutlinedTextField(address,{address=it},Modifier.weight(1f),placeholder={Text("Поиск или адрес")},singleLine=true)
@@ -149,6 +149,8 @@ private suspend fun playable(url:String)=withContext(Dispatchers.IO){
                         settings.allowContentAccess=false
                         settings.mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW
                         settings.javaScriptEnabled=true
+                        settings.useWideViewPort=true
+                        settings.loadWithOverviewMode=true
                         CookieManager.getInstance().setAcceptThirdPartyCookies(this,false)
                         webViewClient=object:WebViewClient(){
                             override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean{
@@ -169,7 +171,12 @@ private suspend fun playable(url:String)=withContext(Dispatchers.IO){
                     }
                 })
                 Surface(tonalElevation=4.dp,modifier=Modifier.fillMaxWidth()){
-                    Column(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp)){
+                    val density=androidx.compose.ui.platform.LocalDensity.current
+                    val view=androidx.compose.ui.platform.LocalView.current
+                    val rootInsets=androidx.core.view.ViewCompat.getRootWindowInsets(view)
+                    val navigationBottom=with(density){(rootInsets?.getInsetsIgnoringVisibility(androidx.core.view.WindowInsetsCompat.Type.navigationBars())?.bottom?:0).toDp()}
+                    val keyboardVisible=WindowInsets.ime.getBottom(density)>0
+                    Column(Modifier.fillMaxWidth().padding(bottom=if(keyboardVisible)0.dp else maxOf(navigationBottom,WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding())).padding(horizontal=12.dp,vertical=8.dp)){
                     if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error,maxLines=3,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
                         TextButton(onClick={browser?.goBack();error=""}){Text("Назад")}
