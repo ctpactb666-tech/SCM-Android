@@ -172,18 +172,13 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
         }
     }
     val actions:@Composable ()->Unit={
-        Column(Modifier.fillMaxWidth().background(Color(0xED09211B)).padding(horizontal=10.dp)){
+        Column(Modifier.fillMaxWidth().background(Color(0x99041915)).padding(horizontal=10.dp)){
             if(!failed&&!ended&&duration>0&&host)Slider(scrub?:seconds.coerceAtMost(duration).toFloat(),{scrub=it},
                 Modifier.fillMaxWidth().height(32.dp),enabled=!busy,valueRange=0f..duration.toFloat(),
-                onValueChangeFinished={scrub?.let{control("seek",it.toInt())};scrub=null})
-            if(host&&!failed&&!ended)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){
-                TextButton(enabled=!busy,onClick={control("seek",(seconds-30).coerceAtLeast(0))}){Text("−30 с",color=gold)}
-                Button(enabled=!busy,onClick={control(if(paused)"resume" else "pause",0)},colors=ButtonDefaults.buttonColors(containerColor=gold,contentColor=Color.Black)){Text(if(paused)"Продолжить" else "Пауза")}
-                TextButton(enabled=!busy,onClick={control("seek",(seconds+30).coerceAtMost(if(duration>0)duration else Int.MAX_VALUE))}){Text("+30 с",color=gold)}
-            }
+                colors=SliderDefaults.colors(thumbColor=gold,activeTrackColor=gold,inactiveTrackColor=Color.White.copy(alpha=.35f)),onValueChangeFinished={scrub?.let{control("seek",it.toInt())};scrub=null})
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
                 if(!failed&&!ended){
-                    Text(cinemaClock(scrub?.toInt()?:seconds)+if(wide&&duration>0)" / "+cinemaClock(duration) else "",Modifier.weight(1f),maxLines=1,color=Color.White,style=MaterialTheme.typography.labelMedium)
+                    Text(cinemaClock(scrub?.toInt()?:seconds)+if(duration>0)" / "+cinemaClock(duration) else "",Modifier.weight(1f),maxLines=1,color=Color.White,style=MaterialTheme.typography.labelMedium)
                     TextButton(onClick={mute=!mute;player?.volume=if(mute)0f else 1f}){Text(if(mute)"Вкл. звук" else "Без звука",color=Color.White)}
                 }else if(host)TextButton(enabled=!busy,onClick=end){Text("Завершить",color=Color(0xFFFFB8AB))}
                 if(!failed&&!ended)TextButton(onClick={full=!full}){Text(if(full)"Свернуть" else "Развернуть",color=gold)}
@@ -216,6 +211,11 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                     }
                 }
                 if(!mini&&showing&&!typing){
+                    if(host&&!failed&&!ended)Row(Modifier.align(Alignment.Center),horizontalArrangement=Arrangement.spacedBy(20.dp),verticalAlignment=Alignment.CenterVertically){
+                        FilledTonalButton(enabled=!busy,onClick={control("seek",(seconds-30).coerceAtLeast(0))},modifier=Modifier.size(52.dp),contentPadding=PaddingValues(0.dp),colors=ButtonDefaults.filledTonalButtonColors(containerColor=Color(0x993B403D),contentColor=Color.White)){Text("−30")}
+                        Button(enabled=!busy,onClick={control(if(paused)"resume" else "pause",0)},modifier=Modifier.size(64.dp),contentPadding=PaddingValues(0.dp),colors=ButtonDefaults.buttonColors(containerColor=gold,contentColor=Color(0xFF09211B))){Text(if(paused)"▶" else "Ⅱ",style=MaterialTheme.typography.headlineMedium)}
+                        FilledTonalButton(enabled=!busy,onClick={control("seek",(seconds+30).coerceAtMost(if(duration>0)duration else Int.MAX_VALUE))},modifier=Modifier.size(52.dp),contentPadding=PaddingValues(0.dp),colors=ButtonDefaults.filledTonalButtonColors(containerColor=Color(0x993B403D),contentColor=Color.White)){Text("+30")}
+                    }
                     if(full)Box(Modifier.align(Alignment.TopCenter).statusBarsPadding()){header()}
                     Box(Modifier.align(Alignment.BottomCenter).then(if(full)Modifier.navigationBarsPadding() else Modifier)){actions()}
                 }
