@@ -359,7 +359,11 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
         if(!compactChat && !(connected && page==ScmPage.CHAT && (routeKey as? Triple<*,*,*>)?.second!="support")) Surface(color = Color.Transparent,contentColor=colors.onSurface) {
             BoxWithConstraints(Modifier.fillMaxWidth() .testTag("scm_transparent_header")){
             val staffMenu=connected&&isStaffRole(role)
-            val stackActions=connected&&maxWidth.value < if(cinemaToken!=null){if(onBack!=null&&staffMenu) 365 else 315}else if(onBack!=null&&staffMenu) 330 else 280
+            val fontScale=androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f,2f)
+            val requiredWidth=if(cinemaToken!=null){
+                (if(onBack!=null&&staffMenu)400f else 352f)+104f*(fontScale-1f)
+            }else if(onBack!=null&&staffMenu)330f else 280f
+            val stackActions=connected&&maxWidth.value<requiredWidth
             Column(Modifier.fillMaxWidth().padding(horizontal=6.dp)){
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     if(onBack!=null)IconButton(onClick=onBack,modifier=Modifier.size(48.dp)){Icon(painterResource(R.drawable.ic_scm_back),"Назад",Modifier.size(22.dp),tint=colors.secondary)}

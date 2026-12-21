@@ -58,7 +58,11 @@ status=0
 timeout 90s adb install -r app/build/outputs/apk/debug/app-debug.apk || exit 1
 timeout 90s adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk || exit 1
 if [ "$2" = chatMessageGesturesAndMenu ]; then
+  # The first-run immersive tutorial takes keyboard focus away from the mini-chat.
+  timeout 15s adb shell settings put secure immersive_mode_confirmations confirmed || exit 1
+  timeout 15s adb shell settings put secure show_ime_with_hard_keyboard 1 || exit 1
   timeout 6m adb shell am instrument -w -r -e class com.scm.party.ScmDirectHistoryTest,com.scm.party.ScmDirectUiTest com.scm.party.test/androidx.test.runner.AndroidJUnitRunner > ui-audit/direct-history.txt 2>&1 || status=$?
+  timeout 15s adb shell settings delete secure show_ime_with_hard_keyboard || exit 1
   cat ui-audit/direct-history.txt
   grep -Fq 'OK (12 tests)' ui-audit/direct-history.txt || status=1
 fi

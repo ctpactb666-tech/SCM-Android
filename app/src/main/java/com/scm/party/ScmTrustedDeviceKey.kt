@@ -51,7 +51,7 @@ internal object ScmTrustedDeviceKey {
 internal fun scmDeviceChallengePayload(uid: Long, generation: String, purpose: String, requestId: String, nonce: String, fingerprint: String): ByteArray {
     require(uid > 0)
     require(generation.matches(Regex("[A-Za-z0-9_-]{0,64}")))
-    require(purpose in setOf("enroll", "login", "approve", "deny", "verify_code", "revoke"))
+    require(purpose in setOf("enroll", "login", "approve", "deny", "verify_code", "revoke", "rebind"))
     require(requestId.matches(Regex("[0-9a-f]{32}")))
     require(nonce.matches(Regex("[A-Za-z0-9_-]{43}")))
     require(fingerprint.matches(Regex("[0-9a-f]{64}")))

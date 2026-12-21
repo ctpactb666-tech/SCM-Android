@@ -113,7 +113,7 @@ import kotlinx.coroutines.withContext
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()){uris->
         if(!importing&&uris.isNotEmpty())importJob=scope.launch{
             importing=true;importError=false;tooLarge=false;progressBytes=0L
-            try{withContext(Dispatchers.IO){uris.forEach{uri->drafts.add(uri){bytes->progressBytes=bytes}}}}
+            try{withContext(Dispatchers.IO){uris.forEach{uri->drafts.add(uri){bytes->scope.launch(Dispatchers.Main.immediate){progressBytes=bytes}}}}}
             catch(e:CancellationException){throw e}catch(_:ScmFileTooLarge){tooLarge=true}catch(_:Exception){importError=true}
             finally{importing=false;scope.launch{refreshDrafts()}}
         }
@@ -129,7 +129,7 @@ import kotlinx.coroutines.withContext
                     importing=true;importError=false;tooLarge=false;progressBytes=0L
                     try{withContext(Dispatchers.IO){
                         val uri=androidx.core.content.FileProvider.getUriForFile(context,context.packageName+".files",file)
-                        drafts.add(uri){bytes->progressBytes=bytes}
+                        drafts.add(uri){bytes->scope.launch(Dispatchers.Main.immediate){progressBytes=bytes}}
                     };refreshDrafts()}catch(e:CancellationException){throw e}catch(_:ScmFileTooLarge){tooLarge=true}catch(_:Exception){importError=true}
                     finally{file.delete();importing=false}
                 }
@@ -156,9 +156,13 @@ import kotlinx.coroutines.withContext
             val cursor=if(older)messages.lastOrNull()?.id else null
             val term=query.trim()
             val page=withContext(Dispatchers.IO){if(term.isBlank())history.page(dialog.room,cursor)else history.search(dialog.room,term,cursor)}
-            if(request!=generation||term!=query.trim())return
-            messages=if(older)(messages+page).distinctBy{it.id}else page
-            more=page.size==50
+            withContext(Dispatchers.Main.immediate){
+                if(request==generation&&term==query.trim()){
+                    messages=if(older)(messages+page).distinctBy{it.id}else page
+                    more=page.size==50
+                    error=false
+                }
+            }
         }catch(e:CancellationException){throw e}catch(_:Exception){if(request==generation)error=true}finally{if(request==generation)loading=false}
     }
     val receiptVersion by session.receiptVersion.collectAsState()
@@ -187,7 +191,8 @@ import kotlinx.coroutines.withContext
             kotlinx.coroutines.delay(20000)
         }
     }
-    LaunchedEffect(session,foreground,refreshKeys,directPanel,linked){
+    val revision by live.revision.collectAsState()
+    LaunchedEffect(session,foreground,refreshKeys,directPanel,linked,if(directReady)0L else revision){
         if(!foreground||token.isBlank())return@LaunchedEffect
         try{
             remote=withContext(Dispatchers.IO){session.pin()}
@@ -199,7 +204,6 @@ import kotlinx.coroutines.withContext
             }
         }catch(e:CancellationException){throw e}catch(_:Exception){directStatus="Нет связи"}
     }
-    val revision by live.revision.collectAsState()
     val transferState by live.transfers.collectAsState()
     LaunchedEffect(transferState,linked){
         if(!linked)progress.clear() else progress.putAll(transferState)
@@ -218,8 +222,7 @@ import kotlinx.coroutines.withContext
         load(false)
         lastQuery=query
         if((changed||bottom)&&messages.isNotEmpty()){
-            withFrameNanos{}
-            chatListState.scrollToItem(0)
+            chatListState.requestScrollToItem(0)
         }
     }
     LaunchedEffect(live,directReady,remote,linked,foreground){
@@ -247,7 +250,7 @@ import kotlinx.coroutines.withContext
             try{
                 if(!clearing&&!savingText&&!importing){
                     if(cycle++%2==0){
-                        val snapshot=messages
+                        val snapshot=messages.filter{it.sender!=uid||states[it.id.toString().replace("-","")]!="read"}
                         val visible=if(!chatWindow.isWindowFocused||!live.visible||menu||attachmentMenu||destinations!=null||searchOpen||directPanel||showProfile||actionMessage!=null||confirmClear||deletePrompt)emptySet()
                             else chatListState.layoutInfo.visibleItemsInfo.map{it.key.toString()}.toSet()
                         withContext(Dispatchers.IO){session.receipts(verified,snapshot,visible)}
@@ -414,12 +417,13 @@ import kotlinx.coroutines.withContext
     if(confirmClear)AlertDialog(onDismissRequest={confirmClear=false},title={Text("Очистить историю?")},text={Column{Text("Сообщения и локальные записи этой переписки будут удалены только на этом устройстве. Подготовленные вложения сохранятся.");Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=clearBoth,onCheckedChange={clearBoth=it});Text("Также очистить у собеседника")};if(clearBoth)Text("Защищённая доставка команд ещё не подключена.",color=MaterialTheme.colorScheme.error)}},confirmButton={TextButton(enabled=!clearBoth,onClick={confirmClear=false;scope.launch{clearing=true;try{scmStopPrivateVoice(voicePlayer);activeVoice=null;withContext(Dispatchers.IO){live.job?.cancel();live.job?.join();session.clear()};remote=null;directReady=false;directStatus="не в сети";states=emptyMap();cancelEdit();reply=null;load(false)}catch(e:CancellationException){throw e}catch(_:Exception){error=true}finally{clearing=false}}}){Text("Очистить")}},dismissButton={TextButton(onClick={confirmClear=false}){Text("Отмена")}})
     val dateFormat=remember{java.text.SimpleDateFormat("yyyyMMdd",java.util.Locale.getDefault())}
     val dateLabel=remember{java.text.SimpleDateFormat("d MMMM yyyy",java.util.Locale.forLanguageTag("ru"))}
+    val displayedMessages=messages
     Box(Modifier.weight(1f).fillMaxWidth()){
     LazyColumn(Modifier.fillMaxSize().padding(8.dp).jumpScroll(jump),state=chatListState,reverseLayout=true,verticalArrangement=Arrangement.spacedBy(4.dp,Alignment.Bottom)){
-        itemsIndexed(messages,key={_,message->message.id.toString()}){index,message->
+        itemsIndexed(displayedMessages,key={_,message->message.id.toString()}){index,message->
             Column{
             val day=java.util.Date(message.createdMillis)
-            if(index==messages.lastIndex||dateFormat.format(day)!=dateFormat.format(java.util.Date(messages[index+1].createdMillis))){
+            if(index==displayedMessages.lastIndex||dateFormat.format(day)!=dateFormat.format(java.util.Date(displayedMessages[index+1].createdMillis))){
                 Box(Modifier.fillMaxWidth().padding(vertical=6.dp),contentAlignment=Alignment.Center){
                     Surface(shape=CircleShape,color=MaterialTheme.colorScheme.surfaceVariant.copy(alpha=.88f)){Text(dateLabel.format(day),Modifier.padding(horizontal=12.dp,vertical=4.dp),style=MaterialTheme.typography.labelSmall)}
                 }
@@ -476,7 +480,7 @@ import kotlinx.coroutines.withContext
                                     scope.launch{
                                         try{
                                             withContext(Dispatchers.IO){session.download(message,verified)}
-                                            if(!linked){live.outgoing();notice="Загрузка начнётся при подключении собеседника"}
+                                            if(!linked){progress.remove(message.id);live.outgoing();notice="Загрузка начнётся при подключении собеседника"}
                                             load(false)
                                         }
                                         catch(e:CancellationException){throw e}catch(_:Exception){progress.remove(message.id);notice="Не удалось загрузить вложение"}

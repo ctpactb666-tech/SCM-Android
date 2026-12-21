@@ -76,7 +76,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
     val latest=if(messages==null)null else messages.optJSONObject(0)?.optLong("id")?:0L
     var seen by remember{mutableStateOf<Long?>(null)}
     LaunchedEffect(latest,mini,full,chatVisible,wide){
-        if(latest!=null && (seen==null||mini||!full&&(chatVisible||wide)))seen=latest
+        if(latest!=null && (seen==null||mini||!full&&chatVisible))seen=latest
     }
     val unread=(0 until (messages?.length()?:0)).count{i->
         val m=messages!!.getJSONObject(i)
@@ -156,7 +156,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
     LaunchedEffect(foreground,firstFrame,failed,ended){
         onWatching(foreground&&firstFrame&&!failed&&!ended)
     }
-    val split=wide&&!full
+    val split=wide&&!full&&chatVisible
     val showing=controls||menu||failed||paused||ended||error.isNotBlank()
     val density=androidx.compose.ui.platform.LocalDensity.current
     val typing=WindowInsets.ime.getBottom(density)>0&&!full
@@ -200,6 +200,9 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                             else{focus.clearFocus();keyboard?.hide();chatVisible=!chatVisible}
                         })
                         DropdownMenuItem(text={Text("Выйти из кинозала",color=Color.White)},onClick={menu=false;exit()})
+                        if(host&&!failed&&!ended)DropdownMenuItem(enabled=!busy,
+                            text={Text(if(paused)"Продолжить для всех" else "Пауза для всех",color=Color.White)},
+                            onClick={menu=false;control(if(paused)"resume" else "pause",0)})
                         if(host)DropdownMenuItem(enabled=!busy,text={Text("Завершить сеанс для всех",color=Color(0xFFFFB8AB))},onClick={menu=false;end()})
                     }
                 }
@@ -292,7 +295,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
             }
         }
         }
-        if(split)CinemaChat(info,draft,edit,post,busy,Modifier.fillMaxWidth(.4f).fillMaxHeight(),compact=typing,inline=true)
+        if(split)CinemaChat(info,draft,edit,post,busy,Modifier.fillMaxWidth(.4f).fillMaxHeight(),collapse={focus.clearFocus();keyboard?.hide();chatVisible=false},compact=typing,inline=true)
     }
 }
 
@@ -337,7 +340,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                     if(draft.isBlank())Text("Сообщение",color=Color(0xFFCFDDD7),maxLines=1)
                     field()
                 }})
-            if(compact&&collapse!=null)CinemaAction("Свернуть чат","close",collapse)
+            if(compact&&collapse!=null)CinemaAction(if(inline)"Скрыть чат" else "Свернуть чат","close",collapse)
             Spacer(Modifier.width(6.dp))
             FilledIconButton(enabled=!busy&&draft.isNotBlank(),onClick=post,
                 colors=IconButtonDefaults.filledIconButtonColors(containerColor=Color(0xFFFFDB88),disabledContainerColor=Color(0xFF456C60)),

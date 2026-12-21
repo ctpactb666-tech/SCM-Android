@@ -265,7 +265,7 @@ class ScmDirectUiTest{
             captureCinema("cinema-mini")
             val panel=rule.onNodeWithTag("cinema_mini_panel",useUnmergedTree=true).fetchSemanticsNode().boundsInRoot
             check(if(bounds.width>bounds.height)panel.center.x>bounds.center.x else panel.center.y>bounds.center.y)
-            rule.onNodeWithTag("cinema_input").performClick().performTextInput(" Смотрим")
+            rule.onNodeWithTag("cinema_input").performTouchInput{click()}.performTextInput(" Смотрим")
             assertComposerAboveKeyboard(requireNotNull(cinemaView))
             captureCinema("cinema-mini-keyboard")
             rule.onNodeWithContentDescription("Свернуть чат").performClick()
@@ -338,6 +338,7 @@ class ScmDirectUiTest{
         try{
             history.save(ScmPrivateMessage(UUID.randomUUID(),room,852,System.currentTimeMillis()-5000,"Как дела?",null))
             history.save(ScmPrivateMessage(UUID.randomUUID(),room,851,System.currentTimeMillis(),"Всё хорошо!",null))
+            check(history.page(room).map{it.text}==listOf("Всё хорошо!","Как дела?"))
             rule.setContent{ScmTheme(false){Column(Modifier.fillMaxSize().safeDrawingPadding()){ScmPrivateConversation(ctx,851L,dialog){}}}}
             try{
                 rule.waitUntil(25000){rule.onAllNodesWithText("Как дела?").fetchSemanticsNodes().isNotEmpty()}

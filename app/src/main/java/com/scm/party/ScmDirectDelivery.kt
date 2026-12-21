@@ -19,16 +19,14 @@ import java.util.concurrent.ConcurrentHashMap
 private suspend fun restoreDirectDevice(ctx:Context,uid:Long,token:String):Boolean=withContext(Dispatchers.IO){
     if(uid<=0L||goldVault(ctx).read()!=token)return@withContext false
     val fingerprint=ScmTrustedDeviceKey.fingerprint()
-    val device=gold("/auth/device/enroll/list",token).rows("devices")
-        .firstOrNull{it.str("fingerprint")==fingerprint}?:return@withContext false
     val key=ScmTrustedDeviceKey.publicKey()
-    val ch=gold("/auth/device/enroll/start",token,json("public_key" to key))
-    if(ch.getLong("uid")!=uid||ch.str("purpose")!="enroll"||goldVault(ctx).read()!=token)return@withContext false
-    val proof=ScmTrustedDeviceKey.sign(uid,ch.str("generation"),"enroll",ch.str("request_id"),ch.str("nonce"))
+    val ch=gold("/auth/device/enroll/rebind_start",token,json("public_key" to key))
+    if(ch.getLong("uid")!=uid||ch.str("purpose")!="rebind"||ch.str("fingerprint")!=fingerprint||
+        goldVault(ctx).read()!=token)return@withContext false
+    val proof=ScmTrustedDeviceKey.sign(uid,ch.str("generation"),"rebind",ch.str("request_id"),ch.str("nonce"))
     if(ScmTrustedDeviceKey.fingerprint()!=fingerprint||goldVault(ctx).read()!=token)return@withContext false
-    val result=gold("/auth/device/enroll/complete",token,json(
-        "request_id" to ch.str("request_id"),"public_key" to key,"signature" to proof,
-        "label" to device.str("label").take(100).ifBlank{"Android"}))
+    val result=gold("/auth/device/enroll/rebind_complete",token,json(
+        "request_id" to ch.str("request_id"),"public_key" to key,"signature" to proof))
     result.str("status")=="trusted"&&result.str("fingerprint")==fingerprint&&goldVault(ctx).read()==token
 }
 
@@ -80,6 +78,14 @@ internal class ScmDirectRoom(val session:ScmDirectSession){
         var sent=""
         var nextBeat=0L
         var nextMedia=0L
+        var nextMailbox=0L
+        var unsent=false
+        suspend fun syncInbox(){
+            if(session.sync(remote,notify)){
+                revision.update{it+1}
+                refresh()
+            }
+        }
         val link=async{
             session.link(remote,{open->
                 connected.value=open
@@ -97,7 +103,18 @@ internal class ScmDirectRoom(val session:ScmDirectSession){
         }
         try{
             while(isActive&&!link.isCompleted){
-                if(!connected.value)session.advertiseQueued(remote)
+                if(!connected.value){
+                    val now=android.os.SystemClock.elapsedRealtime()
+                    if(session.hasWaiting())unsent=true
+                    if(now>=nextMailbox&&(inboxPending.getAndSet(false)||unsent)){
+                        // Messages written while ICE or the relay is connecting need not wait for it.
+                        if(session.hasWaiting())session.bindWaiting(remote)
+                        syncInbox()
+                        unsent=false
+                        nextMailbox=now+1500L
+                    }
+                    session.advertiseQueued(remote)
+                }
                 if(connected.value){
                     val now=android.os.SystemClock.elapsedRealtime()
                     if(!visible&&now-activity>60000L&&!(session.peerKeepAlive&&now-session.lastPresence<10000L))break
@@ -117,11 +134,7 @@ internal class ScmDirectRoom(val session:ScmDirectSession){
                         session.waitingMedia()?.let{session.download(it,remote,false)}
                     }
                     if(inboxPending.getAndSet(false)||session.pending(remote)){
-                        if(session.sync(remote)){
-                            revision.update{it+1}
-                            refresh()
-                            notify(session.dialogId)
-                        }
+                        syncInbox()
                         touch()
                     }
                 }
@@ -330,7 +343,8 @@ internal object ScmDirectDelivery{
                 }catch(e:CancellationException){throw e}catch(e:Exception){
                     if(e is ApiError && e.detail in setOf("direct_registration_required","direct_device_required"))registration.invalidate()
                     r.status.value=when{
-                        e is ApiError && e.detail=="direct_device_required"->"Нет привязки сеанса · проверьте вход"
+                        e is ApiError && e.detail in setOf("direct_device_required","device_proof_invalid")->"Не подтверждён сеанс · проверьте вход"
+                        e is ApiError && e.status==404->"Обновите сервер SCM"
                         e is ApiError && e.detail=="direct_key_conflict"->"Конфликт ключей устройства"
                         e is ApiError && e.detail=="direct_unavailable"->"Переписка недоступна"
                         e is ApiError && e.status==429->"Слишком много попыток"

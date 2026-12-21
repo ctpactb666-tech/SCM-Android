@@ -101,7 +101,13 @@ internal fun ScmDraftPreview(drafts:ScmDirectDraft,entry:ScmDirectDraft.Entry,la
         var seconds by remember{mutableLongStateOf(0L)}
         LaunchedEffect(open&&!video){
             try{
-                bitmap=withContext(Dispatchers.IO){previewBitmap(drafts,entry,if(open)2048 else if(large)768 else 192){seconds=(it+999)/1000}}
+                val preview=withContext(Dispatchers.IO){
+                    var length=0L
+                    val image=previewBitmap(drafts,entry,if(open)2048 else if(large)768 else 192){length=(it+999L)/1000L}
+                    image to length
+                }
+                bitmap=preview.first
+                seconds=preview.second
                 failed=bitmap==null
             }catch(e:CancellationException){throw e}catch(_:Exception){failed=true}
         }

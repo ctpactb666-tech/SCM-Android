@@ -26,7 +26,6 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
     private val mutex=Mutex()
     // Composing a new message must not wait for a remote ACK or a slow HTTP request.
     private val waitingLock=Mutex()
-    val dialogId get()=room
     private val crypto by lazy{ScmDirectCrypto.load(vault)}
     @Volatile private var self=""
     @Volatile private var lastRound=""
@@ -109,6 +108,7 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
             else value.optString("type")=="offer"&&round!=lastRound
     }
     private fun slot(key:String)=UUID.nameUUIDFromBytes("direct-v1:$key".toByteArray())
+    private fun messageId(hex:String)=UUID.fromString(hex.replace(Regex("(.{8})(.{4})(.{4})(.{4})(.{12})"),"$1-$2-$3-$4-$5"))
     private fun idOf(id:UUID)=id.toString().replace("-","")
     private fun nonce(id:UUID,i:Int,count:Int)=if(i==count-1)idOf(id) else idOf(slot("$id:$i"))
     private fun binding(source:String,target:String,from:Long,to:Long,n:String)=
@@ -354,7 +354,7 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
         if(voice)repeat(count){vault.remove(room,slot("rx:$id:$it"))}
         return true
     }
-    suspend fun sync(remote:DirectPeer):Boolean=mutex.withLock{
+    suspend fun sync(remote:DirectPeer,incoming:((UUID)->Unit)?=null):Boolean=mutex.withLock{
         check(pin()==remote)
         var changed=false
         // The server caps each pull at four packets. A voice note can span 35.
@@ -364,7 +364,10 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
             for(i in 0 until rows.length()){
                 val row=rows.getJSONObject(i)
                 val saved=receive(remote,row)
-                if(saved)changed=true
+                if(saved){
+                    if(!changed)incoming?.invoke(messageId(row.getString("nonce")))
+                    changed=true
+                }
                 vault.put(room,slot("mailbox:"+row.getString("nonce")),byteArrayOf(1))
                 ack(remote,row.getString("nonce"),"delivered")
             }
@@ -571,8 +574,7 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
                             pipe.send(JSONObject().put("action","delivered").put("nonce",row.getString("nonce")))
                             if(fresh){
                                 val hex=row.getString("nonce")
-                                val id=UUID.fromString(hex.replace(Regex("(.{8})(.{4})(.{4})(.{4})(.{12})"),"$1-$2-$3-$4-$5"))
-                                incoming(id)
+                                incoming(messageId(hex))
                                 changed()
                             }
                         }

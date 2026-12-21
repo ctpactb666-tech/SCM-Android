@@ -32,7 +32,6 @@ import kotlinx.coroutines.launch
     val scope=rememberCoroutineScope()
     var removed by remember(uid,dialogs){mutableStateOf<Set<java.util.UUID>>(emptySet())}
     var deleting by remember(uid){mutableStateOf<ScmPrivateDialog?>(null)}
-    var both by remember(uid){mutableStateOf(false)}
     var deleteBusy by remember(uid){mutableStateOf(false)}
     var deleteError by remember(uid){mutableStateOf(false)}
     var directory by remember(uid){mutableStateOf(false)}
@@ -122,14 +121,13 @@ import kotlinx.coroutines.launch
         TextButton(onClick={menu=null;if(muted(d))mute(d,0L)else muteMenu=d}){Text(if(muted(d))"Включить звук" else "Отключить звук")}
         TextButton(onClick={set(d,"unread",!flag(d,"unread"));menu=null}){Text(if(flag(d,"unread"))"Отметить прочитанным" else "Отметить непрочитанным")}
         TextButton(onClick={set(d,"archive",!flag(d,"archive"));menu=null}){Text(if(flag(d,"archive"))"Вернуть из архива" else "В архив")}
-        TextButton(onClick={menu=null;both=false;deleting=d},enabled=!deleteBusy){Text("Удалить чат",color=MaterialTheme.colorScheme.error)}
+        TextButton(onClick={menu=null;deleting=d},enabled=!deleteBusy){Text("Удалить чат",color=MaterialTheme.colorScheme.error)}
         Text("Личные сообщения используют отдельный канал уведомлений Android.",style=MaterialTheme.typography.bodySmall)
     }},confirmButton={TextButton(onClick={menu=null}){Text("Закрыть")}})}
     deleting?.let{d->AlertDialog(onDismissRequest={if(!deleteBusy)deleting=null},title={Text("Удалить чат?")},text={Column{
         Text("Удалить переписку и подготовленные вложения на этом устройстве?")
-        Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=both,onCheckedChange={both=it},enabled=!deleteBusy);Text("Также удалить у собеседника")}
-        if(both)Text("Удаление у обоих пока недоступно: защищённая доставка не подключена.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
-    }},confirmButton={TextButton(enabled=!both&&!deleteBusy,onClick={deleteBusy=true;deleteError=false;scope.launch{
+        Text("Копия у собеседника сохранится.",style=MaterialTheme.typography.bodySmall)
+    }},confirmButton={TextButton(enabled=!deleteBusy,onClick={deleteBusy=true;deleteError=false;scope.launch{
         try{withContext(Dispatchers.IO){ScmDirectDelivery.remove(context,uid,d.room);ScmDirectDraft(context,uid,d.room).clear();check(ScmPrivateHistory(context,uid).clearRoom(d.room));ScmPrivateDirectory(context,uid).remove(d.room)};removed=removed+d.room;deleting=null}
         catch(e:CancellationException){throw e}catch(_:Exception){deleteError=true}finally{deleteBusy=false}
     }}){Text("Удалить",color=MaterialTheme.colorScheme.error)}},dismissButton={TextButton(enabled=!deleteBusy,onClick={deleting=null}){Text("Отмена")}})}
@@ -159,8 +157,13 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalFoundationApi::class)
 @Composable private fun ScmCompactDialogRow(title:String,preview:String,time:String?,initials:String,pinned:Boolean,muted:Boolean,unread:Int,receipt:String?,onOpen:()->Unit,onMenu:()->Unit,voice:Boolean=false,onProfile:(()->Unit)?=null){
     Row(Modifier.fillMaxWidth().combinedClickable(onClick=onOpen,onLongClick=onMenu).heightIn(min=72.dp).padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-        Surface(modifier=Modifier.size(52.dp).clip(CircleShape).then(if(onProfile!=null)Modifier.clickable(onClickLabel="Профиль участника",onClick=onProfile) else Modifier),shape=CircleShape,color=MaterialTheme.colorScheme.primaryContainer){
-            Box(contentAlignment=Alignment.Center){Text(initials,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.onPrimaryContainer)}
+        Surface(modifier=Modifier.size(50.dp).clip(CircleShape).then(if(onProfile!=null)Modifier.clickable(onClickLabel="Профиль участника",onClick=onProfile) else Modifier),shape=CircleShape,color=when{
+            onProfile==null->MaterialTheme.colorScheme.primaryContainer
+            else->listOf(0xFF276A59,0xFF446B85,0xFF80577B,0xFF685A92,0xFF93603C).let{
+                androidx.compose.ui.graphics.Color(it[(title.hashCode() and Int.MAX_VALUE)%it.size])
+            }
+        }){
+            Box(contentAlignment=Alignment.Center){Text(initials,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=if(onProfile==null)MaterialTheme.colorScheme.onPrimaryContainer else androidx.compose.ui.graphics.Color.White)}
         }
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
             Row(verticalAlignment=Alignment.CenterVertically){
