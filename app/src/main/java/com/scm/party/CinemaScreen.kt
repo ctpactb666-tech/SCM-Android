@@ -194,7 +194,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                             DropdownMenuItem(text={Text(if(mute)"Включить звук" else "Без звука",color=Color.White)},onClick={menu=false;sound()})
                             DropdownMenuItem(text={Text(if(full)"Свернуть" else "Развернуть",color=Color.White)},onClick={menu=false;full=!full})
                         }
-                        DropdownMenuItem(text={Text(if(if(full)mini else chatVisible)"Скрыть чат" else "Показать чат",color=Color.White)},onClick={
+                        DropdownMenuItem(modifier=Modifier.testTag("cinema_menu_chat"),text={Text(if(if(full)mini else chatVisible)"Скрыть чат" else "Показать чат",color=Color.White)},onClick={
                             menu=false
                             if(full){if(mini)foldChat() else mini=true}
                             else{focus.clearFocus();keyboard?.hide();chatVisible=!chatVisible}

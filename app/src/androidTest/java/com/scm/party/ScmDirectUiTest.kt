@@ -173,6 +173,27 @@ class ScmDirectUiTest{
             File(dir,name+".png").outputStream().use{shot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)}
         }finally{shot.recycle()}
     }
+    private fun assertComposerAboveKeyboard(view:android.view.View){
+        var keyboardBottom=0
+        rule.waitUntil(5000){
+            keyboardBottom=androidx.core.view.ViewCompat.getRootWindowInsets(view)
+                ?.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime())?.bottom?:0
+            keyboardBottom>0
+        }
+        rule.waitForIdle()
+        android.os.SystemClock.sleep(350)
+        val shot=requireNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+        val screenHeight=shot.height
+        shot.recycle()
+        val location=IntArray(2)
+        rule.runOnIdle{view.getLocationOnScreen(location)}
+        for(node in listOf(rule.onNodeWithTag("cinema_input"),rule.onNodeWithContentDescription("Отправить"))){
+            val bounds=node.fetchSemanticsNode().boundsInRoot
+            check(bounds.top+location[1]>=0 && bounds.bottom+location[1]<=screenHeight-keyboardBottom+2){
+                "Composer must be above keyboard: bounds=$bounds origin=${location[1]} keyboardTop=${screenHeight-keyboardBottom}"
+            }
+        }
+    }
     @Test fun cinemaSettingsDuringBroadcast(){
         val room=CinemaState().apply{
             show=true
@@ -213,9 +234,14 @@ class ScmDirectUiTest{
         val info=org.json.JSONObject("""{"title":"Тест","state":"paused","seconds":2,"host":true,"viewers":4,"chat":[{"id":2,"name":"Макс","body":"Где это снято?"},{"id":1,"name":"Аня","body":"Вот это вид!"}]}""").put("url",android.net.Uri.fromFile(file).toString())
         var command=""
         val draft=androidx.compose.runtime.mutableStateOf("")
+        var cinemaView:android.view.View?=null
         try{
             rule.setContent{ScmTheme(false){
-                CinemaScreen(info,0L,true,false,true,"",draft.value,{draft.value=it},{},{cmd,_->command=cmd},{},{},{})
+                CinemaDialog(onDismissRequest={}){
+                    val view=androidx.compose.ui.platform.LocalView.current
+                    androidx.compose.runtime.SideEffect{cinemaView=view}
+                    CinemaScreen(info,0L,true,false,true,"",draft.value,{draft.value=it},{},{cmd,_->command=cmd},{},{},{})
+                }
             }}
             rule.waitUntil(20000){rule.onAllNodesWithTag("cinema_frame",useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty()}
             if(rule.onAllNodesWithContentDescription("Свернуть").fetchSemanticsNodes().isNotEmpty())rule.onNodeWithContentDescription("Свернуть").performClick()
@@ -231,10 +257,11 @@ class ScmDirectUiTest{
                 composer.assertIsDisplayed().assertTextContains("На Алтае")
                 rule.onNodeWithContentDescription("Отправить").assertIsDisplayed().assertIsEnabled()
                 rule.onNodeWithTag("cinema_frame",useUnmergedTree=true).assertIsDisplayed()
+                assertComposerAboveKeyboard(requireNotNull(cinemaView))
                 captureCinema("cinema-portrait-keyboard")
                 rule.onNodeWithContentDescription("Скрыть чат").performClick()
                 rule.onNodeWithContentDescription("Меню кинозала").performClick()
-                rule.onNodeWithText("Показать чат").performClick()
+                rule.onNodeWithTag("cinema_menu_chat").assertIsDisplayed().performClick()
                 rule.onNodeWithText("Чат кинозала").assertIsDisplayed()
                 composer.assertTextContains("На Алтае")
             }
@@ -249,6 +276,9 @@ class ScmDirectUiTest{
             captureCinema("cinema-mini")
             val panel=rule.onNodeWithTag("cinema_mini_panel",useUnmergedTree=true).fetchSemanticsNode().boundsInRoot
             check(if(bounds.width>bounds.height)panel.center.x>bounds.center.x else panel.center.y>bounds.center.y)
+            rule.onNodeWithTag("cinema_input").performClick().performTextInput(" Смотрим")
+            assertComposerAboveKeyboard(requireNotNull(cinemaView))
+            captureCinema("cinema-mini-keyboard")
             rule.onNodeWithContentDescription("Свернуть чат").performClick()
             rule.onNodeWithTag("cinema_frame",useUnmergedTree=true).assertIsDisplayed()
             rule.onNodeWithContentDescription("Продолжить").performClick()

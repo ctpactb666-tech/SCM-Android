@@ -115,8 +115,7 @@ internal fun viewerLabel(count:Int):String=when{
     }
 
     if(!show)return
-    Dialog(onDismissRequest={if(settings)settings=false else show=false},
-        properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)){
+    CinemaDialog(onDismissRequest={if(settings)settings=false else show=false}){
         Surface(Modifier.fillMaxSize()){
             if(active&&!settings)key(info.optString("url"),info.optDouble("starts")){
                 CinemaScreen(info,stamp,foreground,busy,host,error,draft,{draft=it.take(500)},
@@ -161,5 +160,21 @@ internal fun viewerLabel(count:Int):String=when{
         if(confirm&&host)AlertDialog(onDismissRequest={confirm=false},title={Text("Завершить сеанс для всех?")},
             confirmButton={TextButton(onClick={confirm=false;control("end")}){Text("Завершить")}},
             dismissButton={TextButton(onClick={confirm=false}){Text("Назад")}})
+    }
+}
+
+/** Keep the dialog anchored to the screen while Compose alone applies IME insets. */
+@Composable internal fun CinemaDialog(onDismissRequest:()->Unit,content:@Composable ()->Unit){
+    Dialog(onDismissRequest=onDismissRequest,
+        properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)){
+        val view=androidx.compose.ui.platform.LocalView.current
+        SideEffect{
+            val window=(view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+            window?.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT,android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+            if(android.os.Build.VERSION.SDK_INT>=31){
+                window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+            }
+        }
+        content()
     }
 }
