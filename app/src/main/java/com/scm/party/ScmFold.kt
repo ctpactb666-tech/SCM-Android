@@ -173,7 +173,14 @@ internal fun FoldArc(busy:Boolean,unread:Int,onPage:(ScmPage)->Unit,modifier:Mod
             items+=WheelItem("INBOX","Заявки",ScmPage.STAFF){onShortcut("inbox")}
             items+=WheelItem("CREATE","Создать сбор",ScmPage.COLLECTIONS){onShortcut("create")}
         }
-        if(role=="superadmin")items+=WheelItem("SUPER","Суперадмин",ScmPage.STAFF){onStaff(true)}
+        if(role=="superadmin")items+=WheelItem("SUPER","Суперадмин",ScmPage.STAFF){
+            if(onShortcut!=null)onShortcut("super") else onStaff(true)
+        }
+        if(onShortcut!=null){
+            items+=WheelItem("ROUNDS","Управление",ScmPage.STAFF){onShortcut("rounds")}
+            items+=WheelItem("USERS","Участники",ScmPage.STAFF){onShortcut("users")}
+            items+=WheelItem("EVENTS","События",ScmPage.STAFF){onShortcut("events_admin")}
+        }
     }
     items+=WheelItem("NOTIFICATIONS","Уведомления",ScmPage.NOTIFICATIONS,onNotifications)
     if(onCinema!=null)items+=WheelItem("MOVIE","Кинотеатр",ScmPage.PROFILE,onCinema)
@@ -240,7 +247,10 @@ internal fun FoldArc(busy:Boolean,unread:Int,onPage:(ScmPage)->Unit,modifier:Mod
                             when(item.id){
                                 "SUPER"->ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(24.dp))
                                 "MOVIE"->Text("▶",color=gold)
-                                "INBOX"->ScmGlyph(R.drawable.ic_scm_folder,Modifier.size(24.dp))
+                                "INBOX"->ScmGlyph(R.drawable.ic_scm_receipt,Modifier.size(24.dp))
+                                "USERS"->ScmGlyph(R.drawable.ic_scm_guests,Modifier.size(24.dp))
+                                "EVENTS"->ScmGlyph(R.drawable.ic_scm_gold_calendar,Modifier.size(24.dp))
+                                "ROUNDS"->ScmGlyph(R.drawable.ic_scm_calendar,Modifier.size(24.dp))
                                 else->ScmNavIcon(item.page,if(item.page==ScmPage.CHAT)unread else 0,selected,30)
                             }
                         }

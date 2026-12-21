@@ -23,6 +23,21 @@ internal class CinemaState {
     var show by mutableStateOf(false)
 }
 
+@Composable internal fun CinemaMark(modifier:Modifier=Modifier){
+    androidx.compose.foundation.Canvas(modifier){
+        val u=size.width/24f
+        val ink=Color(0xFFFFDB88)
+        fun p(x:Int,y:Int)=androidx.compose.ui.geometry.Offset(x*u,y*u)
+        drawRoundRect(ink,p(1,3),androidx.compose.ui.geometry.Size(22*u,18*u),androidx.compose.ui.geometry.CornerRadius(3*u),androidx.compose.ui.graphics.drawscope.Stroke(1.5f*u))
+        for(y in listOf(7,17))drawLine(ink,p(1,y),p(23,y),1.35f*u)
+        for(x in listOf(6,12,18)){
+            drawLine(ink,p(x,3),p(x,7),1.4f*u)
+            drawLine(ink,p(x,17),p(x,21),1.4f*u)
+        }
+        drawPath(androidx.compose.ui.graphics.Path().apply{moveTo(10*u,8.5f*u);lineTo(16*u,12*u);lineTo(10*u,15.5f*u);close()},ink)
+    }
+}
+
 @Composable internal fun CinemaButton(cinema:CinemaState){
     val info=cinema.info
     val state=info.optString("state","empty")
@@ -32,8 +47,9 @@ internal class CinemaState {
         border=androidx.compose.foundation.BorderStroke(1.dp,Color(if(active)0xFF77DEAF else 0xFFC9A458)),
         contentPadding=PaddingValues(horizontal=10.dp,vertical=0.dp),modifier=Modifier.heightIn(min=42.dp),
         colors=ButtonDefaults.filledTonalButtonColors(containerColor=if(active)Color(0xFF146346)else Color(0xFF0B3028),contentColor=if(active)Color.White else Color(0xFFFFDE94))){
-        if(!active)Text("▶ ",style=MaterialTheme.typography.labelSmall)
-        Text(when(state){"planned"->"Кинотеатр · $start";"playing"->"▶ Кинотеатр";"paused"->"Ⅱ Кинотеатр";else->"Кинотеатр"},style=MaterialTheme.typography.labelMedium,maxLines=1)
+        CinemaMark(Modifier.size(21.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(if(state=="planned")"Кинотеатр · $start" else "Кинотеатр",color=Color(0xFFFFDB88),style=MaterialTheme.typography.labelLarge,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 
@@ -90,7 +106,7 @@ internal class CinemaState {
 
     if(!show)return
     Dialog(onDismissRequest={if(settings)settings=false else show=false},
-        properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=true)){
+        properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)){
         Surface(Modifier.fillMaxSize()){
             if(active&&!settings)key(info.optString("url"),info.optDouble("starts")){
                 CinemaScreen(info,stamp,foreground,busy,host,error,draft,{draft=it.take(500)},

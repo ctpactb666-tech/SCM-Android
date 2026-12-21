@@ -41,7 +41,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Local history viewer. Sending stays unavailable until authenticated transport is connected. */
+internal fun scmPresenceLabel(blocked:Boolean,linked:Boolean,activity:String,online:Boolean?):String=when{
+    blocked->"Заблокирован"
+    linked&&activity=="typing"->"печатает…"
+    linked&&activity=="recording"->"записывает голосовое…"
+    linked&&activity=="online"||!linked&&online==true->"В сети"
+    else->"Не в сети"
+}
+
 @OptIn(ExperimentalFoundationApi::class,ExperimentalMaterial3Api::class)
 @Composable internal fun ColumnScope.ScmPrivateConversation(context:Context,uid:Long,dialog:ScmPrivateDialog,token:String="",foreground:Boolean=true,onBack:()->Unit){
     val scope=rememberCoroutineScope()
@@ -172,15 +179,16 @@ import kotlinx.coroutines.withContext
         states=states+(message.id.toString().replace("-","") to "pending")
     }
     val peerActivity by live.peerStatus.collectAsState()
-    val connectionLabel by live.status.collectAsState()
     var activeOnScm by remember(session){mutableStateOf<Boolean?>(null)}
     LaunchedEffect(session,foreground,linked,blocked){
         activeOnScm=null
         if(!foreground||linked||blocked||token.isBlank())return@LaunchedEffect
         while(true){
+            val previousOnline=activeOnScm
             activeOnScm=try{
                 goldAction(token,"chat","user_profile",json("room" to "scm","uid" to dialog.peer)).optBoolean("online")
             }catch(e:CancellationException){throw e}catch(_:Exception){null}
+            if(activeOnScm==true&&previousOnline!=true)live.nextPoll=0L
             kotlinx.coroutines.delay(20000)
         }
     }
@@ -258,6 +266,7 @@ import kotlinx.coroutines.withContext
         }
     }
     if(directPanel)ModalBottomSheet(onDismissRequest={directPanel=false}){
+        val connectionLabel by live.status.collectAsState()
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)){
             Text("Настройки переписки",style=MaterialTheme.typography.titleLarge)
             if(linked)Text(connectionLabel)
@@ -385,16 +394,9 @@ import kotlinx.coroutines.withContext
                     Surface(Modifier.size(40.dp),shape=CircleShape,color=MaterialTheme.colorScheme.primaryContainer){Box(contentAlignment=Alignment.Center){Text(dialog.nickname.firstOrNull()?.uppercaseChar()?.toString()?:"SCM")}}
                     Column(Modifier.weight(1f).padding(start=8.dp)){
                         Text(dialog.nickname.ifBlank{"Личная переписка"},maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleMedium)
-                        Text(when{
-                            blocked->"Заблокирован"
-                            !linked&&activeOnScm==true->"В сети · "+connectionLabel.lowercase()
-                            !linked&&activeOnScm==false&&connectionLabel=="Подключаемся…"->"Не в сети · подключаемся…"
-                            !linked->connectionLabel
-                            peerActivity=="typing"->"печатает…"
-                            peerActivity=="recording"->"записывает голосовое…"
-                            peerActivity=="online"->"в сети"
-                            else->"не в сети"
-                        },maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelSmall,color=if(linked&&peerActivity!="offline")MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        val presence=scmPresenceLabel(blocked,linked,peerActivity,activeOnScm)
+                        Text(presence,maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelSmall,
+                            color=if(!blocked&&presence!="Не в сети")MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

@@ -74,7 +74,12 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
     suspend fun resolve(source:String?=null):DirectPeer?{
         prepare()
         val known=pin()
-        val available=keys()
+        val available=try{keys()}catch(e:ApiError){
+            if(e.detail!="direct_registration_required")throw e
+            registration?.invalidate()
+            register()
+            keys()
+        }
         if(known!=null)return known.takeIf{it in available}
         val first=if(source==null)available.firstOrNull() else available.firstOrNull{it.id==source}
         if(first==null)return null

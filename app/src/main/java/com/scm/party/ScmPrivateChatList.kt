@@ -24,7 +24,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalFoundationApi::class)
-@Composable internal fun ColumnScope.ScmPrivateChatList(context:Context,uid:Long,dialogs:List<ScmPrivateDialog>,failed:Boolean,onCommon:()->Unit,onOpen:(ScmPrivateDialog)->Unit,commonUnread:Int=0){
+@Composable internal fun ColumnScope.ScmPrivateChatList(context:Context,uid:Long,dialogs:List<ScmPrivateDialog>,failed:Boolean,onCommon:()->Unit,onOpen:(ScmPrivateDialog)->Unit,commonUnread:Int=0,onMenuBack:(()->Unit)?=null){
     val prefs=remember(context,uid){context.getSharedPreferences("scm_private_chat_options_$uid",Context.MODE_PRIVATE)}
     val badges by ScmDirectDelivery.badgeRevision.collectAsState()
     var revision by remember(uid){mutableIntStateOf(0)}
@@ -74,6 +74,9 @@ import kotlinx.coroutines.launch
         return
     }
     Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
+        if(!archive&&onMenuBack!=null&&LocalFoldStyle.current?.let{it.expanded&&it.enabled}==true){
+            IconButton(onClick=onMenuBack){Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_scm_back),"Вернуться в меню")}
+        }
         Text(if(archive)"Архив чатов" else "Чаты",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
         if(!archive&&!searchOpen)LocalCinema.current?.let{CinemaButton(it)}
         if(archive)TextButton(onClick={archive=false;chatQuery=""}){Text("Назад")}

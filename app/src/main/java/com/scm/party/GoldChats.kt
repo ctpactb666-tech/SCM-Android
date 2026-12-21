@@ -102,7 +102,7 @@ import org.json.JSONArray
                 }catch(e:CancellationException){throw e}catch(_:Exception){privateError=true}}
             })}
         }else{
-            ScmPrivateChatList(privateContext,actorId,privateDialogs,privateError,onCommon={commonOpen=true},onOpen={privateOpen=it},commonUnread=commonUnread)
+            ScmPrivateChatList(privateContext,actorId,privateDialogs,privateError,onCommon={commonOpen=true},onOpen={privateOpen=it},commonUnread=commonUnread,onMenuBack=onBack)
         }
         return
     }

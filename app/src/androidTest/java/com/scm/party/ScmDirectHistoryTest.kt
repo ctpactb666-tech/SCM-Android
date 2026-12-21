@@ -25,7 +25,9 @@ class ScmDirectHistoryTest {
                 "register"->{keys[uid]=body.getString("public_key");JSONObject().put("kid",uid.toString())}
                 "signal"->{signals[uid]=body;JSONObject()}
                 "signal_get"->JSONObject().put("signal",signals[body.getLong("peer")])
-                "keys"->JSONObject().put("keys",JSONArray().put(JSONObject().put("kid",dialog.peer.toString()).put("public_key",keys.getValue(dialog.peer))))
+                "keys"->JSONObject().put("keys",JSONArray().apply{
+                    keys[dialog.peer]?.let{put(JSONObject().put("kid",dialog.peer.toString()).put("public_key",it))}
+                })
                 "put"->{
                     val nonce=body.getString("nonce")
                     pending[nonce]=body.put("sender",uid).put("source",uid.toString())
@@ -45,7 +47,13 @@ class ScmDirectHistoryTest {
         try{
             val left=session(sender,from)
             val right=session(recipient,to)
-            left.register();right.register()
+            left.register()
+            val text=ScmPrivateMessage(UUID.randomUUID(),from.room,sender,1,"Личное сообщение",null)
+            source.save(text);left.queue(text)
+            assertNull(left.resolve())
+            assertTrue(left.hasWaiting())
+            assertTrue(pending.isEmpty())
+            right.register()
             val a=DirectPeer(sender.toString(),keys.getValue(sender))
             val b=DirectPeer(recipient.toString(),keys.getValue(recipient))
             assertEquals(b,left.resolve());assertEquals(a,right.resolve())
@@ -57,8 +65,9 @@ class ScmDirectHistoryTest {
             assertArrayEquals(block,rx.decode(frame).getString("data").directBytes())
             assertTrue(runCatching{rx.decode(frame)}.isFailure)
             assertEquals("hello",rx.decode(tx.encode(JSONObject().put("action","hello"))).getString("action"))
-            val text=ScmPrivateMessage(UUID.randomUUID(),from.room,sender,1,"Личное сообщение",null)
-            source.save(text);left.enqueue(text,b)
+            left.bindWaiting(b)
+            assertFalse(left.hasWaiting())
+            assertTrue(left.pending(b))
             val bytes=ByteArray(280001){it.toByte()}
             val voice=source.saveRecording(from.room,sender,GoldVoiceRecorder.Recording(bytes,90000),text.id)
             left.enqueue(voice,b)

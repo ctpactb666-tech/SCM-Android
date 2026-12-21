@@ -58,7 +58,7 @@ internal class ScmDirectRoom(val session:ScmDirectSession){
         val link=async{
             session.link(remote,{open->
                 connected.value=open
-                status.value=if(open)"Связь установлена" else "Повторяем подключение…"
+                status.value=if(!open)"Повторяем подключение…" else if(session.viaRelay)"Защищённая пересылка" else "Прямая связь"
                 if(!open){transfers.value=emptyMap();peerStatus.value="offline"}
                 touch()
             },{
@@ -270,7 +270,7 @@ internal object ScmDirectDelivery{
                             if(!s.requested(previous))return@launch
                         }
                     }
-                    r.status.value="Подключаемся…"
+                    if(r.status.value!="Устройство пока недоступно")r.status.value="Подключаемся…"
                     val remote=s.resolve(r.source)?:run{
                         r.status.value=if(s.pin()!=null)"Проверьте устройство собеседника" else "Устройство пока недоступно"
                         r.source=null
@@ -303,7 +303,10 @@ internal object ScmDirectDelivery{
                     }
                     if(!r.visible)r.nextPoll=android.os.SystemClock.elapsedRealtime()+15000L
                 }finally{
-                    if(r.visible&&r.nextPoll!=0L)r.nextPoll=android.os.SystemClock.elapsedRealtime()+3000L
+                    if(r.visible&&r.nextPoll!=0L){
+                        val wait=if(r.status.value=="Устройство пока недоступно")12000L else 3000L
+                        r.nextPoll=android.os.SystemClock.elapsedRealtime()+wait
+                    }
                     if(bg)slots.release()
                 }
             }
