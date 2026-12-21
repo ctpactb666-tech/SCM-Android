@@ -104,6 +104,11 @@ class ScmDirectUiTest{
         }}}
         listOf("Все","Группы","Личные","Непрочитанные").forEach{rule.onNodeWithText(it).assertDoesNotExist()}
         rule.onNodeWithText("Кинотеатр").assertIsDisplayed()
+        rule.onNodeWithText("Пользователи").assertIsDisplayed().performClick()
+        rule.onNodeWithText("Собеседник").performClick()
+        rule.onNodeWithText("Профиль участника").assertIsDisplayed()
+        rule.onNodeWithText("Назад").performClick()
+        rule.onNodeWithText("К чатам").performClick()
         rule.onNodeWithText("Общий чат SCM").assertIsDisplayed()
         rule.onNodeWithText("Собеседник").assertIsDisplayed()
         val room=dialogs.first().room
@@ -157,6 +162,27 @@ class ScmDirectUiTest{
             File(dir,name+".png").outputStream().use{shot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)}
         }finally{shot.recycle()}
     }
+    private fun assertComposerAboveKeyboard(view:android.view.View){
+        var keyboardBottom=0
+        rule.waitUntil(5000){
+            keyboardBottom=androidx.core.view.ViewCompat.getRootWindowInsets(view)
+                ?.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime())?.bottom?:0
+            keyboardBottom>0
+        }
+        rule.waitForIdle()
+        android.os.SystemClock.sleep(350)
+        val shot=requireNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+        val screenHeight=shot.height
+        shot.recycle()
+        val location=IntArray(2)
+        rule.runOnIdle{view.getLocationOnScreen(location)}
+        for(node in listOf(rule.onNodeWithTag("cinema_input"),rule.onNodeWithContentDescription("Отправить"))){
+            val bounds=node.fetchSemanticsNode().boundsInRoot
+            check(bounds.top+location[1]>=0 && bounds.bottom+location[1]<=screenHeight-keyboardBottom+2){
+                "Composer must be above keyboard: bounds=$bounds origin=${location[1]} keyboardTop=${screenHeight-keyboardBottom}"
+            }
+        }
+    }
     @Test fun cinemaSettingsDuringBroadcast(){
         val room=CinemaState().apply{
             show=true
@@ -164,6 +190,20 @@ class ScmDirectUiTest{
         }
         rule.setContent{ScmTheme(false){ScmCinema("test","moderator",room,false)}}
         rule.onNodeWithContentDescription("Пауза").assertDoesNotExist()
+        if(rule.onAllNodesWithContentDescription("Развернуть").fetchSemanticsNodes().isNotEmpty())
+            rule.onNodeWithContentDescription("Развернуть").performClick()
+        rule.onNodeWithTag("cinema_mini_open").performClick()
+        val composer=rule.onNodeWithTag("cinema_input")
+        composer.performClick()
+        composer.performTextInput("Смотрим")
+        rule.waitForIdle()
+        android.os.SystemClock.sleep(650)
+        rule.onNodeWithContentDescription("Отправить").assertIsDisplayed().assertIsEnabled()
+        composer.assertIsDisplayed()
+        captureCinema("cinema-typing")
+        rule.onNodeWithContentDescription("Свернуть чат").performClick()
+        rule.onNodeWithContentDescription("Меню кинозала").performClick()
+        rule.onNodeWithText("Завершить сеанс для всех").assertDoesNotExist()
         rule.onNodeWithText("Настройки трансляции").assertIsDisplayed().performClick()
         rule.waitUntil(10000){rule.onAllNodesWithText("Источник видео").fetchSemanticsNodes().isNotEmpty()}
         rule.onNodeWithText("Завершить сеанс").assertDoesNotExist()
@@ -173,33 +213,66 @@ class ScmDirectUiTest{
         captureCinema("cinema-drive")
         rule.onNodeWithText("Назад").performScrollTo().performClick()
         rule.runOnIdle{room.info=org.json.JSONObject(room.info.toString()).put("staff",false)}
+        rule.onNodeWithContentDescription("Меню кинозала").performClick()
         rule.onNodeWithText("Настройки трансляции").assertDoesNotExist()
     }
     @Test fun cinemaPlaybackModes(){
         val inst=InstrumentationRegistry.getInstrumentation()
         val ctx=inst.targetContext
         val file=File(ctx.cacheDir,"test-clip.mp4").apply{writeBytes(testCard())}
-        val info=org.json.JSONObject("""{"title":"Тест","state":"paused","seconds":2,"host":true}""").put("url",android.net.Uri.fromFile(file).toString())
+        val info=org.json.JSONObject("""{"title":"Тест","state":"paused","seconds":2,"host":true,"viewers":4,"chat":[{"id":2,"name":"Макс","body":"Где это снято?"},{"id":1,"name":"Аня","body":"Вот это вид!"}]}""").put("url",android.net.Uri.fromFile(file).toString())
         var command=""
+        val draft=androidx.compose.runtime.mutableStateOf("")
+        var cinemaView:android.view.View?=null
         try{
             rule.setContent{ScmTheme(false){
-                CinemaScreen(info,0L,true,false,true,"","",{},{},{cmd,_->command=cmd},{},{},{})
+                CinemaDialog(onDismissRequest={}){
+                    val view=androidx.compose.ui.platform.LocalView.current
+                    androidx.compose.runtime.SideEffect{cinemaView=view}
+                    CinemaScreen(info,0L,true,false,true,"",draft.value,{draft.value=it},{},{cmd,_->command=cmd},{},{},{})
+                }
             }}
             rule.waitUntil(20000){rule.onAllNodesWithTag("cinema_frame",useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty()}
-            if(rule.onAllNodesWithText("Свернуть").fetchSemanticsNodes().isNotEmpty())rule.onNodeWithText("Свернуть").performClick()
+            if(rule.onAllNodesWithContentDescription("Свернуть").fetchSemanticsNodes().isNotEmpty())rule.onNodeWithContentDescription("Свернуть").performClick()
             rule.onNodeWithText("Чат кинозала").assertIsDisplayed()
-            rule.onNodeWithText("Настройки трансляции").assertIsDisplayed()
+            rule.onNodeWithContentDescription("Меню кинозала").assertIsDisplayed()
+            rule.onNodeWithText("Смотрят 4 человека").assertIsDisplayed()
             captureCinema("cinema-playback")
-            rule.onNodeWithText("Развернуть").performClick()
+            if(ctx.resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT){
+                val composer=rule.onNodeWithTag("cinema_input")
+                composer.performClick().performTextInput("На Алтае")
+                rule.waitForIdle()
+                android.os.SystemClock.sleep(650)
+                composer.assertIsDisplayed().assertTextContains("На Алтае")
+                rule.onNodeWithContentDescription("Отправить").assertIsDisplayed().assertIsEnabled()
+                rule.onNodeWithTag("cinema_frame",useUnmergedTree=true).assertIsDisplayed()
+                assertComposerAboveKeyboard(requireNotNull(cinemaView))
+                captureCinema("cinema-portrait-keyboard")
+                rule.onNodeWithContentDescription("Скрыть чат").performClick()
+                rule.onNodeWithContentDescription("Меню кинозала").performClick()
+                rule.onNodeWithTag("cinema_menu_chat").assertIsDisplayed().performClick()
+                rule.onNodeWithText("Чат кинозала").assertIsDisplayed()
+                composer.assertTextContains("На Алтае")
+            }
+            rule.onNodeWithContentDescription("Развернуть").performClick()
             rule.onNodeWithText("Чат кинозала").assertDoesNotExist()
-            rule.onNodeWithText("Мини-чат").performClick()
-            rule.onNodeWithText("Свернуть").assertIsDisplayed()
+            val chip=rule.onNodeWithTag("cinema_mini_open")
+            val bounds=rule.onNodeWithTag("cinema_frame",useUnmergedTree=true).fetchSemanticsNode().boundsInRoot
+            check(chip.fetchSemanticsNode().boundsInRoot.center.y>bounds.top+bounds.height*.70f)
+            captureCinema("cinema-toolbar")
+            chip.performClick()
+            rule.onNodeWithContentDescription("Свернуть чат").assertIsDisplayed()
             captureCinema("cinema-mini")
-            rule.onNodeWithText("Свернуть").performClick()
+            val panel=rule.onNodeWithTag("cinema_mini_panel",useUnmergedTree=true).fetchSemanticsNode().boundsInRoot
+            check(if(bounds.width>bounds.height)panel.center.x>bounds.center.x else panel.center.y>bounds.center.y)
+            rule.onNodeWithTag("cinema_input").performClick().performTextInput(" Смотрим")
+            assertComposerAboveKeyboard(requireNotNull(cinemaView))
+            captureCinema("cinema-mini-keyboard")
+            rule.onNodeWithContentDescription("Свернуть чат").performClick()
             rule.onNodeWithTag("cinema_frame",useUnmergedTree=true).assertIsDisplayed()
-            rule.onNodeWithContentDescription("Продолжить").assertIsDisplayed().performClick()
+            rule.onNodeWithContentDescription("Продолжить").performClick()
             rule.runOnIdle{check(command=="resume")}
-            rule.onNodeWithText("Свернуть").performClick()
+            rule.onNodeWithContentDescription("Свернуть").performClick()
             rule.onNodeWithText("Чат кинозала").assertIsDisplayed()
         }finally{file.delete()}
     }

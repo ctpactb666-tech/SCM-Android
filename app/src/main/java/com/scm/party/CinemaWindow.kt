@@ -17,6 +17,7 @@ import kotlinx.coroutines.*
 class CinemaWindow:Activity(){
     private var video:ExoPlayer?=null
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
+    private var rendered=false
     private var entered=false
     private var joining=false
     override fun onCreate(savedInstanceState:Bundle?){
@@ -34,7 +35,7 @@ class CinemaWindow:Activity(){
             while(isActive&&!isFinishing){
                 try{
                     if(token!=goldVault(applicationContext).read()){finish();break}
-                    val room=goldHttp("/chat/cinema_state",token,json("chat" to false),connectMs=6000,readMs=8000).json()
+                    val room=goldHttp("/chat/cinema_state",token,json("chat" to false).apply{if(rendered)put("watching",session)},connectMs=6000,readMs=8000).json()
                     if(room.optDouble("starts")!=session||room.optString("state") !in listOf("playing","paused")){
                         finish();break
                     }
@@ -48,6 +49,7 @@ class CinemaWindow:Activity(){
                         player.volume=if(intent.getBooleanExtra("mute",false))0f else 1f
                         player.setAudioAttributes(AudioAttributes.DEFAULT,true)
                         player.addListener(object:Player.Listener{
+                            override fun onRenderedFirstFrame(){rendered=true}
                             override fun onPlaybackStateChanged(state:Int){if(state==Player.STATE_ENDED)finish()}
                             override fun onPlayerError(error:PlaybackException){finish()}
                         })

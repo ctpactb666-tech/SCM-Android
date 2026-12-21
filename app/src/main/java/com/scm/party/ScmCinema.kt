@@ -23,6 +23,27 @@ internal class CinemaState {
     var show by mutableStateOf(false)
 }
 
+internal fun viewerLabel(count:Int):String=when{
+    count<=0->"Пока нет зрителей"
+    count%100 in 11..14->"Смотрят $count человек"
+    count%10==1->"Смотрит $count человек"
+    count%10 in 2..4->"Смотрят $count человека"
+    else->"Смотрят $count человек"
+}
+
+@Composable internal fun CinemaMark(modifier:Modifier=Modifier){
+    androidx.compose.foundation.Canvas(modifier){
+        val u=size.width/24f
+        val ink=Color(0xFFFFDB88)
+        fun p(x:Int,y:Int)=androidx.compose.ui.geometry.Offset(x*u,y*u)
+        fun line(x:Int,y:Int,a:Int,b:Int)=drawLine(ink,p(x,y),p(a,b),1.45f*u,androidx.compose.ui.graphics.StrokeCap.Round)
+        line(2,10,22,10);line(22,10,22,22);line(22,22,2,22);line(2,22,2,10)
+        line(2,10,1,6);line(1,6,20,1);line(20,1,21,5);line(21,5,2,10)
+        line(6,5,10,8);line(13,3,17,6)
+        drawPath(androidx.compose.ui.graphics.Path().apply{moveTo(10*u,12*u);lineTo(16*u,16*u);lineTo(10*u,20*u);close()},ink)
+    }
+}
+
 @Composable internal fun CinemaButton(cinema:CinemaState){
     val info=cinema.info
     val state=info.optString("state","empty")
@@ -32,8 +53,12 @@ internal class CinemaState {
         border=androidx.compose.foundation.BorderStroke(1.dp,Color(if(active)0xFF77DEAF else 0xFFC9A458)),
         contentPadding=PaddingValues(horizontal=10.dp,vertical=0.dp),modifier=Modifier.heightIn(min=42.dp),
         colors=ButtonDefaults.filledTonalButtonColors(containerColor=if(active)Color(0xFF146346)else Color(0xFF0B3028),contentColor=if(active)Color.White else Color(0xFFFFDE94))){
-        if(!active)Text("▶ ",style=MaterialTheme.typography.labelSmall)
-        Text(when(state){"planned"->"Кинотеатр · $start";"playing"->"▶ Кинотеатр";"paused"->"Ⅱ Кинотеатр";else->"Кинотеатр"},style=MaterialTheme.typography.labelMedium,maxLines=1)
+        CinemaMark(Modifier.size(21.dp))
+        Spacer(Modifier.width(6.dp))
+        Column{
+            Text(if(state=="planned")"Кинотеатр · $start" else "Кинотеатр",color=Color(0xFFFFDB88),style=MaterialTheme.typography.labelLarge,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if(active&&info.has("viewers"))Text("● "+info.optInt("viewers")+" онлайн",style=MaterialTheme.typography.labelSmall,color=Color(0xFF9FF4CC),maxLines=1)
+        }
     }
 }
 
@@ -53,6 +78,7 @@ internal class CinemaState {
     val host=staff&&info.optBoolean("host")
     var settings by remember(show,info.optDouble("starts",0.0)){mutableStateOf(false)}
     var pending by remember(show,settings,info.optDouble("starts",0.0)){mutableStateOf<JSONObject?>(null)}
+    var watching by remember(show,foreground,active,settings,info.optDouble("starts",0.0)){mutableStateOf(false)}
     val occupied=state!="empty"
     fun applyState(value:JSONObject){
         if(value.optLong("revision")>=info.optLong("revision")&&value.optDouble("server_time",0.0)>=info.optDouble("server_time",0.0)){
@@ -77,26 +103,25 @@ internal class CinemaState {
         }
     }
     fun control(command:String,seconds:Int=0)=change("control",JSONObject().put("command",command).put("seconds",seconds.coerceIn(0,43200)))
-    LaunchedEffect(token,show,foreground){
+    LaunchedEffect(token,show,foreground,active,settings,watching){
         if(!foreground)return@LaunchedEffect
         while(true){
             try{
-                applyState(goldHttp("/chat/cinema_state",token,JSONObject().put("chat",show)).json())
+                applyState(goldHttp("/chat/cinema_state",token,JSONObject().put("chat",show).apply{if(show&&active&&!settings&&watching)put("watching",info.optDouble("starts",0.0))}).json())
                 if(error=="Нет связи с кинозалом")error=""
             }catch(e:CancellationException){throw e}catch(_:Exception){error="Нет связи с кинозалом"}
-            delay(if(show)2000L else if(info.optString("state")=="planned")10000L else 30000L)
+            delay(if(show)2000L else if(active||info.optString("state")=="planned")10000L else 30000L)
         }
     }
 
     if(!show)return
-    Dialog(onDismissRequest={if(settings)settings=false else show=false},
-        properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=true)){
+    CinemaDialog(onDismissRequest={if(settings)settings=false else show=false}){
         Surface(Modifier.fillMaxSize()){
             if(active&&!settings)key(info.optString("url"),info.optDouble("starts")){
                 CinemaScreen(info,stamp,foreground,busy,host,error,draft,{draft=it.take(500)},
                     {change("post",JSONObject().put("starts",info.getDouble("starts")).put("nonce",nonce).put("body",draft.trim()))},
                     {cmd,pos->control(cmd,pos)},{confirm=true},{show=false},
-                    if(staff)({settings=true;error=""}) else null)
+                    if(staff)({settings=true;error=""}) else null,onWatching={watching=it})
             }else Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                 Row(verticalAlignment=Alignment.CenterVertically){
                     Text(if(settings||(!occupied&&staff))"Настройки трансляции" else "Кинотеатр",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
@@ -135,5 +160,21 @@ internal class CinemaState {
         if(confirm&&host)AlertDialog(onDismissRequest={confirm=false},title={Text("Завершить сеанс для всех?")},
             confirmButton={TextButton(onClick={confirm=false;control("end")}){Text("Завершить")}},
             dismissButton={TextButton(onClick={confirm=false}){Text("Назад")}})
+    }
+}
+
+/** Keep the dialog anchored to the screen while Compose alone applies IME insets. */
+@Composable internal fun CinemaDialog(onDismissRequest:()->Unit,content:@Composable ()->Unit){
+    Dialog(onDismissRequest=onDismissRequest,
+        properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)){
+        val view=androidx.compose.ui.platform.LocalView.current
+        SideEffect{
+            val window=(view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+            window?.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT,android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+            if(android.os.Build.VERSION.SDK_INT>=31){
+                window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+            }
+        }
+        content()
     }
 }

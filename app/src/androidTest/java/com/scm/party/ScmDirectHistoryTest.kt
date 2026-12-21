@@ -9,6 +9,27 @@ import org.json.JSONArray
 import java.util.UUID
 
 class ScmDirectHistoryTest {
+    @Test fun onlyRepairMissingDeviceOnce()=runBlocking{
+        var proofs=0
+        var attempts=0
+        val cache=ScmDirectRegistration{proofs++;true}
+        assertEquals("bound",cache.key{
+            if(++attempts==1)throw ApiError(403,"direct_device_required","","")
+            "bound"
+        })
+        assertEquals("bound",cache.key{error("cached")})
+        assertEquals(1,proofs)
+        assertEquals(2,attempts)
+        val revoked=ScmDirectRegistration{proofs++;false}
+        repeat(2){
+            assertTrue(runCatching{revoked.key{throw ApiError(403,"direct_device_required","","")}}.isFailure)
+        }
+        assertEquals(2,proofs)
+        val conflict=ScmDirectRegistration{proofs++;true}
+        assertTrue(runCatching{conflict.key{throw ApiError(409,"direct_key_conflict","","")}}.isFailure)
+        assertEquals(2,proofs)
+    }
+
     private suspend fun verifyDirect(ctx:android.content.Context){
         val sender=901L
         val recipient=902L
@@ -69,7 +90,8 @@ class ScmDirectHistoryTest {
             assertEquals(6,pending.size)
             assertEquals("sent",reopened.savedReceipts(listOf(text))[text.id.toString().replace("-","")])
             assertTrue(right.sync(a))
-            assertTrue(right.sync(a))
+            assertTrue(pending.isEmpty())
+            assertFalse(right.sync(a))
             assertTrue(pending.isEmpty())
             assertEquals(text.text,target.load(to.room,text.id)?.text)
             assertEquals(text.id,target.load(to.room,voice.id)?.replyTo)

@@ -102,7 +102,7 @@ import org.json.JSONArray
                 }catch(e:CancellationException){throw e}catch(_:Exception){privateError=true}}
             })}
         }else{
-            ScmPrivateChatList(privateContext,actorId,privateDialogs,privateError,onCommon={commonOpen=true},onOpen={privateOpen=it},commonUnread=commonUnread)
+            ScmPrivateChatList(privateContext,actorId,privateDialogs,privateError,onCommon={commonOpen=true},onOpen={privateOpen=it},commonUnread=commonUnread,token=token)
         }
         return
     }
@@ -127,30 +127,9 @@ import org.json.JSONArray
     val id=room.str("id");val scope=rememberCoroutineScope();var messages by remember{mutableStateOf<List<JSONObject>>(emptyList())};var pinned by remember{mutableLongStateOf(0)};var input by rememberSaveable(id){mutableStateOf("")};var reply by remember{mutableStateOf<JSONObject?>(null)};var edit by remember{mutableStateOf<JSONObject?>(null)};var selected by remember{mutableStateOf<JSONObject?>(null)};var search by remember{mutableStateOf("")};var searchOpen by rememberSaveable(id){mutableStateOf(false)};var query by remember{mutableStateOf("")};var before by remember{mutableLongStateOf(0)};var next by remember{mutableLongStateOf(0)};var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var confirm by remember{mutableStateOf<Pair<String,JSONObject>?>(null)};var manage by remember{mutableStateOf(false)};var audit by remember{mutableStateOf<List<JSONObject>?>(null)};var moderation by remember(id,openModeration){mutableStateOf(openModeration&&isStaffRole(role))};var moderationTab by remember{mutableIntStateOf(0)};val list=rememberLazyListState()
     var publicProfile by remember(id,uid){mutableStateOf<JSONObject?>(null)}
     publicProfile?.let{person->
-        var expandedAvatar by remember(person.optLong("uid")){mutableStateOf(false)}
-        Dialog(onDismissRequest={publicProfile=null},properties=DialogProperties(usePlatformDefaultWidth=false)){
-            Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
-                Column(Modifier.fillMaxSize().systemBarsPadding()){
-                    Row(Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically){
-                        TextButton(onClick={publicProfile=null}){Text("Назад")}
-                        Text("Профиль участника",style=MaterialTheme.typography.titleMedium)
-                    }
-                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(14.dp)){
-                        Box(Modifier.clickable{expandedAvatar=!expandedAvatar}){
-                            GoldAvatar(token,person.str("avatar_version"),person.optLong("uid"),id,if(expandedAvatar)220.dp else 120.dp)
-                        }
-                        ScmProfileIdentity(person.str("nickname"),person.str("tag"),person.str("current_role"),person.optBoolean("online"))
-                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
-                            TextButton(onClick={publicProfile=null;onPrivate?.invoke(person)},enabled=onPrivate!=null&&person.optLong("uid")>0&&person.optLong("uid")!=uid){Text("Написать")}
-                            TextButton(onClick={},enabled=false){Text("Поделиться")}
-                            var moreProfile by remember{mutableStateOf(false)}
-                            Box{TextButton(onClick={moreProfile=true}){Text("⋮")};DropdownMenu(expanded=moreProfile,onDismissRequest={moreProfile=false}){listOf("Отключить звук","Заблокировать","Очистить историю","Удалить чат").forEach{label->DropdownMenuItem(text={Text(label)},onClick={},enabled=false)}}}
-                        }
-                        Text("Локальная переписка доступна. Защищённая доставка ещё не подключена.",style=MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-        }
+        ScmPublicPerson(token,person,id,close={publicProfile=null},
+            write=if(onPrivate!=null&&person.optLong("uid")>0&&person.optLong("uid")!=uid)
+                ({p->publicProfile=null;onPrivate.invoke(p)}) else null)
     }
     val ctx=LocalContext.current
     val voicePlayer=remember(id,uid){GoldVoicePlayer(ctx)}
@@ -601,7 +580,7 @@ import org.json.JSONArray
             val bubbleMax=(maxWidth * if(GoldVoiceApi.isVoice(m)) .76f else if(own) .78f else .74f).coerceAtMost(if(GoldVoiceApi.isVoice(m)) 300.dp else 380.dp)
             Row(Modifier.fillMaxWidth().then(scmReveal(m.optLong("id"),4f)).background(if(m.optLong("id")==highlightedReply)GoldLight.copy(alpha=.30f) else if(m.optLong("id") in selection)MaterialTheme.colorScheme.primary.copy(alpha=.14f) else Color.Transparent),horizontalArrangement=if(own)Arrangement.End else Arrangement.Start,verticalAlignment=Alignment.Top){
                 if(selection.isNotEmpty()&&m.optLong("id")>0)Checkbox(checked=m.optLong("id") in selection,onCheckedChange={toggleSelection(m.optLong("id"))},modifier=Modifier.size(36.dp))
-                if(!own&&!GoldVoiceApi.isVoice(m)){if(!joinedBottom)Box(Modifier.clickable(enabled=m.optLong("uid")>0){publicProfile=m}){GoldAvatar(token,m.str("avatar_version"),m.optLong("uid"),id,28.dp)} else Spacer(Modifier.width(28.dp));Spacer(Modifier.width(5.dp))}
+                if(!own){if(!joinedBottom)Box(Modifier.clickable(enabled=m.optLong("uid")>0){publicProfile=m}){GoldAvatar(token,m.str("avatar_version"),m.optLong("uid"),id,28.dp)} else Spacer(Modifier.width(28.dp));Spacer(Modifier.width(5.dp))}
                 GoldMessageGesture(enabled=selection.isEmpty()&&!busy&&!m.optBoolean("pending")&&m.optLong("id")>0,onMenu={selected=m},onReply={startReply(m)},modifier=Modifier.widthIn(max=bubbleMax)){
                 Surface((if(GoldVoiceApi.isVoice(m))Modifier.width(bubbleMax) else Modifier.width(IntrinsicSize.Max)),shape=shape,color=Color.Transparent,contentColor=if(id=="scm"&&(paletteHue>=0f||tuning.brightness>=0f))scmTunedInk(tuning) else MaterialTheme.colorScheme.onSurface){
                     Column((if(chatStyle==ScmStyle.LIQUID_GLASS)Modifier.then(scmGlassSurface()).background(if(own)Color(0x334CA98A)else Color(0x223C657A)).border(.75.dp,Color.White.copy(alpha=.28f),shape) else if(id=="scm"&&(paletteHue>=0f||tuning.brightness>=0f))Modifier.background(scmTunedFill(paletteHue,contour,own,m.optLong("uid"),tuning)) else if(id=="scm"&&contour==9)Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(if(own)listOf(Color(0xFF542B3B),Color(0xFF281923)) else listOf(Color(0xFF235C48),Color(0xFF0A2624)))) else if(id=="scm"&&contour>0)Modifier.background(scmThemeBrush(contour,own,m.optLong("uid"))) else Modifier.background(chatBubbleFill(own))).then(if(id=="scm"&&contour==9)Modifier.scmWinterOrnament(m.optLong("id"),animationMode){winterPhase.floatValue} else if(id=="scm"&&contour>0)Modifier.scmThemeOrnament(contour) else Modifier).padding(horizontal=8.dp,vertical=3.dp),verticalArrangement=Arrangement.spacedBy(1.dp)){

@@ -24,6 +24,9 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
     private val room=dialog.room
     private val peer=dialog.peer
     private val mutex=Mutex()
+    // Composing a new message must not wait for a remote ACK or a slow HTTP request.
+    private val waitingLock=Mutex()
+    val dialogId get()=room
     private val crypto by lazy{ScmDirectCrypto.load(vault)}
     @Volatile private var self=""
     @Volatile private var lastRound=""
@@ -52,7 +55,7 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
             vault.get(room,scmReceiptSlot(id))?.decodeToString().orEmpty()
         }
     fun hasWaiting()=json("waiting").length()>0
-    suspend fun queue(message:ScmPrivateMessage)=mutex.withLock{
+    suspend fun queue(message:ScmPrivateMessage)=waitingLock.withLock{
         require(message.sender==uid&&message.room==room)
         val waiting=json("waiting")
         waiting.put(message.id.toString(),System.currentTimeMillis())
@@ -60,15 +63,18 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
         advanceReceipt(idOf(message.id),"pending")
     }
     suspend fun bindWaiting(remote:DirectPeer)=mutex.withLock{
-        val waiting=json("waiting")
-        for(key in waiting.keys().asSequence().toList()){
+        val keys=waitingLock.withLock{json("waiting").keys().asSequence().toList()}
+        for(key in keys){
             val id=UUID.fromString(key)
             val item=history.load(room,id)
             if(item!=null){
                 if(!json("out").has(key))pack(item,remote)
             }
-            waiting.remove(key)
-            write("waiting",waiting)
+            waitingLock.withLock{
+                val waiting=json("waiting")
+                waiting.remove(key)
+                write("waiting",waiting)
+            }
         }
     }
     suspend fun resolve(source:String?=null):DirectPeer?{
@@ -124,7 +130,7 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
         val rows=call("blocks",JSONObject()).getJSONArray("peers")
         return (0 until rows.length()).any{rows.getLong(it)==peer}
     }
-    suspend fun clear()=mutex.withLock{check(history.clearRoom(room))}
+    suspend fun clear()=mutex.withLock{waitingLock.withLock{check(history.clearRoom(room))}}
     suspend fun block(value:Boolean){
         call("block",request().put("blocked",value))
         if(value)trust(null)
@@ -310,7 +316,7 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
     private suspend fun ack(remote:DirectPeer,n:String,state:String){
         call("ack",request().put("source",remote.id).put("nonce",n).put("state",state))
     }
-    private fun receive(remote:DirectPeer,row:JSONObject):Boolean{
+    @Synchronized private fun receive(remote:DirectPeer,row:JSONObject):Boolean{
         require(row.getLong("sender")==peer&&row.getString("source")==remote.id)
         val n=row.getString("nonce")
         val bytes=crypto.unseal(remote.bundle,binding(remote.id,self,peer,uid,n),row.getString("payload").directBytes())
@@ -351,15 +357,22 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
     suspend fun sync(remote:DirectPeer):Boolean=mutex.withLock{
         check(pin()==remote)
         var changed=false
-        val rows=call("pull",request().put("source",remote.id)).getJSONArray("packets")
-        for(i in 0 until rows.length()){
-            val row=rows.getJSONObject(i)
-            val saved=receive(remote,row)
-            if(saved)changed=true
-            vault.put(room,slot("mailbox:"+row.getString("nonce")),byteArrayOf(1))
-            ack(remote,row.getString("nonce"),"delivered")
+        // The server caps each pull at four packets. A voice note can span 35.
+        var pages=0
+        do{
+            val rows=call("pull",request().put("source",remote.id)).getJSONArray("packets")
+            for(i in 0 until rows.length()){
+                val row=rows.getJSONObject(i)
+                val saved=receive(remote,row)
+                if(saved)changed=true
+                vault.put(room,slot("mailbox:"+row.getString("nonce")),byteArrayOf(1))
+                ack(remote,row.getString("nonce"),"delivered")
+            }
+        }while(rows.length()==4&&++pages<10)
+        try{flush(remote)}catch(e:ApiError){
+            // A disabled mailbox does not disable direct or live relay delivery.
+            if(e.detail!="direct_mailbox_disabled"||channel!=null)throw e
         }
-        flush(remote)
         sendChanges(remote)
         changed
     }
@@ -368,7 +381,9 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
         for(m in incoming){
             val marker=slot("seen:"+m.id)
             if(vault.get(room,marker)?.firstOrNull()!=1.toByte())continue
-            if(vault.get(room,slot("mailbox:"+idOf(m.id)))!=null)ack(remote,idOf(m.id),"read")
+            if(vault.get(room,slot("mailbox:"+idOf(m.id)))!=null){
+                try{ack(remote,idOf(m.id),"read")}catch(e:ApiError){if(e.detail!="direct_missing")throw e}
+            }
             else (channel?:continue).send(JSONObject().put("action","read").put("nonce",idOf(m.id)))
             vault.put(room,marker,byteArrayOf(2))
         }
@@ -434,6 +449,7 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
         if(requests.putIfAbsent(item.id,-1L)!=null)return
         try{
             if(manual)rememberTransfer(item.id,true)
+            if(channel==null&&manual){requests.remove(item.id);return}
             val offset=media.startTransfer(file)
             if(offset==file.size){
                 history.update(room,item.id){it.copy(downloaded=true)}
@@ -453,7 +469,7 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
     private var announcedPending=false
     private var lastWakeAt:Long?=null
     private suspend fun wakePending(remote:DirectPeer){
-        if(transport!=null || !pending(remote))return
+        if(transport!=null || (!pending(remote)&&waitingMedia()==null))return
         val now=android.os.SystemClock.elapsedRealtime()
         if(lastWakeAt?.let{now-it<30000L}==true)return
         try{
@@ -477,7 +493,7 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
     private suspend fun publishSignal(remote:DirectPeer,body:JSONObject){
         val n=idOf(UUID.randomUUID())
         val bytes=crypto.seal(remote.bundle,binding(self,remote.id,uid,peer,"rtc:$n"),body.toString().toByteArray())
-        val start=pending(remote)
+        val start=pending(remote)||waitingMedia()!=null
         call("signal",request().put("target",remote.id).put("payload",bytes.direct64()).put("nonce",n).put("start",start))
         announcement=body
         announcedPending=start

@@ -3,7 +3,8 @@ on:
   workflow_dispatch:
   workflow_call:
   push:
-    branches: [main, feature/unified-app-unlock, feature/android-guest-statistics, feature/hms-push]
+    # main invokes this audit through android-release-gate.yml.
+    branches: [feature/unified-app-unlock, feature/android-guest-statistics, feature/hms-push]
     paths: ['.github/workflows/android-ui-audit.yml', 'app/src/main/**', 'app/src/androidTest/**', 'app/build.gradle.kts', 'tools/ui_audit.sh', 'tools/test_ui_audit_contract.py']
 permissions:
   contents: read

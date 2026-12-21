@@ -56,6 +56,8 @@ import kotlinx.coroutines.withContext
         onDispose{live.focus(false)}
     }
     var remote by remember(session){mutableStateOf<DirectPeer?>(null)}
+    var showProfile by remember(session){mutableStateOf(false)}
+    var person by remember(session){mutableStateOf(dialog.person())}
     var directPanel by remember(session){mutableStateOf(false)}
     var remoteKeys by remember(session){mutableStateOf<List<DirectPeer>>(emptyList())}
     var directStatus by remember(session){mutableStateOf("не в сети")}
@@ -176,11 +178,12 @@ import kotlinx.coroutines.withContext
     var activeOnScm by remember(session){mutableStateOf<Boolean?>(null)}
     LaunchedEffect(session,foreground,linked,blocked){
         activeOnScm=null
-        if(!foreground||linked||blocked||token.isBlank())return@LaunchedEffect
+        if(!foreground||blocked||token.isBlank())return@LaunchedEffect
         while(true){
             activeOnScm=try{
-                goldAction(token,"chat","user_profile",json("room" to "scm","uid" to dialog.peer)).optBoolean("online")
+                goldAction(token,"chat","user_profile",json("room" to "scm","uid" to dialog.peer)).also{person=it}.optBoolean("online")
             }catch(e:CancellationException){throw e}catch(_:Exception){null}
+            if(linked)break
             kotlinx.coroutines.delay(20000)
         }
     }
@@ -236,27 +239,29 @@ import kotlinx.coroutines.withContext
         }.maxByOrNull{it.second}?.first
     }}
     val chatWindow=androidx.compose.ui.platform.LocalWindowInfo.current
-    LaunchedEffect(session,foreground,remote,directReady,linked){
+    LaunchedEffect(session,foreground,remote,directReady,linked,blocked){
         val verified=remote?:return@LaunchedEffect
-        if(!directReady||!foreground||!linked)return@LaunchedEffect
+        if(!directReady||!foreground||token.isBlank()||blocked)return@LaunchedEffect
         var cycle=0
         while(true){
             try{
                 if(!clearing&&!savingText&&!importing){
                     if(cycle++%2==0){
                         val snapshot=messages
-                        val visible=if(!chatWindow.isWindowFocused||!live.visible||menu||attachmentMenu||destinations!=null||searchOpen||directPanel||actionMessage!=null||confirmClear||deletePrompt)emptySet()
+                        val visible=if(!chatWindow.isWindowFocused||!live.visible||menu||attachmentMenu||destinations!=null||searchOpen||directPanel||showProfile||actionMessage!=null||confirmClear||deletePrompt)emptySet()
                             else chatListState.layoutInfo.visibleItemsInfo.map{it.key.toString()}.toSet()
                         withContext(Dispatchers.IO){session.receipts(verified,snapshot,visible)}
                     }
                 }
-                kotlinx.coroutines.delay(550)
+                kotlinx.coroutines.delay(if(linked)1250L else 2500L)
             }catch(_:kotlinx.coroutines.TimeoutCancellationException){kotlinx.coroutines.delay(1500)}catch(e:CancellationException){throw e}catch(_:Exception){
                 directStatus="Доставка приостановлена · повтор через 10 с"
                 kotlinx.coroutines.delay(10000)
             }
         }
     }
+    if(showProfile)ScmPublicPerson(token,person,close={showProfile=false},write={showProfile=false},
+        options={showProfile=false;directPanel=true;refreshKeys++})
     if(directPanel)ModalBottomSheet(onDismissRequest={directPanel=false}){
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)){
             Text("Настройки переписки",style=MaterialTheme.typography.titleLarge)
@@ -380,14 +385,14 @@ import kotlinx.coroutines.withContext
     } else {
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             FilledTonalIconButton(onClick=onBack,shape=CircleShape){Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_scm_back),"Назад",Modifier.size(21.dp))}
-            Surface(Modifier.weight(1f).padding(horizontal=4.dp).clickable{directPanel=true;refreshKeys++},shape=RoundedCornerShape(28.dp),color=MaterialTheme.colorScheme.surface.copy(alpha=.92f)){
+            Surface(Modifier.weight(1f).padding(horizontal=4.dp).clickable(onClickLabel="Профиль участника"){showProfile=true},shape=RoundedCornerShape(28.dp),color=MaterialTheme.colorScheme.surface.copy(alpha=.92f)){
                 Row(Modifier.padding(6.dp),verticalAlignment=Alignment.CenterVertically){
-                    Surface(Modifier.size(40.dp),shape=CircleShape,color=MaterialTheme.colorScheme.primaryContainer){Box(contentAlignment=Alignment.Center){Text(dialog.nickname.firstOrNull()?.uppercaseChar()?.toString()?:"SCM")}}
+                    ScmPersonAvatar(token,person,40.dp)
                     Column(Modifier.weight(1f).padding(start=8.dp)){
                         Text(dialog.nickname.ifBlank{"Личная переписка"},maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleMedium)
                         Text(when{
                             blocked->"Заблокирован"
-                            !linked&&activeOnScm==true->"В сети · "+connectionLabel.lowercase()
+                            !linked&&activeOnScm==true&&connectionLabel=="Подключаемся…"->"В сети · устанавливаем связь"
                             !linked&&activeOnScm==false&&connectionLabel=="Подключаемся…"->"Не в сети · подключаемся…"
                             !linked->connectionLabel
                             peerActivity=="typing"->"печатает…"
@@ -464,15 +469,19 @@ import kotlinx.coroutines.withContext
                                 val size=android.text.format.Formatter.formatFileSize(context,file.size)
                                 if(transferred!=null){
                                     LinearProgressIndicator(progress={transferred.toFloat()/file.size},modifier=Modifier.width(220.dp))
-                                    TextButton(onClick={session.cancel(message.id);live.transfers.value=live.transfers.value-message.id;progress.remove(message.id)}){Text("Отмена · $size")}
-                                }else TextButton(enabled=linked,onClick={
+                                    TextButton(onClick={scope.launch(Dispatchers.IO){session.cancel(message.id)};live.transfers.value=live.transfers.value-message.id;progress.remove(message.id)}){Text("Отмена · $size")}
+                                }else TextButton(enabled=remote!=null&&!blocked,onClick={
                                     val verified=remote?:return@TextButton
                                     progress[message.id]=0L
                                     scope.launch{
-                                        try{withContext(Dispatchers.IO){session.download(message,verified)};load(false)}
+                                        try{
+                                            withContext(Dispatchers.IO){session.download(message,verified)}
+                                            if(!linked){live.outgoing();notice="Загрузка начнётся при подключении собеседника"}
+                                            load(false)
+                                        }
                                         catch(e:CancellationException){throw e}catch(_:Exception){progress.remove(message.id);notice="Не удалось загрузить вложение"}
                                     }
-                                }){Text(if(linked)"↓ Скачать · $size" else "Ждём собеседника · $size")}
+                                }){Text(if(linked)"↓ Скачать · $size" else "Скачать при подключении · $size")}
                             }
                             if(message.text!=file.name)Text(message.text.orEmpty())
                         }else if(message.voice!=null)ScmPrivateVoiceBubble(history,dialog.room,message.voice,voicePlayer,activeVoice,{activeVoice=it},onFinished={finished->

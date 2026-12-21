@@ -15,14 +15,38 @@ import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
-internal class ScmDirectRegistration{
+/** Restore a session association only after proving possession of an already trusted key. */
+private suspend fun restoreDirectDevice(ctx:Context,uid:Long,token:String):Boolean=withContext(Dispatchers.IO){
+    if(uid<=0L||goldVault(ctx).read()!=token)return@withContext false
+    val fingerprint=ScmTrustedDeviceKey.fingerprint()
+    val device=gold("/auth/device/enroll/list",token).rows("devices")
+        .firstOrNull{it.str("fingerprint")==fingerprint}?:return@withContext false
+    val key=ScmTrustedDeviceKey.publicKey()
+    val ch=gold("/auth/device/enroll/start",token,json("public_key" to key))
+    if(ch.getLong("uid")!=uid||ch.str("purpose")!="enroll"||goldVault(ctx).read()!=token)return@withContext false
+    val proof=ScmTrustedDeviceKey.sign(uid,ch.str("generation"),"enroll",ch.str("request_id"),ch.str("nonce"))
+    if(ScmTrustedDeviceKey.fingerprint()!=fingerprint||goldVault(ctx).read()!=token)return@withContext false
+    val result=gold("/auth/device/enroll/complete",token,json(
+        "request_id" to ch.str("request_id"),"public_key" to key,"signature" to proof,
+        "label" to device.str("label").take(100).ifBlank{"Android"}))
+    result.str("status")=="trusted"&&result.str("fingerprint")==fingerprint&&goldVault(ctx).read()==token
+}
+
+internal class ScmDirectRegistration(private val restore:(suspend ()->Boolean)?=null){
+    private var retryAfter=0L
     private val lock=Mutex()
     private var expires=0L
     private var kid=""
     suspend fun invalidate()=lock.withLock{expires=0L}
     suspend fun key(register:suspend ()->String):String=lock.withLock{
         if(kid.isBlank()||android.os.SystemClock.elapsedRealtime()>=expires){
-            kid=register()
+            kid=try{register()}catch(e:ApiError){
+                val now=android.os.SystemClock.elapsedRealtime()
+                if(e.status!=403||e.detail!="direct_device_required"||restore==null||now<retryAfter)throw e
+                retryAfter=now+60000L
+                if(!restore.invoke())throw e
+                register()
+            }
             expires=android.os.SystemClock.elapsedRealtime()+3600000L
         }
         kid
@@ -31,6 +55,7 @@ internal class ScmDirectRegistration{
 
 /** One connection per verified dialog, shared by the activity and the visible delivery service. */
 internal class ScmDirectRoom(val session:ScmDirectSession){
+    val inboxPending=java.util.concurrent.atomic.AtomicBoolean(false)
     val connected=MutableStateFlow(false)
     val revision=MutableStateFlow(0L)
     val transfers=MutableStateFlow<Map<UUID,Long>>(emptyMap())
@@ -91,8 +116,12 @@ internal class ScmDirectRoom(val session:ScmDirectSession){
                         nextMedia=now+2500L
                         session.waitingMedia()?.let{session.download(it,remote,false)}
                     }
-                    if(session.pending(remote)){
-                        session.sync(remote)
+                    if(inboxPending.getAndSet(false)||session.pending(remote)){
+                        if(session.sync(remote)){
+                            revision.update{it+1}
+                            refresh()
+                            notify(session.dialogId)
+                        }
                         touch()
                     }
                 }
@@ -171,7 +200,7 @@ internal object ScmDirectDelivery{
     private class Account(val ctx:Context,val uid:Long,val token:String){
         val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
         val rooms=ConcurrentHashMap<UUID,ScmDirectRoom>()
-        val registration=ScmDirectRegistration()
+        val registration=ScmDirectRegistration{restoreDirectDevice(ctx,uid,token)}
         val slots=Semaphore(4)
         var users=0
         fun room(d:ScmPrivateDialog)=rooms.computeIfAbsent(d.room){ScmDirectRoom(ScmDirectSession(ctx,uid,d,token).also{it.registration=registration})}
@@ -200,6 +229,7 @@ internal object ScmDirectDelivery{
                     directory.open(peer,name?:"Участник $peer","").also{dialogs[peer]=it}
                 }?:continue
                 val r=room(d)
+                if(row.optBoolean("start"))r.inboxPending.set(true)
                 if(!r.connected.value){
                     r.source=row.getString("source")
                     r.invited=true;r.nextPoll=0
@@ -222,7 +252,7 @@ internal object ScmDirectDelivery{
             }
             launch{
                 while(isActive){
-                    try{discover(directoryForInbox)}catch(e:CancellationException){throw e}catch(e:Exception){if(e is ApiError&&e.detail=="direct_registration_required")registration.invalidate();inboxWorks=false;delay(8000)}
+                    try{discover(directoryForInbox)}catch(e:CancellationException){throw e}catch(e:Exception){if(e is ApiError&&e.detail in setOf("direct_registration_required","direct_device_required"))registration.invalidate();inboxWorks=false;delay(8000)}
                     delay(if(foreground)6000L else 12000L)
                 }
             }
@@ -279,6 +309,7 @@ internal object ScmDirectDelivery{
                     r.source=null
                     if(r.removed||goldVault(ctx).read()!=token||s.pin()!=remote)return@launch
                     s.bindWaiting(remote)
+                    r.inboxPending.set(false)
                     if(s.sync(remote)){
                         r.revision.update{it+1}
                         if(!r.visible&&!r.removed&&goldVault(ctx).read()==token)runCatching{notify(ctx,uid,id)}
@@ -297,9 +328,9 @@ internal object ScmDirectDelivery{
                     r.status.value="Нет прямого соединения"
                     if(!r.visible)r.nextPoll=android.os.SystemClock.elapsedRealtime()+30000L
                 }catch(e:CancellationException){throw e}catch(e:Exception){
-                    if(e is ApiError && e.detail=="direct_registration_required")registration.invalidate()
+                    if(e is ApiError && e.detail in setOf("direct_registration_required","direct_device_required"))registration.invalidate()
                     r.status.value=when{
-                        e is ApiError && e.detail=="direct_device_required"->"Подтвердите устройство в настройках"
+                        e is ApiError && e.detail=="direct_device_required"->"Нет привязки сеанса · проверьте вход"
                         e is ApiError && e.detail=="direct_key_conflict"->"Конфликт ключей устройства"
                         e is ApiError && e.detail=="direct_unavailable"->"Переписка недоступна"
                         e is ApiError && e.status==429->"Слишком много попыток"
