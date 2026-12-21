@@ -278,11 +278,12 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
             val info=out.getJSONObject(key)
             val id=UUID.fromString(key)
             val count=info.getInt("count")
-            if(info.getString("target")!=remote.id||info.getString("source")!=self||
-                history.load(room,id)==null){
+            if(history.load(room,id)==null){
                 repeat(count){vault.remove(room,slot("tx:"+nonce(id,it,count)))}
                 out.remove(key);write("out",out);continue
             }
+            // Never discard or redirect ciphertext bound to a different device key.
+            if(info.getString("target")!=remote.id||info.getString("source")!=self)continue
             for(i in info.getInt("next") until count){
                 val n=nonce(id,i,count)
                 val bytes=checkNotNull(vault.get(room,slot("tx:$n")))
