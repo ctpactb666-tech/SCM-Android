@@ -451,8 +451,7 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
     private var announcement:JSONObject?=null
     private var announcedPending=false
     suspend fun advertiseQueued(remote:DirectPeer){
-        if(!hasWaiting())return
-        bindWaiting(remote)
+        if(hasWaiting())bindWaiting(remote)
         signaling.withLock{
             if(channel==null && !announcedPending && pending(remote)){
                 announcement?.let{publishSignal(remote,it)}
