@@ -42,7 +42,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable internal fun CinemaScreen(
     info:JSONObject,stamp:Long,foreground:Boolean,busy:Boolean,canEnd:Boolean,error:String,
-    draft:String,edit:(String)->Unit,post:()->Unit,control:(String,Int)->Unit,end:()->Unit,exit:()->Unit,settings:(()->Unit)?=null
+    draft:String,edit:(String)->Unit,post:()->Unit,control:(String,Int)->Unit,end:()->Unit,exit:()->Unit,settings:(()->Unit)?=null,onWatching:(Boolean)->Unit={}
 ){
     val wide=LocalConfiguration.current.orientation==Configuration.ORIENTATION_LANDSCAPE
     var full by remember(wide){mutableStateOf(wide)}
@@ -152,6 +152,9 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
             }
             delay(750)
         }
+    }
+    LaunchedEffect(foreground,firstFrame,failed,ended){
+        onWatching(foreground&&firstFrame&&!failed&&!ended)
     }
     val split=wide&&!full
     val showing=controls||menu||failed||paused||ended||error.isNotBlank()

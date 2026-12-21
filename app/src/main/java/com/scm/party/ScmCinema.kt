@@ -78,6 +78,7 @@ internal fun viewerLabel(count:Int):String=when{
     val host=staff&&info.optBoolean("host")
     var settings by remember(show,info.optDouble("starts",0.0)){mutableStateOf(false)}
     var pending by remember(show,settings,info.optDouble("starts",0.0)){mutableStateOf<JSONObject?>(null)}
+    var watching by remember(show,foreground,active,settings,info.optDouble("starts",0.0)){mutableStateOf(false)}
     val occupied=state!="empty"
     fun applyState(value:JSONObject){
         if(value.optLong("revision")>=info.optLong("revision")&&value.optDouble("server_time",0.0)>=info.optDouble("server_time",0.0)){
@@ -102,11 +103,11 @@ internal fun viewerLabel(count:Int):String=when{
         }
     }
     fun control(command:String,seconds:Int=0)=change("control",JSONObject().put("command",command).put("seconds",seconds.coerceIn(0,43200)))
-    LaunchedEffect(token,show,foreground){
+    LaunchedEffect(token,show,foreground,active,settings,watching){
         if(!foreground)return@LaunchedEffect
         while(true){
             try{
-                applyState(goldHttp("/chat/cinema_state",token,JSONObject().put("chat",show).apply{if(show&&active&&!settings)put("watching",info.optDouble("starts",0.0))}).json())
+                applyState(goldHttp("/chat/cinema_state",token,JSONObject().put("chat",show).apply{if(show&&active&&!settings&&watching)put("watching",info.optDouble("starts",0.0))}).json())
                 if(error=="Нет связи с кинозалом")error=""
             }catch(e:CancellationException){throw e}catch(_:Exception){error="Нет связи с кинозалом"}
             delay(if(show)2000L else if(active||info.optString("state")=="planned")10000L else 30000L)
@@ -121,7 +122,7 @@ internal fun viewerLabel(count:Int):String=when{
                 CinemaScreen(info,stamp,foreground,busy,host,error,draft,{draft=it.take(500)},
                     {change("post",JSONObject().put("starts",info.getDouble("starts")).put("nonce",nonce).put("body",draft.trim()))},
                     {cmd,pos->control(cmd,pos)},{confirm=true},{show=false},
-                    if(staff)({settings=true;error=""}) else null)
+                    if(staff)({settings=true;error=""}) else null,onWatching={watching=it})
             }else Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                 Row(verticalAlignment=Alignment.CenterVertically){
                     Text(if(settings||(!occupied&&staff))"Настройки трансляции" else "Кинотеатр",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
