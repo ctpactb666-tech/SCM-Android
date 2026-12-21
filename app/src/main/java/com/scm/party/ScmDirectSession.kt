@@ -351,11 +351,12 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
     suspend fun sync(remote:DirectPeer):Boolean=mutex.withLock{
         check(pin()==remote)
         var changed=false
-        val rows=if(channel==null)call("pull",request().put("source",remote.id)).getJSONArray("packets") else JSONArray()
+        val rows=call("pull",request().put("source",remote.id)).getJSONArray("packets")
         for(i in 0 until rows.length()){
             val row=rows.getJSONObject(i)
             val saved=receive(remote,row)
             if(saved)changed=true
+            vault.put(room,slot("mailbox:"+row.getString("nonce")),byteArrayOf(1))
             ack(remote,row.getString("nonce"),"delivered")
         }
         flush(remote)
@@ -367,13 +368,13 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
         for(m in incoming){
             val marker=slot("seen:"+m.id)
             if(vault.get(room,marker)?.firstOrNull()!=1.toByte())continue
-            if(transport!=null&&channel==null)ack(remote,idOf(m.id),"read")
+            if(vault.get(room,slot("mailbox:"+idOf(m.id)))!=null)ack(remote,idOf(m.id),"read")
             else (channel?:continue).send(JSONObject().put("action","read").put("nonce",idOf(m.id)))
             vault.put(room,marker,byteArrayOf(2))
         }
         val ids=messages.filter{it.sender==uid}.take(100).map{idOf(it.id)}
         if(ids.isEmpty())return emptyMap()
-        val states=if(transport!=null&&channel==null)call("status",request().put("target",remote.id).put("nonces",JSONArray(ids))).getJSONObject("states") else JSONObject()
+        val states=call("status",request().put("target",remote.id).put("nonces",JSONArray(ids))).getJSONObject("states")
         val result=mutableMapOf<String,String>()
         for(id in ids){
             val key=scmReceiptSlot(id)
