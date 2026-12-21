@@ -272,7 +272,6 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
         return changed
     }
     private suspend fun flush(remote:DirectPeer){
-        if(transport==null&&channel==null)return
         val out=json("out")
         for(key in out.keys().asSequence().toList()){
             val info=out.getJSONObject(key)
@@ -288,8 +287,8 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
                 val n=nonce(id,i,count)
                 val bytes=checkNotNull(vault.get(room,slot("tx:$n")))
                 val packet=request().put("target",remote.id).put("nonce",n).put("payload",bytes.direct64())
-                if(transport!=null&&channel==null){
-                    val response=transport.invoke("put",packet)
+                if(channel==null){
+                    val response=call("put",packet)
                     check(response.getString("state") in setOf("pending","delivered","read"))
                     if(i==count-1)advanceReceipt(n,"sent")
                 }else{
@@ -352,7 +351,7 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
     suspend fun sync(remote:DirectPeer):Boolean=mutex.withLock{
         check(pin()==remote)
         var changed=false
-        val rows=if(transport!=null&&channel==null)call("pull",request().put("source",remote.id)).getJSONArray("packets") else JSONArray()
+        val rows=if(channel==null)call("pull",request().put("source",remote.id)).getJSONArray("packets") else JSONArray()
         for(i in 0 until rows.length()){
             val row=rows.getJSONObject(i)
             val saved=receive(remote,row)

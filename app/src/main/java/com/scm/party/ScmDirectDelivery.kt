@@ -279,6 +279,12 @@ internal object ScmDirectDelivery{
                     r.source=null
                     if(r.removed||goldVault(ctx).read()!=token||s.pin()!=remote)return@launch
                     s.bindWaiting(remote)
+                    if(s.sync(remote)){
+                        r.revision.update{it+1}
+                        if(!r.visible&&!r.removed&&goldVault(ctx).read()==token)runCatching{notify(ctx,uid,id)}
+                        if(!r.removed)runCatching{directory.touch(id)}
+                        changes.update{it+1}
+                    }
                     if(!r.visible&&!r.invited&&!resumeMedia&&!s.pending(remote)&&!s.requested(remote)){r.invited=false;return@launch}
                     r.invited=false
                     r.exchange(remote,{
