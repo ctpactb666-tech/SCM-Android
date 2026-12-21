@@ -262,12 +262,13 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
     Row(Modifier.fillMaxSize().background(Color(0xFF061C17)).then(if(full)Modifier else Modifier.safeDrawingPadding().imePadding())){
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()){
         val shortHeight=maxHeight<355.dp
+        val messageHeight=minOf(156.dp,(maxHeight-150.dp).coerceAtLeast(64.dp))
         val movieHeight=minOf(maxWidth*9f/16f,(maxHeight-(if(shortHeight)95.dp else 178.dp)).coerceAtLeast(72.dp))
         Column(Modifier.fillMaxSize()){
             if(!full&&(!typing||!shortHeight))header()
             Box(Modifier.fillMaxWidth().then(when{
                 full||split->Modifier.weight(1f)
-                failed||ended->Modifier.height(minOf(156.dp,(maxHeight-150.dp).coerceAtLeast(64.dp)))
+                failed||ended->Modifier.height(messageHeight)
                 chatVisible->Modifier.height(movieHeight)
                 else->Modifier.weight(1f)
             }).background(Color.Black)){
