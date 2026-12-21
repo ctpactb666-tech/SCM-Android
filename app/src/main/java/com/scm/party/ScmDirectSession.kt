@@ -451,9 +451,24 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
     private val signaling=Mutex()
     private var announcement:JSONObject?=null
     private var announcedPending=false
+    private var lastWakeAt:Long?=null
+    private suspend fun wakePending(remote:DirectPeer){
+        if(transport!=null || !pending(remote))return
+        val now=android.os.SystemClock.elapsedRealtime()
+        if(lastWakeAt?.let{now-it<30000L}==true)return
+        try{
+            call("wake",request().put("target",remote.id).put("nonce",idOf(UUID.randomUUID())))
+            lastWakeAt=now
+        }catch(e:Exception){
+            currentCoroutineContext().ensureActive()
+            // Older servers can still discover the existing RTC invitation.
+            lastWakeAt=now
+        }
+    }
     suspend fun advertiseQueued(remote:DirectPeer){
         if(hasWaiting())bindWaiting(remote)
         signaling.withLock{
+            if(channel==null)wakePending(remote)
             if(channel==null && !announcedPending && pending(remote)){
                 announcement?.let{publishSignal(remote,it)}
             }
