@@ -263,7 +263,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()){
         val shortHeight=maxHeight<355.dp
         val messageHeight=minOf(156.dp,(maxHeight-150.dp).coerceAtLeast(64.dp))
-        val movieHeight=minOf(maxWidth*9f/16f,(maxHeight-(if(shortHeight)95.dp else 178.dp)).coerceAtLeast(72.dp))
+        val movieHeight=minOf(maxWidth*9f/16f,(maxHeight-(if(typing&&shortHeight)112.dp else 186.dp)).coerceAtLeast(48.dp))
         Column(Modifier.fillMaxSize()){
             if(!full&&(!typing||!shortHeight))header()
             Box(Modifier.fillMaxWidth().then(when{
@@ -318,7 +318,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
             if(host&&(failed||ended))TextButton(enabled=!busy,onClick=end){Text("Завершить",color=gold)}
             if(!full&&!wide){
                 if(!chatVisible)TextButton(onClick={chatVisible=true}){Text(if(unread==0)"Показать чат" else "Показать чат · $unread",color=gold)}
-                if(chatVisible)CinemaChat(info,draft,edit,post,busy,Modifier.weight(1f),{focus.clearFocus();keyboard?.hide();chatVisible=false},typing&&shortHeight,inline=true)
+                if(chatVisible)CinemaChat(info,draft,edit,post,busy,Modifier.weight(1f),{focus.clearFocus();keyboard?.hide();chatVisible=false},shortHeight,inline=true)
             }
         }
         }
@@ -361,7 +361,8 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
         }
         Row(verticalAlignment=Alignment.CenterVertically){
             androidx.compose.foundation.text.BasicTextField(draft,edit,
-                Modifier.weight(1f).testTag("cinema_input").background(Color(0xCB25423C),CircleShape).heightIn(min=44.dp).padding(horizontal=14.dp,vertical=10.dp),
+                // Keep the focus rectangle as tall as the adjacent 48 dp send action.
+                Modifier.weight(1f).testTag("cinema_input").background(Color(0xCB25423C),CircleShape).heightIn(min=48.dp).padding(horizontal=14.dp,vertical=10.dp),
                 textStyle=MaterialTheme.typography.bodyLarge.copy(color=Color.White),cursorBrush=androidx.compose.ui.graphics.SolidColor(Color(0xFFFFDB88)),
                 maxLines=if(compact)1 else 2,decorationBox={field->Box(contentAlignment=Alignment.CenterStart){
                     if(draft.isBlank())Text("Сообщение",color=Color(0xFFCFDDD7),maxLines=1)

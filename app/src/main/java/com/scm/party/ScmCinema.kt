@@ -169,6 +169,22 @@ internal fun viewerLabel(count:Int):String=when{
 /** Share the activity's actual bounds and insets, including on fold / unfold.
  * A separate MATCH_PARENT dialog can extend beyond the Samsung window. */
 @Composable internal fun CinemaDialog(onDismissRequest:()->Unit,content:@Composable ()->Unit){
+    val context=androidx.compose.ui.platform.LocalContext.current
+    val view=androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(context,view){
+        val window=generateSequence(context){(it as? android.content.ContextWrapper)?.baseContext}
+            .filterIsInstance<android.app.Activity>().firstOrNull()?.window
+        val original=window?.attributes?.softInputMode
+        // Some activities default to adjustPan. Keep the viewport fixed so the
+        // complete composer, including the send button, clears the IME.
+        if(window!=null&&original!=null){
+            val adjust=android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
+            val resize=android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            window.setSoftInputMode((original and adjust.inv()) or resize)
+            androidx.core.view.ViewCompat.requestApplyInsets(view)
+        }
+        onDispose{if(original!=null)window?.setSoftInputMode(original)}
+    }
     androidx.activity.compose.BackHandler(onBack=onDismissRequest)
     Surface(Modifier.fillMaxSize(),color=Color(0xFF061C17)){content()}
 }
