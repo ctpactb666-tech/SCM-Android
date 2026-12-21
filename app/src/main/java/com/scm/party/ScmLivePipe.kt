@@ -54,7 +54,9 @@ internal class LiveFrames(private val crypto:ScmDirectCrypto,private val remote:
 }
 
 internal class ScmLivePipe(private val token:String,private val peer:Long,private val self:String,
-    private val remote:DirectPeer,private val crypto:ScmDirectCrypto):ScmWire{
+    private val remote:DirectPeer,private val crypto:ScmDirectCrypto,private val lane:String="media"):ScmWire{
+    init{require(lane=="media"||lane=="text")}
+    private val frameLimit get()=if(lane=="text")65536 else 393216
     companion object{
         private val client=OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
             .connectTimeout(9,TimeUnit.SECONDS).pingInterval(12,TimeUnit.SECONDS).build()
@@ -67,7 +69,7 @@ internal class ScmLivePipe(private val token:String,private val peer:Long,privat
     private var socket:WebSocket?=null
     private lateinit var frames:LiveFrames
     override suspend fun connect(){
-        val request=Request.Builder().url(GOLD_SERVER+"/direct-live")
+        val request=Request.Builder().url(GOLD_SERVER+"/direct-live"+if(lane=="text")"/text" else "")
             .header("Authorization","Bearer $token").header("X-SCM-Peer",peer.toString())
             .header("X-SCM-Target",remote.id).build()
         val ws=client.newWebSocket(request,object:WebSocketListener(){
@@ -75,7 +77,7 @@ internal class ScmLivePipe(private val token:String,private val peer:Long,privat
                 if(text=="ready")ready.complete(Unit) else webSocket.cancel()
             }
             override fun onMessage(webSocket:WebSocket,bytes:ByteString){
-                if(bytes.size !in 16 until 393216 || !queue.trySend(bytes.toByteArray()).isSuccess)webSocket.cancel()
+                if(bytes.size !in 16 until frameLimit || !queue.trySend(bytes.toByteArray()).isSuccess)webSocket.cancel()
             }
             override fun onClosing(webSocket:WebSocket,code:Int,reason:String){
                 queue.close();ready.completeExceptionally(java.io.EOFException());webSocket.close(1000,null)
@@ -85,7 +87,7 @@ internal class ScmLivePipe(private val token:String,private val peer:Long,privat
             }
         })
         socket=ws
-        withTimeout(38000L){
+        withTimeout(70000L){
             ready.await()
             val challenge=UUID.randomUUID().toString()
             check(ws.send(challenge.toByteArray().toByteString()))
@@ -101,7 +103,9 @@ internal class ScmLivePipe(private val token:String,private val peer:Long,privat
             val ws=checkNotNull(socket)
             withTimeout(15000L){
                 while(ws.queueSize()>524288L){delay(15)}
-                check(ws.send(frames.encode(row).toByteString()))
+                val packet=frames.encode(row)
+                require(packet.size in 16 until frameLimit)
+                check(ws.send(packet.toByteString()))
             }
         }
     }
