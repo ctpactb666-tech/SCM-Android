@@ -601,7 +601,7 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
             connected(false)
             requests.clear();deadlines.clear()
             acknowledgements.values.forEach{it.completeExceptionally(java.io.IOException("Disconnected"))}
-            pipe.close()
+            withContext(NonCancellable){pipe.close()}
         }
     }
 }

@@ -99,8 +99,10 @@ internal class ScmLivePipe(private val token:String,private val peer:Long,privat
     override suspend fun send(row:JSONObject){
         writer.withLock{
             val ws=checkNotNull(socket)
-            while(ws.queueSize()>524288L){delay(15)}
-            check(ws.send(frames.encode(row).toByteString()))
+            withTimeout(15000L){
+                while(ws.queueSize()>524288L){delay(15)}
+                check(ws.send(frames.encode(row).toByteString()))
+            }
         }
     }
     override suspend fun read():JSONObject?{

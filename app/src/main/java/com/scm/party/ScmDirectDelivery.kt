@@ -279,7 +279,7 @@ internal object ScmDirectDelivery{
                     r.source=null
                     if(r.removed||goldVault(ctx).read()!=token||s.pin()!=remote)return@launch
                     s.bindWaiting(remote)
-                    if(!r.visible&&!resumeMedia&&!s.pending(remote)&&!s.requested(remote)){r.invited=false;return@launch}
+                    if(!r.visible&&!r.invited&&!resumeMedia&&!s.pending(remote)&&!s.requested(remote)){r.invited=false;return@launch}
                     r.invited=false
                     r.exchange(remote,{
                         if(!r.visible&&!r.removed&&goldVault(ctx).read()==token)runCatching{notify(ctx,uid,id)}
