@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Exercise the real soft keyboard and dismiss Android's first-use fullscreen hint.
+adb shell settings put secure show_ime_with_hard_keyboard 1
+adb shell settings put secure immersive_mode_confirmations confirmed
 adb install app/build/outputs/apk/debug/app-debug.apk
 adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 failed=0
