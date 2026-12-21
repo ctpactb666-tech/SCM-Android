@@ -16,6 +16,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.DialogWindowProvider
@@ -213,7 +215,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                 if(!mini&&showing&&!typing){
                     if(host&&!failed&&!ended)Row(Modifier.align(Alignment.Center),horizontalArrangement=Arrangement.spacedBy(20.dp),verticalAlignment=Alignment.CenterVertically){
                         FilledTonalButton(enabled=!busy,onClick={control("seek",(seconds-30).coerceAtLeast(0))},modifier=Modifier.size(52.dp),contentPadding=PaddingValues(0.dp),colors=ButtonDefaults.filledTonalButtonColors(containerColor=Color(0x993B403D),contentColor=Color.White)){Text("−30")}
-                        Button(enabled=!busy,onClick={control(if(paused)"resume" else "pause",0)},modifier=Modifier.size(64.dp),contentPadding=PaddingValues(0.dp),colors=ButtonDefaults.buttonColors(containerColor=gold,contentColor=Color(0xFF09211B))){Text(if(paused)"▶" else "Ⅱ",style=MaterialTheme.typography.headlineMedium)}
+                        Button(enabled=!busy,onClick={control(if(paused)"resume" else "pause",0)},modifier=Modifier.size(64.dp).semantics { contentDescription=if(paused)"Продолжить" else "Пауза" },contentPadding=PaddingValues(0.dp),colors=ButtonDefaults.buttonColors(containerColor=gold,contentColor=Color(0xFF09211B))){Text(if(paused)"▶" else "Ⅱ",style=MaterialTheme.typography.headlineMedium)}
                         FilledTonalButton(enabled=!busy,onClick={control("seek",(seconds+30).coerceAtMost(if(duration>0)duration else Int.MAX_VALUE))},modifier=Modifier.size(52.dp),contentPadding=PaddingValues(0.dp),colors=ButtonDefaults.filledTonalButtonColors(containerColor=Color(0x993B403D),contentColor=Color.White)){Text("+30")}
                     }
                     if(full)Box(Modifier.align(Alignment.TopCenter).statusBarsPadding()){header()}
@@ -277,7 +279,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
         Row(verticalAlignment=Alignment.CenterVertically){
             OutlinedTextField(draft,edit,Modifier.weight(1f),placeholder={Text("Сообщение")},maxLines=if(compact)1 else 3)
             if(compact&&collapse!=null)TextButton(onClick=collapse){Text("Скрыть")}
-            Button(enabled=!busy&&draft.isNotBlank(),onClick=post,colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFFFDA85),contentColor=Color(0xFF041D19)),contentPadding=PaddingValues(0.dp),modifier=Modifier.padding(start=6.dp).size(48.dp)){Text("➤")}
+            Button(enabled=!busy&&draft.isNotBlank(),onClick=post,colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFFFDA85),contentColor=Color(0xFF041D19)),contentPadding=PaddingValues(0.dp),modifier=Modifier.padding(start=6.dp).size(48.dp).semantics { contentDescription="Отправить" }){Text("➤")}
         }
     }
 }
