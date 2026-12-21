@@ -1,4 +1,4 @@
-name: Check landscape cinema and keyboard
+name: Check cinema portrait, landscape and fold
 on:
   push:
     branches: [test/android316-dialogs]
@@ -58,15 +58,11 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 3072 -cores 2
           disable-animations: false
           script: |
-            adb shell wm size 1920x1080
-            adb shell wm density 320
-            adb install app/build/outputs/apk/debug/app-debug.apk
-            adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            adb shell am instrument -w -e class com.scm.party.ScmDirectUiTest#cinemaSettingsDuringBroadcast,com.scm.party.ScmDirectUiTest#cinemaPlaybackModes com.scm.party.test/androidx.test.runner.AndroidJUnitRunner | tee results
-            adb pull /sdcard/Android/data/com.scm.party/files/ui-audit ./shots
-            grep 'OK (2 tests)' results
+            bash tools/check_cinema_layouts.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: dialog-check
-          path: shots
+          path: |
+            shots
+            results-*

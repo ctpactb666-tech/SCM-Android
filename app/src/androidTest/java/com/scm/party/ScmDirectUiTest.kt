@@ -212,9 +212,10 @@ class ScmDirectUiTest{
         val file=File(ctx.cacheDir,"test-clip.mp4").apply{writeBytes(testCard())}
         val info=org.json.JSONObject("""{"title":"Тест","state":"paused","seconds":2,"host":true,"viewers":4,"chat":[{"id":2,"name":"Макс","body":"Где это снято?"},{"id":1,"name":"Аня","body":"Вот это вид!"}]}""").put("url",android.net.Uri.fromFile(file).toString())
         var command=""
+        val draft=androidx.compose.runtime.mutableStateOf("")
         try{
             rule.setContent{ScmTheme(false){
-                CinemaScreen(info,0L,true,false,true,"","",{},{},{cmd,_->command=cmd},{},{},{})
+                CinemaScreen(info,0L,true,false,true,"",draft.value,{draft.value=it},{},{cmd,_->command=cmd},{},{},{})
             }}
             rule.waitUntil(20000){rule.onAllNodesWithTag("cinema_frame",useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty()}
             if(rule.onAllNodesWithContentDescription("Свернуть").fetchSemanticsNodes().isNotEmpty())rule.onNodeWithContentDescription("Свернуть").performClick()
@@ -222,6 +223,21 @@ class ScmDirectUiTest{
             rule.onNodeWithContentDescription("Меню кинозала").assertIsDisplayed()
             rule.onNodeWithText("Смотрят 4 человека").assertIsDisplayed()
             captureCinema("cinema-playback")
+            if(ctx.resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT){
+                val composer=rule.onNodeWithTag("cinema_input")
+                composer.performClick().performTextInput("На Алтае")
+                rule.waitForIdle()
+                android.os.SystemClock.sleep(650)
+                composer.assertIsDisplayed().assertTextContains("На Алтае")
+                rule.onNodeWithContentDescription("Отправить").assertIsDisplayed().assertIsEnabled()
+                rule.onNodeWithTag("cinema_frame",useUnmergedTree=true).assertIsDisplayed()
+                captureCinema("cinema-portrait-keyboard")
+                rule.onNodeWithContentDescription("Скрыть чат").performClick()
+                rule.onNodeWithContentDescription("Меню кинозала").performClick()
+                rule.onNodeWithText("Показать чат").performClick()
+                rule.onNodeWithText("Чат кинозала").assertIsDisplayed()
+                composer.assertTextContains("На Алтае")
+            }
             rule.onNodeWithContentDescription("Развернуть").performClick()
             rule.onNodeWithText("Чат кинозала").assertDoesNotExist()
             val chip=rule.onNodeWithTag("cinema_mini_open")

@@ -179,7 +179,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                 Column(Modifier.weight(1f).padding(start=8.dp)){
                     Text(if(wide)"SCM PARTY   │   Кинотеатр" else "SCM PARTY",
                         style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,color=if(full)Color.White else gold)
-                    if((full||!chatVisible)&&info.has("viewers"))Text("●  "+viewerLabel(info.optInt("viewers")),color=Color(0xFF85ECC5),style=MaterialTheme.typography.labelSmall)
+                    if((full||!chatVisible)&&info.has("viewers"))CinemaViewerCount(info.optInt("viewers"))
                 }
                 if(pip)CinemaAction("В окно","pip"){inWindow()}
                 Box{
@@ -194,6 +194,11 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                             DropdownMenuItem(text={Text(if(mute)"Включить звук" else "Без звука",color=Color.White)},onClick={menu=false;sound()})
                             DropdownMenuItem(text={Text(if(full)"Свернуть" else "Развернуть",color=Color.White)},onClick={menu=false;full=!full})
                         }
+                        DropdownMenuItem(text={Text(if(if(full)mini else chatVisible)"Скрыть чат" else "Показать чат",color=Color.White)},onClick={
+                            menu=false
+                            if(full){if(mini)foldChat() else mini=true}
+                            else{focus.clearFocus();keyboard?.hide();chatVisible=!chatVisible}
+                        })
                         DropdownMenuItem(text={Text("Выйти из кинозала",color=Color.White)},onClick={menu=false;exit()})
                         if(host)DropdownMenuItem(enabled=!busy,text={Text("Завершить сеанс для всех",color=Color(0xFFFFB8AB))},onClick={menu=false;end()})
                     }
@@ -264,7 +269,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                     Box(Modifier.align(Alignment.BottomCenter).then(if(full)Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal+WindowInsetsSides.Bottom))else Modifier)){actions()}
                 }
                 if(full&&!failed&&!ended){
-                    if(!mini&&!showing&&unread>0){
+                    if(!mini&&!showing){
                         Box(Modifier.align(Alignment.BottomEnd).safeDrawingPadding().padding(10.dp)){chatToggle()}
                     }else if(mini){
                         BoxWithConstraints(Modifier.matchParentSize().safeDrawingPadding().imePadding().padding(8.dp)){
@@ -297,7 +302,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
         if(!compact)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.weight(1f)){
                 Text("Чат кинозала",style=MaterialTheme.typography.titleMedium,color=Color.White,maxLines=1)
-                if(info.has("viewers"))Text("●  "+viewerLabel(info.optInt("viewers")),color=Color(0xFF85ECC5),style=MaterialTheme.typography.labelMedium)
+                if(info.has("viewers"))CinemaViewerCount(info.optInt("viewers"))
             }
             if(collapse!=null)CinemaAction(if(inline)"Скрыть чат" else "Свернуть чат",if(inline)"down" else "close",collapse)
         }
@@ -343,6 +348,14 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                 }
             }
         }
+    }
+}
+
+@Composable private fun CinemaViewerCount(count:Int){
+    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+        Box(Modifier.size(7.dp).background(Color(0xFF85ECC5),CircleShape).clearAndSetSemantics{})
+        Text(viewerLabel(count),color=Color(0xFF85ECC5),style=MaterialTheme.typography.labelMedium,maxLines=1,
+            overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 
