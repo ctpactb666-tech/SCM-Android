@@ -45,8 +45,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
     draft:String,edit:(String)->Unit,post:()->Unit,control:(String,Int)->Unit,end:()->Unit,exit:()->Unit,settings:(()->Unit)?=null
 ){
     val wide=LocalConfiguration.current.orientation==Configuration.ORIENTATION_LANDSCAPE
-    var full by remember{mutableStateOf(wide||info.optString("state")=="playing")}
-    LaunchedEffect(wide){if(wide)full=true}
+    var full by remember(wide){mutableStateOf(wide)}
     var chatVisible by remember{mutableStateOf(true)}
     var controls by remember(full){mutableStateOf(true)}
     var mute by remember{mutableStateOf(false)}
@@ -71,6 +70,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
         }
         onDispose{if(full)bars?.show(WindowInsetsCompat.Type.systemBars())}
     }
+    var menu by remember(full){mutableStateOf(false)}
     var mini by remember(full){mutableStateOf(false)}
     val messages=info.optJSONArray("chat")
     val latest=if(messages==null)null else messages.optJSONObject(0)?.optLong("id")?:0L
@@ -86,8 +86,8 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
     val focus=androidx.compose.ui.platform.LocalFocusManager.current
     fun foldChat(){focus.clearFocus();keyboard?.hide();mini=false;controls=true}
     BackHandler(full){if(mini)foldChat() else full=false}
-    LaunchedEffect(foreground,controls,paused,full,failed,scrub,ended){
-        if(foreground&&full&&controls&&!paused&&!failed&&scrub==null&&!ended){delay(4200);controls=false}
+    LaunchedEffect(foreground,controls,paused,full,failed,scrub,ended,menu,mini){
+        if(foreground&&!mini&&!menu&&controls&&!paused&&!failed&&scrub==null&&!ended){delay(4200);controls=false}
     }
     val ctx=LocalContext.current
     val source=info.getString("url")
@@ -154,81 +154,90 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
         }
     }
     val split=wide&&!full
-    val showing=controls||failed||paused||ended||error.isNotBlank()||!full
+    val showing=controls||menu||failed||paused||ended||error.isNotBlank()
     val density=androidx.compose.ui.platform.LocalDensity.current
     val typing=WindowInsets.ime.getBottom(density)>0&&!full
     val emerald=Color(0xFF103E32)
     val gold=Color(0xFFFFDB88)
     val shade=Color(0xF2041915)
+    val pip=info.has("starts")&&!failed&&!ended&&ctx.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)
+    fun inWindow(){
+        ctx.startActivity(android.content.Intent(ctx,CinemaWindow::class.java).putExtra("starts",info.optDouble("starts")).putExtra("mute",mute))
+    }
+    fun sound(){mute=!mute;player?.volume=if(mute)0f else 1f}
     val header:@Composable ()->Unit={
         Column(Modifier.fillMaxWidth().background(if(full)Brush.verticalGradient(listOf(shade,Color.Transparent))
-            else Brush.verticalGradient(listOf(shade,Color(0xFF081E19)))).padding(horizontal=6.dp)){
+            else Brush.verticalGradient(listOf(shade,Color(0xFF081E19)))).padding(horizontal=4.dp)){
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                 IconButton(onClick={if(full)full=false else exit()}){
-                    Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_scm_back),if(full)"Назад" else "Выйти",tint=gold)
+                    Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_scm_back),if(full)"Назад" else "Выйти",tint=Color.White)
                 }
-                Text(info.optString("title"),Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,color=Color.White)
-                if(settings!=null)TextButton(onClick=settings,contentPadding=PaddingValues(horizontal=5.dp)){
-                    Text("Настройки трансляции",color=gold,fontSize=12.sp,maxLines=1)
+                CinemaMark(Modifier.size(24.dp))
+                Column(Modifier.weight(1f).padding(start=8.dp)){
+                    Text(if(wide)"SCM PARTY   │   Кинотеатр" else "SCM PARTY",
+                        style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,color=if(full)Color.White else gold)
+                    if((full||!chatVisible)&&info.has("viewers"))Text("●  "+viewerLabel(info.optInt("viewers")),color=Color(0xFF85ECC5),style=MaterialTheme.typography.labelSmall)
                 }
-                if(info.has("starts")&&!failed&&!ended&&ctx.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)){
-                    TextButton(onClick={ctx.startActivity(android.content.Intent(ctx,CinemaWindow::class.java).putExtra("starts",info.optDouble("starts")).putExtra("mute",mute))},contentPadding=PaddingValues(horizontal=4.dp)){Text("В окно",color=gold)}
+                if(pip)CinemaAction("В окно","pip"){inWindow()}
+                Box{
+                    CinemaAction("Меню кинозала","more"){menu=true}
+                    DropdownMenu(expanded=menu,onDismissRequest={menu=false},containerColor=Color(0xFF0A261F)){
+                        Text(info.optString("title"),Modifier.widthIn(max=260.dp).padding(horizontal=16.dp,vertical=10.dp),color=gold,maxLines=2)
+                        HorizontalDivider(color=Color.White.copy(.16f))
+                        if(settings!=null)DropdownMenuItem(text={Text("Настройки трансляции",color=Color.White)},onClick={menu=false;settings()})
+                        if(host&&settings!=null&&info.optBoolean("can_replace"))DropdownMenuItem(text={Text("Сменить фильм",color=Color.White)},onClick={menu=false;settings()})
+                        if(pip)DropdownMenuItem(text={Text("В окно",color=Color.White)},onClick={menu=false;inWindow()})
+                        if(!failed&&!ended){
+                            DropdownMenuItem(text={Text(if(mute)"Включить звук" else "Без звука",color=Color.White)},onClick={menu=false;sound()})
+                            DropdownMenuItem(text={Text(if(full)"Свернуть" else "Развернуть",color=Color.White)},onClick={menu=false;full=!full})
+                        }
+                        DropdownMenuItem(text={Text("Выйти из кинозала",color=Color.White)},onClick={menu=false;exit()})
+                        if(host)DropdownMenuItem(enabled=!busy,text={Text("Завершить сеанс для всех",color=Color(0xFFFFB8AB))},onClick={menu=false;end()})
+                    }
                 }
             }
             if(error.isNotBlank())Text(error,color=Color(0xFFFFB8AB))
         }
     }
     val chatToggle:@Composable ()->Unit={
-        Button(onClick={mini=true},modifier=Modifier.testTag("cinema_mini_open"),contentPadding=PaddingValues(horizontal=12.dp),
-            colors=ButtonDefaults.buttonColors(containerColor=Color(0xDB0A392E),contentColor=Color.White),border=BorderStroke(1.dp,Color(0x805B8574))){
-            Text("Чат")
-            if(unread>0){Spacer(Modifier.width(5.dp));Badge(containerColor=gold,contentColor=Color.Black){Text(unread.toString())}}
+        Row(Modifier.testTag("cinema_mini_open").background(Color(0xDC0A3D33),CircleShape)
+            .clickable{mini=true}.semantics{contentDescription="Мини-чат"}.padding(horizontal=9.dp).height(42.dp),
+            verticalAlignment=Alignment.CenterVertically){
+            CinemaGlyph("chat")
+            if(unread>0){Spacer(Modifier.width(6.dp));Badge(containerColor=gold,contentColor=Color.Black){Text(unread.toString())}}
         }
     }
     val actions:@Composable ()->Unit={
-        BoxWithConstraints(Modifier.fillMaxWidth().background(if(full)Brush.verticalGradient(listOf(Color.Transparent,shade))
-            else Brush.verticalGradient(listOf(Color(0xFF061C17),shade))).padding(horizontal=10.dp)){
-            val single=maxWidth>=650.dp&&density.fontScale<=1.12f
-            val clock=@Composable {
-                Text(cinemaClock(scrub?.toInt()?:seconds)+if(duration>0&&(single||!full))" / "+cinemaClock(duration) else "",
-                    color=Color.White,style=MaterialTheme.typography.labelMedium,maxLines=1)
+        Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent,shade))).padding(horizontal=10.dp),
+            verticalAlignment=Alignment.CenterVertically){
+            Text(cinemaClock(scrub?.toInt()?:seconds),color=Color.White,fontSize=11.sp,maxLines=1)
+            Box(Modifier.weight(1f).padding(horizontal=8.dp)){
+                if(duration>0)CinemaSeek(duration,scrub?:seconds.toFloat(),host&&!busy,{scrub=it},{commit->
+                    if(commit)scrub?.let{control("seek",it.toInt())}
+                    scrub=null
+                })
             }
-            val playback=@Composable {
-                TextButton(enabled=!busy,onClick={control("seek",(seconds-30).coerceAtLeast(0))}){Text("−30 с",color=gold)}
-                Button(enabled=!busy,onClick={control(if(paused)"resume" else "pause",0)},colors=ButtonDefaults.buttonColors(containerColor=gold,contentColor=Color.Black),contentPadding=PaddingValues(horizontal=13.dp)){Text(if(paused)"Продолжить" else "Пауза")}
-                TextButton(enabled=!busy,onClick={control("seek",(seconds+30).coerceAtMost(if(duration>0)duration else Int.MAX_VALUE))}){Text("+30 с",color=gold)}
-            }
-            Column{
-                if(!failed&&!ended){
-                    if(duration>0)CinemaSeek(duration,scrub?:seconds.toFloat(),host&&!busy,{scrub=it},{commit->
-                        if(commit)scrub?.let{control("seek",it.toInt())}
-                        scrub=null
-                    })
-                    if(!single&&host)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){playback()}
-                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
-                        Box(Modifier.weight(1f,fill=false)){clock()}
-                        if(single&&host)playback()
-                        TextButton(onClick={mute=!mute;player?.volume=if(mute)0f else 1f},contentPadding=PaddingValues(horizontal=5.dp)){Text(if(mute)"Вкл. звук" else "Без звука",color=Color.White,maxLines=1)}
-                        TextButton(onClick={full=!full},contentPadding=PaddingValues(horizontal=5.dp)){Text(if(full)"Свернуть" else "Развернуть",color=gold,maxLines=1)}
-                        if(full)chatToggle()
-                    }
-                }else if(host)TextButton(enabled=!busy,onClick=end){Text("Завершить",color=Color(0xFFFFB8AB))}
-            }
+            if(duration>0&&(!full||wide))Text(cinemaClock(duration),color=Color.White,fontSize=11.sp,maxLines=1)
+            CinemaAction(if(mute)"Включить звук" else "Без звука",if(mute)"muted" else "volume"){sound()}
+            CinemaAction(if(full)"Свернуть" else "Развернуть",if(full)"shrink" else "expand"){full=!full}
+            if(full)chatToggle()
         }
     }
     LaunchedEffect(failed,ended){if(failed||ended)full=false}
-    Row(Modifier.fillMaxSize().then(if(full)Modifier else Modifier.safeDrawingPadding().imePadding())){
-        Column(Modifier.weight(1f).fillMaxHeight()){
-            if(!full&&!typing)header()
+    Row(Modifier.fillMaxSize().background(Color(0xFF061C17)).then(if(full)Modifier else Modifier.safeDrawingPadding().imePadding())){
+        BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()){
+        val shortHeight=maxHeight<325.dp
+        val movieHeight=minOf(maxWidth*9f/16f,(maxHeight-(if(shortHeight)95.dp else 178.dp)).coerceAtLeast(72.dp))
+        Column(Modifier.fillMaxSize()){
+            if(!full&&(!typing||!shortHeight))header()
             Box(Modifier.fillMaxWidth().then(when{
                 full||split->Modifier.weight(1f)
-                typing->Modifier.weight(.85f)
                 failed||ended->Modifier.height(156.dp)
-                chatVisible->Modifier.weight(1.3f)
+                chatVisible->Modifier.height(movieHeight)
                 else->Modifier.weight(1f)
             }).background(Color.Black)){
                 AndroidView(factory={(android.view.LayoutInflater.from(it).inflate(R.layout.scm_cinema_player,null) as PlayerView).apply{useController=false;keepScreenOn=true}},update={it.player=player},modifier=Modifier.fillMaxSize().testTag(if(firstFrame)"cinema_frame" else "cinema_loading"))
-                if(full)Box(Modifier.matchParentSize().clickable{if(mini)foldChat() else controls=!controls})
+                Box(Modifier.matchParentSize().clickable{if(mini)foldChat() else controls=!controls})
                 if(loading&&!failed&&!ended)CircularProgressIndicator(Modifier.align(Alignment.Center),color=gold)
                 if(failed||ended){
                     Column(Modifier.fillMaxSize().background(emerald).verticalScroll(rememberScrollState()).padding(12.dp),
@@ -242,17 +251,22 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                         }
                     }
                 }
-                if(full&&!mini&&showing){
-                    Box(Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal+WindowInsetsSides.Top))){header()}
-                    Box(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal+WindowInsetsSides.Bottom))){actions()}
+                if(!mini&&showing&&!typing&&!failed&&!ended){
+                    if(full)Box(Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal+WindowInsetsSides.Top))){header()}
+                    if(host)Row(Modifier.align(Alignment.Center),horizontalArrangement=Arrangement.spacedBy(14.dp),verticalAlignment=Alignment.CenterVertically){
+                        CinemaTransport("Назад на 30 секунд","back",!busy){control("seek",(seconds-30).coerceAtLeast(0))}
+                        CinemaTransport(if(paused)"Продолжить" else "Пауза",if(paused)"play" else "pause",!busy){control(if(paused)"resume" else "pause",0)}
+                        CinemaTransport("Вперёд на 30 секунд","forward",!busy){control("seek",(seconds+30).coerceAtMost(if(duration>0)duration else Int.MAX_VALUE))}
+                    }
+                    Box(Modifier.align(Alignment.BottomCenter).then(if(full)Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal+WindowInsetsSides.Bottom))else Modifier)){actions()}
                 }
                 if(full&&!failed&&!ended){
                     if(!mini&&!showing&&unread>0){
                         Box(Modifier.align(Alignment.BottomEnd).safeDrawingPadding().padding(10.dp)){chatToggle()}
                     }else if(mini){
                         BoxWithConstraints(Modifier.matchParentSize().safeDrawingPadding().imePadding().padding(8.dp)){
-                            val panelHeight=minOf(maxHeight,if(wide)222.dp else 244.dp)
-                            Surface(Modifier.align(Alignment.BottomEnd).width(minOf(maxWidth,if(wide)310.dp else 280.dp)).height(panelHeight).testTag("cinema_mini_panel"),
+                            val panelHeight=if(wide)maxHeight else minOf(maxHeight,290.dp)
+                            Surface(Modifier.align(Alignment.BottomEnd).width(if(wide)minOf(maxWidth,(maxWidth*.34f).coerceIn(260.dp,380.dp)) else maxWidth).height(panelHeight).testTag("cinema_mini_panel"),
                                 shape=androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
                                 color=Color(0xC2031E18),contentColor=Color.White,border=BorderStroke(1.dp,Color.White.copy(.24f))){
                                 MaterialTheme(colorScheme=darkColorScheme(primary=gold,onSurface=Color.White,onSurfaceVariant=Color(0xFFE1E9E7))){
@@ -263,11 +277,12 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                     }
                 }
             }
-            if(!full&&!typing)actions()
+            if(host&&(failed||ended))TextButton(enabled=!busy,onClick=end){Text("Завершить",color=gold)}
             if(!full&&!wide){
                 if(!chatVisible)TextButton(onClick={chatVisible=true}){Text(if(unread==0)"Показать чат" else "Показать чат · $unread",color=gold)}
-                if(chatVisible)CinemaChat(info,draft,edit,post,busy,Modifier.weight(1f),if(typing)null else ({chatVisible=false}),typing,inline=true)
+                if(chatVisible)CinemaChat(info,draft,edit,post,busy,Modifier.weight(1f),{focus.clearFocus();keyboard?.hide();chatVisible=false},typing&&shortHeight,inline=true)
             }
+        }
         }
         if(split)CinemaChat(info,draft,edit,post,busy,Modifier.fillMaxWidth(.4f).fillMaxHeight(),compact=typing,inline=true)
     }
@@ -277,8 +292,11 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
     val messages=info.optJSONArray("chat")
     Column(modifier.then(if(inline)Modifier.background(Color(0xFF071E19)) else Modifier).padding(horizontal=10.dp,vertical=6.dp)){
         if(!compact)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            Text("Чат кинозала",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,color=Color.White,maxLines=1)
-            if(collapse!=null)TextButton(onClick=collapse){Text(if(inline)"Скрыть чат" else "Свернуть",color=Color(0xFFFFDB88))}
+            Column(Modifier.weight(1f)){
+                Text("Чат кинозала",style=MaterialTheme.typography.titleMedium,color=Color.White,maxLines=1)
+                if(info.has("viewers"))Text("●  "+viewerLabel(info.optInt("viewers")),color=Color(0xFF85ECC5),style=MaterialTheme.typography.labelMedium)
+            }
+            if(collapse!=null)CinemaAction(if(inline)"Скрыть чат" else "Свернуть чат",if(inline)"down" else "close",collapse)
         }
         if(error.isNotBlank())Text(error,color=Color(0xFFFFB8AB),maxLines=1)
         val scroll=androidx.compose.foundation.lazy.rememberLazyListState()
@@ -291,9 +309,15 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
             }
             items(messages?.length()?:0,key={messages!!.getJSONObject(it).getLong("id")}){i->
                 val m=messages!!.getJSONObject(i)
-                Column(Modifier.fillMaxWidth().padding(vertical=4.dp)){
-                    Text(if(m.optBoolean("mine"))"Вы" else m.optString("name"),color=if(m.optBoolean("mine"))Color(0xFFFFDB88) else Color(0xFF8BE4C4),style=MaterialTheme.typography.labelMedium)
-                    Text(m.optString("body"),color=Color.White)
+                val author=if(m.optBoolean("mine"))"Вы" else m.optString("name").ifBlank{"Участник"}
+                Row(Modifier.fillMaxWidth().padding(vertical=5.dp),horizontalArrangement=Arrangement.spacedBy(9.dp)){
+                    Box(Modifier.size(32.dp).background(listOf(Color(0xFF436976),Color(0xFF316955),Color(0xFF775B4B),Color(0xFF475783))[author.hashCode() and 3],CircleShape),contentAlignment=Alignment.Center){
+                        Text(author.take(1).uppercase(),color=Color.White)
+                    }
+                    Column(Modifier.weight(1f)){
+                        Text(author,color=Color(0xFFFFDB88),style=MaterialTheme.typography.labelMedium)
+                        Text(m.optString("body"),color=Color.White,modifier=Modifier.padding(top=3.dp).background(Color.White.copy(.105f),androidx.compose.foundation.shape.RoundedCornerShape(13.dp)).padding(horizontal=10.dp,vertical=6.dp))
+                    }
                 }
             }
         }
@@ -305,7 +329,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                     if(draft.isBlank())Text("Сообщение",color=Color(0xFFCFDDD7),maxLines=1)
                     field()
                 }})
-            if(compact&&collapse!=null)TextButton(onClick=collapse){Text("Скрыть")}
+            if(compact&&collapse!=null)CinemaAction("Свернуть чат","close",collapse)
             Spacer(Modifier.width(6.dp))
             FilledIconButton(enabled=!busy&&draft.isNotBlank(),onClick=post,
                 colors=IconButtonDefaults.filledIconButtonColors(containerColor=Color(0xFFFFDB88),disabledContainerColor=Color(0xFF456C60)),
@@ -338,5 +362,59 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
         drawLine(Color.White.copy(.4f),Offset(0f,center.y),Offset(size.width,center.y),3.dp.toPx())
         drawLine(gold,Offset(0f,center.y),point,3.dp.toPx())
         if(enabled)drawCircle(gold,5.dp.toPx(),point)
+    }
+}
+
+@Composable private fun CinemaGlyph(kind:String){
+    Canvas(Modifier.size(24.dp)){
+        val u=size.width/24f
+        val ink=Color.White
+        fun p(x:Int,y:Int)=Offset(x*u,y*u)
+        fun line(x:Int,y:Int,a:Int,b:Int)=drawLine(ink,p(x,y),p(a,b),1.85f*u,androidx.compose.ui.graphics.StrokeCap.Round)
+        fun rect(x:Int,y:Int,w:Int,h:Int,r:Int)=drawRoundRect(ink,p(x,y),androidx.compose.ui.geometry.Size(w*u,h*u),androidx.compose.ui.geometry.CornerRadius(r*u),androidx.compose.ui.graphics.drawscope.Stroke(1.7f*u))
+        when(kind){
+            "close"->{line(5,5,19,19);line(5,19,19,5)}
+            "down"->{line(5,9,12,16);line(19,9,12,16)}
+            "more"->for(y in listOf(5,12,19))drawCircle(ink,1.8f*u,p(12,y))
+            "pip"->{line(7,18,2,18);line(2,18,2,4);line(2,4,21,4);line(21,4,21,7);rect(10,10,12,10,1)}
+            "chat"->{rect(2,3,20,15,4);line(7,18,7,22);line(7,22,12,18);for(x in listOf(7,12,17))drawCircle(ink,u,p(x,11))}
+            "expand","shrink"->for(x in listOf(-1,1))for(y in listOf(-1,1)){
+                val d=if(kind=="expand")9 else 4
+                line(12+x*d,12+y*4,12+x*d,12+y*9)
+                line(12+x*4,12+y*d,12+x*9,12+y*d)
+            }
+            else->{
+                line(2,9,2,15);line(2,9,6,9);line(2,15,6,15);line(6,9,11,4);line(6,15,11,20);line(11,4,11,20)
+                if(kind=="muted"){line(16,9,22,15);line(16,15,22,9)}
+                else for(r in listOf(6,10))drawArc(ink,-46f,92f,false,p(11-r,12-r),androidx.compose.ui.geometry.Size(2*r*u,2*r*u),style=androidx.compose.ui.graphics.drawscope.Stroke(1.8f*u))
+            }
+        }
+    }
+}
+
+@Composable private fun CinemaAction(label:String,kind:String,click:()->Unit){
+    IconButton(onClick=click,modifier=Modifier.semantics{contentDescription=label}){CinemaGlyph(kind)}
+}
+
+@Composable private fun CinemaTransport(label:String,kind:String,enabled:Boolean,click:()->Unit){
+    val side=kind=="back"||kind=="forward"
+    val gold=Color(0xFFFFDF90)
+    Box(Modifier.size(if(side)52.dp else 62.dp).background(
+        Brush.verticalGradient(if(side)listOf(Color(0x77081B19),Color(0xBC041310)) else listOf(Color(0xD4C79B4D),Color(0xC6523816))),CircleShape)
+        .border(1.dp,if(side)Color.White.copy(.46f) else gold,CircleShape)
+        .clickable(enabled=enabled,role=Role.Button,onClick=click).semantics{contentDescription=label},contentAlignment=Alignment.Center){
+        Canvas(Modifier.size(if(side)36.dp else 28.dp)){
+            val u=size.width/32f
+            if(side){
+                val back=kind=="back"
+                drawArc(Color.White,if(back)-96f else -84f,if(back)-305f else 305f,false,
+                    Offset(3*u,4*u),androidx.compose.ui.geometry.Size(26*u,26*u),style=androidx.compose.ui.graphics.drawscope.Stroke(1.8f*u))
+                val x=16
+                val dx=if(back)4 else -4
+                for(y in listOf(0,8))drawLine(Color.White,Offset(x*u,4*u),Offset((x+dx)*u,y*u),1.8f*u)
+            }else if(kind=="play")drawPath(androidx.compose.ui.graphics.Path().apply{moveTo(8*u,3*u);lineTo(28*u,16*u);lineTo(8*u,29*u);close()},Color.White)
+            else for(x in listOf(10,22))drawLine(Color.White,Offset(x*u,6*u),Offset(x*u,26*u),6*u,androidx.compose.ui.graphics.StrokeCap.Round)
+        }
+        if(side)Text("30",color=Color.White,fontSize=12.sp,lineHeight=14.sp,modifier=Modifier.padding(top=4.dp))
     }
 }

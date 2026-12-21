@@ -152,6 +152,7 @@ class ScmDirectUiTest{
     @Test fun cinemaMessagesAndSource(){
         check(!validMovie("https://example.org/v.mp4?access_token=secret"))
         check(!validMovie("file:///video"))
+        check(viewerLabel(1)=="Смотрит 1 человек"&&viewerLabel(12)=="Смотрят 12 человек"&&viewerLabel(23)=="Смотрят 23 человека")
         check(cinemaSource("https://drive.google.com/file/d/abc/view?resourcekey=test").getQueryParameter("resourcekey")=="test")
         val info=org.json.JSONObject("""{"chat":[{"id":7,"name":"Иван","body":"Смотрим вместе"}]}""")
         var sent=false
@@ -178,7 +179,21 @@ class ScmDirectUiTest{
             info=org.json.JSONObject("""{"state":"playing","staff":true,"host":false,"starts":17,"title":"Большое путешествие по ночному городу","url":"https://example.org/movie.mp4"}""")
         }
         rule.setContent{ScmTheme(false){ScmCinema("test","moderator",room,false)}}
-        rule.onNodeWithText("Пауза").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Пауза").assertDoesNotExist()
+        if(rule.onAllNodesWithContentDescription("Развернуть").fetchSemanticsNodes().isNotEmpty())
+            rule.onNodeWithContentDescription("Развернуть").performClick()
+        rule.onNodeWithTag("cinema_mini_open").performClick()
+        val composer=rule.onNodeWithTag("cinema_input")
+        composer.performClick()
+        composer.performTextInput("Смотрим")
+        rule.waitForIdle()
+        android.os.SystemClock.sleep(650)
+        rule.onNodeWithContentDescription("Отправить").assertIsDisplayed().assertIsEnabled()
+        composer.assertIsDisplayed()
+        captureCinema("cinema-typing")
+        rule.onNodeWithContentDescription("Свернуть чат").performClick()
+        rule.onNodeWithContentDescription("Меню кинозала").performClick()
+        rule.onNodeWithText("Завершить сеанс для всех").assertDoesNotExist()
         rule.onNodeWithText("Настройки трансляции").assertIsDisplayed().performClick()
         rule.waitUntil(10000){rule.onAllNodesWithText("Источник видео").fetchSemanticsNodes().isNotEmpty()}
         rule.onNodeWithText("Завершить сеанс").assertDoesNotExist()
@@ -188,37 +203,41 @@ class ScmDirectUiTest{
         captureCinema("cinema-drive")
         rule.onNodeWithText("Назад").performScrollTo().performClick()
         rule.runOnIdle{room.info=org.json.JSONObject(room.info.toString()).put("staff",false)}
+        rule.onNodeWithContentDescription("Меню кинозала").performClick()
         rule.onNodeWithText("Настройки трансляции").assertDoesNotExist()
     }
     @Test fun cinemaPlaybackModes(){
         val inst=InstrumentationRegistry.getInstrumentation()
         val ctx=inst.targetContext
         val file=File(ctx.cacheDir,"test-clip.mp4").apply{writeBytes(testCard())}
-        val info=org.json.JSONObject("""{"title":"Тест","state":"paused","seconds":2,"host":true}""").put("url",android.net.Uri.fromFile(file).toString())
+        val info=org.json.JSONObject("""{"title":"Тест","state":"paused","seconds":2,"host":true,"viewers":4,"chat":[{"id":2,"name":"Макс","body":"Где это снято?"},{"id":1,"name":"Аня","body":"Вот это вид!"}]}""").put("url",android.net.Uri.fromFile(file).toString())
         var command=""
         try{
             rule.setContent{ScmTheme(false){
                 CinemaScreen(info,0L,true,false,true,"","",{},{},{cmd,_->command=cmd},{},{},{})
             }}
             rule.waitUntil(20000){rule.onAllNodesWithTag("cinema_frame",useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty()}
-            if(rule.onAllNodesWithText("Свернуть").fetchSemanticsNodes().isNotEmpty())rule.onNodeWithText("Свернуть").performClick()
+            if(rule.onAllNodesWithContentDescription("Свернуть").fetchSemanticsNodes().isNotEmpty())rule.onNodeWithContentDescription("Свернуть").performClick()
             rule.onNodeWithText("Чат кинозала").assertIsDisplayed()
-            rule.onNodeWithText("Настройки трансляции").assertIsDisplayed()
+            rule.onNodeWithContentDescription("Меню кинозала").assertIsDisplayed()
+            rule.onNodeWithText("Смотрят 4 человека").assertIsDisplayed()
             captureCinema("cinema-playback")
-            rule.onNodeWithText("Развернуть").performClick()
+            rule.onNodeWithContentDescription("Развернуть").performClick()
             rule.onNodeWithText("Чат кинозала").assertDoesNotExist()
             val chip=rule.onNodeWithTag("cinema_mini_open")
             val bounds=rule.onNodeWithTag("cinema_frame",useUnmergedTree=true).fetchSemanticsNode().boundsInRoot
             check(chip.fetchSemanticsNode().boundsInRoot.center.y>bounds.top+bounds.height*.70f)
             captureCinema("cinema-toolbar")
             chip.performClick()
-            rule.onNodeWithText("Свернуть").assertIsDisplayed()
+            rule.onNodeWithContentDescription("Свернуть чат").assertIsDisplayed()
             captureCinema("cinema-mini")
-            rule.onNodeWithText("Свернуть").performClick()
+            val panel=rule.onNodeWithTag("cinema_mini_panel",useUnmergedTree=true).fetchSemanticsNode().boundsInRoot
+            check(if(bounds.width>bounds.height)panel.center.x>bounds.center.x else panel.center.y>bounds.center.y)
+            rule.onNodeWithContentDescription("Свернуть чат").performClick()
             rule.onNodeWithTag("cinema_frame",useUnmergedTree=true).assertIsDisplayed()
-            rule.onNodeWithText("Продолжить").performClick()
+            rule.onNodeWithContentDescription("Продолжить").performClick()
             rule.runOnIdle{check(command=="resume")}
-            rule.onNodeWithText("Свернуть").performClick()
+            rule.onNodeWithContentDescription("Свернуть").performClick()
             rule.onNodeWithText("Чат кинозала").assertIsDisplayed()
         }finally{file.delete()}
     }

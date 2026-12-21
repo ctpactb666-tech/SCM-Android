@@ -23,18 +23,24 @@ internal class CinemaState {
     var show by mutableStateOf(false)
 }
 
+internal fun viewerLabel(count:Int):String=when{
+    count<=0->"Пока нет зрителей"
+    count%100 in 11..14->"Смотрят $count человек"
+    count%10==1->"Смотрит $count человек"
+    count%10 in 2..4->"Смотрят $count человека"
+    else->"Смотрят $count человек"
+}
+
 @Composable internal fun CinemaMark(modifier:Modifier=Modifier){
     androidx.compose.foundation.Canvas(modifier){
         val u=size.width/24f
         val ink=Color(0xFFFFDB88)
         fun p(x:Int,y:Int)=androidx.compose.ui.geometry.Offset(x*u,y*u)
-        drawRoundRect(ink,p(1,3),androidx.compose.ui.geometry.Size(22*u,18*u),androidx.compose.ui.geometry.CornerRadius(3*u),androidx.compose.ui.graphics.drawscope.Stroke(1.5f*u))
-        for(y in listOf(7,17))drawLine(ink,p(1,y),p(23,y),1.35f*u)
-        for(x in listOf(6,12,18)){
-            drawLine(ink,p(x,3),p(x,7),1.4f*u)
-            drawLine(ink,p(x,17),p(x,21),1.4f*u)
-        }
-        drawPath(androidx.compose.ui.graphics.Path().apply{moveTo(10*u,8.5f*u);lineTo(16*u,12*u);lineTo(10*u,15.5f*u);close()},ink)
+        fun line(x:Int,y:Int,a:Int,b:Int)=drawLine(ink,p(x,y),p(a,b),1.45f*u,androidx.compose.ui.graphics.StrokeCap.Round)
+        line(2,10,22,10);line(22,10,22,22);line(22,22,2,22);line(2,22,2,10)
+        line(2,10,1,6);line(1,6,20,1);line(20,1,21,5);line(21,5,2,10)
+        line(6,5,10,8);line(13,3,17,6)
+        drawPath(androidx.compose.ui.graphics.Path().apply{moveTo(10*u,12*u);lineTo(16*u,16*u);lineTo(10*u,20*u);close()},ink)
     }
 }
 
@@ -49,7 +55,10 @@ internal class CinemaState {
         colors=ButtonDefaults.filledTonalButtonColors(containerColor=if(active)Color(0xFF146346)else Color(0xFF0B3028),contentColor=if(active)Color.White else Color(0xFFFFDE94))){
         CinemaMark(Modifier.size(21.dp))
         Spacer(Modifier.width(6.dp))
-        Text(if(state=="planned")"Кинотеатр · $start" else "Кинотеатр",color=Color(0xFFFFDB88),style=MaterialTheme.typography.labelLarge,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Column{
+            Text(if(state=="planned")"Кинотеатр · $start" else "Кинотеатр",color=Color(0xFFFFDB88),style=MaterialTheme.typography.labelLarge,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if(active&&info.has("viewers"))Text("● "+info.optInt("viewers")+" онлайн",style=MaterialTheme.typography.labelSmall,color=Color(0xFF9FF4CC),maxLines=1)
+        }
     }
 }
 
@@ -97,10 +106,10 @@ internal class CinemaState {
         if(!foreground)return@LaunchedEffect
         while(true){
             try{
-                applyState(goldHttp("/chat/cinema_state",token,JSONObject().put("chat",show)).json())
+                applyState(goldHttp("/chat/cinema_state",token,JSONObject().put("chat",show).apply{if(show&&active&&!settings)put("watching",info.optDouble("starts",0.0))}).json())
                 if(error=="Нет связи с кинозалом")error=""
             }catch(e:CancellationException){throw e}catch(_:Exception){error="Нет связи с кинозалом"}
-            delay(if(show)2000L else if(info.optString("state")=="planned")10000L else 30000L)
+            delay(if(show)2000L else if(active||info.optString("state")=="planned")10000L else 30000L)
         }
     }
 

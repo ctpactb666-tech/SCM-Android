@@ -34,7 +34,7 @@ class CinemaWindow:Activity(){
             while(isActive&&!isFinishing){
                 try{
                     if(token!=goldVault(applicationContext).read()){finish();break}
-                    val room=goldHttp("/chat/cinema_state",token,json("chat" to false),connectMs=6000,readMs=8000).json()
+                    val room=goldHttp("/chat/cinema_state",token,json("chat" to false,"watching" to session),connectMs=6000,readMs=8000).json()
                     if(room.optDouble("starts")!=session||room.optString("state") !in listOf("playing","paused")){
                         finish();break
                     }

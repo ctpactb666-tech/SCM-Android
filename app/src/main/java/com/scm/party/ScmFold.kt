@@ -246,7 +246,7 @@ internal fun FoldArc(busy:Boolean,unread:Int,onPage:(ScmPage)->Unit,modifier:Mod
                         CompositionLocalProvider(LocalContentColor provides gold){
                             when(item.id){
                                 "SUPER"->ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(24.dp))
-                                "MOVIE"->Text("▶",color=gold)
+                                "MOVIE"->CinemaMark(Modifier.size(24.dp))
                                 "INBOX"->ScmGlyph(R.drawable.ic_scm_receipt,Modifier.size(24.dp))
                                 "USERS"->ScmGlyph(R.drawable.ic_scm_guests,Modifier.size(24.dp))
                                 "EVENTS"->ScmGlyph(R.drawable.ic_scm_gold_calendar,Modifier.size(24.dp))
