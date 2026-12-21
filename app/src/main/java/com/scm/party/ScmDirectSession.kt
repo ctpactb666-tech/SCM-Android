@@ -507,7 +507,7 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
                     val now=android.os.SystemClock.elapsedRealtime()
                     deadlines.forEach{(id,due)->
                         if(now>=due&&deadlines.remove(id,due)&&requests.remove(id)!=null){
-                            forgetTransfer(id);progress(id,-1L)
+                            progress(id,-1L)
                         }
                     }
                     check(lastPresence==0L || android.os.SystemClock.elapsedRealtime()-lastPresence<24000L)
