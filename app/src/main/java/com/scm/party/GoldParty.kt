@@ -596,7 +596,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
             delay(12000)
         }
     }
-    ScmShell(if(page==ScmPage.STAFF&&staffFromCollections)ScmPage.COLLECTIONS else page,role,true,busy,true,!connectionLost,{openPage(it)},{scope.launch{refresh()}},{openPage(ScmPage.SETTINGS);sub="notice_inbox"},cinemaToken=t,cinemaForeground=foreground,unreadChats=unreadChats+unreadDirect,unreadNotices=unreadNotices,onOverlay=if(actorId>0)({overlayQuick=true})else null,onStaffMode={advanced->openPage(ScmPage.STAFF);staffSection=if(advanced&&role=="superadmin")"super" else ""},routeKey=Triple(page,sub,slot),onBack=if(page!=ScmPage.HOME||sub.isNotBlank()||slot!=0)({goBack()})else null,screenTitle=when{slot in 1..2&&page==ScmPage.COLLECTIONS->"Сбор №$slot";sub=="events"->"Мероприятия";sub=="settings"->"Настройки";sub=="account"->"Аккаунт";sub=="security"->"Вход и безопасность";sub=="notifications"->"Настройки уведомлений";sub=="privacy"->"Конфиденциальность";sub=="direct_data"->"Данные и память";sub=="notice_inbox"->"Уведомления";sub=="appearance"->"Оформление";sub=="updates"->"Обновления";sub=="permissions"->"Разрешения";sub=="rating"->"Рейтинг";sub=="receipts"->"Мои чеки";sub=="participation"->"Мои участия";sub=="personal_video"->"Личный видеофон";sub=="about"->"О приложении";sub=="support"->"Поддержка";sub=="language"->"Язык";sub=="moderation"->"Модерация чата";page==ScmPage.STAFF->when{staffFromCollections&&staffSection=="inbox"->"Заявки на сборы";staffFromCollections&&staffSection=="events_admin"->"Мероприятия";staffFromCollections&&staffSection=="create"->"Создать сбор";staffFromCollections->"Сборы · управление";staffSection=="super"->"Панель суперадмина";else->"Панель администратора"};page==ScmPage.HOME||page==ScmPage.PROFILE->"Профиль";else->page.label}) {
+    ScmShell(if(page==ScmPage.STAFF&&staffFromCollections)ScmPage.COLLECTIONS else page,role,true,busy,true,!connectionLost,{openPage(it)},{scope.launch{refresh()}},{openPage(ScmPage.SETTINGS);sub="notice_inbox"},cinemaToken=t,cinemaForeground=foreground,unreadChats=unreadChats+unreadDirect,unreadNotices=unreadNotices,onOverlay=if(actorId>0)({overlayQuick=true})else null,onStaffMode={advanced->openPage(ScmPage.STAFF);staffSection=if(advanced&&role=="superadmin")"super" else ""},routeKey=Triple(page,sub,slot),onBack=if(page!=ScmPage.HOME||sub.isNotBlank()||slot!=0)({goBack()})else null,screenTitle=when{slot in 1..2&&page==ScmPage.COLLECTIONS->"Сбор №$slot";sub=="events"->"Мероприятия";sub=="settings"->"Настройки";sub=="account"->"Аккаунт";sub=="security"->"Вход и безопасность";sub=="notifications"->"Настройки уведомлений";sub=="privacy"->"Конфиденциальность";sub=="direct_data"->"Данные и хранилище";sub=="notice_inbox"->"Уведомления";sub=="appearance"->"Оформление";sub=="updates"->"Обновления";sub=="permissions"->"Разрешения";sub=="rating"->"Рейтинг";sub=="receipts"->"Мои чеки";sub=="participation"->"Мои участия";sub=="personal_video"->"Личный видеофон";sub=="about"->"О приложении";sub=="support"->"Поддержка";sub=="language"->"Язык";sub=="moderation"->"Модерация чата";page==ScmPage.STAFF->when{staffFromCollections&&staffSection=="inbox"->"Заявки на сборы";staffFromCollections&&staffSection=="events_admin"->"Мероприятия";staffFromCollections&&staffSection=="create"->"Создать сбор";staffFromCollections->"Сборы · управление";staffSection=="super"->"Панель суперадмина";else->"Панель администратора"};page==ScmPage.HOME||page==ScmPage.PROFILE->"Профиль";else->page.label}) {
         if(connectionLost)ScmBanner("Нет связи с сервером. Отображаются последние полученные данные.",true)
         else if(error.isNotEmpty())ScmBanner(error,true)
         if(isStaffRole(role)&&((page==ScmPage.HOME&&sub.isBlank())||(page==ScmPage.COLLECTIONS&&slot==0&&sub.isBlank()))&&staffTasks.isNotEmpty()){
@@ -607,7 +607,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
             ScmPage.HOME,ScmPage.PROFILE->{when(sub){
                     "rating"->GoldRating(t)
                     "receipts"->GoldMyReceipts(t,rounds=h.rows("collections"),onOpen={selected,resume->openPage(ScmPage.COLLECTIONS);slot=selected;sub=if(resume)"receipt" else ""})
-                    "participation"->{ScmSection("Мои участия","Текущие заявки и накопленная статистика");GoldMyReceipts(t,rounds=h.rows("collections"),onOpen={selected,resume->openPage(ScmPage.COLLECTIONS);slot=selected;sub=if(resume)"receipt" else ""});GoldOwnStats(t)}
+                    "participation"->{GoldOwnStats(t);GoldPersonalCollections(t,home=true,rounds=h.rows("collections"),onOpen={selected,resume->openPage(ScmPage.COLLECTIONS);slot=selected;sub=if(resume)"receipt" else ""})}
                     else->{
                         GoldIdentity(t,h,identityData,editable=false,onChanged=::updateIdentity,onRating={sub="rating"},profileView=true,gameSwitch={GoldQuickGameSwitch(t){result->val selected=result.rows("profiles").firstOrNull{it.optInt("slot")==result.optInt("active")};if(selected!=null){home=JSONObject(h.toString()).apply{put("profile",JSONObject(h.optJSONObject("profile")!!.toString()).put("nickname",selected.str("nickname")).put("tag",selected.str("tag")))}};scope.launch{refresh()}}})
                         GoldHomeBalance(wallet,walletError)
@@ -616,7 +616,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                         if(availableVersion.isNotBlank())ScmActionTile("Доступно обновление $availableVersion","Открыть сведения о выпуске",R.drawable.ic_scm_download){updateSnoozedUntil=0L;forceUpdateCheck++}
                         Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha=.88f),RoundedCornerShape(topStart=32.dp,topEnd=22.dp,bottomEnd=32.dp,bottomStart=22.dp)).padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                             GoldProfileRow("Мои участия и история","Текущие заявки и статистика",R.drawable.scm_city_calendar){sub="participation"}
-                            GoldProfileRow("Мои чеки","Статусы подтверждений",R.drawable.scm_city_receipt){sub="receipts"}
+                            GoldProfileRow("Мои чеки","Текущие заявки и суммы оплат",R.drawable.scm_city_receipt){sub="receipts"}
                         }
 
                     }
@@ -654,7 +654,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                         GoldTrustedDeviceSettings(t,actorId,vault)
                     }
                     "notice_inbox"->{GoldNoticeSettings(t,isStaffRole(role),actorId=actorId,openNotice={target->openNotice(target)}){target->openApplication(target)}}
-                    "notifications"->{NoirDeliveryDiagnostics();GoldNoticeSettings(t,isStaffRole(role),settingsOnly=true,actorId=actorId,openNotice={target->openNotice(target)}){target->openApplication(target)}}
+                    "notifications"->{GoldNoticeSettings(t,isStaffRole(role),settingsOnly=true,actorId=actorId,openNotice={target->openNotice(target)}){target->openApplication(target)}}
                     "privacy"->ScmPrivacySettings(actorId)
                     "direct_data"->ScmDirectSettingsContent()
                     "appearance"->{ScmSection("Оформление","Выберите тему приложения");ScmStyleChoices(style,changeStyle);ScmSettingSwitch("Анимации интерфейса","Переходы, золотые блики и эффекты нажатия",motion,onMotion);FoldPreferences(motion);ScmCitySettings()}
@@ -662,16 +662,24 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                         val language=LocalScmLanguage.current
                         val changeLanguage=LocalScmLanguageChange.current
                         ScmSection("Язык приложения")
-                        ScmLanguage.entries.forEach{option->ScmActionTile(option.title,if(language==option)scmTr("Выбран") else "",R.drawable.ic_scm_language){changeLanguage(option)}}
+                        ScmCard(Modifier.fillMaxWidth()){
+                            Column(Modifier.padding(8.dp)){
+                                ScmLanguage.entries.forEach{option->
+                                    Row(Modifier.fillMaxWidth().heightIn(min=52.dp).clickable{if(language!=option)changeLanguage(option)}.padding(horizontal=10.dp),verticalAlignment=Alignment.CenterVertically){
+                                        Text(option.title,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
+                                        RadioButton(selected=language==option,onClick=null)
+                                    }
+                                }
+                            }
+                        }
                         Text(scmTr("Перевод остальных экранов пока дополняется."),style=MaterialTheme.typography.bodySmall)
                     }
                     "updates"->GoldUpdatePanel(t,role)
-                    "permissions"->{ScmSection("Разрешения приложения");GoldPermissionRows()}
+                    "permissions"->{ScmSection("Разрешения приложения","Доступ можно изменить в любой момент");GoldPermissionRows()}
                     "about"->GoldAbout(t){openPage(ScmPage.CHAT);sub="support"}
                     else->{
                         Column(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                            Text(scmTr("Настройки приложения"),style=MaterialTheme.typography.headlineSmall,color=Color(0xFFF4E3BF))
-                            Text(scmTr("Управление этим устройством"),style=MaterialTheme.typography.bodyMedium,color=Color(0xFF9AB4A5))
+                            Text(scmTr("Настройки приложения"),style=MaterialTheme.typography.headlineSmall,color=MaterialTheme.colorScheme.onSurface)
                             Spacer(Modifier.height(12.dp))
                             NoirSettingRow("Аккаунт","Фото, описание и игровые профили",R.drawable.scm_city_profile){sub="account"}
 NoirSettingRow("Оформление","Темы, видеофоны и анимации",R.drawable.scm_city_appearance){sub="appearance"};
@@ -1143,63 +1151,10 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
     }
 }
 
-@Composable private fun NoirDeliveryDiagnostics(){
+@Composable internal fun ScmCategorySounds(staff:Boolean){
     val ctx=LocalContext.current
     var tick by remember{mutableIntStateOf(0)}
-    LaunchedEffect(Unit){while(true){delay(2000);tick++}}
-    val last=remember(tick){GoldPush.lastSuccessfulSync(ctx)}
-    val push=remember(tick){GoldPush.pushAvailable(ctx)}
-    val fallback=remember(tick){GoldBackgroundDelivery.running}
-    val allowed=remember(tick){ScmNotifications.allowed(ctx)}
-    val battery=remember(tick){ctx.getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName)}
     Column(Modifier.fillMaxWidth().padding(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-        Text(scmTr("Диагностика доставки"),style=MaterialTheme.typography.titleLarge,color=Color(0xFFF4E3BF))
-        NoirSettingRow("Push",if(push)"Регистрация активна" else "Регистрация не подтверждена",R.drawable.ic_scm_notification){GoldPush.enqueueRegistration(ctx);tick++}
-        NoirSettingRow("Фоновая доставка",if(fallback)"Служба активна" else "Служба не запущена",R.drawable.ic_scm_battery){GoldBackgroundDelivery.startIfEnabled(ctx);tick++}
-        NoirSettingRow("Разрешения Android",if(allowed)"Разрешены" else "Отключены",R.drawable.ic_scm_lock){runCatching{ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,ctx.packageName))}}
-        NoirSettingRow("Энергосбережение",if(battery)"Исключение настроено" else "Возможны ограничения",R.drawable.ic_scm_battery){runCatching{ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))}}
-        Text(if(last>0)scmTr("Последняя успешная синхронизация")+": "+java.text.DateFormat.getDateTimeInstance().format(java.util.Date(last)) else scmTr("Успешная синхронизация ещё не зарегистрирована"),style=MaterialTheme.typography.bodySmall,color=Color(0xFF9AB4A5))
-        var registrationBusy by remember{mutableStateOf(false)}
-        var registrationStatus by remember{mutableStateOf("")}
-        val registrationScope=rememberCoroutineScope()
-        ScmOutline({
-            if(!registrationBusy)registrationScope.launch{
-                registrationBusy=true
-                registrationStatus="Регистрация устройства…"
-                try{
-                    GoldPush.register(ctx.applicationContext,force=true)
-                    registrationStatus=GoldPush.deliveryStatus(ctx)
-                }catch(e:kotlinx.coroutines.CancellationException){throw e}
-                catch(e:ApiError){registrationStatus="Ошибка регистрации: HTTP ${e.status}"}
-                catch(e:IllegalStateException){registrationStatus=e.message.orEmpty()}
-                catch(e:Exception){registrationStatus="Ошибка регистрации: "+e.javaClass.simpleName}
-                finally{registrationBusy=false;tick++;GoldPush.enqueue(ctx,urgent=true)}
-            }
-        },Modifier.fillMaxWidth()){Text(if(registrationBusy)"Регистрация устройства…" else scmTr("Обновить состояние доставки"))}
-        if(registrationStatus.isNotBlank())Text(registrationStatus,style=MaterialTheme.typography.bodySmall)
-        var fcmStatus by remember{mutableStateOf("")}
-        var fcmBusy by remember{mutableStateOf(false)}
-        val fcmScope=rememberCoroutineScope()
-        ScmOutline({
-            if(!fcmBusy)fcmScope.launch{
-                fcmBusy=true
-                try{
-                    val push=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){
-                        check(com.google.firebase.FirebaseApp.getApps(ctx).isNotEmpty()){"Firebase SDK не инициализирован"}
-                        com.google.android.gms.tasks.Tasks.await(com.google.firebase.messaging.FirebaseMessaging.getInstance().token,15,java.util.concurrent.TimeUnit.SECONDS)
-                    }
-                    check(push.isNotBlank()){"Пустой FCM-токен"}
-                    val clipboard=ctx.getSystemService(android.content.ClipboardManager::class.java)
-                    val clip=android.content.ClipData.newPlainText("FCM registration token",push)
-                    if(android.os.Build.VERSION.SDK_INT>=33)clip.description.extras=android.os.PersistableBundle().apply{putBoolean("android.content.extra.IS_SENSITIVE",true)}
-                    clipboard.setPrimaryClip(clip)
-                    fcmStatus="FCM-токен получен и скопирован. Вставьте его в Firebase Console."
-                }catch(e:kotlinx.coroutines.CancellationException){throw e}
-                catch(e:Exception){fcmStatus="Ошибка FCM: "+(e.cause?:e).javaClass.simpleName+" · "+((e.cause?:e).message.orEmpty().take(180))}
-                finally{fcmBusy=false}
-            }
-        },Modifier.fillMaxWidth()){Text(if(fcmBusy)"Проверка FCM…" else "Получить и скопировать FCM-токен")}
-        if(fcmStatus.isNotBlank())Text(fcmStatus,style=MaterialTheme.typography.bodySmall)
         var previewRingtone by remember{mutableStateOf<android.media.Ringtone?>(null)}
         var previewJob by remember{mutableStateOf<kotlinx.coroutines.Job?>(null)}
         val previewScope=rememberCoroutineScope()
@@ -1214,7 +1169,7 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
             var confirmSoundReset by remember{mutableStateOf(false)}
             ScmOutline({confirmSoundReset=true},Modifier.fillMaxWidth()){Text(scmTr("Восстановить все фирменные мелодии"))}
             if(confirmSoundReset)AlertDialog(onDismissRequest={confirmSoundReset=false},title={Text("Восстановить мелодии SCM?")},text={Text("Все индивидуальные звуки будут заменены фирменными. Системные ограничения уведомлений сохраняются по возможности.")},confirmButton={TextButton(onClick={previewJob?.cancel();previewRingtone?.stop();previewRingtone=null;GoldPush.soundCategories().keys.forEach{GoldPush.resetSound(ctx,it)};tick++;confirmSoundReset=false}){Text("Восстановить")}},dismissButton={TextButton(onClick={confirmSoundReset=false}){Text("Отмена")}})
-            GoldPush.soundCategories().forEach{(kind,label)->
+            GoldPush.soundCategories().filterKeys{staff||it!="staff_receipt"}.forEach{(kind,label)->
                 val channel=remember(tick,kind){manager.getNotificationChannel(GoldPush.categoryChannel(ctx,kind))}
                 val enabled=channel!=null&&channel.importance!=android.app.NotificationManager.IMPORTANCE_NONE
                 val detail=if(!enabled)"Отключено" else (if(channel?.sound!=null)"Звук включён" else "Без звука")+" · "+(if(channel?.shouldVibrate()==true)"Вибрация" else "Без вибрации")

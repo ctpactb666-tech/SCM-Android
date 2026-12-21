@@ -577,7 +577,6 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             ScmActionTile("Архив чеков","Сохранённые документы",R.drawable.ic_scm_folder){open("archive")}
             ScmActionTile("Журнал действий","История операций",R.drawable.ic_scm_log){open("audit")}
         }
-        if(root)ScmButton({open("super")},Modifier.fillMaxWidth()){ScmGlyph(R.drawable.ic_scm_crown);Spacer(Modifier.width(8.dp));Text(scmTr("Режим суперадминистратора"))}
     }
     ScmOutline(back,Modifier.fillMaxWidth()){ScmGlyph(R.drawable.ic_scm_back);Spacer(Modifier.width(8.dp));Text(if(advanced)scmTr("Назад в режим модератора") else scmTr("Назад в приложение"))}
 }

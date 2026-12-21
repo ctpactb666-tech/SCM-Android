@@ -273,10 +273,12 @@ import org.json.JSONArray
                 if(epoch!=generation||q!=query||b!=before)return
                 if(delta.optBoolean("reset")){voiceReconciledAt=-60000L;reloadLocked(true);return}
                 val previousRevision=revision;val previousEpoch=cacheEpoch
-                val changes=delta.rows("messages")
+                val incomingRows=delta.rows("messages")
                 val gone=delta.optJSONArray("deleted")
-                val deleted=(0 until (gone?.length()?:0)).map{gone!!.optLong(it)}
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.remove(ctx,uid,id,deleted+changes.filter{it.optBoolean("deleted")}.map{it.optLong("id")})}
+                val deleted=(0 until (gone?.length()?:0)).map{gone!!.optLong(it)}+incomingRows.filter{it.optBoolean("deleted")}.map{it.optLong("id")}
+                val removedIds=deleted.toSet()
+                val changes=incomingRows.filter{it.optLong("id") !in removedIds}
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.remove(ctx,uid,id,deleted)}
                 val rev=delta.optLong("revision");val ep=delta.optLong("epoch");val pin=delta.optLong("pinned")
                 if(changes.isNotEmpty()||deleted.isNotEmpty()||rev!=revision||ep!=cacheEpoch||pin!=pinned){
                     cacheReady=persistCache(changes,deleted,rev,ep,pin)
@@ -295,7 +297,7 @@ import org.json.JSONArray
             val r=readChat("messages",p)
             require(r.optJSONArray("messages")!=null){"Invalid chat history"}
             if(epoch!=generation||q!=query||b!=before)return
-            val rows=r.rows("messages")
+            val rows=r.rows("messages").filterNot{it.optBoolean("deleted")}
             val rev=r.optLong("revision",-1)
             if(cache!=null&&q.isBlank()&&b==0L&&r.has("epoch")){
                 val ep=r.optLong("epoch");val pin=r.optLong("pinned")
@@ -398,11 +400,30 @@ import org.json.JSONArray
             goldAction(token,"chat",a,p);selected=null
             if(a=="delete_many"||a=="delete"){
                 val ids=if(a=="delete")setOf(p.optLong("id")) else (0 until (p.optJSONArray("ids")?.length()?:0)).map{p.optJSONArray("ids")!!.optLong(it)}.toSet()
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.remove(ctx,uid,id,ids)}
                 messages=messages.filter{it.optLong("id") !in ids}
                 selection=emptySet()
+                if(pinned in ids)pinned=0L
+                generation++
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable){
+                    reloadLock.withLock{
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){
+                            try{cache?.removeConfirmed(uid,ids)}catch(_:Exception){runCatching{cache?.clear(uid)}}
+                            runCatching{GoldVoiceStore.remove(ctx,uid,id,ids)}
+                        }
+                    }
+                }
             }
-            if(a in listOf("clear","delete_room"))kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){GoldVoiceStore.clearRoom(ctx,uid,id)}
+            if(a in listOf("clear","delete_room")){
+                generation++;messages=emptyList();cacheReady=false;pinned=0L;revision=-1L
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable){
+                    reloadLock.withLock{
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){
+                            runCatching{cache?.clear(uid)}
+                            runCatching{GoldVoiceStore.clearRoom(ctx,uid,id)}
+                        }
+                    }
+                }
+            }
             if(a in listOf("archive","delete_room")){back();changed();return}
             if(a=="edit"){input="";reply=null;edit=null}
             if(!cacheReady)revision=-1

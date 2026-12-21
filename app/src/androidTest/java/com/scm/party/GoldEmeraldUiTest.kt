@@ -407,7 +407,7 @@ class GoldEmeraldUiTest {
         var selected by mutableStateOf(ScmPage.COLLECTIONS)
         var refreshed=false
         rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
-            ScmShell(selected,"superadmin",true,false,true,true,{selected=it},{refreshed=true},{},unreadChats=3,onBack={},screenTitle=selected.label,onOverlay={}){Text("SCM test content")}
+            ScmShell(selected,"superadmin",true,false,true,true,{selected=it},{refreshed=true},{},unreadChats=3,onBack={},screenTitle=selected.label,onOverlay={},cinemaToken="ui-test",cinemaForeground=false){Text("SCM test content")}
         }}}
         rule.onNodeWithContentDescription("Сервер подключён").assertExists()
         rule.onNodeWithContentDescription("Оверлей выключен").assertExists()
@@ -415,12 +415,21 @@ class GoldEmeraldUiTest {
         rule.onNodeWithContentDescription("Уведомления").assertExists()
         rule.onNodeWithTag("scm_floating_navigation").assertExists()
         rule.onNodeWithTag("scm_nav_COLLECTIONS").assertIsSelected()
+        rule.onNodeWithText("Кинотеатр").assertIsDisplayed()
+        val secondRow=rule.onNodeWithTag("scm_secondary_actions").fetchSemanticsNode().boundsInRoot
+        val menuButton=rule.onNodeWithContentDescription("Меню").fetchSemanticsNode().boundsInRoot
+        check(secondRow.top>=menuButton.bottom-1)
+        shot("collections-actions")
         rule.onNodeWithTag("scm_nav_CHAT").performClick()
         rule.runOnIdle{assertEquals(ScmPage.CHAT,selected)}
         rule.onNodeWithTag("scm_nav_CHAT").assertIsSelected()
         rule.onNodeWithTag("scm_nav_PROFILE").assertDoesNotExist()
         rule.onNodeWithTag("scm_nav_SETTINGS").performClick()
         rule.runOnIdle{assertEquals(ScmPage.SETTINGS,selected)}
+        rule.onNodeWithText("Кинотеатр").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Оверлей выключен").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Уведомления").assertDoesNotExist()
+        shot("settings-actions")
         rule.onNodeWithContentDescription("Меню").performClick()
         rule.onNodeWithText("Панель администратора").performClick()
         rule.runOnIdle{assertEquals(ScmPage.STAFF,selected)}
@@ -812,7 +821,8 @@ class GoldEmeraldUiTest {
         rule.runOnIdle{assertEquals("points",selected)}
         rule.onNodeWithText("Уведомления").assertExists()
         rule.onNodeWithText("Релизы приложения").assertDoesNotExist()
-        rule.onNodeWithText("Режим суперадминистратора").performScrollTo().performClick()
+        rule.onNodeWithText("Режим суперадминистратора").assertDoesNotExist()
+        rule.onNodeWithText("Суперадмин").performScrollTo().performClick()
         rule.onNodeWithText("Дисциплина").performScrollTo().performClick()
         rule.runOnIdle{assertEquals("discipline",selected)}
         rule.onNodeWithText("Релизы приложения").performScrollTo()

@@ -1,6 +1,7 @@
 package com.scm.party
 
 import androidx.compose.foundation.*
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -27,7 +28,7 @@ import androidx.compose.ui.unit.*
     val accent=MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.weight(1f)){
         if(emoji){
-            var group by remember{mutableIntStateOf(0)}
+            val scope=rememberCoroutineScope()
             val groups=listOf(
                 "😀 😃 😄 😁 😆 😅 😂 🤣 😊 😇 🙂 🙃 😉 😌 😍 🥰 😘 😋 😛 😜 🤪 🤨 🧐 🤓 😎 🥳 🤩 🥹 😏 😒 😞 😔 😢 😭 😤 😠 😡 🤯 🥶 😱 🤗 🤔 🤫 😴 🤤 🤮 🤧 🤑 🤠 😈 👻 💀 🤖",
                 "👍 👎 👏 🙌 🤝 🙏 ✌️ 🤞 🤟 🤘 🤙 👌 🤌 💪 👋 🫶 👊 ✊ ☝️ 👀 👑 🫡 👨 👩 👶 🧑‍💻 👮 🕵️ 🧙 🧛",
@@ -35,10 +36,11 @@ import androidx.compose.ui.unit.*
                 "🐶 🐱 🐭 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐸 🐵 🦄 🐝 🦋 🌹 🌻 🌲 🍀 ☀️ 🌙 ⭐ 🌈 ❄️ ⚡",
                 "🎬 🎥 🎧 🎤 🎮 🎲 🎯 🏆 ⚽ 🏀 🎱 🃏 ♠️ ♥️ ♦️ ♣️ 🚗 ✈️ 🏙️ 🏠 🥇 🥈 🥉 🍎 🍕 ☕ 🍰"
             )
+            val pager=androidx.compose.foundation.pager.rememberPagerState(pageCount={groups.size})
             Surface(shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.surfaceVariant){
                 Column{
                     Row(Modifier.fillMaxWidth()){
-                        groups.forEachIndexed{i,g->TextButton(onClick={group=i},modifier=Modifier.weight(1f),contentPadding=PaddingValues(0.dp)){Text(g.substringBefore(' '),fontSize=19.sp)}}
+                        groups.forEachIndexed{i,g->TextButton(onClick={scope.launch{pager.animateScrollToPage(i)}},modifier=Modifier.weight(1f).background(if(i==pager.currentPage)MaterialTheme.colorScheme.primary.copy(alpha=.16f) else Color.Transparent,CircleShape),contentPadding=PaddingValues(0.dp)){Text(g.substringBefore(' '),fontSize=19.sp)}}
                         TextButton(onClick={
                             val end=value.selection.max
                             val start=if(value.selection.collapsed&&end>0)Character.offsetByCodePoints(text,end,-1)else value.selection.min
@@ -46,7 +48,8 @@ import androidx.compose.ui.unit.*
                             field=TextFieldValue(next,TextRange(start));change(next)
                         },modifier=Modifier.weight(1f),contentPadding=PaddingValues(0.dp)){Text("⌫")}
                     }
-                    Column(Modifier.heightIn(max=170.dp).verticalScroll(rememberScrollState())){
+                    androidx.compose.foundation.pager.HorizontalPager(state=pager,modifier=Modifier.fillMaxWidth().height(170.dp)){group->
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())){
                         groups[group].split(" ").chunked(7).forEach{line->
                             Row(Modifier.fillMaxWidth()){
                                 repeat(7){i->
@@ -59,7 +62,7 @@ import androidx.compose.ui.unit.*
                                 }
                             }
                         }
-                    }
+                    }}
                 }
             }
         }

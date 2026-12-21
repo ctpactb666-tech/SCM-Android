@@ -26,7 +26,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -45,7 +44,24 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
     draft:String,edit:(String)->Unit,post:()->Unit,control:(String,Int)->Unit,end:()->Unit,exit:()->Unit,settings:(()->Unit)?=null,onWatching:(Boolean)->Unit={}
 ){
     val wide=LocalConfiguration.current.orientation==Configuration.ORIENTATION_LANDSCAPE
-    var full by remember(wide){mutableStateOf(wide)}
+    val ctx=LocalContext.current
+    val activity=remember(ctx){
+        generateSequence(ctx){(it as? android.content.ContextWrapper)?.baseContext}
+            .filterIsInstance<android.app.Activity>().firstOrNull()
+    }
+    var requested by remember{mutableStateOf(false)}
+    var full by remember(wide){mutableStateOf(wide||requested)}
+    fun fullscreen(enable:Boolean){
+        if(enable&&!wide)requested=true
+        if(!enable)requested=false
+        full=enable
+    }
+    DisposableEffect(activity,requested){
+        val original=activity?.requestedOrientation
+        val rotate=requested && activity is MainActivity && !activity.isInMultiWindowMode
+        if(rotate)activity?.requestedOrientation=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        onDispose{if(rotate&&original!=null)activity?.requestedOrientation=original}
+    }
     var chatVisible by remember{mutableStateOf(true)}
     var controls by remember(full){mutableStateOf(true)}
     var mute by remember{mutableStateOf(false)}
@@ -62,7 +78,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
     val host=canEnd&&info.optBoolean("host")
     val view=LocalView.current
     DisposableEffect(full,view){
-        val window=(view.parent as? DialogWindowProvider)?.window
+        val window=activity?.window
         val bars=window?.let{WindowCompat.getInsetsController(it,view)}
         if(full){
             bars?.systemBarsBehavior=WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -85,11 +101,10 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
     val keyboard=androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focus=androidx.compose.ui.platform.LocalFocusManager.current
     fun foldChat(){focus.clearFocus();keyboard?.hide();mini=false;controls=true}
-    BackHandler(full){if(mini)foldChat() else full=false}
+    BackHandler(full){if(mini)foldChat() else fullscreen(false)}
     LaunchedEffect(foreground,controls,paused,full,failed,scrub,ended,menu,mini){
         if(foreground&&!mini&&!menu&&controls&&!paused&&!failed&&scrub==null&&!ended){delay(4200);controls=false}
     }
-    val ctx=LocalContext.current
     val source=info.getString("url")
     val player=remember(foreground,retry,source){
         if(foreground)ExoPlayer.Builder(ctx.applicationContext,DefaultRenderersFactory(ctx.applicationContext).setEnableDecoderFallback(true)).build() else null
@@ -134,6 +149,8 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
             failed=true;loading=false;reason="Первый кадр не появился. Повторите запуск."
         }
     }
+    var lastSeek by remember(player){mutableLongStateOf(-10000L)}
+    var appliedRevision by remember(player){mutableLongStateOf(-1L)}
     LaunchedEffect(player,info,stamp,failed){
         val p=player?:return@LaunchedEffect
         while(!failed){
@@ -141,13 +158,18 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
             val target=(info.optDouble("seconds",0.0)*1000).toLong()+if(paused)0L else elapsed
             duration=(p.duration.coerceAtLeast(0)/1000).coerceAtMost(43200).toInt()
             seconds=(target/1000).toInt()
-            if(p.duration>0&&target>=p.duration){ended=true;seconds=duration;p.pause()}
+            if(p.playbackState==Player.STATE_READY&&!p.isCurrentMediaItemLive&&p.duration>0&&target>=p.duration){ended=true;seconds=duration;p.pause()}
             else{
-                if(p.playbackState==Player.STATE_READY&&p.isCurrentMediaItemSeekable&&kotlin.math.abs(p.currentPosition-target)>(if(paused)350L else 1700L)){
-                    p.seekTo(target)
-                    ended=false
+                val now=SystemClock.elapsedRealtime()
+                val changed=appliedRevision!=info.optLong("revision")
+                val ready=p.playbackState==Player.STATE_READY&&firstFrame&&p.isCurrentMediaItemSeekable
+                val drift=kotlin.math.abs(p.currentPosition-target)
+                // Never seek in a loop while a slow viewer is decoding the first frame.
+                if((ready&&drift>(if(paused)350L else 1700L)&&(changed||now-lastSeek>8000))||
+                    (ended&&target+500<p.duration)){
+                    p.seekTo(target);lastSeek=now;ended=false
                 }
-                if(ended&&target+500<p.duration){ended=false;p.seekTo(target)}
+                if(ready)appliedRevision=info.optLong("revision")
                 if(!ended&&p.playWhenReady==paused)p.playWhenReady=!paused
             }
             delay(750)
@@ -168,11 +190,12 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
         ctx.startActivity(android.content.Intent(ctx,CinemaWindow::class.java).putExtra("starts",info.optDouble("starts")).putExtra("mute",mute))
     }
     fun sound(){mute=!mute;player?.volume=if(mute)0f else 1f}
+    var crop by remember{mutableStateOf(true)}
     val header:@Composable ()->Unit={
         Column(Modifier.fillMaxWidth().background(if(full)Brush.verticalGradient(listOf(shade,Color.Transparent))
             else Brush.verticalGradient(listOf(shade,Color(0xFF081E19)))).padding(horizontal=4.dp)){
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                IconButton(onClick={if(full)full=false else exit()}){
+                IconButton(onClick={if(full)fullscreen(false) else exit()}){
                     Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_scm_back),if(full)"Назад" else "Выйти",tint=Color.White)
                 }
                 CinemaMark(Modifier.size(24.dp))
@@ -189,10 +212,11 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                         HorizontalDivider(color=Color.White.copy(.16f))
                         if(settings!=null)DropdownMenuItem(text={Text("Настройки трансляции",color=Color.White)},onClick={menu=false;settings()})
                         if(host&&settings!=null&&info.optBoolean("can_replace"))DropdownMenuItem(text={Text("Сменить фильм",color=Color.White)},onClick={menu=false;settings()})
-                        if(pip)DropdownMenuItem(text={Text("В окно",color=Color.White)},onClick={menu=false;inWindow()})
+                        if(pip)DropdownMenuItem(leadingIcon={CinemaGlyph("pip")},text={Text("Картинка в картинке",color=Color.White)},onClick={menu=false;inWindow()})
+                        if(full&&!failed&&!ended)DropdownMenuItem(text={Text(if(crop)"Показать кадр целиком" else "Заполнить экран",color=Color.White)},onClick={menu=false;crop=!crop})
                         if(!failed&&!ended){
                             DropdownMenuItem(text={Text(if(mute)"Включить звук" else "Без звука",color=Color.White)},onClick={menu=false;sound()})
-                            DropdownMenuItem(text={Text(if(full)"Свернуть" else "Развернуть",color=Color.White)},onClick={menu=false;full=!full})
+                            DropdownMenuItem(text={Text(if(full)"Свернуть" else "Развернуть",color=Color.White)},onClick={menu=false;fullscreen(!full)})
                         }
                         DropdownMenuItem(modifier=Modifier.testTag("cinema_menu_chat"),text={Text(if(if(full)mini else chatVisible)"Скрыть чат" else "Показать чат",color=Color.White)},onClick={
                             menu=false
@@ -212,8 +236,8 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
     }
     val chatToggle:@Composable ()->Unit={
         Row(Modifier.testTag("cinema_mini_open").background(Color(0xDC0A3D33),CircleShape)
-            .clickable{mini=true}.semantics{contentDescription="Мини-чат"}.padding(horizontal=9.dp).height(42.dp),
-            verticalAlignment=Alignment.CenterVertically){
+            .clickable{mini=true}.semantics{contentDescription="Мини-чат"}.widthIn(min=48.dp,max=74.dp).padding(horizontal=10.dp).height(48.dp),
+            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center){
             CinemaGlyph("chat")
             if(unread>0){Spacer(Modifier.width(6.dp));Badge(containerColor=gold,contentColor=Color.Black){Text(unread.toString())}}
         }
@@ -230,24 +254,26 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
             }
             if(duration>0&&(!full||wide))Text(cinemaClock(duration),color=Color.White,fontSize=11.sp,maxLines=1)
             CinemaAction(if(mute)"Включить звук" else "Без звука",if(mute)"muted" else "volume"){sound()}
-            CinemaAction(if(full)"Свернуть" else "Развернуть",if(full)"shrink" else "expand"){full=!full}
-            if(full)chatToggle()
+            CinemaAction(if(full)"Свернуть" else "Развернуть",if(full)"shrink" else "expand"){fullscreen(!full)}
+            if(full)Spacer(Modifier.width(80.dp))
         }
     }
-    LaunchedEffect(failed,ended){if(failed||ended)full=false}
+    LaunchedEffect(failed,ended){if(failed||ended)fullscreen(false)}
     Row(Modifier.fillMaxSize().background(Color(0xFF061C17)).then(if(full)Modifier else Modifier.safeDrawingPadding().imePadding())){
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()){
-        val shortHeight=maxHeight<325.dp
+        val shortHeight=maxHeight<355.dp
         val movieHeight=minOf(maxWidth*9f/16f,(maxHeight-(if(shortHeight)95.dp else 178.dp)).coerceAtLeast(72.dp))
         Column(Modifier.fillMaxSize()){
             if(!full&&(!typing||!shortHeight))header()
             Box(Modifier.fillMaxWidth().then(when{
                 full||split->Modifier.weight(1f)
-                failed||ended->Modifier.height(156.dp)
+                failed||ended->Modifier.height(minOf(156.dp,(maxHeight-150.dp).coerceAtLeast(64.dp)))
                 chatVisible->Modifier.height(movieHeight)
                 else->Modifier.weight(1f)
             }).background(Color.Black)){
-                AndroidView(factory={(android.view.LayoutInflater.from(it).inflate(R.layout.scm_cinema_player,null) as PlayerView).apply{useController=false;keepScreenOn=true}},update={it.player=player},modifier=Modifier.fillMaxSize().testTag(if(firstFrame)"cinema_frame" else "cinema_loading"))
+                AndroidView(factory={(android.view.LayoutInflater.from(it).inflate(R.layout.scm_cinema_player,null) as PlayerView).apply{useController=false;keepScreenOn=true}},update={it.player=player
+                    it.resizeMode=if(full&&wide&&crop)androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM else androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                },modifier=Modifier.fillMaxSize().testTag(if(firstFrame)"cinema_frame" else "cinema_loading"))
                 Box(Modifier.matchParentSize().clickable{if(mini)foldChat() else controls=!controls})
                 if(loading&&!failed&&!ended)CircularProgressIndicator(Modifier.align(Alignment.Center),color=gold)
                 if(failed||ended){
@@ -272,8 +298,8 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                     Box(Modifier.align(Alignment.BottomCenter).then(if(full)Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal+WindowInsetsSides.Bottom))else Modifier)){actions()}
                 }
                 if(full&&!failed&&!ended){
-                    if(!mini&&!showing){
-                        Box(Modifier.align(Alignment.BottomEnd).safeDrawingPadding().padding(10.dp)){chatToggle()}
+                    if(!mini){
+                        Box(Modifier.align(Alignment.BottomEnd).safeDrawingPadding().padding(end=16.dp,bottom=6.dp)){chatToggle()}
                     }else if(mini){
                         BoxWithConstraints(Modifier.matchParentSize().safeDrawingPadding().imePadding().padding(8.dp)){
                             val panelHeight=if(wide)maxHeight else minOf(maxHeight,290.dp)
@@ -301,7 +327,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
 
 @Composable internal fun CinemaChat(info:JSONObject,draft:String,edit:(String)->Unit,post:()->Unit,busy:Boolean,modifier:Modifier,collapse:(()->Unit)?=null,compact:Boolean=false,error:String="",inline:Boolean=false){
     val messages=info.optJSONArray("chat")
-    Column(modifier.then(if(inline)Modifier.background(Color(0xFF071E19)) else Modifier).padding(horizontal=10.dp,vertical=6.dp)){
+    Column(modifier.then(if(inline)Modifier.background(Color(0xFF071E19)) else Modifier).padding(horizontal=10.dp,vertical=8.dp)){
         if(!compact)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.weight(1f)){
                 Text("Чат кинозала",style=MaterialTheme.typography.titleMedium,color=Color.White,maxLines=1)

@@ -245,11 +245,10 @@ import kotlinx.coroutines.withContext
     LaunchedEffect(session,foreground,remote,directReady,linked,blocked){
         val verified=remote?:return@LaunchedEffect
         if(!directReady||!foreground||token.isBlank()||blocked)return@LaunchedEffect
-        var cycle=0
         while(true){
             try{
                 if(!clearing&&!savingText&&!importing){
-                    if(cycle++%2==0){
+                    run{
                         val snapshot=messages.filter{it.sender!=uid||states[it.id.toString().replace("-","")]!="read"}
                         val visible=if(!chatWindow.isWindowFocused||!live.visible||menu||attachmentMenu||destinations!=null||searchOpen||directPanel||showProfile||actionMessage!=null||confirmClear||deletePrompt)emptySet()
                             else chatListState.layoutInfo.visibleItemsInfo.map{it.key.toString()}.toSet()
@@ -466,7 +465,10 @@ import kotlinx.coroutines.withContext
                                     file.mime.startsWith("audio/")->ScmAudioTrack(drafts,file)
                                     else->{Text(file.name,maxLines=2);ScmFileExport(drafts,file)}
                                 }
-                                if(message.sender==uid&&transferred!=null&&transferred<file.size)LinearProgressIndicator(progress={transferred.toFloat()/file.size},modifier=Modifier.width(220.dp))
+                                if(message.sender==uid&&transferred!=null&&transferred<file.size){
+                                    LinearProgressIndicator(progress={transferred.toFloat()/file.size},modifier=Modifier.widthIn(max=220.dp).fillMaxWidth())
+                                    Text("Отправка · "+(transferred*100/file.size)+"%",style=MaterialTheme.typography.labelSmall)
+                                }
                             }else{
                                 Text(file.name,maxLines=2,overflow=TextOverflow.Ellipsis)
                                 if(progress[message.id]==-1L)Text("Вложение недоступно. Попробуйте ещё раз",style=MaterialTheme.typography.labelSmall)

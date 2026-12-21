@@ -98,13 +98,14 @@ class ScmDirectUiTest{
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext
         val dialogs=listOf(ScmPrivateDialog(UUID.randomUUID(),852,100,"Собеседник"))
         rule.setContent{ScmTheme(false){Column(Modifier.fillMaxSize()){
-            androidx.compose.runtime.CompositionLocalProvider(LocalCinema provides CinemaState()){
-                ScmPrivateChatList(ctx,851L,dialogs,false,{},{})
-            }
+            ScmPrivateChatList(ctx,851L,dialogs,false,{},{})
         }}}
         listOf("Все","Группы","Личные","Непрочитанные").forEach{rule.onNodeWithText(it).assertDoesNotExist()}
-        rule.onNodeWithText("Кинотеатр").assertIsDisplayed()
-        rule.onNodeWithText("Пользователи").assertIsDisplayed().performClick()
+        rule.onNodeWithText("Кинотеатр").assertDoesNotExist()
+        rule.onNodeWithText("Пользователи").assertDoesNotExist()
+        captureCinema("chat-list")
+        rule.onNodeWithContentDescription("Новый чат").assertIsDisplayed().performClick()
+        rule.onNodeWithText("Пользователи").assertIsDisplayed()
         rule.onNodeWithText("Собеседник").performClick()
         rule.onNodeWithText("Профиль участника").assertIsDisplayed()
         rule.onNodeWithText("Назад").performClick()
@@ -258,7 +259,9 @@ class ScmDirectUiTest{
             rule.onNodeWithText("Чат кинозала").assertDoesNotExist()
             val chip=rule.onNodeWithTag("cinema_mini_open")
             val bounds=rule.onNodeWithTag("cinema_frame",useUnmergedTree=true).fetchSemanticsNode().boundsInRoot
-            check(chip.fetchSemanticsNode().boundsInRoot.center.y>bounds.top+bounds.height*.70f)
+            val miniBounds=chip.fetchSemanticsNode().boundsInRoot
+            check(miniBounds.center.y>bounds.top+bounds.height*.70f)
+            check(miniBounds.right<=bounds.right-4 && miniBounds.bottom<=bounds.bottom-2)
             captureCinema("cinema-toolbar")
             chip.performClick()
             rule.onNodeWithContentDescription("Свернуть чат").assertIsDisplayed()

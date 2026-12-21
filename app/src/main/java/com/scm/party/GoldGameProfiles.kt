@@ -30,6 +30,7 @@ import org.json.JSONObject
     var data by remember(token){mutableStateOf<JSONObject?>(null)}
     var error by remember(token){mutableStateOf("")}
     var busy by remember(token){mutableStateOf(false)}
+    var editMain by remember(token){mutableStateOf(false)}
     var create by remember(token){mutableStateOf(false)}
     var nickname by remember(token){mutableStateOf("")}
     var tag by remember(token){mutableStateOf("")}
@@ -55,14 +56,17 @@ import org.json.JSONObject
                 scope.launch{action("game_profile_switch",json("slot" to slot))}
             }
         }
-        if(d.rows("profiles").none{it.optInt("slot")==2})TextButton(onClick={create=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=!busy){Text(scmTr("+ Создать второй профиль"))}
+        d.rows("profiles").firstOrNull{it.optInt("slot")==1}?.let{first->
+            TextButton(onClick={editMain=true;nickname=first.str("nickname");tag=first.str("tag");error="";create=true},enabled=!busy,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Изменить основной профиль")}
+        }
+        if(d.rows("profiles").none{it.optInt("slot")==2})TextButton(onClick={editMain=false;nickname="";tag="";error="";create=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=!busy){Text(scmTr("+ Создать второй профиль"))}
     }?:ScmOutline({scope.launch{action("game_profiles")}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Загрузить игровые профили"))}
-    if(create)ScmDialog(onDismissRequest={if(!busy)create=false},title={Text(scmTr("Второй игровой профиль"))},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-        Text(scmTr("Отдельный игровой ник и тег. Аккаунт Telegram и баланс остаются общими."))
+    if(create)ScmDialog(onDismissRequest={if(!busy)create=false},title={Text(scmTr(if(editMain)"Основной игровой профиль" else "Второй игровой профиль"))},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+        if(editMain)Text("Ник и тег изменятся также в боте и в текущих сборах.") else Text(scmTr("Отдельный игровой ник и тег. Аккаунт Telegram и баланс остаются общими."))
         OutlinedTextField(nickname,{nickname=it.take(30)},label={Text(scmTr("Игровой ник"))},singleLine=true)
         OutlinedTextField(tag,{tag=it.take(20)},label={Text(scmTr("Игровой тег"))},singleLine=true)
         if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
-    }},confirmButton={ScmButton({scope.launch{action("game_profile_create",json("nickname" to nickname.trim(),"tag" to tag.trim()))}},enabled=!busy&&nickname.isNotBlank()&&tag.isNotBlank()){Text(scmTr("Создать"))}},dismissButton={TextButton(onClick={create=false},enabled=!busy){Text(scmTr("Отмена"))}})
+    }},confirmButton={ScmButton({scope.launch{action(if(editMain)"game_profile_edit" else "game_profile_create",json("slot" to (if(editMain)1 else 2),"nickname" to nickname.trim(),"tag" to tag.trim()))}},enabled=!busy&&nickname.isNotBlank()&&tag.isNotBlank()){Text(scmTr(if(editMain)"Сохранить" else "Создать"))}},dismissButton={TextButton(onClick={create=false},enabled=!busy){Text(scmTr("Отмена"))}})
 }
 
 @Composable internal fun GoldQuickGameSwitch(token:String,changed:(JSONObject)->Unit){

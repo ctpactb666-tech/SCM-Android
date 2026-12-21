@@ -341,7 +341,7 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
     val wide = useSideNavigation(configuration.screenWidthDp, configuration.screenHeightDp)
     val chatKeyboard = page==ScmPage.CHAT && WindowInsets.ime.getBottom(LocalDensity.current)>0
     val cinema=remember(cinemaToken){CinemaState()}
-    if(cinemaToken!=null)ScmCinema(cinemaToken,role,cinema,cinemaForeground)
+    val showActions=connected && page!=ScmPage.CHAT && page!=ScmPage.SETTINGS && page!=ScmPage.NOTIFICATIONS
     val prism=LocalFoldStyle.current
     val arc=connected && page==ScmPage.HOME && onBack==null && prism?.enabled==true &&
         prism.expanded && configuration.screenWidthDp>=600 && configuration.screenHeightDp>=560 &&
@@ -363,21 +363,21 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
             val requiredWidth=if(cinemaToken!=null){
                 (if(onBack!=null&&staffMenu)400f else 352f)+104f*(fontScale-1f)
             }else if(onBack!=null&&staffMenu)330f else 280f
-            val stackActions=connected&&maxWidth.value<requiredWidth
+            val stackActions=showActions&&(page==ScmPage.COLLECTIONS||maxWidth.value<requiredWidth)
             Column(Modifier.fillMaxWidth().padding(horizontal=6.dp)){
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     if(onBack!=null)IconButton(onClick=onBack,modifier=Modifier.size(48.dp)){Icon(painterResource(R.drawable.ic_scm_back),"Назад",Modifier.size(22.dp),tint=colors.secondary)}
                     else if(staffMenu)ScmBurgerMenu(page,role,busy,canRefresh,unreadChats,onPage,onRefresh,onStaffMode) else Spacer(Modifier.size(44.dp))
                     Box(Modifier.weight(1f),contentAlignment=Alignment.CenterStart){ScmServerStatus(serverOnline)}
-                    if(connected&&!stackActions&&cinemaToken!=null)CinemaButton(cinema)
-                    if(connected && !stackActions)ScmHeaderActions({openScmMainTopic(ctx)},onNotifications,onOverlay,unreadNotices)
+                    if(showActions&&!stackActions&&cinemaToken!=null)CinemaButton(cinema)
+                    if(showActions && !stackActions)ScmHeaderActions({openScmMainTopic(ctx)},onNotifications,onOverlay,unreadNotices)
                     if(staffMenu&&onBack!=null)ScmBurgerMenu(page,role,busy,canRefresh,unreadChats,onPage,onRefresh,onStaffMode)
                     if(!connected)IconButton(enabled = !busy && canRefresh, onClick = onRefresh) {
                         Icon(painterResource(R.drawable.ic_scm_refresh), "Обновить данные", tint = if (!busy && canRefresh) colors.secondary else colors.onSurface.copy(alpha = .38f))
                     }
                 }
-                if(stackActions) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,verticalAlignment=Alignment.CenterVertically){
-                    if(cinemaToken!=null)CinemaButton(cinema)
+                if(stackActions) Row(Modifier.fillMaxWidth().testTag("scm_secondary_actions"),horizontalArrangement=Arrangement.End,verticalAlignment=Alignment.CenterVertically){
+                    if(cinemaToken!=null)Box(Modifier.weight(1f,fill=false)){CinemaButton(cinema)}
                     ScmHeaderActions({openScmMainTopic(ctx)},onNotifications,onOverlay,unreadNotices)
                 }
                 if(screenTitle!=null&&(!connected||onBack!=null))Text(scmTr(screenTitle),Modifier.fillMaxWidth().padding(bottom=2.dp),style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold,color=colors.onSurface,textAlign=TextAlign.Center,maxLines=2)
@@ -389,17 +389,16 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
             if(arc)FoldArc(busy,unreadChats,onPage,Modifier.align(Alignment.CenterEnd))
             Row(Modifier.fillMaxSize().padding(end=if(arc)154.dp else 0.dp)) {
                 Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
-                    CompositionLocalProvider(LocalCinema provides cinema.takeIf{cinemaToken!=null}){
                     key(page,routeKey) {
                         Column(Modifier.widthIn(max = 960.dp).fillMaxWidth().then(scmReveal(routeKey)).then(if(page==ScmPage.CHAT && connected) Modifier.fillMaxHeight() else Modifier.verticalScroll(rememberScrollState()))
                         .padding(horizontal = if(compactChat)8.dp else if (wide) 24.dp else 12.dp, vertical = if(compactChat)4.dp else 7.dp),
                         verticalArrangement = Arrangement.spacedBy(if(page==ScmPage.CHAT)4.dp else 7.dp), content = content) }
-                    }
                 }
             }
         }
         if (connected && !chatKeyboard && !arc) ScmFloatingNavigation(page,busy,unreadChats,onPage)
     }
+    if(cinemaToken!=null && showActions)ScmCinema(cinemaToken,role,cinema,cinemaForeground)
     }
 }
 

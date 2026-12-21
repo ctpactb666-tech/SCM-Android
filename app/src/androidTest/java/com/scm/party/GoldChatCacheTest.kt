@@ -36,6 +36,13 @@ class GoldChatCacheTest {
                 assertEquals(11L,delta.revision)
                 assertEquals(2L,delta.pinned)
                 assertEquals(listOf(2L),cache.load(uid,before=3).rows.map{it.getLong("id")})
+                cache.removeConfirmed(uid,setOf(2L))
+                GoldChatCache(ctx).use{reopened->
+                    val saved=reopened.load(uid)
+                    assertEquals(listOf(3L),saved.rows.map{it.getLong("id")})
+                    assertEquals(11L,saved.revision)
+                    assertEquals(0L,saved.pinned)
+                }
                 cache.apply(uid,emptyList(),emptyList(),12,2,0,reset=true)
                 val reset=cache.load(uid)
                 assertTrue(reset.rows.isEmpty())

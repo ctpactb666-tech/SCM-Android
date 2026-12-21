@@ -98,11 +98,12 @@ internal class ScmDynamicOverlay:Service(){
     private var bodyScroll:ScrollView?=null
     private var adjustingVolume=false
     private var deferredRadioRender=false
-    private val gold=0xFFFFD24D.toInt()
-    private val emerald=0xFF00D06A.toInt()
-    private val ink=0xFF0A160D.toInt()
+    private val ice get()=prefs.getString("theme_$actor","emerald_gold")=="ice"
+    private val gold get()=if(ice)0xFFBBE8FF.toInt() else 0xFFFFD24D.toInt()
+    private val emerald get()=if(ice)0xFF6ACBFF.toInt() else 0xFF00D06A.toInt()
+    private val ink get()=if(ice)0xFF0B162D.toInt() else 0xFF0A160D.toInt()
     private val textColor=0xFFF0E9D7.toInt()
-    private val dim=0xFF93A99B.toInt()
+    private val dim get()=if(ice)0xFFA9BBD9.toInt() else 0xFF93A99B.toInt()
     private val staff get()=verified&&isStaffRole(role)
     private fun dp(value:Int)=(value*resources.displayMetrics.density+.5f).toInt()
     private fun orientationKey():String{val(w,h)=metrics();return (if(w>h)"landscape" else "portrait")+(if(w/resources.displayMetrics.density>=600f)"_wide" else "_compact")}
@@ -287,7 +288,7 @@ internal class ScmDynamicOverlay:Service(){
     private fun layoutParams(w:Int,h:Int,focusable:Boolean=false)=WindowManager.LayoutParams(w,h,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or (if(focusable)0 else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE),PixelFormat.TRANSLUCENT).apply{gravity=Gravity.TOP or Gravity.LEFT;softInputMode=WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;if(Build.VERSION.SDK_INT>=30){setFitInsetsTypes(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout());setFitInsetsIgnoringVisibility(false)}}
     private fun shape(color:Int=ink,r:Int=12,stroke:Int=gold)=GradientDrawable().apply{setColor(color);cornerRadius=dp(r).toFloat();setStroke(dp(1),stroke)}
     private fun label(s:String,size:Float=13f,color:Int=textColor)=TextView(this).apply{text=s;textSize=size;setTextColor(color);includeFontPadding=false;setPadding(dp(5),dp(4),dp(5),dp(4))}
-    private fun button(s:String,action:()->Unit)=Button(this).apply{text=s;textSize=12f;isAllCaps=false;minHeight=dp(34);minimumHeight=dp(34);minWidth=0;minimumWidth=0;setTextColor(gold);setPadding(dp(7),dp(3),dp(7),dp(3));background=android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x336DDEA6),shape(0xFF152A20.toInt(),9,0xFF345443.toInt()),null);setOnClickListener{action()}}
+    private fun button(s:String,action:()->Unit)=Button(this).apply{text=s;textSize=12f;isAllCaps=false;minHeight=dp(34);minimumHeight=dp(34);minWidth=0;minimumWidth=0;setTextColor(gold);setPadding(dp(7),dp(3),dp(7),dp(3));background=android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x336DDEA6),if(ice)shape(0xFF162E51.toInt(),10,0xFF406188.toInt()) else shape(0xFF152A20.toInt(),9,0xFF345443.toInt()),null);setOnClickListener{action()}}
     private fun iconAction(res:Int,description:String,action:()->Unit)=iconView(res,34,gold).apply{
         contentDescription=description;isClickable=true;isFocusable=true;setPadding(dp(9),dp(9),dp(9),dp(9));background=android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x336DDEA6),shape(0xFF17251C.toInt(),10,0xFF506044.toInt()),null);setOnClickListener{action()}
     }
@@ -296,15 +297,15 @@ internal class ScmDynamicOverlay:Service(){
     private fun iconView(res:Int,size:Int,color:Int)=ImageView(this).apply{setImageResource(res);imageTintList=ColorStateList.valueOf(color);scaleType=ImageView.ScaleType.FIT_CENTER;layoutParams=LinearLayout.LayoutParams(dp(size),dp(size))}
     private fun panelBackground():GradientDrawable{
         val alpha=(255*(85f+15f*(panelAlpha-65)/35f)/100f).toInt().coerceIn(0,255)
-        return GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf((alpha shl 24) or 0x102B18,(alpha shl 24) or 0x070E09)).apply{cornerRadius=dp(16).toFloat();setStroke(dp(1),gold)}
+        return GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf((alpha shl 24) or (if(ice)0x142C51 else 0x102B18),(alpha shl 24) or (if(ice)0x060F25 else 0x070E09))).apply{cornerRadius=dp(16).toFloat();setStroke(dp(1),gold)}
     }
     private fun space(parent:LinearLayout,height:Int=5){parent.addView(View(this),LinearLayout.LayoutParams(-1,dp(height)))}
     private fun divider(parent:LinearLayout){parent.addView(View(this).apply{setBackgroundColor(0xFF355141.toInt())},LinearLayout.LayoutParams(-1,dp(1)).apply{topMargin=dp(5);bottomMargin=dp(5)})}
     private fun navItem(key:String,name:String,stacked:Boolean=false):LinearLayout{
         val selected=tab==key;val tint=if(selected)0xFFE5FFE9.toInt() else textColor
-        val res=when(key){"radio"->R.drawable.ic_scm_radio_signal;"roster"->R.drawable.ic_scm_guests;"applications"->R.drawable.ic_scm_receipt;"identity"->R.drawable.ic_scm_moderation;else->R.drawable.ic_scm_settings}
+        val res=when(key){"radio"->R.drawable.ic_scm_radio_signal;"roster"->R.drawable.ic_scm_guests;"applications"->R.drawable.ic_scm_receipt;else->R.drawable.ic_scm_settings}
         return row().apply{
-            gravity=Gravity.CENTER;orientation=if(stacked)LinearLayout.VERTICAL else LinearLayout.HORIZONTAL;setPadding(dp(3),dp(3),dp(3),dp(3));background=if(selected)GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,intArrayOf(0xFF148B3D.toInt(),0xFF064B22.toInt())).apply{cornerRadius=dp(9).toFloat();setStroke(dp(1),emerald)}else shape(0xFF101D15.toInt(),9,0xFF29382D.toInt());contentDescription=name;isSelected=selected;isClickable=true;isFocusable=true
+            gravity=Gravity.CENTER;orientation=if(stacked)LinearLayout.VERTICAL else LinearLayout.HORIZONTAL;setPadding(dp(3),dp(3),dp(3),dp(3));background=if(selected)GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,if(ice)intArrayOf(0xFF2065AA.toInt(),0xFF153C75.toInt()) else intArrayOf(0xFF148B3D.toInt(),0xFF064B22.toInt())).apply{cornerRadius=dp(9).toFloat();setStroke(dp(1),emerald)}else shape(0xFF101D15.toInt(),9,0xFF29382D.toInt());contentDescription=name;isSelected=selected;isClickable=true;isFocusable=true
             addView(iconView(res,if(stacked)18 else 17,if(selected)0xFF94FFBA.toInt() else gold));addView(label(name,10f,tint).apply{gravity=Gravity.CENTER;setPadding(if(stacked)0 else dp(3),if(stacked)dp(1) else 0,0,0);maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
             setOnClickListener{select(key)}
         }
@@ -552,7 +553,6 @@ internal class ScmDynamicOverlay:Service(){
         val nav=column()
         val tabs=mutableListOf("radio" to "Рация")
         if(staff){tabs.add("roster" to "Сборы");tabs.add("applications" to "Заявки")}
-        tabs.add("identity" to "Авторизация")
         run{
             val navRows=ScmOverlayGeometry.navigationRows(widthDp,heightDp,tabs.size,fontScale,dockOnly)
             val splitRows=navRows==2
@@ -587,7 +587,6 @@ internal class ScmDynamicOverlay:Service(){
             "radio"->{renderRadio(area);if(!pinRadio)renderRadioControls(area)}
             "settings"->renderSettings(area)
             "themes"->renderThemes(area)
-            "identity"->renderIdentity(area)
             "roster"->if(staff)renderRoster(area)
             "applications"->if(staff)renderApplications(area)
         }
@@ -673,38 +672,34 @@ internal class ScmDynamicOverlay:Service(){
         volumeRow.addView(seek,LinearLayout.LayoutParams(0,dp(40),1f));volumeRow.addView(percent);area.addView(controls)
         if(split)area.addView(volumeRow)
     }
-    private fun renderIdentity(area:LinearLayout){
-        val card=column().apply{background=shape(0xFF13271B.toInt(),10,gold);setPadding(dp(8),dp(8),dp(8),dp(8))}
-        val title=row();title.addView(iconView(R.drawable.ic_scm_lock,24,gold));title.addView(label("Авторизация SCM",14f,gold));card.addView(title)
-        card.addView(label(if(verified)"Аккаунт проверен" else "Проверка аккаунта…",12f,if(verified)emerald else dim))
-        card.addView(label(when(role){"superadmin"->"Администратор";"admin"->"Модератор";else->"Участник"},12f,textColor))
-        card.addView(label(if(engine?.connected==true)"Рация подключена" else "Рация не подключена",12f,dim))
-        card.addView(button("Открыть SCM Party"){
-            packageManager.getLaunchIntentForPackage(packageName)?.let{startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}
-            closePanel(true)
-        })
-        area.addView(card)
-    }
     private fun renderThemes(area:LinearLayout){
-        area.addView(label("Темы Overplay",14f,gold))
+        area.addView(label("Оформление оверлея",14f,gold))
         area.addView(label("Выберите внешний вид игрового оверлея. Настройки основного приложения не изменяются.",12f,dim))
         space(area)
-        area.addView(button("Изумруд и золото · Активна ✓"){prefs.edit().putString("theme_$actor","emerald_gold").apply()})
-        area.addView(label("Другие темы появятся в следующих обновлениях.",11f,dim))
+        for((key,name) in listOf("emerald_gold" to "Изумруд и золото","ice" to "Сапфир и лёд")){
+            val active=(key=="ice")==ice
+            area.addView(button(name+if(active)"  ✓" else ""){
+                prefs.edit().putString("theme_$actor",key).apply()
+                positionPanel();dockHandle();pttStyleKey="";placePtt();render()
+            }.apply{isSelected=active;if(active)setTextColor(emerald)},LinearLayout.LayoutParams(-1,dp(44)))
+            space(area)
+        }
         space(area)
         area.addView(button("Назад к настройкам"){select("settings")})
     }
     private fun renderSettings(area:LinearLayout){
-        area.addView(button("Темы"){select("themes")})
+        area.addView(button(if(ice)"Тема · Сапфир и лёд" else "Тема · Изумруд и золото"){select("themes")})
         space(area)
         area.addView(label("Плавающий микрофон",14f,gold))
         area.addView(label("Чтобы переместить микрофон, зажмите и потяните его прямо на экране.",11f,dim))
         slider(area,"Размер микрофона (32–64 dp)",size-32,32,32){size=it+32;placePtt();store()}
         slider(area,"Прозрачность микрофона (%)",alphaPercent-25,75,25){alphaPercent=it+25;placePtt();store()}
         area.addView(button(if(engine?.noise==true)"Шумоподавление ✓" else "Шумоподавление ×"){engine?.let{it.noise=!it.noise};render()})
+        divider(area);area.addView(label("Панель рации",14f,gold))
         slider(area,"Ширина панели (%)",panelWidth-70,30,70,finished={render()}){gestureWidth=0;panelWidth=it+70;positionPanel();store()}
         slider(area,"Высота панели (%)",panelHeight-70,30,70,finished={render()}){gestureHeight=0;panelHeight=it+70;positionPanel();store()}
         slider(area,"Прозрачность панели (%)",panelAlpha-65,35,65){panelAlpha=it+65;positionPanel();store()}
+        divider(area);area.addView(label("Кнопка SCM",14f,gold))
         slider(area,"Размер кнопки SCM (32–80 dp)",bubbleSize-32,48,32){bubbleSize=it+32;dockHandle();positionPanel();placePtt();store()}
         slider(area,"Прозрачность кнопки SCM (%)",bubbleAlpha-25,75,25){bubbleAlpha=it+25;dockHandle();store()}
         area.addView(label("Зажмите и переместите логотип SCM в любую точку экрана.",12f,dim))
@@ -755,7 +750,8 @@ internal class ScmDynamicOverlay:Service(){
         for(n in 1..2)slots.addView(button("Сбор №$n"){panelRevision++;slot=n;expectedRound="";roster=null;render();scope.launch{loadData(waitForLock=true)}}.apply{if(n==slot){setTextColor(emerald);background=shape(0xFF145637.toInt(),7,emerald)}},LinearLayout.LayoutParams(0,dp(34),1f).apply{rightMargin=if(n==1)dp(4)else 0})
         area.addView(slots);space(area)
         val data=roster
-        if(data==null||data.str("status")!="active"){area.addView(label(if(data==null)"Загрузка списка…" else "Нет активного списка сбора №$slot",12f,dim));return}
+        if(data!=null&&data.str("status")=="finished"&&visibleRoster(data))area.addView(label("Сбор завершён · список доступен ещё "+((rosterUntil(data)-System.currentTimeMillis()/1000+59)/60)+" мин",11f,gold))
+        if(data==null||!visibleRoster(data)){area.addView(label(if(data==null)"Загрузка списка…" else "Нет активного списка сбора №$slot",12f,dim));return}
         val people=data.rows("participants")
         area.addView(label("Добавлено: "+people.count{it.optBoolean("done")}+" / "+people.size,11f,emerald))
         var lastRole:String?=null
@@ -790,6 +786,9 @@ internal class ScmDynamicOverlay:Service(){
             area.addView(r,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(3)})
         }
     }
+    private fun rosterUntil(data:JSONObject)=data.optLong("overlay_until",data.optLong("created")+1800L)
+    private fun visibleRoster(data:JSONObject)=data.str("status")=="active"||
+        (data.str("status")=="finished" && System.currentTimeMillis()/1000<rosterUntil(data))
     private val loading=kotlinx.coroutines.sync.Mutex()
     private suspend fun loadData(waitForLock:Boolean=false){
         if(!expanded||dockOnly||!staff||tab !in listOf("roster","applications"))return
@@ -799,7 +798,7 @@ internal class ScmDynamicOverlay:Service(){
         try{
             if(!current())return
             when(selected){
-                "roster"->{val value=goldAction(token,"collections","shortlist",json("slot" to selectedSlot));if(current()&&(error.isNotBlank()||roster?.toString()!=value.toString())){error="";roster=value;render();if(expectedRound.isNotBlank()&&value.str("status")=="active"&&value.str("round")==expectedRound){GoldOverlayAuto.markOpened(this,actor,selectedSlot,expectedRound);expectedRound=""}}}
+                "roster"->{val value=goldAction(token,"collections","shortlist",json("slot" to selectedSlot));if(value.str("status")=="finished"&&!visibleRoster(value))value.put("status","expired");if(current()&&(error.isNotBlank()||roster?.toString()!=value.toString())){error="";roster=value;render();if(expectedRound.isNotBlank()&&value.str("status")=="active"&&value.str("round")==expectedRound){GoldOverlayAuto.markOpened(this,actor,selectedSlot,expectedRound);expectedRound=""}}}
                 "applications"->{val value=goldAction(token,"receipts","applications").rows("tasks");if(current()&&(error.isNotBlank()||applications?.toString()!=value.toString())){error="";applications=value;render()}}
             }
         }catch(e:CancellationException){throw e}catch(e:ApiError){if(e.status==401||e.status==403)restrict()else if(current()){val next=goldError(e);if(error!=next){error=next;render()}}}catch(e:Exception){if(current()){val next=goldError(e);if(error!=next){error=next;render()}}}finally{loading.unlock()}

@@ -5,6 +5,10 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -86,11 +90,9 @@ import kotlinx.coroutines.launch
     }
     Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
         Text(if(archive)"Архив чатов" else "Чаты",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
-        if(!archive)TextButton(onClick={directory=true}){Text("Пользователи")}
         if(archive)TextButton(onClick={archive=false;chatQuery=""}){Text("Назад")}
         IconButton(onClick={searchOpen=!searchOpen;if(!searchOpen)chatQuery=""}){Text("⌕",style=MaterialTheme.typography.headlineMedium)}
     }
-    if(!archive&&!searchOpen)LocalCinema.current?.let{cinema->Box(Modifier.fillMaxWidth().padding(horizontal=12.dp)){CinemaButton(cinema)}}
     if(searchOpen)OutlinedTextField(chatQuery,{chatQuery=it.take(100)},Modifier.fillMaxWidth().padding(horizontal=12.dp),singleLine=true,placeholder={Text("Поиск чатов")})
     Box(Modifier.weight(1f).fillMaxWidth()){
         LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=84.dp)){
@@ -112,8 +114,17 @@ import kotlinx.coroutines.launch
             }
             if(archive&&visible.isEmpty())item{Text("Архив пуст",Modifier.padding(16.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)}
         }
-        if(!archive)FloatingActionButton(onClick={directory=true},modifier=Modifier.align(Alignment.BottomEnd).padding(16.dp),shape=CircleShape){
-            Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_scm_edit),"Новый чат")
+        if(!archive)FloatingActionButton(
+            onClick={directory=true},
+            modifier=Modifier.align(Alignment.BottomEnd).padding(end=12.dp,bottom=12.dp),
+            shape=CircleShape,containerColor=Color(0xFF0A503F),contentColor=Color(0xFFFFDF93)
+        ){
+            Box(Modifier.size(58.dp)
+                .background(Brush.linearGradient(listOf(Color(0xFF20775B),Color(0xFF054234))),CircleShape)
+                .border(1.dp,Brush.linearGradient(listOf(Color(0xFFFFE6A3),Color(0xFF99804C))),CircleShape),
+                contentAlignment=Alignment.Center){
+                Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_scm_new_dialog),"Новый чат",Modifier.size(28.dp))
+            }
         }
     }
     menu?.let{d->AlertDialog(onDismissRequest={menu=null},title={Text(d.nickname.ifBlank{"Личная переписка"})},text={Column{
@@ -163,7 +174,9 @@ import kotlinx.coroutines.launch
                 androidx.compose.ui.graphics.Color(it[(title.hashCode() and Int.MAX_VALUE)%it.size])
             }
         }){
-            Box(contentAlignment=Alignment.Center){Text(initials,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=if(onProfile==null)MaterialTheme.colorScheme.onPrimaryContainer else androidx.compose.ui.graphics.Color.White)}
+            Box(contentAlignment=Alignment.Center){
+                if(onProfile==null)ScmGlyph(if(initials=="SCM")R.drawable.ic_scm_chat else R.drawable.ic_scm_folder,Modifier.size(34.dp))
+                else Text(initials,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=if(onProfile==null)MaterialTheme.colorScheme.onPrimaryContainer else androidx.compose.ui.graphics.Color.White)}
         }
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
             Row(verticalAlignment=Alignment.CenterVertically){

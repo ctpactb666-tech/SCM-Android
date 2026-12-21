@@ -58,5 +58,18 @@ internal class GoldChatCache(ctx:Context):SQLiteOpenHelper(ctx.applicationContex
             db.setTransactionSuccessful()
         }finally{db.endTransaction()}
     }
+    // Do not advance the delta cursor until the server supplies its next revision.
+    fun removeConfirmed(uid:Long,ids:Set<Long>){
+        require(uid>0)
+        val db=writableDatabase
+        db.beginTransaction()
+        try{
+            for(mid in ids){
+                db.delete("messages","uid=? AND mid=?",arrayOf(uid.toString(),mid.toString()))
+                db.execSQL("UPDATE state SET pinned=0 WHERE uid=? AND pinned=?",arrayOf(uid,mid))
+            }
+            db.setTransactionSuccessful()
+        }finally{db.endTransaction()}
+    }
     fun clear(uid:Long){val db=writableDatabase;db.beginTransaction();try{db.delete("messages","uid=?",arrayOf(uid.toString()));db.delete("state","uid=?",arrayOf(uid.toString()));db.setTransactionSuccessful()}finally{db.endTransaction()}}
 }

@@ -335,6 +335,7 @@ internal fun ratingMetricLabel(category:String)=when(category){"donat"->"Бил�
 }
 
 @Composable internal fun GoldRating(token:String){
+    val firstPages=remember(token){mutableMapOf<String,JSONObject>()}
     var result by remember(token){mutableStateOf<JSONObject?>(null)}
     var category by remember{mutableStateOf("all")}
     var error by remember{mutableStateOf("")}
@@ -345,12 +346,13 @@ internal fun ratingMetricLabel(category:String)=when(category){"donat"->"Бил�
     val scope=rememberCoroutineScope()
     val categories=listOf("all" to "Общий","donat" to "Дилеры","ruby" to "Спонсоры","guest" to "Гости")
     LaunchedEffect(token,category,query,reload){
-        result=null;error="";loadingNext=false
+        result=if(query.isBlank())firstPages[category] else null;error="";loadingNext=false
         if(query.isNotBlank())kotlinx.coroutines.delay(350)
         try{
             val response=try{goldAction(token,"reports","rating_page",json("category" to category,"limit" to 30,"offset" to 0,"query" to query.trim()))}
             catch(e:ApiError){if(!e.isMissingApi())throw e;legacy=true;goldAction(token,"reports","rating",json("category" to category,"limit" to 50))}
             if(response.has("has_more"))legacy=false
+            if(query.isBlank())firstPages[category]=response
             result=response
         }catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}
     }
@@ -416,7 +418,7 @@ internal fun ownPaymentState(row:JSONObject):String{
     val liveChanges=LocalScmCollectionChanges.current
     LaunchedEffect(token,slot,liveChanges){while(true){val seen=liveChanges.value;load();scmAwaitCollectionChange(liveChanges,seen,20000)}}
     if(home&&rows?.isEmpty()==true&&error.isBlank())return
-    ScmSection(if(home)"Мои текущие сборы" else "Мои чеки")
+    ScmSection(if(home)"Мои текущие сборы" else "Текущие заявки")
     if(error.isNotBlank())ScmBanner(error,true)
     if(rows==null&&error.isBlank())Text(scmTr("Проверяем ваши заявки…"))
     if(!home&&rows?.isEmpty()==true)Text(scmTr("Нет чеков в текущих сборах"))
@@ -458,6 +460,55 @@ internal fun ownPaymentState(row:JSONObject):String{
 
 @Composable internal fun GoldMyReceipts(token:String,slot:Int?=null,rounds:List<JSONObject> = emptyList(),onOpen:((Int,Boolean)->Unit)?=null){
     GoldPersonalCollections(token,rounds,slot,false,onOpen)
+    if(slot==null)GoldPaymentHistory(token)
+}
+
+@Composable private fun GoldPaymentHistory(token:String){
+    var payments by remember(token){mutableStateOf(emptyList<JSONObject>())}
+    var before by remember(token){mutableLongStateOf(0L)}
+    var next by remember(token){mutableLongStateOf(0L)}
+    var total by remember(token){mutableStateOf<Long?>(null)}
+    var retry by remember(token){mutableIntStateOf(0)}
+    var error by remember(token){mutableStateOf("")}
+    var loading by remember(token){mutableStateOf(true)}
+    val format=remember{java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy · HH:mm").withZone(java.time.ZoneId.systemDefault())}
+    LaunchedEffect(token,before,retry){
+        loading=true;error=""
+        try{
+            val page=goldAction(token,"receipts","my_history",if(before>0)json("before" to before) else JSONObject())
+            val sum=page.getLong("total")
+            payments=if(before==0L)page.rows("payments") else payments+page.rows("payments")
+            total=sum;next=page.optLong("next_before",0L)
+        }catch(e:CancellationException){throw e}
+        catch(e:Exception){
+            if(e is ApiError&&e.status in listOf(401,403)){payments=emptyList();total=null}
+            error=if(e is ApiError&&e.isMissingApi())"История станет доступна после обновления сервера" else goldError(e)
+        }finally{loading=false}
+    }
+    ScmSection("История оплат","Подтверждённые чеки обоих профилей · время проверки")
+    total?.let{sum->
+        ScmCard(Modifier.fillMaxWidth()){
+            Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                Text("Всего по сохранённым чекам",style=MaterialTheme.typography.labelLarge)
+                Text("$sum ₽",style=MaterialTheme.typography.headlineMedium,color=MaterialTheme.colorScheme.secondary)
+                if(payments.isEmpty())Text("Подтверждённых оплат пока нет")
+                payments.forEach{p->
+                    HorizontalDivider(color=MaterialTheme.colorScheme.outline.copy(alpha=.22f))
+                    val date=runCatching{format.format(java.time.Instant.parse(p.str("reviewed_at")))}.getOrDefault("")
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                        Column(Modifier.weight(1f)){
+                            Text("Сбор №"+p.optInt("slot")+" · Профиль "+p.optInt("profile"),style=MaterialTheme.typography.titleSmall)
+                            Text(date,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text(p.optLong("price").toString()+" ₽",style=MaterialTheme.typography.titleMedium)
+                    }
+                }
+            }
+        }
+    }
+    if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())
+    else if(error.isNotBlank()){ScmBanner(error,true);TextButton(onClick={retry++}){Text("Повторить")}}
+    else if(next>0L)ScmOutline({before=next},Modifier.fillMaxWidth()){Text("Показать ещё")}
 }
 
 @Composable internal fun GoldNoticeSettings(token:String,staff:Boolean=false,openNotice:(GoldNoticeRoute)->Unit={},settingsOnly:Boolean=false,actorId:Long=0,openTask:(StaffNoticeTarget)->Unit={}){
@@ -471,8 +522,7 @@ internal fun ownPaymentState(row:JSONObject):String{
     suspend fun load(background:Boolean=false){val epoch=noticeGeneration;val fresh=goldAction(token,"chat","notifications");if(!background||(!busy&&epoch==noticeGeneration)){data=fresh;error=""}}
     suspend fun task(f:suspend ()->Unit){if(busy)return;noticeGeneration++;busy=true;try{f();error=""}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}}
     LaunchedEffect(token,noticeChanges){while(true){val seen=noticeChanges.value;if(!busy)try{load(background=true)}catch(e:CancellationException){throw e}catch(e:Exception){if(data==null)error=goldError(e)};scmAwaitCollectionChange(noticeChanges,seen,12000)}}
-    var serverPush by remember(token){mutableStateOf<Boolean?>(null)}
-    LaunchedEffect(token,tab){if(tab==1){serverPush=try{gold("/health").optBoolean("push_configured")}catch(e:CancellationException){throw e}catch(_:Exception){null};GoldPush.schedule(ctx)}}
+    LaunchedEffect(token,tab){if(tab==1)GoldPush.schedule(ctx)}
     val settings=data?.optJSONObject("settings")
     val rows=data?.rows("notifications").orEmpty().filter{goldNoticeVisible(it,BuildConfig.VERSION_CODE.toLong(),staff,System.currentTimeMillis()/1000)}
     val hiddenPrefs=remember(token){ctx.getSharedPreferences("scm_notice_hidden",0)}
@@ -483,7 +533,7 @@ internal fun ownPaymentState(row:JSONObject):String{
     fun hide(ids:Set<String>){hidden=hidden+ids.filter{it.isNotBlank()};hiddenPrefs.edit().putStringSet(hiddenKey,hidden).apply()}
     val visibleRows=rows.filter{it.str("kind")=="staff_receipt"||it.str("id") !in hidden}
     val unread=visibleRows.count{!it.optBoolean("read")||it.str("kind")=="staff_receipt"}
-    ScmSection("Уведомления")
+    if(!settingsOnly)ScmSection("Уведомления")
     if(error.isNotBlank())ScmBanner(error,true)
     if(busy||(data==null&&error.isBlank()))LinearProgressIndicator(Modifier.fillMaxWidth())
     if(tab==0){
@@ -506,21 +556,11 @@ internal fun ownPaymentState(row:JSONObject):String{
         }
         if(data!=null&&visibleRows.isEmpty())ScmCard(Modifier.fillMaxWidth()){Column(Modifier.fillMaxWidth().padding(18.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){ScmGoldMedallion(R.drawable.ic_scm_check,diameter=48);Text(scmTr("Новых уведомлений нет"),color=GoldLight);Text(scmTr("Здесь появятся сообщения о сборах и статусах заявок."),style=MaterialTheme.typography.bodySmall)}}
     }else{
-        ScmSection("Доставка уведомлений")
-        ScmBanner(GoldPush.deliveryStatus(ctx,serverPush))
+        ScmSection("События и напоминания")
         listOf("chat" to "Новые сообщения","support" to "Поддержка","receipts" to "Статусы чеков","collection_opened" to "Открытие сборов","reminder_30" to "За 30 минут","reminder_10" to "За 10 минут","updates" to "Новые версии","sound" to "Звук","lockscreen_preview" to "Текст на заблокированном экране").forEach{(k,label)->
             if(settings!=null)ScmSettingSwitch(label,"",settings.optBoolean(k)){v->scope.launch{task{goldAction(token,"chat","notification_settings_set",json(k to v));load()}}}
         }
-        ScmSection("Звуки и вибрация","Отдельно для каждого типа")
-        GoldPush.soundCategories().filterKeys{staff||it!="staff_receipt"}.forEach{(kind,label)->
-            ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
-                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){ScmGlyph(R.drawable.ic_scm_sound);Text(label,Modifier.weight(1f),color=GoldLight)}
-                ScmOutline({GoldPush.channels(ctx);ctx.startActivity(GoldPush.channelSettings(ctx,kind))},Modifier.fillMaxWidth()){Text(scmTr("Мелодия, вибрация и показ"))}
-                TextButton(onClick={GoldPush.test(ctx,kind,settings?.optBoolean("sound",true)?:true,settings?.optBoolean("lockscreen_preview",false)?:false)}){Text(scmTr("Прослушать"))}
-            }}
-        }
-        ScmSection("Разрешения Android");GoldPermissionRows()
-        ScmOutline({GoldPush.test(ctx,sound=settings?.optBoolean("sound",true)?:true,preview=settings?.optBoolean("lockscreen_preview",false)?:false)},Modifier.fillMaxWidth()){Text(scmTr("Проверить уведомление"))}
+        ScmCategorySounds(staff)
     }
 }
 
@@ -565,8 +605,11 @@ internal fun ownPaymentState(row:JSONObject):String{
     if(error.isNotBlank())ScmBanner(error,true)
     val mine=data
     if(mine!=null)ScmCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+        val total=listOf("donat","ruby","guest").sumOf{mine.optInt(it)}
+        Text("Всего участий · $total",style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.secondary)
         for((key,label,icon) in listOf(Triple("donat","Дилер",R.drawable.ic_scm_crown),Triple("ruby","Спонсор",R.drawable.ic_scm_diamond),Triple("guest","Гость",R.drawable.ic_scm_guests))){
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ScmGlyph(icon);Text(label,Modifier.weight(1f));Text(mine.optInt(key).toString(),color=GoldLight)}
+            LinearProgressIndicator(progress={mine.optInt(key).toFloat()/total.coerceAtLeast(1)},modifier=Modifier.fillMaxWidth().clip(CircleShape))
         }
     }}else if(error.isBlank())Text(scmTr("Статистика пока недоступна"),color=MaterialTheme.colorScheme.onSurfaceVariant)
 }
@@ -596,6 +639,7 @@ internal fun ownPaymentState(row:JSONObject):String{
     var edit by remember(uid){mutableStateOf(false)}
     var draft by remember(uid){mutableStateOf("")}
     var expanded by remember(uid){mutableStateOf(false)}
+    if(!editable&&bio.isBlank())return
     Row(Modifier.fillMaxWidth().clickable{expanded=!expanded}.padding(horizontal=12.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically){
         Column(Modifier.weight(1f)){
             Text("О себе",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.secondary)

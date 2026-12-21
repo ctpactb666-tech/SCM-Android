@@ -10,13 +10,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.*
 import org.json.JSONObject
 
-
-internal val LocalCinema=compositionLocalOf<CinemaState?>{null}
 
 internal class CinemaState {
     var info by mutableStateOf(JSONObject())
@@ -78,11 +74,12 @@ internal fun viewerLabel(count:Int):String=when{
     val host=staff&&info.optBoolean("host")
     var settings by remember(show,info.optDouble("starts",0.0)){mutableStateOf(false)}
     var pending by remember(show,settings,info.optDouble("starts",0.0)){mutableStateOf<JSONObject?>(null)}
+    var refreshed by remember(token,show,foreground){mutableStateOf(!foreground)}
     var watching by remember(show,foreground,active,settings,info.optDouble("starts",0.0)){mutableStateOf(false)}
     val occupied=state!="empty"
     fun applyState(value:JSONObject){
         if(value.optLong("revision")>=info.optLong("revision")&&value.optDouble("server_time",0.0)>=info.optDouble("server_time",0.0)){
-            info=value;stamp=android.os.SystemClock.elapsedRealtime()
+            info=value;stamp=android.os.SystemClock.elapsedRealtime();refreshed=true
         }
     }
     fun change(action:String,body:JSONObject){
@@ -117,7 +114,13 @@ internal fun viewerLabel(count:Int):String=when{
     if(!show)return
     CinemaDialog(onDismissRequest={if(settings)settings=false else show=false}){
         Surface(Modifier.fillMaxSize()){
-            if(active&&!settings)key(info.optString("url"),info.optDouble("starts")){
+            if(!refreshed){
+                Column(Modifier.fillMaxSize().safeDrawingPadding(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
+                    CircularProgressIndicator()
+                    Text(error.ifBlank{"Подключаемся к кинозалу…"})
+                    TextButton(onClick={show=false}){Text("Выйти")}
+                }
+            }else if(active&&!settings)key(info.optString("url"),info.optDouble("starts")){
                 CinemaScreen(info,stamp,foreground,busy,host,error,draft,{draft=it.take(500)},
                     {change("post",JSONObject().put("starts",info.getDouble("starts")).put("nonce",nonce).put("body",draft.trim()))},
                     {cmd,pos->control(cmd,pos)},{confirm=true},{show=false},
@@ -163,18 +166,9 @@ internal fun viewerLabel(count:Int):String=when{
     }
 }
 
-/** Keep the dialog anchored to the screen while Compose alone applies IME insets. */
+/** Share the activity's actual bounds and insets, including on fold / unfold.
+ * A separate MATCH_PARENT dialog can extend beyond the Samsung window. */
 @Composable internal fun CinemaDialog(onDismissRequest:()->Unit,content:@Composable ()->Unit){
-    Dialog(onDismissRequest=onDismissRequest,
-        properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)){
-        val view=androidx.compose.ui.platform.LocalView.current
-        SideEffect{
-            val window=(view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
-            window?.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT,android.view.ViewGroup.LayoutParams.MATCH_PARENT)
-            if(android.os.Build.VERSION.SDK_INT>=31){
-                window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
-            }
-        }
-        content()
-    }
+    androidx.activity.compose.BackHandler(onBack=onDismissRequest)
+    Surface(Modifier.fillMaxSize(),color=Color(0xFF061C17)){content()}
 }

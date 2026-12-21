@@ -45,7 +45,7 @@ internal fun ScmPrivateDialog.person()=json("uid" to peer,"nickname" to nickname
             val p=goldAction(token,"chat","user_profile",json("room" to room,"uid" to peer))
             check(p.optLong("uid")==peer)
             if(p.str("nickname").isBlank())p.put("nickname",initial.str("nickname"))
-            p.put("tag",initial.str("tag"))
+            if(!p.has("tag"))p.put("tag",initial.str("tag"))
             person=p
         }catch(e:CancellationException){throw e}catch(_:Exception){failed=true}
     }
@@ -62,10 +62,8 @@ internal fun ScmPrivateDialog.person()=json("uid" to peer,"nickname" to nickname
                         ScmPersonAvatar(token,person,if(expanded)220.dp else 120.dp,room)
                     }
                     val name=person.str("nickname").ifBlank{"Участник SCM"}
-                    if(person.has("online")&&!failed){
-                        ScmProfileIdentity(name,person.str("tag"),person.str("role").ifBlank{person.str("current_role")},person.optBoolean("online"))
-                    }else Text(name,style=MaterialTheme.typography.headlineSmall)
-                    if(write!=null)Button(onClick={write(person)},modifier=Modifier.widthIn(min=180.dp)){Text("Написать")}
+                    ScmProfileIdentity(name,person.str("tag"),person.str("role").ifBlank{person.str("current_role")},!failed&&person.optBoolean("online"))
+                    if(write!=null)Button(onClick={write(person)},modifier=Modifier.widthIn(max=360.dp).fillMaxWidth().heightIn(min=48.dp)){ScmGlyph(R.drawable.ic_scm_new_dialog,Modifier.size(20.dp));Spacer(Modifier.width(10.dp));Text("Написать")}
                     if(options!=null)TextButton(onClick=options){Text("Настройки переписки")}
                     if(failed)TextButton(onClick={attempt++}){Text("Не удалось обновить профиль · Повторить")}
                 }
@@ -92,15 +90,18 @@ internal fun ScmPrivateDialog.person()=json("uid" to peer,"nickname" to nickname
         }catch(e:CancellationException){throw e}catch(_:Exception){failed=true}finally{loading=false}
     }
     Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
-        Text("Пользователи",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
-        TextButton(onClick=back){Text("К чатам")}
+        TextButton(onClick=back,contentPadding=PaddingValues(horizontal=4.dp)){
+            Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_scm_back),null,Modifier.size(21.dp))
+            Text("К чатам")
+        }
+        Text("Пользователи",Modifier.weight(1f).padding(start=10.dp),style=MaterialTheme.typography.titleLarge)
     }
     OutlinedTextField(query,{query=it.take(100)},Modifier.fillMaxWidth().padding(horizontal=12.dp),singleLine=true,
         placeholder={Text("Никнейм или тег")})
     val rows=remember(people,dialogs,query){
         val tags=dialogs.associate{it.peer to it.tag}
         (people+dialogs.map{it.person()}).distinctBy{it.optLong("uid")}.filter{
-            it.str("nickname").contains(query.trim(),true)||tags[it.optLong("uid")].orEmpty().contains(query.trim(),true)
+            it.str("nickname").contains(query.trim(),true)||it.str("tag").contains(query.trim(),true)||tags[it.optLong("uid")].orEmpty().contains(query.trim(),true)
         }.sortedWith(compareByDescending<JSONObject>{it.optBoolean("online")}.thenBy{it.str("nickname").lowercase()})
     }
     LazyColumn(Modifier.fillMaxWidth().weight(1f).imePadding(),contentPadding=PaddingValues(vertical=8.dp)){

@@ -29,9 +29,10 @@ internal class ScmDirectPreferences(context:Context){
     val prefs=remember(ctx){ScmDirectPreferences(ctx)}
     val kinds=listOf(ScmDirectPreferences.Kind.PHOTO to "Фотографии",ScmDirectPreferences.Kind.VIDEO to "Видео",ScmDirectPreferences.Kind.AUDIO to "Аудио и голосовые",ScmDirectPreferences.Kind.FILE to "Документы и файлы")
     Column(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-                    Text("SCM Direct · Личные переписки",style=MaterialTheme.typography.titleMedium)
-                    Text("Файлы передаются между телефонами. После обрыва загрузка продолжится с сохранённой части. Автоэкспорт в галерею пока недоступен.",style=MaterialTheme.typography.bodySmall)
-                    listOf(true to "Wi-Fi без тарификации",false to "Мобильная и тарифицируемая сеть").forEach{(unmetered,label)->
+                    ScmSection("Автозагрузка медиа","Выберите файлы, которые можно загружать автоматически в личных чатах.")
+                    var wifi by remember{mutableStateOf(true)}
+                    ScmTabStrip(listOf("Wi-Fi","Мобильная сеть"),if(wifi)0 else 1){wifi=it==0}
+                    listOf(true to "Wi-Fi без тарификации",false to "Мобильная и тарифицируемая сеть").filter{it.first==wifi}.forEach{(unmetered,label)->
                         Surface(Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.surface.copy(alpha=.94f)){
                             Column(Modifier.padding(12.dp)){
                                 Text(label,style=MaterialTheme.typography.titleMedium)
@@ -46,6 +47,7 @@ internal class ScmDirectPreferences(context:Context){
                     Surface(Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.surface.copy(alpha=.94f)){
                         Column(Modifier.padding(12.dp)){
                             Text("Сохранение в галерею",style=MaterialTheme.typography.titleMedium)
+                            Text("Только для полученных фото и видео",style=MaterialTheme.typography.bodySmall)
                             kinds.take(2).forEach{(kind,name)->
                                 var enabled by remember(kind){mutableStateOf(prefs.gallery(kind))}
                                 ScmDirectToggle(name,enabled){enabled=it;prefs.setGallery(kind,it)}
