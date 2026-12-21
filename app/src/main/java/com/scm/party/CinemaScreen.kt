@@ -263,6 +263,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
     Row(Modifier.fillMaxSize().background(Color(0xFF061C17)).then(if(full)Modifier else Modifier.safeDrawingPadding().imePadding().padding(bottom=if(imeVisible)12.dp else 0.dp))){
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()){
         val shortHeight=maxHeight<355.dp
+        val typingChatHeight=minOf(156.dp,(maxHeight-64.dp).coerceAtLeast(64.dp))
         val messageHeight=minOf(156.dp,(maxHeight-150.dp).coerceAtLeast(64.dp))
         val movieHeight=minOf(maxWidth*9f/16f,(maxHeight-(if(typing&&shortHeight)88.dp else 186.dp)).coerceAtLeast(48.dp))
         Column(Modifier.fillMaxSize()){
@@ -320,7 +321,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
             if(host&&(failed||ended))TextButton(enabled=!busy,onClick=end){Text("Завершить",color=gold)}
             if(!full&&!wide){
                 if(!chatVisible)TextButton(onClick={chatVisible=true}){Text(if(unread==0)"Показать чат" else "Показать чат · $unread",color=gold)}
-                if(chatVisible)CinemaChat(info,draft,edit,post,busy,if(typing)Modifier.height(minOf(156.dp,(maxHeight-64.dp).coerceAtLeast(64.dp))) else Modifier.weight(1f),{focus.clearFocus();keyboard?.hide();chatVisible=false},shortHeight||typing,inline=true)
+                if(chatVisible)CinemaChat(info,draft,edit,post,busy,if(typing)Modifier.height(typingChatHeight) else Modifier.weight(1f),{focus.clearFocus();keyboard?.hide();chatVisible=false},shortHeight||typing,inline=true)
             }
         }
         }
