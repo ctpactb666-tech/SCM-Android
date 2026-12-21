@@ -178,6 +178,8 @@ internal fun viewerLabel(count:Int):String=when{
         // Some activities default to adjustPan. Keep the viewport fixed so the
         // complete composer, including the send button, clears the IME.
         if(window!=null&&original!=null){
+            // Edge-to-edge delivers IME insets to Compose instead of panning the root.
+            androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window,false)
             val adjust=android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
             val resize=android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
             window.setSoftInputMode((original and adjust.inv()) or resize)
