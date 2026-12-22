@@ -64,7 +64,7 @@ if [ "$2" = chatMessageGesturesAndMenu ]; then
   timeout 6m adb shell am instrument -w -r -e class com.scm.party.ScmDirectHistoryTest,com.scm.party.ScmDirectUiTest com.scm.party.test/androidx.test.runner.AndroidJUnitRunner > ui-audit/direct-history.txt 2>&1 || status=$?
   timeout 15s adb shell settings delete secure show_ime_with_hard_keyboard || exit 1
   cat ui-audit/direct-history.txt
-  grep -Fq 'OK (12 tests)' ui-audit/direct-history.txt || status=1
+  python3 tools/check_direct_results.py ui-audit/direct-history.txt || status=1
 fi
 timeout 10m adb shell am instrument -w -r -e class "com.scm.party.GoldEmeraldUiTest#$2" com.scm.party.test/androidx.test.runner.AndroidJUnitRunner > ui-audit/instrumentation.txt 2>&1 || status=$?
 cat ui-audit/instrumentation.txt
