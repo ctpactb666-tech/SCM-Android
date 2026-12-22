@@ -217,7 +217,7 @@ private val cityPosters=android.util.LruCache<String,Bitmap>(4)
     var automatic by remember{mutableStateOf(currentCityPhase())}
     LaunchedEffect(Unit){while(true){automatic=currentCityPhase();delay(60000L-System.currentTimeMillis()%60000L)}}
     val phase=ScmCityPhase.entries.firstOrNull{it.name==cfg.phase}?:automatic
-    if(!city){Box(modifier.background(style.background));return}
+    if(!city||!cfg.enabled){Box(modifier.background(style.background));return}
     val clip=remember(ctx,cfg.custom,phase,cfg.enabled){
         if(cfg.enabled)personalVideo(ctx,cfg.custom)?:cityClip(ctx,phase) else null
     }
@@ -253,8 +253,9 @@ private val cityPosters=android.util.LruCache<String,Bitmap>(4)
     val ctx=LocalContext.current
     val cfg=cityConfig(ctx)
     val p=remember(ctx){cityPrefs(ctx)}
-    ScmSection("Фон приложения SCM","Рассвет, день, закат и ночь по времени Москвы. Чат сохраняет отдельную тему.")
-    ScmSettingSwitch("Видеофон",if(cfg.enabled)"Видео SCM или личное видео" else "Четыре статичных городских фото",cfg.enabled){p.edit().putBoolean("enabled",it).apply()}
+    ScmSection("Фон приложения SCM","Цвет выбранной темы или видеофон. Чат сохраняет отдельную тему.")
+    ScmSettingSwitch("Видеофон",if(cfg.enabled)"Видео SCM или личное видео" else "Фон выбранной темы",cfg.enabled){p.edit().putBoolean("enabled",it).apply()}
+    if(cfg.enabled){
     ScmPersonalVideoSettings()
     Text("Текущий фон: "+(if(cfg.enabled&&personalVideo(ctx,cfg.custom)!=null)"Личное видео" else (ScmCityPhase.entries.firstOrNull{it.name==cfg.phase}?:currentCityPhase()).label),style=MaterialTheme.typography.titleSmall,color=MaterialTheme.colorScheme.secondary)
         val modes=listOf("auto" to "Автоматически")+ScmCityPhase.entries.map{it.name to it.label}
@@ -264,9 +265,10 @@ private val cityPosters=android.util.LruCache<String,Bitmap>(4)
                 Text(scmTr(label),Modifier.weight(1f))
             }
         }
+    }
         Text(scmTr("Затемнение фона")+": "+cfg.strength+"%",style=MaterialTheme.typography.bodySmall)
         Slider(value=cfg.strength.toFloat(),onValueChange={p.edit().putInt("strength",it.toInt()).apply()},valueRange=15f..80f)
-        Text(scmTr("Без звука. В чате нет фоновых фото и видео."),style=MaterialTheme.typography.bodySmall)
+        if(cfg.enabled)Text(scmTr("Без звука. В чате нет фоновых фото и видео."),style=MaterialTheme.typography.bodySmall)
 }
 
 
