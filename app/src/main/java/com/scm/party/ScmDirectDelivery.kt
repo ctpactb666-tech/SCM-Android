@@ -228,7 +228,7 @@ internal object ScmDirectDelivery{
             .setContentTitle("SCM Party").setContentText(generic).build()
         val n=NotificationCompat.Builder(ctx,CHANNEL).setSmallIcon(R.drawable.ic_scm_notification)
             .setPublicVersion(redacted)
-            .setContentTitle(if(show&&!preview?.first.isNullOrBlank())preview?.first else "SCM Party")
+            .setContentTitle(if(!locked&&!preview?.first.isNullOrBlank())preview?.first else "SCM Party")
             .setSubText("Личные сообщения")
             .setContentText(if(show&&!preview?.second.isNullOrBlank())preview?.second else generic).setNumber(count).setContentIntent(open)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setOnlyAlertOnce(false).setAutoCancel(true).build()
