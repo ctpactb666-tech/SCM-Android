@@ -216,10 +216,12 @@ private val cityPosters=android.util.LruCache<String,Bitmap>(4)
     }
     var automatic by remember{mutableStateOf(currentCityPhase())}
     LaunchedEffect(Unit){while(true){automatic=currentCityPhase();delay(60000L-System.currentTimeMillis()%60000L)}}
-    val phase=automatic
-    if(!city||!cfg.enabled){Box(modifier.background(style.background));return}
-    val clip=remember(ctx,cfg.custom,phase,cfg.enabled){
-        if(cfg.enabled)personalVideo(ctx,cfg.custom)?:cityClip(ctx,phase) else null
+    val debug=scmDebugConfig()
+    val phase=ScmCityPhase.entries.firstOrNull{it.name==debug.phase}?:automatic
+    val enabled=cfg.enabled||debug.video
+    if(!city||!enabled){Box(modifier.background(style.background));return}
+    val clip=remember(ctx,cfg.custom,phase,enabled,debug.phase){
+        if(enabled)(if(debug.phase.isBlank())personalVideo(ctx,cfg.custom) else null)?:cityClip(ctx,phase) else null
     }
     val posterPath="scm_city_photos/"+phase.file.replace(".mp4",".jpg")
     val posterKey=if(clip!=null&&!clip.asset)clip.path else posterPath
@@ -235,7 +237,7 @@ private val cityPosters=android.util.LruCache<String,Bitmap>(4)
         if(poster!=null)cityPosters.put(posterKey,poster)
         still=poster
     }
-    val playback=cfg.enabled&&LocalScmMotion.current&&animate
+    val playback=enabled&&LocalScmMotion.current&&animate
     val lowRam=remember(ctx){(ctx.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.isLowRamDevice==true}
     val glassFrames=style==ScmStyle.LIQUID_GLASS&&!lowRam
     DisposableEffect(glassFrames,playback,clip){onDispose{if(glassFrames)ScmGlassFrames.frame=null}}

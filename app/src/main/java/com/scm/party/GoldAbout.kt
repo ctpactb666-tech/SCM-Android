@@ -138,4 +138,5 @@ internal fun scmCreditIcon(role:String):Int=when(role){
             }},enabled=!busy&&consent&&amount!=null&&amount in 10..100000){Text(scmTr("Перейти к оплате"))}},dismissButton={TextButton(onClick={donatingStars=false},enabled=!busy){Text(scmTr("Отмена"))}})
         }
     }
+    ScmDebugFooter()
 }

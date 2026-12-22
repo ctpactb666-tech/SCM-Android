@@ -44,11 +44,13 @@ internal fun foldChange(before:Int,after:Int):Int=when{
 @Composable
 internal fun ScmFoldFrame(motion:Boolean,hingeCapabilityOverride:Boolean?=null,content:@Composable ()->Unit){
     val ctx=LocalContext.current
-    val supported=hingeCapabilityOverride ?: remember(ctx){
+    val debug=scmDebugConfig()
+    val hardwareSupported=remember(ctx){
         android.os.Build.VERSION.SDK_INT>=30 &&
             ctx.getSystemService(android.hardware.SensorManager::class.java)?.getDefaultSensor(android.hardware.Sensor.TYPE_HINGE_ANGLE)!=null
     }
-    val style=remember(supported){FoldStyle(supported&&ctx.getSharedPreferences("scm_appearance",Context.MODE_PRIVATE).getBoolean("fold_prism",true),supported)}
+    val supported=hingeCapabilityOverride ?: (hardwareSupported||debug.prism)
+    val style=remember(supported,debug.prism){FoldStyle(supported&&(debug.prism||ctx.getSharedPreferences("scm_appearance",Context.MODE_PRIVATE).getBoolean("fold_prism",true)),supported)}
     val config=LocalConfiguration.current
     val short=min(config.screenWidthDp,config.screenHeightDp)
     var baseline by rememberSaveable{mutableIntStateOf(short)}
@@ -60,7 +62,7 @@ internal fun ScmFoldFrame(motion:Boolean,hingeCapabilityOverride:Boolean?=null,c
     var closing by remember{mutableStateOf(false)}
     var lastPreview by remember{mutableIntStateOf(0)}
     val progress=remember{Animatable(1f)}
-    LaunchedEffect(short){
+    LaunchedEffect(short,supported){
         if(short<=0)return@LaunchedEffect
         val change=foldChange(baseline,short)
         if(supported&&change!=0){
@@ -71,6 +73,7 @@ internal fun ScmFoldFrame(motion:Boolean,hingeCapabilityOverride:Boolean?=null,c
         }else if(baseline<=0 || short<520 && baseline<520 || short>=560 && baseline>=560)baseline=short
         style.expanded=supported && unfolded && short>=560
     }
+    LaunchedEffect(debug.preview){if(debug.preview>0&&debug.prism)style.preview++}
     LaunchedEffect(sequence,style.preview){
         if(style.preview!=lastPreview){closing=false;lastPreview=style.preview}
         if(!style.enabled || !motion || sequence==0 && style.preview==0 || !android.animation.ValueAnimator.areAnimatorsEnabled()){
