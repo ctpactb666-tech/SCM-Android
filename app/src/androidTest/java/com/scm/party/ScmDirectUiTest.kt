@@ -65,7 +65,7 @@ class ScmDirectUiTest{
             config.screenHeightDp=820
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalConfiguration provides config){
                 ScmTheme(false){
-                    ScmFoldFrame(true){
+                    ScmFoldFrame(true,hingeCapabilityOverride=true){
                         val same=androidx.compose.runtime.remember{Any()}
                         androidx.compose.runtime.SideEffect{remembered=same}
                         ScmShell(ScmPage.HOME,"user",true,false,true,true,{page=it},{},{},unreadChats=2){
@@ -85,6 +85,26 @@ class ScmDirectUiTest{
         rule.runOnIdle{width.intValue=360}
         rule.onNodeWithTag("scm_prism_arc").assertDoesNotExist()
         rule.runOnIdle{check(instance===remembered)}
+    }
+    @Test fun ordinaryDeviceHidesPrism(){
+        val width=androidx.compose.runtime.mutableIntStateOf(360)
+        rule.setContent{
+            val config=android.content.res.Configuration(androidx.compose.ui.platform.LocalConfiguration.current)
+            config.screenWidthDp=width.intValue
+            config.screenHeightDp=820
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalConfiguration provides config){
+                ScmTheme(false){
+                    ScmFoldFrame(true,hingeCapabilityOverride=false){
+                        FoldPreferences(true)
+                        androidx.compose.material3.Text("SCM Party")
+                    }
+                }
+            }
+        }
+        rule.onNodeWithText("Призма").assertDoesNotExist()
+        rule.runOnIdle{width.intValue=720}
+        rule.onNodeWithText("Призма").assertDoesNotExist()
+        rule.onNodeWithText("SCM Party").assertIsDisplayed()
     }
     @Test fun outgoingReceipts(){
         rule.setContent{ScmTheme(false){Row{

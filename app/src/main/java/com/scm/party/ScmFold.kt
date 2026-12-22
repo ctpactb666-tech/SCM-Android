@@ -42,9 +42,9 @@ internal fun foldChange(before:Int,after:Int):Int=when{
 }
 
 @Composable
-internal fun ScmFoldFrame(motion:Boolean,content:@Composable ()->Unit){
+internal fun ScmFoldFrame(motion:Boolean,hingeCapabilityOverride:Boolean?=null,content:@Composable ()->Unit){
     val ctx=LocalContext.current
-    val supported=remember(ctx){
+    val supported=hingeCapabilityOverride ?: remember(ctx){
         android.os.Build.VERSION.SDK_INT>=30 &&
             ctx.getSystemService(android.hardware.SensorManager::class.java)?.getDefaultSensor(android.hardware.Sensor.TYPE_HINGE_ANGLE)!=null
     }
