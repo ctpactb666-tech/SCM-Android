@@ -125,13 +125,20 @@ private suspend fun playable(url:String)=withContext(Dispatchers.IO){
 // cookies, signed URLs, media fragments or resources from inaccessible frames.
 internal val cinemaPageSources="""
 (function(){
-  const result={links:[],player:false,local:false,protectedMedia:false,frame:false};
+  const result={links:[],player:false,local:false,protectedMedia:false,frame:false,frames:[]};
   const videos=[];
   function collect(root,depth){
     if(depth>3)return;
     for(const video of root.querySelectorAll('video')) videos.push(video);
     for(const frame of root.querySelectorAll('iframe')){
       result.frame=true;
+      if(frame.clientWidth>=200&&frame.clientHeight>=100&&result.frames.length<4){
+        try{
+          const u=new URL(frame.src,frame.baseURI);
+          if(frame.src&&u.protocol==='https:'&&!u.username&&!u.password&&!u.search&&!u.hash&&u.href.length<=2048)
+            result.frames.push(u.href);
+        }catch(e){}
+      }
       try{if(frame.contentDocument)collect(frame.contentDocument,depth+1);}catch(e){}
     }
   }
@@ -173,7 +180,7 @@ internal fun cinemaPageLinks(result:JSONObject):List<String>{
         .filter{validMovie(it)&&(!result.optBoolean("local")||it.toHttpUrlOrNull()?.query==null)}
         .distinct().sortedBy{link->
             when{
-                link.endsWith(".mpd",true)||link.endsWith("master.m3u8",true)->0
+                link.endsWith("master.m3u8",true)->0
                 link.endsWith(".m3u8",true)->1
                 else->2
             }
@@ -194,6 +201,7 @@ internal fun readCinemaPage(view:WebView,done:(JSONObject)->Unit){
     var progress by remember{mutableIntStateOf(0)}
     var candidate by remember{mutableStateOf("")}
     var choices by remember{mutableStateOf<List<String>>(emptyList())}
+    var frames by remember{mutableStateOf<List<String>>(emptyList())}
     var inspecting by remember{mutableStateOf(false)}
     var navigation by remember{mutableIntStateOf(0)}
     var name by remember{mutableStateOf("")}
@@ -227,6 +235,7 @@ internal fun readCinemaPage(view:WebView,done:(JSONObject)->Unit){
             return
         }
         if(inspecting)return
+        frames=emptyList()
         inspecting=true
         error=""
         val generation=navigation
@@ -248,14 +257,19 @@ internal fun readCinemaPage(view:WebView,done:(JSONObject)->Unit){
                         error="Защищённое видео можно смотреть только на сайте."
                         return@launch
                     }
-                    if(links.size==1){choose(links.single());return@launch}
+                    if(links.size==1 && (!result.optBoolean("local")||attempt>=2)){choose(links.single());return@launch}
                     if(links.size>1){choices=links;return@launch}
                     if(attempt<4)delay(550)
+                }
+                if(!result.optBoolean("player")){
+                    val pages=result.optJSONArray("frames")
+                    frames=(0 until (pages?.length()?:0)).mapNotNull{pages?.optString(it)}
+                        .filter{validMovie(it)&&it!=current&&it.toHttpUrlOrNull()?.query==null}.distinct()
                 }
                 error=when{
                     result.optBoolean("local")->"Плеер найден. Нет открытой ссылки на поток. Попробуйте выбрать HLS в настройках видео и повторите."
                     result.optBoolean("player")->"Плеер найден, но нет открытой ссылки для зрителей. Возобновите просмотр или выберите другой источник."
-                    result.optBoolean("frame")->"Встроенный плеер не передал ссылку. Откройте страницу самого видео."
+                    result.optBoolean("frame")->"Сайт показывает видео в отдельном окне. Откройте плеер, запустите видео и повторите. Если ссылки нет, смените источник."
                     else->"Не вижу плеер. Запустите видео на сайте и нажмите «В кинозал» ещё раз."
                 }
             }finally{inspecting=false}
@@ -309,6 +323,13 @@ internal fun readCinemaPage(view:WebView,done:(JSONObject)->Unit){
                     }
                 }
                 if(error.isNotBlank())Text(error,Modifier.padding(horizontal=14.dp,vertical=4.dp),style=MaterialTheme.typography.bodySmall)
+                if(frames.isNotEmpty())Row(Modifier.fillMaxWidth()){
+                    frames.take(2).forEach{url->
+                        TextButton(onClick={frames=emptyList();browser?.loadUrl(url)},modifier=Modifier.weight(1f)){
+                            Text("Открыть плеер · "+url.toHttpUrlOrNull()?.host,maxLines=2)
+                        }
+                    }
+                }
                 if(progress<100)LinearProgressIndicator(progress={progress/100f},modifier=Modifier.fillMaxWidth())
                 AndroidView(modifier=Modifier.weight(1f).fillMaxWidth(),factory={ctx->
                     WebView(ctx).apply{
@@ -327,6 +348,7 @@ internal fun readCinemaPage(view:WebView,done:(JSONObject)->Unit){
                         }
                         webViewClient=object:WebViewClient(){
                             override fun onPageStarted(view:WebView,url:String,icon:android.graphics.Bitmap?){
+                                frames=emptyList()
                                 navigation++
                                 choices=emptyList()
                                 error=""
@@ -346,6 +368,7 @@ internal fun readCinemaPage(view:WebView,done:(JSONObject)->Unit){
                             }
                             override fun doUpdateVisitedHistory(view:WebView,url:String,isReload:Boolean){
                                 address=url
+                                frames=emptyList()
                                 navigation++
                                 error=""
                                 choices=emptyList()
@@ -386,7 +409,7 @@ internal fun readCinemaPage(view:WebView,done:(JSONObject)->Unit){
                     Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
                         Text(name,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         Text(candidate,style=MaterialTheme.typography.bodySmall,maxLines=3,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                        Text(if(canStart)"Ссылку увидят все зрители." else "Управлять показом может только ведущий.")
+                        Text(if(canStart)"Ссылку увидят все зрители. Доступ проверяется только на этом устройстве. Для другого зрителя сайт может ограничить доступ." else "Управлять показом может только ведущий.")
                         if(problem.isNotBlank())Text(problem,color=MaterialTheme.colorScheme.error)
                         TextButton(enabled=!checking,onClick={select(candidate,name)}){Text("Название и время показа")}
                     }

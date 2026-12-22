@@ -94,6 +94,16 @@ class ScmDirectUiTest{
             rule.onNodeWithContentDescription(it).assertIsDisplayed()
         }
     }
+    @Test fun studioProfileAndPreview(){
+        check(directSnippet(" Аня\n  привет ",40)=="Аня привет")
+        check(directSnippet("💚💚💚",2)=="💚💚…")
+        val item=json("sku" to "dragon","style" to "dragon","title" to "Дракон","motion" to false)
+        val person=json("uid" to 802,"nickname" to "Тест SCM","showcase" to item)
+        rule.setContent{ScmTheme(false){ShowcaseProfile("",person,"scm",803L,false,{},{},null)}}
+        rule.onNodeWithText("Тест SCM").assertExists()
+        rule.onNodeWithText("Написать").assertExists()
+        rule.onNodeWithText("Витрина подарков").assertExists()
+    }
     @Test fun unifiedChats(){
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext
         var opened:ScmPrivateDialog?=null

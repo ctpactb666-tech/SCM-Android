@@ -1,0 +1,173 @@
+package com.scm.party
+
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.view.TextureView
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.*
+import androidx.compose.ui.unit.*
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import kotlinx.coroutines.*
+import org.json.JSONObject
+import java.io.File
+
+internal val studioGold=Color(0xFFFFD780)
+internal val studioColors=mapOf("gold" to studioGold,"mint" to Color(0xFF80F5CB),"ice" to Color(0xFFA8DCFF),"rose" to Color(0xFFFFBADA))
+internal val stylesSCM=mapOf("aurora" to "Сияние","sakura" to "Сакура","noir" to "Нуар")
+internal val worldsSCM=mapOf(
+    "dragon" to Triple(R.drawable.scm_world_dragon,R.drawable.scm_sheet_dragon,"Храм дракона"),
+    "fox" to Triple(R.drawable.scm_world_fox,R.drawable.scm_sheet_fox,"Янтарный лес"),
+    "owl" to Triple(R.drawable.scm_world_owl,R.drawable.scm_sheet_owl,"Лунная чаща"),
+    "snow" to Triple(R.drawable.scm_world_snow,R.drawable.scm_sheet_snow,"Ледяное озеро"),
+    "robot" to Triple(R.drawable.scm_world_robot,R.drawable.scm_sheet_robot,"Неоновая мастерская"),
+    "castle" to Triple(R.drawable.scm_world_castle,R.drawable.scm_sheet_castle,"Острова над облаками"),
+    "time" to Triple(R.drawable.scm_world_time,R.drawable.scm_sheet_time,"Обсерватория"),
+    "ship" to Triple(R.drawable.scm_world_ship,R.drawable.scm_sheet_ship,"Бухта маяка"))
+internal fun studioCover(style:String)=worldsSCM[style]?.first?:when(style){
+    "sakura"->R.drawable.scm_cover_sakura
+    "noir"->R.drawable.scm_cover_noir
+    else->R.drawable.scm_cover_aurora
+}
+internal fun studioBase(style:String)=when(style){
+    "sakura","time","robot"->Color(0xFF261524)
+    "noir","snow","castle","owl","ship"->Color(0xFF101826)
+    "fox"->Color(0xFF321F16)
+    else->Color(0xFF07241F)
+}
+@Composable private fun runningStudio():Boolean{
+    val state by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+    return state.isAtLeast(Lifecycle.State.RESUMED)&&LocalScmMotion.current
+}
+
+@Composable internal fun StudioArt(item:JSONObject,side:Dp=72.dp,animate:Boolean=true){
+    val key=item.str("sku")
+    val sheet=worldsSCM[key]?.second
+    if(sheet==null){
+        Image(painterResource(studioCover(item.str("style"))),item.str("title"),Modifier.size(side),contentScale=ContentScale.Crop)
+        return
+    }
+    val image=ImageBitmap.imageResource(sheet)
+    val motion=animate&&runningStudio()
+    var frame by remember(key){mutableIntStateOf(0)}
+    LaunchedEffect(key,motion){
+        frame=0
+        if(motion)while(isActive){
+            delay(1100L)
+            for(i in 1..3){frame=i;delay(if(i==2)180L else 150L)}
+            frame=0
+        }
+    }
+    Canvas(Modifier.size(side)){
+        val w=image.width/4
+        drawImage(image,IntOffset(frame*w,0),IntSize(w,image.height),IntOffset.Zero,IntSize(size.width.toInt(),size.height.toInt()))
+    }
+}
+
+@Composable private fun StudioLoop(uri:Uri){
+    val ctx=LocalContext.current
+    key(uri){
+        val view=remember{TextureView(ctx).apply{alpha=0f}}
+        AndroidView(factory={view},modifier=Modifier.fillMaxSize())
+        DisposableEffect(uri){
+            val player=ExoPlayer.Builder(ctx.applicationContext).build()
+            player.volume=0f
+            player.repeatMode=Player.REPEAT_MODE_ONE
+            player.addListener(object:Player.Listener{
+                override fun onRenderedFirstFrame(){view.alpha=1f}
+                override fun onPlayerError(error:androidx.media3.common.PlaybackException){view.alpha=0f}
+            })
+            player.setVideoTextureView(view)
+            player.setMediaItem(MediaItem.fromUri(uri))
+            player.prepare()
+            player.playWhenReady=true
+            onDispose{player.clearVideoTextureView(view);player.release()}
+        }
+    }
+}
+
+@Composable private fun StudioRemote(token:String,item:JSONObject,motion:Boolean){
+    val ctx=LocalContext.current
+    val revision=item.str("revision")
+    val movie=item.str("mime")=="video/mp4"
+    if(!revision.matches(Regex("[0-9a-f]{64}"))||movie&&!motion)return
+    var video by remember(revision){mutableStateOf<Uri?>(null)}
+    var photo by remember(revision){mutableStateOf<ImageBitmap?>(null)}
+    LaunchedEffect(token,revision){
+        try{
+            withContext(Dispatchers.IO){
+                val file=File(ctx.cacheDir,"studio-$revision.bin")
+                if(!file.exists()){
+                    val content=goldAction(token,"chat","studio_media",json("sku" to item.str("sku"),"revision" to revision)).str("content")
+                    val data=android.util.Base64.decode(content,android.util.Base64.DEFAULT)
+                    check(data.size<=614400 && java.security.MessageDigest.getInstance("SHA-256").digest(data).joinToString(""){"%02x".format(it)}==revision)
+                    val temp=File.createTempFile("studio",".tmp",ctx.cacheDir)
+                    try{temp.writeBytes(data);check(temp.renameTo(file)||file.exists())}finally{temp.delete()}
+                    ctx.cacheDir.listFiles()?.filter{it.name.startsWith("studio-")&&it.name.endsWith(".bin")}
+                        ?.sortedByDescending{it.lastModified()}?.drop(16)?.forEach{it.delete()}
+                }
+                if(movie)video=Uri.fromFile(file)
+                else{
+                    val opt=BitmapFactory.Options().apply{inJustDecodeBounds=true;inSampleSize=1}
+                    BitmapFactory.decodeFile(file.path,opt)
+                    opt.inJustDecodeBounds=false
+                    while(maxOf(opt.outWidth,opt.outHeight)/opt.inSampleSize>1500)opt.inSampleSize*=2
+                    photo=BitmapFactory.decodeFile(file.path,opt)?.asImageBitmap()
+                }
+            }
+        }catch(e:CancellationException){throw e}catch(_:Exception){ /* keep bundled art */ }
+    }
+    photo?.let{Image(it,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)}
+    video?.let{StudioLoop(it)}
+}
+
+@Composable internal fun StudioHero(token:String,person:JSONObject,design:JSONObject,room:String="scm",own:Boolean=false){
+    val style=design.str("style")
+    val accent=studioColors[design.str("accent")]?:studioGold
+    var expanded by remember{mutableStateOf(false)}
+    Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.BottomCenter){
+        Box(Modifier.fillMaxWidth().padding(bottom=55.dp).aspectRatio(2.4f)){
+            Image(painterResource(studioCover(style)),null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
+            val motion=token.isNotBlank()&&design.optBoolean("motion",true)&&runningStudio()
+            if(design.str("revision").length==64)key(design.str("revision")){StudioRemote(token,design,motion)}
+            else if(motion && style in stylesSCM){
+                val res=when(style){
+                    "sakura"->R.raw.scm_loop_sakura
+                    "noir"->R.raw.scm_loop_noir
+                    else->R.raw.scm_loop_aurora
+                }
+                StudioLoop(Uri.parse("android.resource://"+LocalContext.current.packageName+"/"+res))
+            }
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color.Transparent,studioBase(style)))))
+        }
+        val border=when(design.str("frame")){
+            "none"->Modifier
+            "simple"->Modifier.border(2.dp,accent,CircleShape)
+            else->Modifier.border(3.dp,Brush.sweepGradient(listOf(accent,Color.White,accent.copy(.4f),accent,Color.White,accent)),CircleShape)
+                .padding(5.dp).border(1.dp,accent.copy(.75f),CircleShape)
+        }
+        Box(Modifier.clickable(enabled=person.str("avatar_version").isNotEmpty()){expanded=!expanded}
+            .then(border).padding(3.dp).background(studioBase(style),CircleShape)){
+            val size=if(expanded)210.dp else 104.dp
+            if(own)GoldAvatar(token,person.str("avatar_version"),size=size)
+            else ScmPersonAvatar(token,person,size,room)
+        }
+        if(!expanded && style in worldsSCM)Box(Modifier.offset(x=74.dp)){StudioArt(design,78.dp,design.optBoolean("motion",true))}
+    }
+}

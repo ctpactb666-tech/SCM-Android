@@ -127,7 +127,7 @@ import org.json.JSONArray
     val id=room.str("id");val scope=rememberCoroutineScope();var messages by remember{mutableStateOf<List<JSONObject>>(emptyList())};var pinned by remember{mutableLongStateOf(0)};var input by rememberSaveable(id){mutableStateOf("")};var reply by remember{mutableStateOf<JSONObject?>(null)};var edit by remember{mutableStateOf<JSONObject?>(null)};var selected by remember{mutableStateOf<JSONObject?>(null)};var search by remember{mutableStateOf("")};var searchOpen by rememberSaveable(id){mutableStateOf(false)};var query by remember{mutableStateOf("")};var before by remember{mutableLongStateOf(0)};var next by remember{mutableLongStateOf(0)};var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var confirm by remember{mutableStateOf<Pair<String,JSONObject>?>(null)};var manage by remember{mutableStateOf(false)};var audit by remember{mutableStateOf<List<JSONObject>?>(null)};var moderation by remember(id,openModeration){mutableStateOf(openModeration&&isStaffRole(role))};var moderationTab by remember{mutableIntStateOf(0)};val list=rememberLazyListState()
     var publicProfile by remember(id,uid){mutableStateOf<JSONObject?>(null)}
     publicProfile?.let{person->
-        ScmPublicPerson(token,person,id,close={publicProfile=null},
+        ScmPublicPerson(token,person,id,viewer=uid,close={publicProfile=null},
             write=if(onPrivate!=null&&person.optLong("uid")>0&&person.optLong("uid")!=uid)
                 ({p->publicProfile=null;onPrivate.invoke(p)}) else null)
     }
@@ -491,15 +491,20 @@ import org.json.JSONArray
     val compactHeight=configuration.screenHeightDp<480
     var highlightedReply by remember(id){mutableLongStateOf(0L)}
     var quoteJump by remember(id){mutableLongStateOf(0L)}
-    var viewedReplies by remember(id,uid){mutableStateOf(setOf<Long>())}
+    val viewedPrefs=remember(ctx,uid){ctx.getSharedPreferences("scm_viewed_replies_$uid",android.content.Context.MODE_PRIVATE)}
+    var viewedReplies by remember(id,uid){mutableStateOf(viewedPrefs.getStringSet(id,emptySet()).orEmpty().mapNotNull{it.toLongOrNull()}.toSet())}
     val ownMessageIds=messages.filter{it.optLong("uid")==uid&&uid>0}.map{it.optLong("id")}.toSet()
     val replyTargets=if(id=="scm"&&query.isBlank()&&before==0L)messages.filter{
         it.optLong("uid")!=uid&&!it.optBoolean("deleted")&&it.optLong("reply_to") in ownMessageIds&&it.optLong("id")>0
     }.map{it.optLong("id")}.filterNot{it in viewedReplies} else emptyList()
     LaunchedEffect(id,uid,foreground,replyTargets){
-        if(!foreground||replyTargets.isEmpty())return@LaunchedEffect
-        snapshotFlow{list.layoutInfo.visibleItemsInfo.mapNotNull{displayMessages.getOrNull(it.index)?.optLong("id")}.toSet()}.collect{visible->
-            viewedReplies=viewedReplies+replyTargets.filter{it in visible}
+        if(!foreground||uid<=0||replyTargets.isEmpty())return@LaunchedEffect
+        snapshotFlow{list.layoutInfo.visibleItemsInfo.mapNotNull{it.key as? Long}.toSet()}.collect{visible->
+            val read=replyTargets.filter{it in visible}
+            if(read.isNotEmpty()){
+                viewedReplies=(viewedReplies+read).sortedDescending().take(4096).toSet()
+                viewedPrefs.edit().putStringSet(id,viewedReplies.map{it.toString()}.toSet()).apply()
+            }
         }
     }
 
@@ -605,7 +610,7 @@ import org.json.JSONArray
                 GoldMessageGesture(enabled=selection.isEmpty()&&!busy&&!m.optBoolean("pending")&&m.optLong("id")>0,onMenu={selected=m},onReply={startReply(m)},modifier=Modifier.widthIn(max=bubbleMax)){
                 Surface((if(GoldVoiceApi.isVoice(m))Modifier.width(bubbleMax) else Modifier.width(IntrinsicSize.Max)),shape=shape,color=Color.Transparent,contentColor=if(id=="scm"&&(paletteHue>=0f||tuning.brightness>=0f))scmTunedInk(tuning) else MaterialTheme.colorScheme.onSurface){
                     Column((if(chatStyle==ScmStyle.LIQUID_GLASS)Modifier.then(scmGlassSurface()).background(if(own)Color(0x334CA98A)else Color(0x223C657A)).border(.75.dp,Color.White.copy(alpha=.28f),shape) else if(id=="scm"&&(paletteHue>=0f||tuning.brightness>=0f))Modifier.background(scmTunedFill(paletteHue,contour,own,m.optLong("uid"),tuning)) else if(id=="scm"&&contour==9)Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(if(own)listOf(Color(0xFF542B3B),Color(0xFF281923)) else listOf(Color(0xFF235C48),Color(0xFF0A2624)))) else if(id=="scm"&&contour>0)Modifier.background(scmThemeBrush(contour,own,m.optLong("uid"))) else Modifier.background(chatBubbleFill(own))).then(if(id=="scm"&&contour==9)Modifier.scmWinterOrnament(m.optLong("id"),animationMode){winterPhase.floatValue} else if(id=="scm"&&contour>0)Modifier.scmThemeOrnament(contour) else Modifier).padding(horizontal=8.dp,vertical=3.dp),verticalArrangement=Arrangement.spacedBy(1.dp)){
-                        if(!own&&!joinedTop)Box(Modifier.clickable(enabled=m.optLong("uid")>0){publicProfile=m}){GoldMessageHeader(own,m.str("nickname"),m.str("current_role"),m.optBoolean("online"),textSize)}
+                        if(!own&&!joinedTop)Box(Modifier.clickable(enabled=m.optLong("uid")>0){publicProfile=m}){StudioName(m.optJSONObject("mark")){GoldMessageHeader(own,m.str("nickname"),m.str("current_role"),m.optBoolean("online"),textSize)}}
                         if(!m.isNull("reply_to")){
                             val target=messages.firstOrNull{it.optLong("id")==m.optLong("reply_to")}
                             GoldChatQuote(target?.str("nickname")?.ifBlank{"Участник"}?:"Ответ",target?.str("body")?:"Сообщение №${m.optLong("reply_to")}",Modifier.fillMaxWidth().clickable{

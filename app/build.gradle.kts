@@ -15,8 +15,8 @@ android {
         minSdk = 26
         targetSdk = 35
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 323
-        versionName = "0.323.0-alpha"
+        versionCode = 324
+        versionName = "0.324.0-alpha"
         val expectedSigner = System.getenv("SCM_APK_SIGNER_SHA256").orEmpty().replace(":", "").lowercase()
         require(expectedSigner.isEmpty() || expectedSigner.matches(Regex("[0-9a-f]{64}")))
         buildConfigField("String", "SCM_RELEASE_SIGNER_SHA256", "\"$expectedSigner\"")
@@ -56,6 +56,7 @@ dependencies {
     implementation("com.alphacephei:vosk-android:0.3.75@aar")
     implementation(platform("androidx.compose:compose-bom:2024.10.01"))
     implementation("androidx.activity:activity-compose:1.9.3")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.fragment:fragment-ktx:1.8.5")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.biometric:biometric:1.1.0")

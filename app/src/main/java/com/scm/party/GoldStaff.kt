@@ -139,6 +139,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     if(section.isBlank()){
         GoldStaffMenu(role, false, {open(it)}, back)
     }else if(section=="super"&&role=="superadmin"){
+        StudioButton(token,0L,JSONObject(),null,true)
         GoldStaffMenu(role,true,{open(it)},{open("")})
     }else if(section=="events_admin"&&isStaffRole(role)){
         GoldEventAdmin(token){if(role=="superadmin"){section="artwork";onSectionChanged("artwork")}}

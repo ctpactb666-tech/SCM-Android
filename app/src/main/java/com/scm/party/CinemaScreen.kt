@@ -119,7 +119,16 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                 override fun onRenderedFirstFrame(){firstFrame=true}
                 override fun onPlayerError(error:PlaybackException){failed=true;loading=false;controls=true
                     reason=when(error.errorCode){
-                        PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS->"Сайт отклонил запрос. Проверьте доступ по ссылке."
+                        PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS->{
+                            val code=generateSequence<Throwable>(error){it.cause}.take(8)
+                                .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
+                            when(code){
+                                401,403,451 -> "Сайт ограничил доступ (HTTP $code). Попросите ведущего выбрать другой открытый источник."
+                                404,410 -> "Ссылка устарела или видео удалено (HTTP $code). Ведущий может сменить источник."
+                                else -> "Сайт отклонил запрос"+(code?.let{" (HTTP $it)"}?:"")+". Попробуйте другой источник."
+                            }
+                        }
+                        PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES -> "Формат не поддерживается. Попробуйте HLS или видео без AV1."
                         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT->"Нет связи с источником. Проверьте интернет."
                         PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,PlaybackException.ERROR_CODE_DECODING_FAILED->"Не удалось декодировать видео. Попробуйте другой формат или источник."
                         else->"Проверьте прямую ссылку и формат видео."
@@ -356,7 +365,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                         Text(author.take(1).uppercase(),color=Color.White)
                     }
                     Column(Modifier.weight(1f)){
-                        Text(author,color=Color(0xFFFFDB88),style=MaterialTheme.typography.labelMedium)
+                        StudioName(m.optJSONObject("mark")){Text(author,color=Color(0xFFFFDB88),style=MaterialTheme.typography.labelMedium)}
                         Text(m.optString("body"),color=Color.White,modifier=Modifier.padding(top=3.dp).background(Color.White.copy(.105f),androidx.compose.foundation.shape.RoundedCornerShape(13.dp)).padding(horizontal=10.dp,vertical=6.dp))
                     }
                 }

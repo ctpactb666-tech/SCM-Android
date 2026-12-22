@@ -35,6 +35,7 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalFoundationApi::class)
 @Composable internal fun ColumnScope.ScmPrivateChatList(context:Context,uid:Long,dialogs:List<ScmPrivateDialog>,failed:Boolean,onCommon:()->Unit,onOpen:(ScmPrivateDialog)->Unit,commonUnread:Int=0,token:String="",foreground:Boolean=true){
     val profileSlots=remember(uid,token){Semaphore(2)}
+    val marks=remember(uid,token){mutableStateMapOf<Long,org.json.JSONObject?>()}
     val profiles=remember(uid,token){mutableStateMapOf<Long,ScmPrivateDialog>()}
     val prefs=remember(context,uid){context.getSharedPreferences("scm_private_chat_options_$uid",Context.MODE_PRIVATE)}
     val badges by ScmDirectDelivery.badgeRevision.collectAsState()
@@ -74,7 +75,7 @@ import kotlinx.coroutines.launch
     val visible=remember(dialogs,archive,revision,removed,chatQuery,badges){dialogs.filter{it.room !in removed&&flag(it,"archive")==archive&&(it.nickname.contains(chatQuery.trim(),true)||it.tag.contains(chatQuery.trim(),true))}.sortedWith(compareByDescending<ScmPrivateDialog>{flag(it,"pin")}.thenByDescending{it.updatedMillis})}
     BackHandler(archive||directory){if(directory)directory=false else archive=false}
     person?.let{p->
-        ScmPublicPerson(token,p,close={person=null},write={selected->
+        ScmPublicPerson(token,p,viewer=uid,close={person=null},write={selected->
             if(!opening){
                 opening=true
                 scope.launch{
@@ -97,9 +98,10 @@ import kotlinx.coroutines.launch
             if(!foreground||token.isBlank())return@LaunchedEffect
             try{
                 val p=profileSlots.withPermit{
-                    goldAction(token,"chat","user_profile",json("room" to "scm","uid" to original.peer))
+                    goldAction(token,"chat","user_profile",json("room" to "scm","uid" to original.peer,"compact" to true))
                 }
                 check(p.optLong("uid")==original.peer)
+                marks[original.peer]=p.optJSONObject("mark")
                 val version=p.str("avatar_version")
                 profiles[original.peer]=original.copy(avatarVersion=version,
                     nickname=p.str("nickname").ifBlank{original.nickname},tag=p.str("tag").ifBlank{original.tag})
@@ -109,7 +111,7 @@ import kotlinx.coroutines.launch
             }catch(e:CancellationException){throw e}catch(_:Exception){/* Local history remains usable. */}
         }
         ScmLocalDialogRow(d,previews[d.room],uid,flag(d,"pin"),muted(d),ScmDirectDelivery.unread(context,uid,d.room),
-            {if(flag(d,"unread"))set(d,"unread",false);onOpen(d)},{menu=d},{person=d.person()},token)
+            {if(flag(d,"unread"))set(d,"unread",false);onOpen(d)},{menu=d},{person=d.person()},token,marks[d.peer])
     }
     if(openFailed)Text(scmTr("Не удалось открыть переписку"),color=MaterialTheme.colorScheme.error)
     if(directory){
@@ -162,6 +164,10 @@ import kotlinx.coroutines.launch
         TextButton(onClick={set(d,"unread",!flag(d,"unread"));menu=null}){Text(if(flag(d,"unread"))"Отметить прочитанным" else "Отметить непрочитанным")}
         TextButton(onClick={set(d,"archive",!flag(d,"archive"));menu=null}){Text(if(flag(d,"archive"))"Вернуть из архива" else "В архив")}
         TextButton(onClick={menu=null;deleting=d},enabled=!deleteBusy){Text("Удалить чат",color=MaterialTheme.colorScheme.error)}
+        var preview by remember(d.room){mutableStateOf(prefs.getBoolean("${d.room}:preview",true))}
+        TextButton(onClick={preview=!preview;prefs.edit().putBoolean("${d.room}:preview",preview).apply()}){
+            Text(if(preview)"Скрыть имя и текст в уведомлениях" else "Показывать имя и текст")
+        }
         Text("Личные сообщения используют отдельный канал уведомлений Android.",style=MaterialTheme.typography.bodySmall)
     }},confirmButton={TextButton(onClick={menu=null}){Text(scmTr("Закрыть"))}})}
     deleting?.let{d->AlertDialog(onDismissRequest={if(!deleteBusy)deleting=null},title={Text("Удалить чат?")},text={Column{
@@ -176,7 +182,7 @@ import kotlinx.coroutines.launch
     }},confirmButton={TextButton(onClick={muteMenu=null}){Text(scmTr("Отмена"))}})}
 }
 
-@Composable private fun ScmLocalDialogRow(d:ScmPrivateDialog,last:ScmPrivateMessage?,uid:Long,pinned:Boolean,muted:Boolean,unread:Int,onOpen:()->Unit,onMenu:()->Unit,onProfile:()->Unit,token:String){
+@Composable private fun ScmLocalDialogRow(d:ScmPrivateDialog,last:ScmPrivateMessage?,uid:Long,pinned:Boolean,muted:Boolean,unread:Int,onOpen:()->Unit,onMenu:()->Unit,onProfile:()->Unit,token:String,mark:org.json.JSONObject?){
     val title=if(d.nickname.isBlank())scmTr("Участник SCM") else d.nickname
     val context=androidx.compose.ui.platform.LocalContext.current
     val change by scmReceiptUpdates.collectAsState()
@@ -206,11 +212,11 @@ import kotlinx.coroutines.launch
         }
         else->last?.text?:if(d.tag.isBlank())scmTr("Личная переписка") else d.tag
     }
-    ScmCompactDialogRow(title,preview,time,initials,pinned,muted,unread,state,onOpen,onMenu,last?.voice!=null,onProfile,token,d)
+    ScmCompactDialogRow(title,preview,time,initials,pinned,muted,unread,state,onOpen,onMenu,last?.voice!=null,onProfile,token,d,mark)
 }
 
 @OptIn(ExperimentalFoundationApi::class)
-@Composable private fun ScmCompactDialogRow(title:String,preview:String,time:String?,initials:String,pinned:Boolean,muted:Boolean,unread:Int,receipt:String?,onOpen:()->Unit,onMenu:()->Unit,voice:Boolean=false,onProfile:(()->Unit)?=null,token:String="",dialog:ScmPrivateDialog?=null){
+@Composable private fun ScmCompactDialogRow(title:String,preview:String,time:String?,initials:String,pinned:Boolean,muted:Boolean,unread:Int,receipt:String?,onOpen:()->Unit,onMenu:()->Unit,voice:Boolean=false,onProfile:(()->Unit)?=null,token:String="",dialog:ScmPrivateDialog?=null,mark:org.json.JSONObject?=null){
     Row(Modifier.fillMaxWidth().combinedClickable(onClick=onOpen,onLongClick=onMenu).heightIn(min=72.dp).padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
         if(dialog==null||onProfile==null){
             val common=initials=="SCM"
@@ -230,7 +236,7 @@ import kotlinx.coroutines.launch
         }
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
             Row(verticalAlignment=Alignment.CenterVertically){
-                Text(title,Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
+                Box(Modifier.weight(1f)){StudioName(mark){Text(title,maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)}}
                 if(muted)Text(" ♫̸",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 if(receipt!=null)ScmReceiptMark(receipt)
                 if(time!=null)Text("  "+time,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)

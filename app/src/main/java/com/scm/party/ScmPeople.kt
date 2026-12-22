@@ -31,11 +31,10 @@ internal fun ScmPrivateDialog.person()=json("uid" to peer,"nickname" to nickname
     }
 }
 
-@Composable internal fun ScmPublicPerson(token:String,initial:JSONObject,room:String="scm",close:()->Unit,
+@Composable internal fun ScmPublicPerson(token:String,initial:JSONObject,room:String="scm",viewer:Long=0,close:()->Unit,
     write:((JSONObject)->Unit)?=null,options:(()->Unit)?=null){
     val peer=initial.optLong("uid")
     var person by remember(token,peer){mutableStateOf(initial)}
-    var expanded by remember(peer){mutableStateOf(false)}
     var failed by remember(peer){mutableStateOf(false)}
     var attempt by remember(peer){mutableIntStateOf(0)}
     LaunchedEffect(token,peer,attempt){
@@ -56,17 +55,7 @@ internal fun ScmPrivateDialog.person()=json("uid" to peer,"nickname" to nickname
                     TextButton(onClick=close){Text(scmTr("Назад"))}
                     Text(scmTr("Профиль участника"),style=MaterialTheme.typography.titleMedium)
                 }
-                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(20.dp),
-                    horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(14.dp)){
-                    Box(Modifier.clickable(enabled=person.str("avatar_version").isNotBlank()){expanded=!expanded}){
-                        ScmPersonAvatar(token,person,if(expanded)220.dp else 120.dp,room)
-                    }
-                    val name=person.str("nickname").ifBlank{"Участник SCM"}
-                    ScmProfileIdentity(name,person.str("tag"),person.str("role").ifBlank{person.str("current_role")},!failed&&person.optBoolean("online"))
-                    if(write!=null)Button(onClick={write(person)},modifier=Modifier.widthIn(max=360.dp).fillMaxWidth().heightIn(min=48.dp)){ScmGlyph(R.drawable.ic_scm_new_dialog,Modifier.size(20.dp));Spacer(Modifier.width(10.dp));Text(scmTr("Написать"))}
-                    if(options!=null)TextButton(onClick=options){Text(scmTr("Настройки переписки"))}
-                    if(failed)TextButton(onClick={attempt++}){Text(scmTr("Не удалось обновить профиль · Повторить"))}
-                }
+                ShowcaseProfile(token,person,room,viewer,failed,{attempt++},write,options)
             }
         }
     }

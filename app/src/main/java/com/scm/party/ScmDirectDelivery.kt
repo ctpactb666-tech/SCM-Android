@@ -194,8 +194,24 @@ internal object ScmDirectDelivery{
         val channel=ensureChannel(ctx).getNotificationChannel(CHANNEL)
         return ScmNotifications.allowed(ctx)&&channel!=null&&channel.importance>=NotificationManager.IMPORTANCE_DEFAULT&&channel.sound!=null
     }
+    private fun notify(ctx:Context,uid:Long,id:UUID,token:String){
+        val preview=runCatching{
+            val d=ScmPrivateDirectory(ctx,uid).list().find{it.room==id}?:return@runCatching null
+            val m=ScmPrivateHistory(ctx,uid).page(id,limit=12).firstOrNull{it.sender==d.peer}?:return@runCatching null
+            val mime=m.attachment?.mime.orEmpty()
+            val body=when{
+                m.voice!=null -> "Голосовое сообщение"
+                mime.startsWith("image/")->"Фото"
+                mime.startsWith("video/")->"Видео"
+                m.attachment!=null -> "Файл"
+                else -> m.text.orEmpty()
+            }
+            directSnippet(d.nickname,48) to directSnippet(body,92)
+        }.getOrNull()
+        if(goldVault(ctx).read()==token)postDirect(ctx,uid,id,preview)
+    }
     @android.annotation.SuppressLint("MissingPermission")
-    @Synchronized private fun notify(ctx:Context,uid:Long,id:UUID){
+    @Synchronized private fun postDirect(ctx:Context,uid:Long,id:UUID,preview:Pair<String,String>?){
         val prefs=prefs(ctx,uid)
         val count=markUnread(ctx,uid,id)
         if(prefs.getLong("$id:mute",0L)>System.currentTimeMillis()||!ScmNotifications.allowed(ctx))return
@@ -205,8 +221,16 @@ internal object ScmDirectDelivery{
             .putExtra("scm_notice_kind","direct").putExtra("scm_notice_room",id.toString())
         intent.data=android.net.Uri.parse("scm-notice://direct/$id")
         val open=PendingIntent.getActivity(ctx,id.hashCode(),intent,PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val locked=ctx.getSystemService(android.app.KeyguardManager::class.java).isDeviceLocked
+        val show=!locked&&prefs.getBoolean("$id:preview",true)
+        val generic=if(count==1)"Новое личное сообщение" else "Личные сообщения · $count"
+        val redacted=NotificationCompat.Builder(ctx,CHANNEL).setSmallIcon(R.drawable.ic_scm_notification)
+            .setContentTitle("SCM Party").setContentText(generic).build()
         val n=NotificationCompat.Builder(ctx,CHANNEL).setSmallIcon(R.drawable.ic_scm_notification)
-            .setContentTitle("SCM Party").setContentText(if(count==1)"Новое личное сообщение" else "Личные сообщения · +$count").setNumber(count).setContentIntent(open)
+            .setPublicVersion(redacted)
+            .setContentTitle(if(show&&!preview?.first.isNullOrBlank())preview?.first else "SCM Party")
+            .setSubText("Личные сообщения")
+            .setContentText(if(show&&!preview?.second.isNullOrBlank())preview?.second else generic).setNumber(count).setContentIntent(open)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setOnlyAlertOnce(false).setAutoCancel(true).build()
         nm.notify(tag(uid,id),NOTICE,n)
     }
@@ -325,14 +349,14 @@ internal object ScmDirectDelivery{
                     r.inboxPending.set(false)
                     if(s.sync(remote)){
                         r.revision.update{it+1}
-                        if(!r.visible&&!r.removed&&goldVault(ctx).read()==token)runCatching{notify(ctx,uid,id)}
+                        if(!r.visible&&!r.removed&&goldVault(ctx).read()==token)runCatching{notify(ctx,uid,id,token)}
                         if(!r.removed)runCatching{directory.touch(id)}
                         changes.update{it+1}
                     }
                     if(!r.visible&&!r.invited&&!resumeMedia&&!s.pending(remote)&&!s.requested(remote)){r.invited=false;return@launch}
                     r.invited=false
                     r.exchange(remote,{
-                        if(!r.visible&&!r.removed&&goldVault(ctx).read()==token)runCatching{notify(ctx,uid,id)}
+                        if(!r.visible&&!r.removed&&goldVault(ctx).read()==token)runCatching{notify(ctx,uid,id,token)}
                     },{
                         if(!r.removed)runCatching{directory.touch(id)}
                         changes.update{it+1}
@@ -396,4 +420,9 @@ internal object ScmDirectDelivery{
             }
         }
     }
+}
+
+internal fun directSnippet(text:String,limit:Int):String{
+    val clean=text.replace(Regex("""[\s\p{Cc}\u202A-\u202E\u2066-\u2069]+""")," ").trim()
+    return if(clean.codePointCount(0,clean.length)<=limit)clean else clean.substring(0,clean.offsetByCodePoints(0,limit))+"…"
 }

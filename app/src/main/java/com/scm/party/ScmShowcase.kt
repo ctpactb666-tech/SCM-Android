@@ -1,0 +1,215 @@
+package com.scm.party
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.*
+import org.json.JSONObject
+import java.util.UUID
+
+internal fun studioNonce()=UUID.randomUUID().toString().replace("-","")
+internal fun studioError(e:Exception):String=when((e as? ApiError)?.detail){
+    "gift_limit" -> "Лимит подарков — 5 за 24 часа"
+    "shelf_full" -> "На витрине уже 12 подарков. Сначала скройте один."
+    "theme_duplicate" -> "Эта тема уже есть у получателя"
+    "direct_unavailable","invalid_peer" -> "Этому участнику сейчас нельзя отправить подарок"
+    "sales_closed" -> "Продажи отключены"
+    "sold_out" -> "Все экземпляры серии выданы"
+    "not_owned" -> "Проверьте владельца и обновите коллекцию"
+    "invalid_artwork","artwork_too_large" -> "Нужны JPEG, PNG или MP4 до 600 КБ"
+    "unknown_action" -> "Сервер пока не поддерживает студию"
+    else -> goldError(e)
+}
+
+@Composable internal fun StudioName(mark:JSONObject?,content:@Composable ()->Unit){
+    if(mark==null){content();return}
+    val sku=mark.str("sku")
+    val color=when(sku){
+        "robot","snow"->Color(0xFF72DFFF)
+        "owl","time"->Color(0xFFCAB2FF)
+        "dragon","ship"->Color(0xFF80F5CB)
+        "fox","castle"->studioGold
+        else->studioColors[mark.str("accent")]?:studioGold
+    }
+    Row(Modifier.background(Brush.horizontalGradient(listOf(color.copy(.32f),color.copy(.05f))),RoundedCornerShape(14.dp)).padding(horizontal=5.dp,vertical=1.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+        if(sku in worldsSCM)StudioArt(mark,28.dp,mark.optBoolean("motion",true))
+        Box(Modifier.weight(1f,fill=false)){content()}
+    }
+}
+
+@Composable internal fun StudioModal(title:String,close:()->Unit,content:@Composable ColumnScope.()->Unit){
+    Dialog(onDismissRequest=close,properties=DialogProperties(usePlatformDefaultWidth=false)){
+        Surface(Modifier.fillMaxSize()){
+            Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding(),horizontalAlignment=Alignment.CenterHorizontally){
+                Row(Modifier.widthIn(max=620.dp).fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically){
+                    TextButton(onClick=close){Text("Назад")}
+                    Text(title,style=MaterialTheme.typography.titleMedium,modifier=Modifier.weight(1f))
+                }
+                Column(Modifier.widthIn(max=620.dp).fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(14.dp),
+                    horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp),content=content)
+            }
+        }
+    }
+}
+
+internal fun studioDays(item:JSONObject)=((System.currentTimeMillis()/1000-item.optLong("since",System.currentTimeMillis()/1000))/86400L).coerceAtLeast(0)
+internal fun studioRank(item:JSONObject)=when(studioDays(item)){
+    in 0..29->"I · Новый"
+    in 30..89->"II · Сияющий"
+    in 90..364->"III · Редкий"
+    else->"IV · Легендарный"
+}
+internal fun verifyStudioOwner(data:JSONObject,item:JSONObject,owner:Long,challenge:String):Boolean{
+    val id=item.getInt("id")
+    val sku=item.getString("sku")
+    val edition=item.getInt("edition")
+    val rev=item.getInt("revision")
+    val payload="scm-owner-v1|$owner|$id|$sku|$edition|$rev|$challenge"
+    val key=java.security.KeyFactory.getInstance("EC").generatePublic(java.security.spec.X509EncodedKeySpec(
+        android.util.Base64.decode(data.getString("key"),android.util.Base64.DEFAULT)))
+    return java.security.Signature.getInstance("SHA256withECDSA").run{
+        initVerify(key)
+        update(payload.toByteArray())
+        verify(android.util.Base64.decode(data.getString("signature"),android.util.Base64.DEFAULT))
+    }
+}
+@Composable internal fun StudioShelf(token:String,owner:Long,gifts:List<JSONObject>,manage:((JSONObject)->Unit)?=null){
+    var selected by remember(owner){mutableStateOf<JSONObject?>(null)}
+    Text(if(manage==null)"Витрина подарков" else "Моя коллекция",Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium)
+    if(gifts.isEmpty())Text(if(manage==null)"Пока нет выставленных подарков" else "Полученные подарки видны только вам, пока вы не разместите их на витрине.",Modifier.fillMaxWidth())
+    else LazyRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
+        items(gifts,key={it.optInt("id")}){gift->
+            Column(Modifier.width(112.dp).background(Color.White.copy(.07f),RoundedCornerShape(20.dp))
+                .clickable{if(manage==null)selected=gift else manage(gift)}.padding(7.dp),
+                horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)){
+                Box(Modifier.background(Brush.radialGradient(listOf(studioGold.copy(if(studioDays(gift)>=30).4f else .1f),Color.Transparent)))){
+                    StudioArt(gift,88.dp)
+                }
+                Text(gift.str("title"),style=MaterialTheme.typography.labelMedium,maxLines=2)
+                Text("№ "+gift.optInt("edition"),style=MaterialTheme.typography.labelSmall)
+                if(manage!=null)Text(if(gift.optBoolean("visible"))"На витрине" else "Скрыто",style=MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
+    selected?.let{gift->StudioModal(gift.str("title"),{selected=null}){StudioProof(token,owner,gift)}}
+}
+@Composable internal fun StudioProof(token:String,owner:Long,gift:JSONObject){
+    var status by remember(gift){mutableStateOf("Проверяем экземпляр…")}
+    LaunchedEffect(token,owner,gift){
+        try{
+            val nonce=studioNonce()
+            val proof=goldAction(token,"chat","studio_verify",json("owner" to owner,"id" to gift.getInt("id"),"challenge" to nonce))
+            check(withContext(Dispatchers.Default){verifyStudioOwner(proof,gift,owner,nonce)})
+            status="✓ Подпись SCM проверена"
+        }catch(e:CancellationException){throw e}catch(_:Exception){status="Проверка владельца недоступна"}
+    }
+    StudioArt(gift,154.dp)
+    val cap=gift.optInt("cap")
+    Text("SCM  № "+gift.optInt("edition")+(if(cap>0)" из $cap" else ""),style=MaterialTheme.typography.titleLarge)
+    Text(studioRank(gift)+" · "+studioDays(gift)+" дн. у владельца")
+    Text(status)
+}
+
+@Composable internal fun ShowcaseProfile(token:String,person:JSONObject,room:String,viewer:Long,failed:Boolean,
+    retry:()->Unit,write:((JSONObject)->Unit)?,options:(()->Unit)?){
+    val peer=person.optLong("uid")
+    val design=remember(person){person.optJSONObject("showcase")?:JSONObject()}
+    val name=person.str("nickname").ifBlank{"Участник SCM"}
+    val accent=studioColors[design.str("accent")]?:studioGold
+    var give by remember(peer){mutableStateOf(false)}
+    if(give)StudioDialog(token,viewer,person,recipient=peer){give=false}
+    Surface(Modifier.fillMaxSize(),color=studioBase(design.str("style")),contentColor=Color(0xFFF4FCF9)){
+        Column(Modifier.verticalScroll(rememberScrollState()),horizontalAlignment=Alignment.CenterHorizontally){
+            Column(Modifier.widthIn(max=640.dp).fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally){
+                StudioHero(token,person,design,room)
+                Column(Modifier.fillMaxWidth().padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
+                    val role=person.str("role").ifBlank{person.str("current_role")}
+                    CompositionLocalProvider(LocalContentColor provides accent){
+                        ProvideTextStyle(MaterialTheme.typography.headlineSmall){ScmName(name,role)}
+                    }
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                        if(!failed&&person.optBoolean("online"))Text("● Онлайн",color=Color(0xFF71E9A1))
+                        if(role.isNotEmpty())GoldRoleBadge(role)
+                    }
+                    if(design.str("status").isNotBlank())Text(design.str("status"),color=accent)
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                        if(write!=null)Button(onClick={write(person)},modifier=Modifier.weight(1f).heightIn(min=48.dp),
+                            colors=ButtonDefaults.buttonColors(containerColor=accent,contentColor=Color(0xFF10241F))){Text("Написать")}
+                        if(token.isNotBlank()&&peer>0&&peer!=viewer)OutlinedButton(onClick={give=true},
+                            modifier=Modifier.weight(1f).heightIn(min=48.dp),border=BorderStroke(1.dp,accent)){Text("Подарить",color=accent)}
+                    }
+                    if(failed)TextButton(onClick=retry){Text("Не удалось обновить профиль · Повторить",color=accent)}
+                    Column(Modifier.fillMaxWidth().background(Color.White.copy(.065f),RoundedCornerShape(22.dp)).padding(16.dp),
+                        verticalArrangement=Arrangement.spacedBy(8.dp)){
+                        if(design.str("bio").isNotBlank()){Text("О себе",color=accent);Text(design.str("bio"))}
+                        if(person.str("tag").isNotBlank())ScmCopyText(person.str("tag"),"Игровой тег")
+                        Text("Оформление  ·  "+design.str("title").ifBlank{"Северное сияние"})
+                        if(design.str("badge").isNotBlank())Text("✦  "+design.str("badge"),color=accent)
+                    }
+                    StudioShelf(token,peer,design.rows("gifts"))
+                    if(viewer>0 && peer>0 && viewer!=peer && token.isNotBlank())StudioShared(viewer,peer,accent)
+                    if(options!=null)TextButton(onClick=options){Text("Настройки переписки",color=accent)}
+                }
+            }
+        }
+    }
+}
+
+@Composable private fun StudioShared(uid:Long,peer:Long,accent:Color){
+    val ctx=LocalContext.current
+    var dialog by remember(uid,peer){mutableStateOf<ScmPrivateDialog?>(null)}
+    LaunchedEffect(uid,peer){dialog=withContext(Dispatchers.IO){runCatching{ScmPrivateDirectory(ctx,uid).list().find{it.peer==peer}}.getOrNull()}}
+    val d=dialog?:return
+    val drafts=remember(d){ScmDirectDraft(ctx,uid,d.room)}
+    var messages by remember(d){mutableStateOf<List<ScmPrivateMessage>>(emptyList())}
+    var before by remember(d){mutableStateOf<UUID?>(null)}
+    var more by remember(d){mutableStateOf(false)}
+    var failed by remember(d){mutableStateOf(false)}
+    var selected by remember(d){mutableIntStateOf(0)}
+    LaunchedEffect(d,before){
+        more=false
+        try{
+            val rows=withContext(Dispatchers.IO){ScmPrivateHistory(ctx,uid).page(d.room,before,40)}
+            messages=messages+rows
+            more=rows.size==40
+        }catch(e:CancellationException){throw e}catch(_:Exception){failed=true}
+    }
+    HorizontalDivider(color=Color.White.copy(.15f))
+    Text("В переписке на этом устройстве",Modifier.fillMaxWidth(),style=MaterialTheme.typography.labelLarge)
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
+        listOf("Медиа","Файлы","Ссылки").forEachIndexed{i,title->TextButton(onClick={selected=i}){Text(title,color=if(selected==i)accent else Color.White)}}
+    }
+    val files=remember(messages,selected){messages.filter{m->
+        val file=m.attachment
+        file!=null && m.downloaded && (file.mime.startsWith("image/")||file.mime.startsWith("video/"))==(selected==0)
+    }}
+    val links=remember(messages){messages.flatMap{m->Regex("""https?://[^\s<>]+""").findAll(m.text.orEmpty()).take(10).map{it.value}.toList()}.distinct()}
+    if(failed)Text("Не удалось прочитать локальную историю")
+    else if(selected==2){
+        if(links.isEmpty())Text("Ссылок пока нет")
+        LazyRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){items(links){link->ScmCopyText(link,"Ссылка",Modifier.width(240.dp))}}
+    }else if(files.isEmpty())Text("Загруженных вложений пока нет")
+    else LazyRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
+        items(files,key={it.id}){m->
+            val file=checkNotNull(m.attachment)
+            Column(Modifier.width(168.dp)){
+                if(selected==0)ScmDraftPreview(drafts,file,author=if(m.sender==uid)"Вы" else d.nickname,sentAt=m.createdMillis)
+                else{Text(file.name,maxLines=2);ScmFileExport(drafts,file)}
+            }
+        }
+    }
+    if(more)TextButton(onClick={before=messages.last().id}){Text("Показать более ранние",color=accent)}
+}
