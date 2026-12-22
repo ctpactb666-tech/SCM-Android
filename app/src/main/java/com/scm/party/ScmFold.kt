@@ -92,7 +92,7 @@ internal fun ScmFoldFrame(motion:Boolean,hingeCapabilityOverride:Boolean?=null,c
             // One live display list, clipped into facets. Never capture the chat to a bitmap.
             layer.record{this@drawWithContent.drawContent()}
             drawPrism(t,closing){drawLayer(layer)}
-        }){content()}
+        }){content();if(debug.fps)ScmDebugFps(Modifier.align(Alignment.TopEnd))}
     }
 }
 
