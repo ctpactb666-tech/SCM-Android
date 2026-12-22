@@ -26,7 +26,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import kotlin.math.*
 
-internal class FoldStyle(enabled:Boolean){
+internal class FoldStyle(enabled:Boolean,val supported:Boolean=true){
     var enabled by mutableStateOf(enabled)
     var expanded by mutableStateOf(false)
     var preview by mutableIntStateOf(0)
@@ -44,7 +44,11 @@ internal fun foldChange(before:Int,after:Int):Int=when{
 @Composable
 internal fun ScmFoldFrame(motion:Boolean,content:@Composable ()->Unit){
     val ctx=LocalContext.current
-    val style=remember{FoldStyle(ctx.getSharedPreferences("scm_appearance",Context.MODE_PRIVATE).getBoolean("fold_prism",true))}
+    val supported=remember(ctx){
+        android.os.Build.VERSION.SDK_INT>=30 &&
+            ctx.getSystemService(android.hardware.SensorManager::class.java)?.getDefaultSensor(android.hardware.Sensor.TYPE_HINGE_ANGLE)!=null
+    }
+    val style=remember(supported){FoldStyle(supported&&ctx.getSharedPreferences("scm_appearance",Context.MODE_PRIVATE).getBoolean("fold_prism",true),supported)}
     val config=LocalConfiguration.current
     val short=min(config.screenWidthDp,config.screenHeightDp)
     var baseline by rememberSaveable{mutableIntStateOf(short)}
@@ -59,13 +63,13 @@ internal fun ScmFoldFrame(motion:Boolean,content:@Composable ()->Unit){
     LaunchedEffect(short){
         if(short<=0)return@LaunchedEffect
         val change=foldChange(baseline,short)
-        if(change!=0){
+        if(supported&&change!=0){
             unfolded=change>0
             closing=change<0
             baseline=short
             sequence++
         }else if(baseline<=0 || short<520 && baseline<520 || short>=560 && baseline>=560)baseline=short
-        style.expanded=unfolded && short>=560
+        style.expanded=supported && unfolded && short>=560
     }
     LaunchedEffect(sequence,style.preview){
         if(style.preview!=lastPreview){closing=false;lastPreview=style.preview}
@@ -127,6 +131,7 @@ internal fun DrawScope.drawPrism(t:Float,closing:Boolean,paint:DrawScope.()->Uni
 @Composable
 internal fun FoldPreferences(motion:Boolean){
     val style=LocalFoldStyle.current ?: return
+    if(!style.supported)return
     val ctx=LocalContext.current
     ScmSettingSwitch("Призма","Стеклянный переход при раскрытии и меню по дуге на главной",style.enabled){
         style.enabled=it
