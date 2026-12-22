@@ -78,7 +78,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
     val host=canEnd&&info.optBoolean("host")
     val view=LocalView.current
     DisposableEffect(full,view){
-        val window=activity?.window
+        val window=(view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window ?: activity?.window
         val bars=window?.let{WindowCompat.getInsetsController(it,view)}
         if(full){
             bars?.systemBarsBehavior=WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -260,7 +260,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
         }
     }
     LaunchedEffect(failed,ended){if(failed||ended)fullscreen(false)}
-    Row(Modifier.fillMaxSize().background(Color(0xFF061C17)).then(if(full)Modifier else Modifier.safeDrawingPadding().imePadding().padding(bottom=if(imeVisible)12.dp else 0.dp))){
+    Row(Modifier.fillMaxSize().background(Color(0xFF061C17)).then(if(full)Modifier else Modifier.safeDrawingPadding())){
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()){
         val shortHeight=maxHeight<355.dp
         val typingChatHeight=minOf(120.dp,(maxHeight*0.40f).coerceAtLeast(64.dp),maxHeight)
@@ -305,7 +305,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                     if(!mini){
                         Box(Modifier.align(Alignment.BottomEnd).safeDrawingPadding().padding(end=16.dp,bottom=6.dp)){chatToggle()}
                     }else if(mini){
-                        BoxWithConstraints(Modifier.matchParentSize().safeDrawingPadding().imePadding().padding(8.dp).padding(bottom=if(imeVisible)12.dp else 0.dp)){
+                        BoxWithConstraints(Modifier.matchParentSize().safeDrawingPadding().padding(8.dp)){
                             val panelHeight=if(wide)maxHeight else minOf(maxHeight,290.dp)
                             Surface(Modifier.align(Alignment.BottomEnd).width(if(wide)minOf(maxWidth,(maxWidth*.34f).coerceIn(260.dp,380.dp)) else maxWidth).height(panelHeight).testTag("cinema_mini_panel"),
                                 shape=androidx.compose.foundation.shape.RoundedCornerShape(20.dp),

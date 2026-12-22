@@ -163,7 +163,7 @@ class ScmDirectUiTest{
             File(dir,name+".png").outputStream().use{shot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)}
         }finally{shot.recycle()}
     }
-    private fun assertComposerAboveKeyboard(view:android.view.View){
+    private fun assertComposerAboveKeyboard(view:android.view.View,checkInlineVideo:Boolean=false){
         var keyboardBottom=0
         rule.waitUntil(5000){
             keyboardBottom=androidx.core.view.ViewCompat.getRootWindowInsets(view)
@@ -174,9 +174,18 @@ class ScmDirectUiTest{
         android.os.SystemClock.sleep(350)
         val shot=requireNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
         val screenHeight=shot.height
+        val screenWidth=shot.width
         shot.recycle()
         val location=IntArray(2)
         rule.runOnIdle{view.getLocationOnScreen(location)}
+        if(checkInlineVideo){
+            val frame=rule.onNodeWithTag("cinema_frame",useUnmergedTree=true).fetchSemanticsNode().boundsInRoot
+            check(frame.height>0f && frame.width>0f && frame.top+location[1]>=0 &&
+                frame.bottom+location[1]<=screenHeight-keyboardBottom+2 &&
+                frame.left+location[0]>=0 && frame.right+location[0]<=screenWidth+2){
+                "Video must stay on screen while typing: frame=$frame origin=${location.contentToString()} keyboardTop=${screenHeight-keyboardBottom}"
+            }
+        }
         for(node in listOf(rule.onNodeWithTag("cinema_input"),rule.onNodeWithContentDescription("Отправить"))){
             val bounds=node.fetchSemanticsNode().boundsInRoot
             check(bounds.top+location[1]>=0 && bounds.bottom+location[1]<=screenHeight-keyboardBottom+2){
@@ -254,7 +263,7 @@ class ScmDirectUiTest{
                 val insets=androidx.core.view.ViewCompat.getRootWindowInsets(view)
                 android.util.Log.i("SCM_CINEMA_AUDIT","frame=${frame.fetchSemanticsNode().boundsInRoot} root=${view.width}x${view.height} origin=${location.contentToString()} ime=${insets?.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime())}")
                 frame.assertIsDisplayed()
-                assertComposerAboveKeyboard(view)
+                assertComposerAboveKeyboard(view,checkInlineVideo=true)
                 rule.onNodeWithContentDescription("Скрыть чат").performClick()
                 rule.onNodeWithContentDescription("Меню кинозала").performClick()
                 rule.onNodeWithTag("cinema_menu_chat").assertIsDisplayed().performClick()

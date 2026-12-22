@@ -10,6 +10,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import android.view.WindowManager.LayoutParams
 import kotlinx.coroutines.*
 import org.json.JSONObject
 
@@ -166,30 +170,35 @@ internal fun viewerLabel(count:Int):String=when{
     }
 }
 
-/** Share the activity's actual bounds and insets, including on fold / unfold.
- * A separate MATCH_PARENT dialog can extend beyond the Samsung window. */
+/** Keep the player independent of the host activity's IME pan and scroll state.
+ * Match the current window (also when folded or in split screen), not display metrics.
+ * The player and chat consume their own safe drawing / IME insets exactly once. */
 @Composable internal fun CinemaDialog(onDismissRequest:()->Unit,content:@Composable ()->Unit){
-    val context=androidx.compose.ui.platform.LocalContext.current
-    val view=androidx.compose.ui.platform.LocalView.current
-    DisposableEffect(context,view){
-        val window=generateSequence(view.context){(it as? android.content.ContextWrapper)?.baseContext}
-            .filterIsInstance<android.app.Activity>().firstOrNull()?.window
-            ?:generateSequence(context){(it as? android.content.ContextWrapper)?.baseContext}
-                .filterIsInstance<android.app.Activity>().firstOrNull()?.window
-        val original=window?.attributes?.softInputMode
-        // Some activities default to adjustPan. Keep the viewport fixed so the
-        // complete composer, including the send button, clears the IME.
-        if(window!=null&&original!=null){
-            // Edge-to-edge delivers IME insets to Compose instead of panning the root.
-            androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window,false)
-            val adjust=android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
-            // Explicit resize prevents the framework from panning the focused editor.
-            val resize=android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-            window.setSoftInputMode((original and adjust.inv()) or resize)
-            androidx.core.view.ViewCompat.requestApplyInsets(view)
+    Dialog(onDismissRequest=onDismissRequest,
+        properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)){
+        val view=androidx.compose.ui.platform.LocalView.current
+        SideEffect{
+            val window=(view.parent as? DialogWindowProvider)?.window
+            if(window!=null){
+                val attrs=window.attributes
+                val anchor=android.view.Gravity.TOP or android.view.Gravity.START
+                val needsInsets=android.os.Build.VERSION.SDK_INT>=30 &&
+                    (attrs.fitInsetsTypes!=0 || attrs.layoutInDisplayCutoutMode!=LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS)
+                if(attrs.width!=LayoutParams.MATCH_PARENT || attrs.height!=LayoutParams.MATCH_PARENT ||
+                    attrs.gravity!=anchor || needsInsets)window.attributes=attrs.apply{
+                    width=LayoutParams.MATCH_PARENT
+                    height=LayoutParams.MATCH_PARENT
+                    gravity=anchor
+                    if(android.os.Build.VERSION.SDK_INT>=30){
+                        setFitInsetsTypes(0)
+                        layoutInDisplayCutoutMode=LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    }
+                }
+                if(android.os.Build.VERSION.SDK_INT>=31 && attrs.softInputMode!=LayoutParams.SOFT_INPUT_ADJUST_NOTHING){
+                    window.setSoftInputMode(LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+                }
+            }
         }
-        onDispose{if(original!=null)window?.setSoftInputMode(original)}
+        Surface(Modifier.fillMaxSize(),color=Color(0xFF061C17)){content()}
     }
-    androidx.activity.compose.BackHandler(onBack=onDismissRequest)
-    Surface(Modifier.fillMaxSize(),color=Color(0xFF061C17)){content()}
 }
