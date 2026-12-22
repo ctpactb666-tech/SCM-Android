@@ -181,7 +181,11 @@ internal fun viewerLabel(count:Int):String=when{
             // Edge-to-edge delivers IME insets to Compose instead of panning the root.
             androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window,false)
             val adjust=android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
-            val resize=android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            // On modern Android Compose owns IME layout. Prevent the window manager
+            // from independently panning or resizing the same viewport.
+            val resize=if(android.os.Build.VERSION.SDK_INT>=30)
+                android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+            else android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
             window.setSoftInputMode((original and adjust.inv()) or resize)
             androidx.core.view.ViewCompat.requestApplyInsets(view)
         }
