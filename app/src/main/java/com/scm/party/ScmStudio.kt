@@ -22,7 +22,7 @@ private val studioRoom=UUID.nameUUIDFromBytes("scm.studio.private".toByteArray()
 private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArray())
 
 @Composable internal fun StudioButton(token:String,uid:Long,home:JSONObject,identity:JSONObject?,admin:Boolean=false){
-    var open by remember(token){mutableStateOf(false)}
+    var open by remember(token,uid,admin){mutableStateOf(false)}
     var shelf by remember(token,uid){mutableStateOf<List<JSONObject>>(emptyList())}
     var selectedGift by remember(token,uid){mutableStateOf<JSONObject?>(null)}
     LaunchedEffect(token,uid,open,admin){
@@ -30,7 +30,28 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
             try{
                 val fresh=goldAction(token,"chat","studio_get")
                 check(fresh.optLong("uid")==uid)
-                shelf=fresh.optJSONObject("profile")?.rows("gifts")?.filter{it.optBoolean("visible")}.orEmpty()
+                val profile=fresh.getJSONObject("profile")
+                val visible=linkedMapOf<Int,JSONObject>()
+                fun collect(page:JSONObject){
+                    page.rows("gifts").filter{it.optBoolean("visible")}.forEach{
+                        val id=it.optInt("id")
+                        if(id>0)visible[id]=it
+                    }
+                }
+                collect(profile)
+                var cursor=profile.optInt("before")
+                var pages=1
+                while(cursor>0&&pages<100){
+                    val next=goldAction(token,"chat","studio_get",json("before" to cursor))
+                    check(next.optLong("uid")==uid)
+                    val page=next.getJSONObject("profile")
+                    val last=page.optInt("before")
+                    check(last>=0&&last<cursor)
+                    collect(page)
+                    cursor=last
+                    pages++
+                }
+                shelf=visible.values.toList()
             }catch(e:CancellationException){throw e}catch(_:Exception){shelf=emptyList()}
         }
     }
