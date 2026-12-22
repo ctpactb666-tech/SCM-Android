@@ -23,7 +23,25 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
 
 @Composable internal fun StudioButton(token:String,uid:Long,home:JSONObject,identity:JSONObject?,admin:Boolean=false){
     var open by remember(token){mutableStateOf(false)}
-    ScmActionTile(if(admin)"Магазин и персонализация" else "Моя коллекция",
+    var shelf by remember(token,uid){mutableStateOf<List<JSONObject>>(emptyList())}
+    var selectedGift by remember(token,uid){mutableStateOf<JSONObject?>(null)}
+    LaunchedEffect(token,uid,open,admin){
+        if(!admin&&!open&&uid>0){
+            try{
+                val fresh=goldAction(token,"chat","studio_get")
+                check(fresh.optLong("uid")==uid)
+                shelf=fresh.optJSONObject("profile")?.rows("gifts")?.filter{it.optBoolean("visible")}.orEmpty()
+            }catch(e:CancellationException){throw e}catch(_:Exception){shelf=emptyList()}
+        }
+    }
+    if(!admin&&shelf.isNotEmpty()){
+        Text("Подарки",style=MaterialTheme.typography.titleMedium)
+        StudioShelf(token,uid,shelf){selectedGift=it}
+    }
+    selectedGift?.let{gift->
+        StudioModal(gift.str("title"),{selectedGift=null}){StudioProof(token,uid,gift)}
+    }
+    ScmActionTile(if(admin)"Магазин и персонализация" else "Управление коллекцией",
         if(admin)"Каталог, обложки, выдача и история" else "Подарки, темы и публичный профиль",R.drawable.ic_scm_palette){open=true}
     if(open){
         val person=remember(uid,identity){JSONObject(home.optJSONObject("profile")?.toString()?:"{}")
