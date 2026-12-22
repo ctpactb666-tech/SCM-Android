@@ -156,6 +156,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
             StudioShelf(token,uid,gifts){detail=it}
             if(profile.str("badge").isNotBlank())Text("✦ "+profile.str("badge"))
         }
+        Text("Каталог · примерка оформления",style=MaterialTheme.typography.titleMedium)
         Text("Персонажи и артефакты",Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium)
         StudioRail(catalog.filter{it.str("kind")=="pet"},sku){chosen=it.str("sku")}
         Text("Темы профиля",Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium)
@@ -174,6 +175,8 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
         }else if(item.optBoolean("owned")){
             var bio by remember(profile.str("bio")){mutableStateOf(profile.str("bio"))}
             var status by remember(profile.str("status")){mutableStateOf(profile.str("status"))}
+            Button(modifier=Modifier.fillMaxWidth(),enabled=online&&!busy,onClick={submit("save",json("sku" to sku,"accent" to accent,"motion" to motion,"frame" to frame,
+                "status" to status.trim(),"bio" to bio.trim()),"Профиль обновлён")}){Text("Применить к профилю")}
             Text("Цвет имени и рамка",Modifier.fillMaxWidth())
             StudioChoices(mapOf("gold" to "Золото","mint" to "Мята","ice" to "Лёд","rose" to "Роза"),accent){accent=it}
             StudioChoices(mapOf("orbit" to "Орбита","simple" to "Кольцо","none" to "Без рамки"),frame){frame=it}
@@ -181,8 +184,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
             OutlinedTextField(status,{status=it.take(40)},Modifier.fillMaxWidth(),label={Text("Статус")},singleLine=true)
             OutlinedTextField(bio,{bio=it.take(180)},Modifier.fillMaxWidth(),label={Text("О себе")},maxLines=4)
             Text("Статус, описание и активная фигурка видны участникам. Остальные подарки остаются скрытыми, если вы не вынесли их на витрину.",style=MaterialTheme.typography.bodySmall)
-            Button(enabled=online&&!busy,onClick={submit("save",json("sku" to sku,"accent" to accent,"motion" to motion,"frame" to frame,
-                "status" to status.trim(),"bio" to bio.trim()),"Профиль обновлён")}){Text("Применить к профилю")}
+
         }else if(item.str("kind")=="theme"&&item.optBoolean("free")){
             Button(enabled=online&&!busy,onClick={submit("send",json("owner" to uid,"sku" to sku,"nonce" to nonce),"Добавлено")}){Text("Забрать бесплатно")}
         }else Text(if(item.str("kind")=="pet")"Примерка · для применения получите этот подарок" else "Примерка · продажи закрыты")
@@ -196,7 +198,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
                     confirmation=json("id" to gift.getInt("id"),"owner" to recipient,"revision" to gift.getInt("revision"),"nonce" to nonce)
                 }){Text("Передать свой экземпляр")}
             }else{
-                Button(onClick={chosen=gift.str("sku");detail=null}){Text("Примерить оформление")}
+                Button(onClick={chosen=gift.str("sku");detail=null},modifier=Modifier.fillMaxWidth()){Text("Выбрать для профиля")}
                 TextButton(enabled=online&&!busy,onClick={val visible=!gift.optBoolean("visible");detail=null
                     submit("display",json("id" to gift.getInt("id"),"visible" to visible),if(visible)"На витрине" else "Скрыто")
                 }){Text(if(gift.optBoolean("visible"))"Скрыть с витрины" else "На витрину")}
