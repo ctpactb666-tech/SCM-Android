@@ -19,7 +19,7 @@ import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
-internal fun ScmPrivateDialog.person()=json("uid" to peer,"nickname" to nickname,"tag" to tag)
+internal fun ScmPrivateDialog.person()=json("uid" to peer,"nickname" to nickname,"tag" to tag,"avatar_version" to avatarVersion)
 
 @Composable internal fun ScmPersonAvatar(token:String,p:JSONObject,size:Dp,room:String="scm"){
     if(p.str("avatar_version").isNotBlank()&&token.isNotBlank()){
@@ -53,8 +53,8 @@ internal fun ScmPrivateDialog.person()=json("uid" to peer,"nickname" to nickname
         Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
             Column(Modifier.fillMaxSize().safeDrawingPadding()){
                 Row(Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically){
-                    TextButton(onClick=close){Text("Назад")}
-                    Text("Профиль участника",style=MaterialTheme.typography.titleMedium)
+                    TextButton(onClick=close){Text(scmTr("Назад"))}
+                    Text(scmTr("Профиль участника"),style=MaterialTheme.typography.titleMedium)
                 }
                 Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(20.dp),
                     horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(14.dp)){
@@ -63,9 +63,9 @@ internal fun ScmPrivateDialog.person()=json("uid" to peer,"nickname" to nickname
                     }
                     val name=person.str("nickname").ifBlank{"Участник SCM"}
                     ScmProfileIdentity(name,person.str("tag"),person.str("role").ifBlank{person.str("current_role")},!failed&&person.optBoolean("online"))
-                    if(write!=null)Button(onClick={write(person)},modifier=Modifier.widthIn(max=360.dp).fillMaxWidth().heightIn(min=48.dp)){ScmGlyph(R.drawable.ic_scm_new_dialog,Modifier.size(20.dp));Spacer(Modifier.width(10.dp));Text("Написать")}
-                    if(options!=null)TextButton(onClick=options){Text("Настройки переписки")}
-                    if(failed)TextButton(onClick={attempt++}){Text("Не удалось обновить профиль · Повторить")}
+                    if(write!=null)Button(onClick={write(person)},modifier=Modifier.widthIn(max=360.dp).fillMaxWidth().heightIn(min=48.dp)){ScmGlyph(R.drawable.ic_scm_new_dialog,Modifier.size(20.dp));Spacer(Modifier.width(10.dp));Text(scmTr("Написать"))}
+                    if(options!=null)TextButton(onClick=options){Text(scmTr("Настройки переписки"))}
+                    if(failed)TextButton(onClick={attempt++}){Text(scmTr("Не удалось обновить профиль · Повторить"))}
                 }
             }
         }
@@ -92,12 +92,12 @@ internal fun ScmPrivateDialog.person()=json("uid" to peer,"nickname" to nickname
     Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
         TextButton(onClick=back,contentPadding=PaddingValues(horizontal=4.dp)){
             Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_scm_back),null,Modifier.size(21.dp))
-            Text("К чатам")
+            Text(scmTr("К чатам"))
         }
-        Text("Пользователи",Modifier.weight(1f).padding(start=10.dp),style=MaterialTheme.typography.titleLarge)
+        Text(scmTr("Пользователи"),Modifier.weight(1f).padding(start=10.dp),style=MaterialTheme.typography.titleLarge)
     }
     OutlinedTextField(query,{query=it.take(100)},Modifier.fillMaxWidth().padding(horizontal=12.dp),singleLine=true,
-        placeholder={Text("Никнейм или тег")})
+        placeholder={Text(scmTr("Никнейм или тег"))})
     val rows=remember(people,dialogs,query){
         val tags=dialogs.associate{it.peer to it.tag}
         (people+dialogs.map{it.person()}).distinctBy{it.optLong("uid")}.filter{
@@ -111,14 +111,14 @@ internal fun ScmPrivateDialog.person()=json("uid" to peer,"nickname" to nickname
                 ScmPersonAvatar(token,p,48.dp)
                 Column(Modifier.weight(1f)){
                     Text(p.str("nickname").ifBlank{"Участник SCM"},maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleMedium)
-                    Text(when{p.optBoolean("online")->"В сети";p.has("online")->"Участник общего чата";else->"Личная переписка"},
+                    Text(scmTr(when{p.optBoolean("online")->"В сети";p.has("online")->"Участник общего чата";else->"Личная переписка"}),
                         style=MaterialTheme.typography.bodyMedium,color=if(p.optBoolean("online"))MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
         if(loading)item{LinearProgressIndicator(Modifier.fillMaxWidth())}
-        else if(failed)item{TextButton(onClick={retry++}){Text("Каталог недоступен · Повторить")}}
-        else if(more>after)item{TextButton(onClick={after=more}){Text("Загрузить ещё")}}
-        else if(rows.isEmpty())item{Text("Совпадений нет",Modifier.padding(16.dp))}
+        else if(failed)item{TextButton(onClick={retry++}){Text(scmTr("Каталог недоступен · Повторить"))}}
+        else if(more>after)item{TextButton(onClick={after=more}){Text(scmTr("Загрузить ещё"))}}
+        else if(rows.isEmpty())item{Text(scmTr("Совпадений нет"),Modifier.padding(16.dp))}
     }
 }

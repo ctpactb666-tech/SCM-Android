@@ -27,9 +27,18 @@ internal val LocalScmChatStyleChange=compositionLocalOf<(ScmStyle?)->Unit>{{}}
     ScmStyle.entries.forEach{style->
         Surface(onClick={onSelect(style)},modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(12.dp),color=style.background,contentColor=style.text){
             Row(Modifier.border(if(selected==style)2.dp else 1.dp,style.accent,RoundedCornerShape(12.dp)).padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                Box(Modifier.size(34.dp).background(style.own,RoundedCornerShape(8.dp)).border(1.dp,style.accent,RoundedCornerShape(8.dp)))
-                Text(scmTr(style.label),Modifier.weight(1f))
-                if(selected==style)Text("✓",color=style.accent)
+                Column(Modifier.width(72.dp).background(style.panel,RoundedCornerShape(10.dp)).padding(6.dp),
+                    verticalArrangement=Arrangement.spacedBy(4.dp)){
+                    Box(Modifier.width(38.dp).height(13.dp).background(style.background,RoundedCornerShape(7.dp)).padding(5.dp)){
+                        Box(Modifier.fillMaxSize().background(style.text.copy(alpha=.65f),RoundedCornerShape(2.dp)))
+                    }
+                    Box(Modifier.align(Alignment.End).width(46.dp).height(13.dp).background(style.own,RoundedCornerShape(7.dp)).padding(5.dp)){
+                        Box(Modifier.fillMaxSize().background(style.accent,RoundedCornerShape(2.dp)))
+                    }
+                }
+                Text(scmTr(style.label),Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
+                RadioButton(selected=selected==style,onClick=null,
+                    colors=RadioButtonDefaults.colors(selectedColor=style.accent,unselectedColor=style.muted))
             }
         }
         Spacer(Modifier.height(6.dp))

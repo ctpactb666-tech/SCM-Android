@@ -21,6 +21,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.*
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +33,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalFoundationApi::class)
-@Composable internal fun ColumnScope.ScmPrivateChatList(context:Context,uid:Long,dialogs:List<ScmPrivateDialog>,failed:Boolean,onCommon:()->Unit,onOpen:(ScmPrivateDialog)->Unit,commonUnread:Int=0,token:String=""){
+@Composable internal fun ColumnScope.ScmPrivateChatList(context:Context,uid:Long,dialogs:List<ScmPrivateDialog>,failed:Boolean,onCommon:()->Unit,onOpen:(ScmPrivateDialog)->Unit,commonUnread:Int=0,token:String="",foreground:Boolean=true){
+    val profileSlots=remember(uid,token){Semaphore(2)}
+    val profiles=remember(uid,token){mutableStateMapOf<Long,ScmPrivateDialog>()}
     val prefs=remember(context,uid){context.getSharedPreferences("scm_private_chat_options_$uid",Context.MODE_PRIVATE)}
     val badges by ScmDirectDelivery.badgeRevision.collectAsState()
     var revision by remember(uid){mutableIntStateOf(0)}
@@ -74,7 +80,7 @@ import kotlinx.coroutines.launch
                 scope.launch{
                     try{
                         val d=withContext(Dispatchers.IO){
-                            ScmPrivateDirectory(context,uid).open(selected.getLong("uid"),selected.str("nickname"),selected.str("tag"))
+                            ScmPrivateDirectory(context,uid).open(selected.getLong("uid"),selected.str("nickname"),selected.str("tag"),selected.str("avatar_version"))
                         }
                         if(person===p){person=null;onOpen(d)}
                     }catch(e:CancellationException){throw e}catch(_:Exception){person=null;openFailed=true}
@@ -83,36 +89,59 @@ import kotlinx.coroutines.launch
             }
         })
     }
-    if(openFailed)Text("Не удалось открыть переписку",color=MaterialTheme.colorScheme.error)
+    val dialogRow:@Composable (ScmPrivateDialog)->Unit={original->
+        // Only resolve rows currently composed by the lazy list. Cached photos
+        // remain available immediately, including while offline.
+        val d=profiles[original.peer]?.takeIf{it.room==original.room}?.copy(updatedMillis=original.updatedMillis)?:original
+        LaunchedEffect(token,original.room,foreground){
+            if(!foreground||token.isBlank())return@LaunchedEffect
+            try{
+                val p=profileSlots.withPermit{
+                    goldAction(token,"chat","user_profile",json("room" to "scm","uid" to original.peer))
+                }
+                check(p.optLong("uid")==original.peer)
+                val version=p.str("avatar_version")
+                profiles[original.peer]=original.copy(avatarVersion=version,
+                    nickname=p.str("nickname").ifBlank{original.nickname},tag=p.str("tag").ifBlank{original.tag})
+                if(version!=original.avatarVersion)withContext(Dispatchers.IO){
+                    if(goldVault(context).read()==token)ScmPrivateDirectory(context,uid).setAvatar(original.room,original.peer,version)
+                }
+            }catch(e:CancellationException){throw e}catch(_:Exception){/* Local history remains usable. */}
+        }
+        ScmLocalDialogRow(d,previews[d.room],uid,flag(d,"pin"),muted(d),ScmDirectDelivery.unread(context,uid,d.room),
+            {if(flag(d,"unread"))set(d,"unread",false);onOpen(d)},{menu=d},{person=d.person()},token)
+    }
+    if(openFailed)Text(scmTr("Не удалось открыть переписку"),color=MaterialTheme.colorScheme.error)
     if(directory){
         ScmPeople(token,dialogs.filter{it.room !in removed},{directory=false},{person=it})
         return
     }
     Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
-        Text(if(archive)"Архив чатов" else "Чаты",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
-        if(archive)TextButton(onClick={archive=false;chatQuery=""}){Text("Назад")}
+        Text(scmTr(if(archive)"Архив чатов" else "Чаты"),Modifier.weight(1f),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+        if(archive)TextButton(onClick={archive=false;chatQuery=""}){Text(scmTr("Назад"))}
         IconButton(onClick={searchOpen=!searchOpen;if(!searchOpen)chatQuery=""}){Text("⌕",style=MaterialTheme.typography.headlineMedium)}
     }
-    if(searchOpen)OutlinedTextField(chatQuery,{chatQuery=it.take(100)},Modifier.fillMaxWidth().padding(horizontal=12.dp),singleLine=true,placeholder={Text("Поиск чатов")})
+    val commonTitle=scmTr("Общий чат SCM")
+    if(searchOpen)OutlinedTextField(chatQuery,{chatQuery=it.take(100)},Modifier.fillMaxWidth().padding(horizontal=12.dp),singleLine=true,placeholder={Text(scmTr("Поиск чатов"))})
     Box(Modifier.weight(1f).fillMaxWidth()){
         LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=84.dp)){
             val archived=dialogs.filter{it.room !in removed&&flag(it,"archive")}
             if(!archive&&chatQuery.isBlank())item{
-                ScmCompactDialogRow("Архив чатов",if(archived.isEmpty())"Нет архивированных чатов" else archived.joinToString(", "){it.nickname.ifBlank{"Участник SCM"}},null,"↓",false,false,archived.sumOf{ScmDirectDelivery.unread(context,uid,it.room)},null,{archive=true;chatQuery=""},{archive=true;chatQuery=""})
+                ScmCompactDialogRow(scmTr("Архив чатов"),if(archived.isEmpty())scmTr("Нет архивированных чатов") else archived.joinToString(", "){it.nickname.ifBlank{"Участник SCM"}},null,"↓",false,false,archived.sumOf{ScmDirectDelivery.unread(context,uid,it.room)},null,{archive=true;chatQuery=""},{archive=true;chatQuery=""})
             }
-            if(deleteError)item{Text("Не удалось полностью удалить локальную переписку",color=MaterialTheme.colorScheme.error)}
-            if(failed||previewError)item{Text("Не удалось прочитать часть локальных данных",color=MaterialTheme.colorScheme.error)}
+            if(deleteError)item{Text(scmTr("Не удалось полностью удалить локальную переписку"),color=MaterialTheme.colorScheme.error)}
+            if(failed||previewError)item{Text(scmTr("Не удалось прочитать часть локальных данных"),color=MaterialTheme.colorScheme.error)}
             val pinnedCount=if(archive)visible.size else visible.count{flag(it,"pin")}
             items(visible.take(pinnedCount),key={it.room.toString()}){d->
-                ScmLocalDialogRow(d,previews[d.room],uid,flag(d,"pin"),muted(d),ScmDirectDelivery.unread(context,uid,d.room),{if(flag(d,"unread"))set(d,"unread",false);onOpen(d)},{menu=d},{person=d.person()})
+                dialogRow(d)
             }
-            if(!archive&&"Общий чат SCM".contains(chatQuery.trim(),true))item{
-                ScmCompactDialogRow("Общий чат SCM","Общение участников SCM Party",null,"SCM",false,false,commonUnread,null,onCommon,onCommon)
+            if(!archive&&commonTitle.contains(chatQuery.trim(),true))item{
+                ScmCompactDialogRow(scmTr("Общий чат SCM"),scmTr("Общение участников SCM Party"),null,"SCM",false,false,commonUnread,null,onCommon,onCommon)
             }
             items(visible.drop(pinnedCount),key={it.room.toString()}){d->
-                ScmLocalDialogRow(d,previews[d.room],uid,flag(d,"pin"),muted(d),ScmDirectDelivery.unread(context,uid,d.room),{if(flag(d,"unread"))set(d,"unread",false);onOpen(d)},{menu=d},{person=d.person()})
+                dialogRow(d)
             }
-            if(archive&&visible.isEmpty())item{Text("Архив пуст",Modifier.padding(16.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)}
+            if(archive&&visible.isEmpty())item{Text(scmTr("Архив пуст"),Modifier.padding(16.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)}
         }
         if(!archive)FloatingActionButton(
             onClick={directory=true},
@@ -123,7 +152,7 @@ import kotlinx.coroutines.launch
                 .background(Brush.linearGradient(listOf(Color(0xFF20775B),Color(0xFF054234))),CircleShape)
                 .border(1.dp,Brush.linearGradient(listOf(Color(0xFFFFE6A3),Color(0xFF99804C))),CircleShape),
                 contentAlignment=Alignment.Center){
-                Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_scm_new_dialog),"Новый чат",Modifier.size(28.dp))
+                Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_scm_new_dialog),scmTr("Новый чат"),Modifier.size(28.dp))
             }
         }
     }
@@ -134,21 +163,21 @@ import kotlinx.coroutines.launch
         TextButton(onClick={set(d,"archive",!flag(d,"archive"));menu=null}){Text(if(flag(d,"archive"))"Вернуть из архива" else "В архив")}
         TextButton(onClick={menu=null;deleting=d},enabled=!deleteBusy){Text("Удалить чат",color=MaterialTheme.colorScheme.error)}
         Text("Личные сообщения используют отдельный канал уведомлений Android.",style=MaterialTheme.typography.bodySmall)
-    }},confirmButton={TextButton(onClick={menu=null}){Text("Закрыть")}})}
+    }},confirmButton={TextButton(onClick={menu=null}){Text(scmTr("Закрыть"))}})}
     deleting?.let{d->AlertDialog(onDismissRequest={if(!deleteBusy)deleting=null},title={Text("Удалить чат?")},text={Column{
         Text("Удалить переписку и подготовленные вложения на этом устройстве?")
         Text("Копия у собеседника сохранится.",style=MaterialTheme.typography.bodySmall)
     }},confirmButton={TextButton(enabled=!deleteBusy,onClick={deleteBusy=true;deleteError=false;scope.launch{
         try{withContext(Dispatchers.IO){ScmDirectDelivery.remove(context,uid,d.room);ScmDirectDraft(context,uid,d.room).clear();check(ScmPrivateHistory(context,uid).clearRoom(d.room));ScmPrivateDirectory(context,uid).remove(d.room)};removed=removed+d.room;deleting=null}
         catch(e:CancellationException){throw e}catch(_:Exception){deleteError=true}finally{deleteBusy=false}
-    }}){Text("Удалить",color=MaterialTheme.colorScheme.error)}},dismissButton={TextButton(enabled=!deleteBusy,onClick={deleting=null}){Text("Отмена")}})}
+    }}){Text(scmTr("Удалить"),color=MaterialTheme.colorScheme.error)}},dismissButton={TextButton(enabled=!deleteBusy,onClick={deleting=null}){Text(scmTr("Отмена"))}})}
     muteMenu?.let{d->AlertDialog(onDismissRequest={muteMenu=null},title={Text("Отключить звук")},text={Column{
         listOf("На час" to 3600000L,"На 8 часов" to 28800000L,"На 2 дня" to 172800000L,"Бессрочно" to Long.MAX_VALUE).forEach{(label,duration)->TextButton(onClick={mute(d,if(duration==Long.MAX_VALUE)duration else System.currentTimeMillis()+duration);muteMenu=null}){Text(label)}}
-    }},confirmButton={TextButton(onClick={muteMenu=null}){Text("Отмена")}})}
+    }},confirmButton={TextButton(onClick={muteMenu=null}){Text(scmTr("Отмена"))}})}
 }
 
-@Composable private fun ScmLocalDialogRow(d:ScmPrivateDialog,last:ScmPrivateMessage?,uid:Long,pinned:Boolean,muted:Boolean,unread:Int,onOpen:()->Unit,onMenu:()->Unit,onProfile:()->Unit){
-    val title=d.nickname.ifBlank{"Участник SCM"}
+@Composable private fun ScmLocalDialogRow(d:ScmPrivateDialog,last:ScmPrivateMessage?,uid:Long,pinned:Boolean,muted:Boolean,unread:Int,onOpen:()->Unit,onMenu:()->Unit,onProfile:()->Unit,token:String){
+    val title=if(d.nickname.isBlank())scmTr("Участник SCM") else d.nickname
     val context=androidx.compose.ui.platform.LocalContext.current
     val change by scmReceiptUpdates.collectAsState()
     var state by remember(d.room,last?.id,uid){mutableStateOf<String?>(null)}
@@ -162,21 +191,42 @@ import kotlinx.coroutines.launch
         val today=java.text.SimpleDateFormat("yyyyMMdd",java.util.Locale.getDefault())
         java.text.SimpleDateFormat(if(today.format(java.util.Date(it.createdMillis))==today.format(java.util.Date()))"HH:mm" else "dd.MM",java.util.Locale.getDefault()).format(java.util.Date(it.createdMillis))
     }
-    ScmCompactDialogRow(title,last?.text?:if(last?.voice!=null)"Голосовое сообщение" else d.tag.ifBlank{"Личная переписка"},time,initials,pinned,muted,unread,state,onOpen,onMenu,last?.voice!=null,onProfile)
+    val file=last?.attachment
+    val preview=when{
+        last?.voice!=null->scmTr("Голосовое сообщение")
+        file!=null->{
+            val kind=when(file.mime.substringBefore('/')){
+                "video"->scmTr("Видео")
+                "image"->scmTr("Фото")
+                "audio"->scmTr("Аудио")
+                else->scmTr("Файл")
+            }
+            val caption=last?.text.orEmpty().takeUnless{it==file.name}.orEmpty()
+            if(caption.isBlank())kind else "$kind · $caption"
+        }
+        else->last?.text?:if(d.tag.isBlank())scmTr("Личная переписка") else d.tag
+    }
+    ScmCompactDialogRow(title,preview,time,initials,pinned,muted,unread,state,onOpen,onMenu,last?.voice!=null,onProfile,token,d)
 }
 
 @OptIn(ExperimentalFoundationApi::class)
-@Composable private fun ScmCompactDialogRow(title:String,preview:String,time:String?,initials:String,pinned:Boolean,muted:Boolean,unread:Int,receipt:String?,onOpen:()->Unit,onMenu:()->Unit,voice:Boolean=false,onProfile:(()->Unit)?=null){
+@Composable private fun ScmCompactDialogRow(title:String,preview:String,time:String?,initials:String,pinned:Boolean,muted:Boolean,unread:Int,receipt:String?,onOpen:()->Unit,onMenu:()->Unit,voice:Boolean=false,onProfile:(()->Unit)?=null,token:String="",dialog:ScmPrivateDialog?=null){
     Row(Modifier.fillMaxWidth().combinedClickable(onClick=onOpen,onLongClick=onMenu).heightIn(min=72.dp).padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-        Surface(modifier=Modifier.size(50.dp).clip(CircleShape).then(if(onProfile!=null)Modifier.clickable(onClickLabel="Профиль участника",onClick=onProfile) else Modifier),shape=CircleShape,color=when{
-            onProfile==null->MaterialTheme.colorScheme.primaryContainer
-            else->listOf(0xFF276A59,0xFF446B85,0xFF80577B,0xFF685A92,0xFF93603C).let{
-                androidx.compose.ui.graphics.Color(it[(title.hashCode() and Int.MAX_VALUE)%it.size])
+        if(dialog==null||onProfile==null){
+            val common=initials=="SCM"
+            androidx.compose.foundation.Image(
+                androidx.compose.ui.res.painterResource(if(common)R.drawable.scm_group_badge else R.drawable.scm_archive_badge),
+                null,Modifier.size(50.dp).testTag(if(common)"scm_group_badge" else "scm_archive_badge"))
+        }else{
+            val label=scmTr("Профиль участника")
+            Box(Modifier.size(50.dp).clip(CircleShape).testTag("peer_avatar_${dialog.peer}")
+                .clickable(onClickLabel=label,onClick=onProfile).semantics{contentDescription="$label · $title"}
+                .background(listOf(0xFF276A59,0xFF446B85,0xFF80577B,0xFF685A92,0xFF93603C).let{
+                    Color(it[(title.hashCode() and Int.MAX_VALUE)%it.size])
+                }),contentAlignment=Alignment.Center){
+                if(token.isNotBlank()&&dialog.avatarVersion.isNotBlank())ScmPersonAvatar(token,dialog.person(),50.dp)
+                else Text(initials,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=Color.White)
             }
-        }){
-            Box(contentAlignment=Alignment.Center){
-                if(onProfile==null)ScmGlyph(if(initials=="SCM")R.drawable.ic_scm_chat else R.drawable.ic_scm_folder,Modifier.size(34.dp))
-                else Text(initials,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=if(onProfile==null)MaterialTheme.colorScheme.onPrimaryContainer else androidx.compose.ui.graphics.Color.White)}
         }
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
             Row(verticalAlignment=Alignment.CenterVertically){

@@ -96,13 +96,16 @@ class ScmDirectUiTest{
     }
     @Test fun unifiedChats(){
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+        var opened:ScmPrivateDialog?=null
         val dialogs=listOf(ScmPrivateDialog(UUID.randomUUID(),852,100,"Собеседник"))
         rule.setContent{ScmTheme(false){Column(Modifier.fillMaxSize()){
-            ScmPrivateChatList(ctx,851L,dialogs,false,{},{})
+            ScmPrivateChatList(ctx,851L,dialogs,false,{},{opened=it})
         }}}
         listOf("Все","Группы","Личные","Непрочитанные").forEach{rule.onNodeWithText(it).assertDoesNotExist()}
         rule.onNodeWithText("Кинотеатр").assertDoesNotExist()
         rule.onNodeWithText("Пользователи").assertDoesNotExist()
+        rule.onNodeWithTag("scm_archive_badge",useUnmergedTree=true).assertIsDisplayed()
+        rule.onNodeWithTag("scm_group_badge",useUnmergedTree=true).assertIsDisplayed()
         captureCinema("chat-list")
         rule.onNodeWithContentDescription("Новый чат").assertIsDisplayed().performClick()
         rule.onNodeWithText("Пользователи").assertIsDisplayed()
@@ -115,10 +118,31 @@ class ScmDirectUiTest{
         val room=dialogs.first().room
         rule.runOnIdle{ScmDirectDelivery.markUnread(ctx,851L,room);ScmDirectDelivery.markUnread(ctx,851L,room)}
         rule.onNodeWithText("2").assertIsDisplayed()
-        rule.onNodeWithText("Собеседник").performClick()
+        rule.onNodeWithTag("peer_avatar_852").performTouchInput{click()}
+        rule.onNodeWithText("Профиль участника").assertIsDisplayed()
+        rule.runOnIdle{check(opened==null && ScmDirectDelivery.unread(ctx,851L,room)==2)}
+        rule.onNodeWithText("Назад").performClick()
+        rule.onNodeWithText("Собеседник").performTouchInput{click()}
+        rule.runOnIdle{check(opened?.room==room)}
         rule.onNodeWithText("2").assertDoesNotExist()
         rule.onNodeWithText("Архив чатов").performClick()
         rule.onNodeWithText("Архив пуст").assertExists()
+    }
+    @Test fun privateAvatarSurvivesHistoryUpdates(){
+        val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+        val directory=ScmPrivateDirectory(ctx,Long.MAX_VALUE-119L)
+        val d=directory.open(852,"Анна","")
+        try{
+            val version="ab".repeat(16)
+            directory.setAvatar(d.room,d.peer,version)
+            directory.upsert(d.copy(updatedMillis=d.updatedMillis+1))
+            val saved=directory.list().first{it.room==d.room}
+            check(saved.person().str("avatar_version")==version && saved.updatedMillis==d.updatedMillis+1)
+            directory.setAvatar(d.room,d.peer,"")
+            check(directory.list().first{it.room==d.room}.avatarVersion.isBlank())
+        }finally{directory.remove(d.room)}
+        directory.setAvatar(d.room,d.peer,"ab".repeat(16))
+        check(directory.list().none{it.room==d.room})
     }
     @Test fun cinemaBrowserLaunchVisible(){
         rule.setContent{ScmTheme(false){
@@ -139,6 +163,41 @@ class ScmDirectUiTest{
         captureCinema("cinema-browser")
         rule.onNodeWithText("Закрыть").performClick()
         rule.onNodeWithText("Браузер").assertIsDisplayed()
+    }
+    @Suppress("SetJavaScriptEnabled")
+    @Test fun cinemaFindsPublicStreamsBehindLocalPlayer(){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        val result=java.util.concurrent.atomic.AtomicReference<org.json.JSONObject>()
+        lateinit var web:android.webkit.WebView
+        inst.runOnMainSync{
+            web=android.webkit.WebView(inst.targetContext)
+            web.settings.javaScriptEnabled=true
+            web.webViewClient=object:android.webkit.WebViewClient(){
+                override fun shouldInterceptRequest(view:android.webkit.WebView,request:android.webkit.WebResourceRequest):android.webkit.WebResourceResponse{
+                    return android.webkit.WebResourceResponse("text/plain","utf-8","fixture".byteInputStream())
+                }
+                override fun onPageFinished(view:android.webkit.WebView,url:String){
+                    readCinemaPage(view){result.set(it)}
+                }
+            }
+            web.loadDataWithBaseURL("https://cinema.example.org/", """
+                <html><body>
+                <video preload="none"></video>
+                <script>
+                  document.querySelector('video').src=URL.createObjectURL(new Blob(['fixture']));
+                </script>
+                <img src="/master.m3u8"><img src="/watch.mpd">
+                <img src="/chunk.m4s"><img src="/private.m3u8?token=redacted">
+                </body></html>
+            """.trimIndent(),"text/html","UTF-8",null)
+        }
+        try{
+            rule.waitUntil(15000){result.get()!=null}
+            val data=requireNotNull(result.get())
+            check(data.optBoolean("local") && data.optBoolean("player")){data.toString()}
+            check(cinemaPageLinks(data).toSet()==setOf("https://cinema.example.org/master.m3u8","https://cinema.example.org/watch.mpd")){data.toString()}
+            check(cinemaPageLinks(data.put("protectedMedia",true)).isEmpty())
+        }finally{inst.runOnMainSync{web.destroy()}}
     }
     @Test fun cinemaMessagesAndSource(){
         check(!validMovie("https://example.org/v.mp4?access_token=secret"))

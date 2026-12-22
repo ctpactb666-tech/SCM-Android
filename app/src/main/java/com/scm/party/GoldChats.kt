@@ -97,12 +97,12 @@ import org.json.JSONArray
             DisposableEffect(Unit){onCommonVisible(true);onDispose{onCommonVisible(false)}}
             key(token,actorId){GoldRoom(token,common,actorId,role,foreground,{commonOpen=false},{},focusMessage=noticeMessage,onApplications=onApplications,pendingApplications=pendingApplications,openModeration=openModeration,onPrivate={person->
                 privateScope.launch{try{
-                    val dialog=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){ScmPrivateDirectory(privateContext,actorId).open(person.optLong("uid"),person.str("nickname"),person.str("tag"))}
+                    val dialog=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){ScmPrivateDirectory(privateContext,actorId).open(person.optLong("uid"),person.str("nickname"),person.str("tag"),person.str("avatar_version"))}
                     commonOpen=false;privateOpen=dialog
                 }catch(e:CancellationException){throw e}catch(_:Exception){privateError=true}}
             })}
         }else{
-            ScmPrivateChatList(privateContext,actorId,privateDialogs,privateError,onCommon={commonOpen=true},onOpen={privateOpen=it},commonUnread=commonUnread,token=token)
+            ScmPrivateChatList(privateContext,actorId,privateDialogs,privateError,onCommon={commonOpen=true},onOpen={privateOpen=it},commonUnread=commonUnread,token=token,foreground=foreground)
         }
         return
     }

@@ -235,11 +235,11 @@ internal object ScmDirectDelivery{
                 if(peer<=0L||peer==uid||nonce in seenSignals)continue
                 val d=dialogs[peer]?:kotlin.run{
                     if(!row.optBoolean("start"))return@run null
-                    val name=try{
-                        goldHttp("/chat/user_profile",token,org.json.JSONObject().put("room","scm").put("uid",peer)).json().optString("nickname").takeUnless{it.isBlank()||it=="null"}
+                    val profile=try{
+                        goldHttp("/chat/user_profile",token,org.json.JSONObject().put("room","scm").put("uid",peer)).json().takeIf{it.optLong("uid")==peer}
                     }catch(e:CancellationException){throw e}catch(_:Exception){null}
                     if(goldVault(ctx).read()!=token)return
-                    directory.open(peer,name?:"Участник $peer","").also{dialogs[peer]=it}
+                    directory.open(peer,profile?.str("nickname").orEmpty().ifBlank{"Участник SCM"},profile?.str("tag").orEmpty(),profile?.str("avatar_version")).also{dialogs[peer]=it}
                 }?:continue
                 val r=room(d)
                 if(row.optBoolean("start"))r.inboxPending.set(true)

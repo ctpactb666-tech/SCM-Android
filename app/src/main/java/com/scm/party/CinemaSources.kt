@@ -27,7 +27,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
-import org.json.JSONTokener
+
 
 internal fun cinemaSource(url:String):Uri{
     val uri=Uri.parse(url)
@@ -44,7 +44,7 @@ internal fun cinemaSource(url:String):Uri{
 internal fun validMovie(url:String):Boolean{
     val u=url.toHttpUrlOrNull()?:return false
     return url.length<=2048&&url.startsWith("https://")&&u.port==443&&u.username.isEmpty()&&u.password.isEmpty()&&
-        u.fragment==null&&u.queryParameterNames.none{it.lowercase() in setOf("access_token","token","signature","x-goog-signature","x-amz-signature","auth","key","session","jwt")}
+        u.fragment==null&&u.queryParameterNames.none{it.lowercase() in setOf("access_token","token","signature","x-goog-signature","x-amz-signature","auth","key","session","jwt","sig","auth_token","api_key","policy","key-pair-id","hdnea","hdnts","sessionid")}
 }
 
 private val movieHttp by lazy{OkHttpClient.Builder().followSslRedirects(false).build()}
@@ -121,6 +121,71 @@ private suspend fun playable(url:String)=withContext(Dispatchers.IO){
     }
 }
 
+// Read only the active page's public player sources. Do not copy headers,
+// cookies, signed URLs, media fragments or resources from inaccessible frames.
+internal val cinemaPageSources="""
+(function(){
+  const result={links:[],player:false,local:false,protectedMedia:false,frame:false};
+  const videos=[];
+  function collect(root,depth){
+    if(depth>3)return;
+    for(const video of root.querySelectorAll('video')) videos.push(video);
+    for(const frame of root.querySelectorAll('iframe')){
+      result.frame=true;
+      try{if(frame.contentDocument)collect(frame.contentDocument,depth+1);}catch(e){}
+    }
+  }
+  collect(document,0);
+  const score=v=>(v.paused?0:1e9)+(v.currentTime>0?1e8:0)+v.clientWidth*v.clientHeight;
+  videos.sort((a,b)=>score(b)-score(a));
+  const v=videos[0];
+  if(!v)return result;
+  result.player=true;
+  if(v.mediaKeys){result.protectedMedia=true;return result;}
+  const add=src=>{
+    if(!src||result.links.length>=12)return;
+    if(src.length>2048)return;
+    try{
+      const u=new URL(src,v.baseURI);
+      if(u.protocol==='https:' && !u.username && !u.password && (!u.search||!result.local) && !u.hash &&
+          u.href.length<=2048 && !result.links.includes(u.href))result.links.push(u.href);
+    }catch(e){}
+  };
+  const src=v.currentSrc||v.src||'';
+  result.local=src.startsWith('blob:')||!!v.srcObject;
+  if(src&&!result.local)add(src);
+  if(!result.local && result.links.length)return result;
+  for(const s of v.querySelectorAll('source[src]'))add(s.src);
+  if(result.local||!src){
+    const w=v.ownerDocument.defaultView;
+    const entries=w.performance.getEntriesByType('resource').filter(e=>
+      /[.](m3u8|mpd)$/i.test(e.name)&&e.startTime>=w.performance.now()-180000);
+    for(const e of entries.slice(-32).reverse())add(e.name);
+  }
+  return result;
+})()
+""".trimIndent()
+
+internal fun cinemaPageLinks(result:JSONObject):List<String>{
+    if(result.optBoolean("protectedMedia"))return emptyList()
+    val links=result.optJSONArray("links")?:return emptyList()
+    return (0 until minOf(links.length(),12)).map{links.optString(it)}
+        .filter{validMovie(it)&&(!result.optBoolean("local")||it.toHttpUrlOrNull()?.query==null)}
+        .distinct().sortedBy{link->
+            when{
+                link.endsWith(".mpd",true)||link.endsWith("master.m3u8",true)->0
+                link.endsWith(".m3u8",true)->1
+                else->2
+            }
+        }
+}
+
+internal fun readCinemaPage(view:WebView,done:(JSONObject)->Unit){
+    view.evaluateJavascript(cinemaPageSources){raw->
+        done(runCatching{JSONObject(raw)}.getOrElse{JSONObject()})
+    }
+}
+
 @Suppress("SetJavaScriptEnabled")
 @Composable private fun MovieBrowser(close:()->Unit,select:(String,String)->Unit,canStart:Boolean,replacing:Boolean,start:(JSONObject)->Unit){
     var address by remember{mutableStateOf("")}
@@ -128,6 +193,9 @@ private suspend fun playable(url:String)=withContext(Dispatchers.IO){
     var error by remember{mutableStateOf("")}
     var progress by remember{mutableIntStateOf(0)}
     var candidate by remember{mutableStateOf("")}
+    var choices by remember{mutableStateOf<List<String>>(emptyList())}
+    var inspecting by remember{mutableStateOf(false)}
+    var navigation by remember{mutableIntStateOf(0)}
     var name by remember{mutableStateOf("")}
     var checking by remember{mutableStateOf(false)}
     var problem by remember{mutableStateOf("")}
@@ -158,10 +226,39 @@ private suspend fun playable(url:String)=withContext(Dispatchers.IO){
             choose(current)
             return
         }
-        view.evaluateJavascript("Array.from(document.querySelectorAll('video')).sort((a,b)=>a.paused-b.paused).map(v=>v.currentSrc||v.src).find(s=>s.startsWith('https://'))||''"){raw->
-            if(browser===view && view.url.orEmpty()==current){
-                choose(runCatching{JSONTokener(raw).nextValue() as String}.getOrDefault(""))
-            }
+        if(inspecting)return
+        inspecting=true
+        error=""
+        val generation=navigation
+        scope.launch{
+            var result=JSONObject()
+            try{
+                for(attempt in 0..4){
+                    if(browser!==view||view.url.orEmpty()!=current||generation!=navigation)return@launch
+                    result=withTimeoutOrNull(1200L){
+                        suspendCancellableCoroutine<JSONObject>{continuation->
+                            readCinemaPage(view){value->
+                                if(continuation.isActive)continuation.resumeWith(Result.success(value))
+                            }
+                        }
+                    }?:JSONObject()
+                    if(browser!==view||view.url.orEmpty()!=current||generation!=navigation)return@launch
+                    val links=cinemaPageLinks(result)
+                    if(result.optBoolean("protectedMedia")){
+                        error="Защищённое видео можно смотреть только на сайте."
+                        return@launch
+                    }
+                    if(links.size==1){choose(links.single());return@launch}
+                    if(links.size>1){choices=links;return@launch}
+                    if(attempt<4)delay(550)
+                }
+                error=when{
+                    result.optBoolean("local")->"Плеер найден. Нет открытой ссылки на поток. Попробуйте выбрать HLS в настройках видео и повторите."
+                    result.optBoolean("player")->"Плеер найден, но нет открытой ссылки для зрителей. Возобновите просмотр или выберите другой источник."
+                    result.optBoolean("frame")->"Встроенный плеер не передал ссылку. Откройте страницу самого видео."
+                    else->"Не вижу плеер. Запустите видео на сайте и нажмите «В кинозал» ещё раз."
+                }
+            }finally{inspecting=false}
         }
     }
     fun navigate(){
@@ -206,9 +303,9 @@ private suspend fun playable(url:String)=withContext(Dispatchers.IO){
                     IconButton(onClick={if(browser?.canGoBack()==true)browser?.goBack() else close()},modifier=Modifier.semantics{contentDescription="Назад"}){Text("←",style=MaterialTheme.typography.titleLarge)}
                     IconButton(onClick={browser?.goForward()},modifier=Modifier.semantics{contentDescription="Вперёд"}){Text("→",style=MaterialTheme.typography.titleLarge)}
                     IconButton(onClick={browser?.reload()},modifier=Modifier.semantics{contentDescription="Обновить"}){Text("↻",style=MaterialTheme.typography.titleLarge)}
-                    Button(onClick={findVideo()},modifier=Modifier.weight(1f).heightIn(min=48.dp),
+                    Button(enabled=!inspecting,onClick={findVideo()},modifier=Modifier.weight(1f).heightIn(min=48.dp),
                         contentPadding=PaddingValues(horizontal=8.dp,vertical=6.dp)){
-                        Text(if(canStart)"▶ В кинозал" else "Выбрать видео")
+                        Text(if(inspecting)"Ищем видео…" else if(canStart)"▶ В кинозал" else "Выбрать видео")
                     }
                 }
                 if(error.isNotBlank())Text(error,Modifier.padding(horizontal=14.dp,vertical=4.dp),style=MaterialTheme.typography.bodySmall)
@@ -230,6 +327,8 @@ private suspend fun playable(url:String)=withContext(Dispatchers.IO){
                         }
                         webViewClient=object:WebViewClient(){
                             override fun onPageStarted(view:WebView,url:String,icon:android.graphics.Bitmap?){
+                                navigation++
+                                choices=emptyList()
                                 error=""
                                 progress=0
                                 address=url
@@ -245,7 +344,16 @@ private suspend fun playable(url:String)=withContext(Dispatchers.IO){
                                 }
                                 return false
                             }
+                            override fun doUpdateVisitedHistory(view:WebView,url:String,isReload:Boolean){
+                                address=url
+                                navigation++
+                                error=""
+                                choices=emptyList()
+                            }
                             override fun onPageFinished(view:WebView,url:String){progress=100}
+                            override fun onReceivedHttpError(view:WebView,request:WebResourceRequest,response:WebResourceResponse){
+                                if(request.isForMainFrame && response.statusCode>=400)error="Сайт вернул HTTP ${response.statusCode}. Проверьте адрес или выберите другой источник."
+                            }
                         }
                         setOnLongClickListener{
                             val hit=hitTestResult
@@ -255,6 +363,21 @@ private suspend fun playable(url:String)=withContext(Dispatchers.IO){
                     }
                 })
             }
+        }
+        if(choices.isNotEmpty()){
+            AlertDialog(onDismissRequest={choices=emptyList()},title={Text("Выберите видеопоток")},
+                text={Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())){
+                    choices.forEach{link->
+                        val kind=when{
+                            link.endsWith(".mpd",true)->"DASH"
+                            link.endsWith(".m3u8",true)->"HLS"
+                            else->"Видео"
+                        }
+                        TextButton(onClick={choices=emptyList();choose(link)},modifier=Modifier.fillMaxWidth()){
+                            Text("$kind · "+link.removePrefix("https://"),maxLines=3,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
+                    }
+                }},confirmButton={TextButton(onClick={choices=emptyList()}){Text("К сайту")}})
         }
         if(candidate.isNotBlank()){
             AlertDialog(onDismissRequest={if(!checking)candidate=""},

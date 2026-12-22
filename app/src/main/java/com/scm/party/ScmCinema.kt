@@ -10,6 +10,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
@@ -44,19 +46,35 @@ internal fun viewerLabel(count:Int):String=when{
     }
 }
 
-@Composable internal fun CinemaButton(cinema:CinemaState){
+@Composable internal fun CinemaButton(cinema:CinemaState,compact:Boolean=false){
     val info=cinema.info
     val state=info.optString("state","empty")
     val active=state=="playing"||state=="paused"
     val start=java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).format(java.util.Date(info.optLong("starts")*1000))
+    val label=scmTr("Кинотеатр")
+    if(compact){
+        val status=when{
+            active&&info.has("viewers")->viewerLabel(info.optInt("viewers"))
+            state=="planned"->start
+            else->""
+        }
+        IconButton(onClick={cinema.show=true},modifier=Modifier.size(48.dp).testTag("scm_cinema_action")
+            .semantics{contentDescription=label;if(status.isNotBlank())stateDescription=status}){
+            Surface(shape=CircleShape,color=if(active)Color(0xFF146346)else Color(0xFF0B3028),
+                border=androidx.compose.foundation.BorderStroke(1.dp,Color(if(active)0xFF77DEAF else 0xFFC9A458))){
+                Box(Modifier.size(38.dp),contentAlignment=Alignment.Center){CinemaMark(Modifier.size(22.dp))}
+            }
+        }
+        return
+    }
     FilledTonalButton(onClick={cinema.show=true},shape=CircleShape,
         border=androidx.compose.foundation.BorderStroke(1.dp,Color(if(active)0xFF77DEAF else 0xFFC9A458)),
-        contentPadding=PaddingValues(horizontal=10.dp,vertical=0.dp),modifier=Modifier.heightIn(min=42.dp),
+        contentPadding=PaddingValues(horizontal=10.dp,vertical=0.dp),modifier=Modifier.testTag("scm_cinema_action").heightIn(min=42.dp),
         colors=ButtonDefaults.filledTonalButtonColors(containerColor=if(active)Color(0xFF146346)else Color(0xFF0B3028),contentColor=if(active)Color.White else Color(0xFFFFDE94))){
         CinemaMark(Modifier.size(21.dp))
         Spacer(Modifier.width(6.dp))
         Column{
-            Text(if(state=="planned")"Кинотеатр · $start" else "Кинотеатр",color=Color(0xFFFFDB88),style=MaterialTheme.typography.labelLarge,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(if(state=="planned")"$label · $start" else label,color=Color(0xFFFFDB88),style=MaterialTheme.typography.labelLarge,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             if(active&&info.has("viewers"))Text("● "+info.optInt("viewers")+" онлайн",style=MaterialTheme.typography.labelSmall,color=Color(0xFF9FF4CC),maxLines=1)
         }
     }

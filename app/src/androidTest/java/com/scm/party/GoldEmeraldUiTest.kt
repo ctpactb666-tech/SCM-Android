@@ -415,18 +415,22 @@ class GoldEmeraldUiTest {
         rule.onNodeWithContentDescription("Уведомления").assertExists()
         rule.onNodeWithTag("scm_floating_navigation").assertExists()
         rule.onNodeWithTag("scm_nav_COLLECTIONS").assertIsSelected()
-        rule.onNodeWithText("Кинотеатр").assertIsDisplayed()
-        val secondRow=rule.onNodeWithTag("scm_secondary_actions").fetchSemanticsNode().boundsInRoot
-        val menuButton=rule.onNodeWithContentDescription("Меню").fetchSemanticsNode().boundsInRoot
-        check(secondRow.top>=menuButton.bottom-1)
+        rule.onNodeWithTag("scm_secondary_actions").assertDoesNotExist()
+        val buttons=listOf(rule.onNodeWithTag("scm_cinema_action"),rule.onNodeWithContentDescription("Оверлей выключен"),
+            rule.onNodeWithContentDescription("Уведомления"),rule.onNodeWithContentDescription("Меню"))
+            .map{it.assertIsDisplayed().fetchSemanticsNode().boundsInRoot}
+        check(buttons.zipWithNext().all{(a,b)->a.right<=b.left+1f && kotlin.math.abs(a.center.y-b.center.y)<=1f}){buttons.toString()}
+        check(rule.onNodeWithContentDescription("Сервер подключён").fetchSemanticsNode().boundsInRoot.right<=buttons.first().left+1f)
         shot("collections-actions")
         rule.onNodeWithTag("scm_nav_CHAT").performClick()
         rule.runOnIdle{assertEquals(ScmPage.CHAT,selected)}
         rule.onNodeWithTag("scm_nav_CHAT").assertIsSelected()
+        rule.onNodeWithTag("scm_cinema_action").assertDoesNotExist()
         rule.onNodeWithTag("scm_nav_PROFILE").assertDoesNotExist()
         rule.onNodeWithTag("scm_nav_SETTINGS").performClick()
         rule.runOnIdle{assertEquals(ScmPage.SETTINGS,selected)}
         rule.onNodeWithText("Кинотеатр").assertDoesNotExist()
+        rule.onNodeWithTag("scm_cinema_action").assertDoesNotExist()
         rule.onNodeWithContentDescription("Оверлей выключен").assertDoesNotExist()
         rule.onNodeWithContentDescription("Уведомления").assertDoesNotExist()
         shot("settings-actions")

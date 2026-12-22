@@ -2,6 +2,8 @@ package com.scm.party
 
 import android.content.Context
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -31,12 +33,12 @@ internal class ScmDirectPreferences(context:Context){
     Column(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                     ScmSection("Автозагрузка медиа","Выберите файлы, которые можно загружать автоматически в личных чатах.")
                     var wifi by remember{mutableStateOf(true)}
-                    ScmTabStrip(listOf("Wi-Fi","Мобильная сеть"),if(wifi)0 else 1){wifi=it==0}
+                    ScmTabStrip(listOf("Wi-Fi",scmTr("Мобильная сеть")),if(wifi)0 else 1){wifi=it==0}
                     listOf(true to "Wi-Fi без тарификации",false to "Мобильная и тарифицируемая сеть").filter{it.first==wifi}.forEach{(unmetered,label)->
                         Surface(Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.surface.copy(alpha=.94f)){
                             Column(Modifier.padding(12.dp)){
-                                Text(label,style=MaterialTheme.typography.titleMedium)
-                                Text(if(unmetered)"Автозагрузка до 100 МБ" else "Автозагрузка до 12 МиБ",style=MaterialTheme.typography.bodySmall)
+                                Text(scmTr(label),style=MaterialTheme.typography.titleMedium)
+                                Text(scmTr(if(unmetered)"Автозагрузка до 100 МБ" else "Автозагрузка до 12 МиБ"),style=MaterialTheme.typography.bodySmall)
                                 kinds.forEach{(kind,name)->
                                     var enabled by remember(kind,unmetered){mutableStateOf(prefs.autoDownload(kind,unmetered))}
                                     ScmDirectToggle(name,enabled){enabled=it;prefs.setAutoDownload(kind,unmetered,it)}
@@ -46,13 +48,13 @@ internal class ScmDirectPreferences(context:Context){
                     }
                     Surface(Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.surface.copy(alpha=.94f)){
                         Column(Modifier.padding(12.dp)){
-                            Text("Сохранение в галерею",style=MaterialTheme.typography.titleMedium)
-                            Text("Только для полученных фото и видео",style=MaterialTheme.typography.bodySmall)
+                            Text(scmTr("Сохранение в галерею"),style=MaterialTheme.typography.titleMedium)
+                            Text(scmTr("Только для полученных фото и видео"),style=MaterialTheme.typography.bodySmall)
                             kinds.take(2).forEach{(kind,name)->
                                 var enabled by remember(kind){mutableStateOf(prefs.gallery(kind))}
                                 ScmDirectToggle(name,enabled){enabled=it;prefs.setGallery(kind,it)}
                             }
-                            Text("Копии в галерее находятся вне защищённого хранилища SCM.",style=MaterialTheme.typography.bodySmall)
+                            Text(scmTr("Копии в галерее находятся вне защищённого хранилища SCM."),style=MaterialTheme.typography.bodySmall)
                         }
                     }
                     Surface(Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.surface.copy(alpha=.94f)){
@@ -76,22 +78,22 @@ internal class ScmDirectPreferences(context:Context){
                                 if(!GoldBackgroundDelivery.running)OutlinedButton(onClick={
                                     GoldBackgroundDelivery.setEnabled(ctx,true)
                                     status=GoldBackgroundDelivery.status(ctx)
-                                }){Text("Включить фоновую доставку")}
+                                }){Text(scmTr("Включить фоновую доставку"))}
                             }
                             OutlinedButton(onClick={
                                 runCatching{ctx.startActivity(ScmDirectDelivery.channelSettings(ctx))}.onFailure{
                                     runCatching{ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+ctx.packageName)))}
                                 }
-                            }){Text(if(sound)"Звук личных сообщений" else "Настроить уведомления личных сообщений")}
-                            Text("Для доставки при свёрнутом приложении нужны фоновая служба и разрешение на уведомления. Android может приостановить службу.",style=MaterialTheme.typography.bodySmall)
+                            }){Text(scmTr(if(sound)"Звук личных сообщений" else "Настроить уведомления личных сообщений"))}
+                            Text(scmTr("Для доставки при свёрнутом приложении нужны фоновая служба и разрешение на уведомления. Android может приостановить службу."),style=MaterialTheme.typography.bodySmall)
                         }
                     }
     }
 }
 @Composable private fun ScmDirectToggle(label:String,enabled:Boolean,onChange:(Boolean)->Unit){
-    Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){
-        Text(label,Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
-        Switch(checked=enabled,onCheckedChange=onChange,modifier=Modifier.heightIn(min=48.dp),colors=SwitchDefaults.colors(checkedThumbColor=androidx.compose.ui.graphics.Color(0xFFE9CC85),checkedTrackColor=androidx.compose.ui.graphics.Color(0xFF216C4E)))
+    Row(Modifier.fillMaxWidth().heightIn(min=48.dp).toggleable(value=enabled,role=Role.Switch,onValueChange=onChange),verticalAlignment=Alignment.CenterVertically){
+        Text(scmTr(label),Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
+        Switch(checked=enabled,onCheckedChange=null,modifier=Modifier.heightIn(min=48.dp),colors=SwitchDefaults.colors(checkedThumbColor=androidx.compose.ui.graphics.Color(0xFFE9CC85),checkedTrackColor=androidx.compose.ui.graphics.Color(0xFF216C4E)))
     }
 }
 
@@ -121,6 +123,6 @@ internal class ScmDirectPreferences(context:Context){
                     }
                 }
             }
-        },confirmButton={TextButton(onClick={selected=null}){Text("Закрыть")}})
+        },confirmButton={TextButton(onClick={selected=null}){Text(scmTr("Закрыть"))}})
     }
 }

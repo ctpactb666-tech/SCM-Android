@@ -185,7 +185,10 @@ import kotlinx.coroutines.withContext
         if(!foreground||blocked||token.isBlank())return@LaunchedEffect
         while(true){
             activeOnScm=try{
-                goldAction(token,"chat","user_profile",json("room" to "scm","uid" to dialog.peer)).also{person=it}.optBoolean("online")
+                goldAction(token,"chat","user_profile",json("room" to "scm","uid" to dialog.peer)).also{p->
+                    check(p.optLong("uid")==dialog.peer)
+                    person=p
+                }.optBoolean("online")
             }catch(e:CancellationException){throw e}catch(_:Exception){null}
             if(linked)break
             kotlinx.coroutines.delay(20000)
@@ -391,7 +394,7 @@ import kotlinx.coroutines.withContext
                 Row(Modifier.padding(6.dp),verticalAlignment=Alignment.CenterVertically){
                     ScmPersonAvatar(token,person,40.dp)
                     Column(Modifier.weight(1f).padding(start=8.dp)){
-                        Text(dialog.nickname.ifBlank{"Личная переписка"},maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleMedium)
+                        Text(person.str("nickname").ifBlank{dialog.nickname.ifBlank{"Личная переписка"}},maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleMedium)
                         Text(when{
                             blocked->"Заблокирован"
                             !linked&&activeOnScm==true&&connectionLabel=="Подключаемся…"->"В сети · устанавливаем связь"

@@ -363,13 +363,15 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
             val requiredWidth=if(cinemaToken!=null){
                 (if(onBack!=null&&staffMenu)400f else 352f)+104f*(fontScale-1f)
             }else if(onBack!=null&&staffMenu)330f else 280f
-            val stackActions=showActions&&(page==ScmPage.COLLECTIONS||maxWidth.value<requiredWidth)
+            val collections=page==ScmPage.COLLECTIONS
+            val stackActions=showActions&&!collections&&maxWidth.value<requiredWidth
+            val compactCinema=collections&&maxWidth.value<requiredWidth
             Column(Modifier.fillMaxWidth().padding(horizontal=6.dp)){
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     if(onBack!=null)IconButton(onClick=onBack,modifier=Modifier.size(48.dp)){Icon(painterResource(R.drawable.ic_scm_back),"Назад",Modifier.size(22.dp),tint=colors.secondary)}
                     else if(staffMenu)ScmBurgerMenu(page,role,busy,canRefresh,unreadChats,onPage,onRefresh,onStaffMode) else Spacer(Modifier.size(44.dp))
                     Box(Modifier.weight(1f),contentAlignment=Alignment.CenterStart){ScmServerStatus(serverOnline)}
-                    if(showActions&&!stackActions&&cinemaToken!=null)CinemaButton(cinema)
+                    if(showActions&&!stackActions&&cinemaToken!=null)CinemaButton(cinema,compactCinema)
                     if(showActions && !stackActions)ScmHeaderActions({openScmMainTopic(ctx)},onNotifications,onOverlay,unreadNotices)
                     if(staffMenu&&onBack!=null)ScmBurgerMenu(page,role,busy,canRefresh,unreadChats,onPage,onRefresh,onStaffMode)
                     if(!connected)IconButton(enabled = !busy && canRefresh, onClick = onRefresh) {
