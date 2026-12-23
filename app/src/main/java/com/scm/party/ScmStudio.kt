@@ -68,7 +68,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
         StudioModal(gift.str("title"),{selectedGift=null}){StudioProof(token,uid,gift)}
     }
     ScmActionTile(if(admin)"Управление коллекциями" else "Управление коллекцией",
-        if(admin)"Каталог, обложки, выдача и история" else "Подарки, темы и публичный профиль",R.drawable.ic_scm_palette){open=true}
+        if(admin)"Каталог, обложки, выдача и история" else "Питомцы, подарки и публичный профиль",R.drawable.ic_scm_palette){open=true}
     if(open){
         val person=remember(uid,identity){JSONObject(home.optJSONObject("profile")?.toString()?:"{}")
             .put("uid",uid).put("avatar_version",identity?.str("avatar_version").orEmpty())}
@@ -168,15 +168,15 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
     }
     val title=when{admin->"Управление коллекциями";giving->"Подарок · "+person.str("nickname");else->"Моя коллекция"}
     val profile=data?.optJSONObject("profile")?:JSONObject()
-    val catalog=data?.rows("items").orEmpty().filter{admin||it.optBoolean("enabled")||it.optBoolean("owned")}
+    val catalog=data?.rows("items").orEmpty().filter{admin||(it.str("kind")=="pet"&&(it.optBoolean("enabled")||it.optBoolean("owned")))}
     val gifts=profile.rows("gifts")
         val fallback=if(giving)"fox" else profile.str("sku")
         val item=catalog.find{it.str("sku")==chosen}?:catalog.find{it.str("sku")==fallback}?:catalog.firstOrNull()
         val sku=item?.str("sku").orEmpty()
         var frame by remember(profile.str("frame")){mutableStateOf(profile.str("frame").ifBlank{"orbit"})}
-        var accent by remember(profile.str("accent"),sku){mutableStateOf(if(sku==profile.str("sku"))profile.str("accent") else when(sku){
+        val accent=when(sku){
             "robot","snow","owl"->"ice";"dragon","ship"->"mint";"time","sakura"->"rose";else->"gold"
-        })}
+        }
         var motion by remember(profile.optBoolean("motion",true),sku){mutableStateOf(profile.optBoolean("motion",true))}
         val design=JSONObject(item?.toString()?:"{}").put("accent",accent).put("motion",motion).put("frame",frame)
     StudioFixedModal(title,close,footer={
@@ -207,7 +207,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
             }
         }
         if(self){
-            StudioChoices(mapOf("owned" to "Мои подарки","catalog" to "Каталог и оформление"),section){section=it}
+            StudioChoices(mapOf("owned" to "Мои подарки","catalog" to "Питомцы и оформление"),section){section=it}
             if(section=="owned"){
                 Text("Мои подарки · "+gifts.size,style=MaterialTheme.typography.titleMedium)
                 if(gifts.isEmpty())Text("В коллекции пока нет подарков.")
@@ -223,8 +223,6 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
         Text("Каталог · примерка оформления",style=MaterialTheme.typography.titleMedium)
         Text("Персонажи и артефакты",Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium)
         StudioRail(catalog.filter{it.str("kind")=="pet"},sku){chosen=it.str("sku")}
-        Text("Темы профиля",Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium)
-        StudioRail(catalog.filter{it.str("kind")=="theme"},sku){chosen=it.str("sku")}
         if(giving){
             val root=result.optBoolean("root")
             val free=item.optBoolean("free")
@@ -237,13 +235,10 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
                 StudioShelf(token,uid,gifts){detail=it}
             }
         }else if(item.optBoolean("owned")){
-            Text("Цвет имени и рамка",Modifier.fillMaxWidth())
+            Text("Фирменное оформление питомца",Modifier.fillMaxWidth())
             ScmSettingSwitch("Анимация оформления","Воспроизводить анимацию активного подарка и темы",motion){motion=it}
-            StudioChoices(mapOf("gold" to "Золото","mint" to "Мята","ice" to "Лёд","rose" to "Роза"),accent){accent=it}
             StudioChoices(mapOf("orbit" to "Орбита","simple" to "Кольцо","none" to "Без рамки"),frame){frame=it}
-        }else if(item.str("kind")=="theme"&&item.optBoolean("free")){
-            Button(enabled=online&&!busy,onClick={submit("send",json("owner" to uid,"sku" to sku,"nonce" to nonce),"Добавлено")}){Text("Забрать бесплатно")}
-        }else Text(if(item.str("kind")=="pet")"Примерка · для применения получите этот подарок" else "Примерка · продажи закрыты")
+        }else Text("Примерка · для применения получите этого питомца")
     }
     detail?.let{gift->
         StudioModal(gift.str("title"),{detail=null}){
@@ -254,7 +249,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
                     confirmation=json("id" to gift.getInt("id"),"owner" to recipient,"revision" to gift.getInt("revision"),"nonce" to nonce)
                 }){Text("Передать свой экземпляр")}
             }else{
-                Button(onClick={chosen=gift.str("sku");section="catalog";detail=null},modifier=Modifier.fillMaxWidth()){Text("Выбрать для профиля")}
+                if(catalog.any{it.str("sku")==gift.str("sku")})Button(onClick={chosen=gift.str("sku");section="catalog";detail=null},modifier=Modifier.fillMaxWidth()){Text("Выбрать для профиля")}
                 TextButton(enabled=online&&!busy,onClick={val visible=!gift.optBoolean("visible");detail=null
                     submit("display",json("id" to gift.getInt("id"),"visible" to visible),if(visible)"На витрине" else "Скрыто")
                 }){Text(if(gift.optBoolean("visible"))"Скрыть с витрины" else "На витрину")}
