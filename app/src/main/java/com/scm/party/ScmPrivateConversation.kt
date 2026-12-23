@@ -569,9 +569,16 @@ import kotlinx.coroutines.withContext
         }
     }
     actionMessage?.let{m->
+        var expandedReactions by remember(m.id){mutableStateOf(false)}
         AlertDialog(onDismissRequest={actionMessage=null},title={Text("Действия с сообщением")},text={Column(Modifier.verticalScroll(rememberScrollState())){
             Row(horizontalArrangement=Arrangement.SpaceEvenly,modifier=Modifier.fillMaxWidth()){
                 listOf("👍","❤️","🔥","😂","👏").forEach{emoji->TextButton(modifier=Modifier.weight(1f),contentPadding=PaddingValues(0.dp),onClick={actionMessage=null;updateReaction(m.copy(reaction=if(m.reaction==emoji)null else emoji))}){Text(emoji)}}
+            }
+            TextButton(onClick={expandedReactions=!expandedReactions},modifier=Modifier.fillMaxWidth()){Text(if(expandedReactions)"Свернуть реакции" else "Ещё реакции ⌄")}
+            if(expandedReactions)listOf("😁","🤝","🥰","🥱","😍","😢","😡","🎉","😎","🤔","💯","🙏").chunked(4).forEach{group->
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
+                    group.forEach{emoji->TextButton(onClick={actionMessage=null;updateReaction(m.copy(reaction=if(m.reaction==emoji)null else emoji))}){Text(emoji)}}
+                }
             }
             TextButton(onClick={toggle(m);actionMessage=null}){Text("Выбрать")}
             TextButton(onClick={cancelEdit();reply=m;actionMessage=null}){Text("Ответить")}
