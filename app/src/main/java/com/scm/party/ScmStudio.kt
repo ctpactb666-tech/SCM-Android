@@ -167,29 +167,37 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
         }
     }
     val title=when{admin->"Управление коллекциями";giving->"Подарок · "+person.str("nickname");else->"Моя коллекция"}
-    StudioModal(title,close){
-        if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
-        if(note.isNotEmpty())ScmBanner(note,failed)
-        if(!busy)TextButton(onClick={request++}){Text(if(online)"Обновить" else "Повторить подключение")}
-        val result=data?:return@StudioModal
-        if(!online)Text("Копия на телефоне · изменения доступны после синхронизации")
-        val profile=result.optJSONObject("profile")?:JSONObject()
-        val all=result.rows("items")
-        val catalog=all.filter{admin||it.optBoolean("enabled")||it.optBoolean("owned")}
-        val gifts=profile.rows("gifts")
-        if(admin){
-            StudioAdmin(result,busy||!online,::submit)
-            return@StudioModal
-        }
+    val profile=data?.optJSONObject("profile")?:JSONObject()
+    val catalog=data?.rows("items").orEmpty().filter{admin||it.optBoolean("enabled")||it.optBoolean("owned")}
+    val gifts=profile.rows("gifts")
         val fallback=if(giving)"fox" else profile.str("sku")
-        val item=catalog.find{it.str("sku")==chosen}?:catalog.find{it.str("sku")==fallback}?:catalog.firstOrNull()?:return@StudioModal
-        val sku=item.str("sku")
-        var motion by remember(profile.optBoolean("motion")){mutableStateOf(profile.optBoolean("motion",true))}
+        val item=catalog.find{it.str("sku")==chosen}?:catalog.find{it.str("sku")==fallback}?:catalog.firstOrNull()
+        val sku=item?.str("sku").orEmpty()
         var frame by remember(profile.str("frame")){mutableStateOf(profile.str("frame").ifBlank{"orbit"})}
         var accent by remember(profile.str("accent"),sku){mutableStateOf(if(sku==profile.str("sku"))profile.str("accent") else when(sku){
             "robot","snow","owl"->"ice";"dragon","ship"->"mint";"time","sakura"->"rose";else->"gold"
         })}
-        val design=JSONObject(item.toString()).put("accent",accent).put("motion",motion).put("frame",frame)
+        val design=JSONObject(item?.toString()?:"{}").put("accent",accent).put("motion",true).put("frame",frame)
+    StudioFixedModal(title,close,footer={
+        if(self&&section=="catalog"&&item!=null){
+            val owned=item.optBoolean("owned")
+            if(!owned)Text("Для применения сначала получите подарок",style=MaterialTheme.typography.bodySmall)
+            Button(modifier=Modifier.fillMaxWidth(),enabled=owned&&online&&!busy,onClick={
+                submit("save",json("sku" to sku,"accent" to accent,"motion" to true,"frame" to frame,
+                    "status" to profile.str("status"),"bio" to profile.str("bio")),"Профиль обновлён")
+            }){Text("Применить к профилю")}
+        }
+    }){
+        if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+        if(note.isNotEmpty())ScmBanner(note,failed)
+        if(!busy)TextButton(onClick={request++}){Text(if(online)"Обновить" else "Повторить подключение")}
+        val result=data?:return@StudioFixedModal
+        if(!online)Text("Копия на телефоне · изменения доступны после синхронизации")
+        if(admin){
+            StudioAdmin(result,busy||!online,::submit)
+            return@StudioFixedModal
+        }
+        if(item==null)return@StudioFixedModal
         Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(22.dp),color=studioBase(item.str("style"))){
             Column(horizontalAlignment=Alignment.CenterHorizontally){
                 StudioHero(token,person,design,own=self)
@@ -204,7 +212,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
                 if(gifts.isEmpty())Text("В коллекции пока нет подарков.")
                 else StudioShelf(token,uid,gifts){detail=it}
                 if(profile.str("badge").isNotBlank())Text("✦ "+profile.str("badge"))
-                return@StudioModal
+                return@StudioFixedModal
             }
         }
         Text("Каталог · примерка оформления",style=MaterialTheme.typography.titleMedium)
@@ -224,18 +232,9 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
                 StudioShelf(token,uid,gifts){detail=it}
             }
         }else if(item.optBoolean("owned")){
-            var bio by remember(profile.str("bio")){mutableStateOf(profile.str("bio"))}
-            var status by remember(profile.str("status")){mutableStateOf(profile.str("status"))}
-            Button(modifier=Modifier.fillMaxWidth(),enabled=online&&!busy,onClick={submit("save",json("sku" to sku,"accent" to accent,"motion" to motion,"frame" to frame,
-                "status" to status.trim(),"bio" to bio.trim()),"Профиль обновлён")}){Text("Применить к профилю")}
             Text("Цвет имени и рамка",Modifier.fillMaxWidth())
             StudioChoices(mapOf("gold" to "Золото","mint" to "Мята","ice" to "Лёд","rose" to "Роза"),accent){accent=it}
             StudioChoices(mapOf("orbit" to "Орбита","simple" to "Кольцо","none" to "Без рамки"),frame){frame=it}
-            ScmSettingSwitch("Анимация","Живая обложка или персонаж",motion){motion=it}
-            OutlinedTextField(status,{status=it.take(40)},Modifier.fillMaxWidth(),label={Text("Статус")},singleLine=true)
-            OutlinedTextField(bio,{bio=it.take(180)},Modifier.fillMaxWidth(),label={Text("О себе")},maxLines=4)
-            Text("Статус, описание и активная фигурка видны участникам. Остальные подарки остаются скрытыми, если вы не вынесли их на витрину.",style=MaterialTheme.typography.bodySmall)
-
         }else if(item.str("kind")=="theme"&&item.optBoolean("free")){
             Button(enabled=online&&!busy,onClick={submit("send",json("owner" to uid,"sku" to sku,"nonce" to nonce),"Добавлено")}){Text("Забрать бесплатно")}
         }else Text(if(item.str("kind")=="pet")"Примерка · для применения получите этот подарок" else "Примерка · продажи закрыты")
@@ -328,5 +327,20 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
     (data.rows("history")+data.rows("moves")).sortedByDescending{it.optDouble("created")}.take(50).forEach{row->
         val label=if(row.has("sku"))row.str("sku")+" № "+row.optInt("edition") else "Передача #"+row.optInt("id")
         Text(label+"  ·  "+row.optLong("sender")+" → "+row.optLong("owner"),Modifier.fillMaxWidth(),style=MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable private fun StudioFixedModal(title:String,close:()->Unit,footer:@Composable ()->Unit,content:@Composable ()->Unit){
+    androidx.compose.ui.window.Dialog(onDismissRequest=close,properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)){
+        Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
+            Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal=16.dp)){
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    TextButton(onClick=close){Text("Назад")}
+                    Text(title,style=MaterialTheme.typography.titleLarge)
+                }
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){content()}
+                Column(Modifier.fillMaxWidth().padding(vertical=8.dp)){footer()}
+            }
+        }
     }
 }
