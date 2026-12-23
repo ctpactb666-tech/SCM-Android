@@ -162,12 +162,17 @@ internal fun studioBase(style:String)=when(style){
             else->Modifier.border(3.dp,Brush.sweepGradient(listOf(accent,Color.White,accent.copy(.4f),accent,Color.White,accent)),CircleShape)
                 .padding(5.dp).border(1.dp,accent.copy(.75f),CircleShape)
         }
-        Box(Modifier.clickable(enabled=person.str("avatar_version").isNotEmpty()){expanded=!expanded}
-            .then(border).padding(3.dp).background(studioBase(style),CircleShape)){
-            val size=if(expanded)210.dp else 104.dp
-            if(own)GoldAvatar(token,person.str("avatar_version"),size=size)
-            else ScmPersonAvatar(token,person,size,room)
+        BoxWithConstraints(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
+            val gift=style in worldsSCM && !expanded
+            val avatarSize=if(expanded)minOf(210.dp,(maxWidth-16.dp).coerceAtLeast(48.dp)) else if(gift)minOf(104.dp,(maxWidth-32.dp).coerceAtLeast(48.dp)/2) else minOf(104.dp,(maxWidth-16.dp).coerceAtLeast(48.dp))
+            Row(horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){
+                Box(Modifier.clickable(enabled=person.str("avatar_version").isNotEmpty()){expanded=!expanded}
+                    .then(border).padding(3.dp).background(studioBase(style),CircleShape)){
+                    if(own)GoldAvatar(token,person.str("avatar_version"),size=avatarSize)
+                    else ScmPersonAvatar(token,person,avatarSize,room)
+                }
+                if(gift)StudioArt(design, minOf(78.dp,avatarSize),true)
+            }
         }
-        if(!expanded && style in worldsSCM)Box(Modifier.offset(x=74.dp)){StudioArt(design,78.dp,design.optBoolean("motion",true))}
     }
 }
