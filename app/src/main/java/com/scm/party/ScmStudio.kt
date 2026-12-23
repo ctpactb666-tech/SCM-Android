@@ -168,7 +168,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
     }
     val title=when{admin->"Управление коллекциями";giving->"Подарок · "+person.str("nickname");else->"Моя коллекция"}
     val profile=data?.optJSONObject("profile")?:JSONObject()
-    val catalog=data?.rows("items").orEmpty().filter{admin||(it.str("kind")=="pet"&&(it.optBoolean("enabled")||it.optBoolean("owned")))}
+    val catalog=data?.rows("items").orEmpty().filter{admin||(it.str("kind") in setOf("pet","theme","background")&&(it.optBoolean("enabled")||it.optBoolean("owned")))}
     val gifts=profile.rows("gifts")
         val fallback=if(giving)"fox" else profile.str("sku")
         val item=catalog.find{it.str("sku")==chosen}?:catalog.find{it.str("sku")==fallback}?:catalog.firstOrNull()
@@ -186,7 +186,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
             Button(modifier=Modifier.fillMaxWidth(),enabled=owned&&online&&!busy,onClick={
                 submit("save",json("sku" to sku,"accent" to accent,"motion" to motion,"frame" to frame,
                     "status" to profile.str("status"),"bio" to profile.str("bio")),"Профиль обновлён")
-            }){Text(if(sku==profile.str("sku"))"Сохранить оформление" else "Активировать питомца")}
+            }){Text(if(item.str("kind")!="pet")"Применить фон" else if(sku==profile.str("sku"))"Сохранить оформление" else "Активировать питомца")}
         }
     }){
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -206,7 +206,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
             }
         }
         if(self){
-            val active=catalog.firstOrNull{it.str("sku")==profile.str("sku")&&it.optBoolean("owned")}
+            val active=catalog.firstOrNull{it.str("kind")=="pet"&&it.str("sku")==profile.str("sku")&&it.optBoolean("owned")}
             Text(if(active==null)"Активный питомец не выбран" else "Активный питомец · "+active.str("title"),style=MaterialTheme.typography.titleMedium)
             StudioChoices(mapOf("owned" to "Мои подарки","catalog" to "Питомцы и оформление"),section){section=it}
             if(section=="owned"){
@@ -225,6 +225,11 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
         Text("Каталог · примерка оформления",style=MaterialTheme.typography.titleMedium)
         Text("Персонажи и артефакты",Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium)
         StudioRail(catalog.filter{it.str("kind")=="pet"},sku){chosen=it.str("sku")}
+        val backgrounds=catalog.filter{it.str("kind") in setOf("theme","background")}
+        if(backgrounds.isNotEmpty()){
+            Text("Фоны профиля",Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium)
+            StudioRail(backgrounds,sku){chosen=it.str("sku")}
+        }
         if(giving){
             val root=result.optBoolean("root")
             val free=item.optBoolean("free")
@@ -237,10 +242,12 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
                 StudioShelf(token,uid,gifts){detail=it}
             }
         }else if(item.optBoolean("owned")){
-            Text("Фирменное оформление питомца",Modifier.fillMaxWidth())
+            Text(if(item.str("kind")=="pet")"Фирменное оформление питомца" else "Оформление фона",Modifier.fillMaxWidth())
             ScmSettingSwitch("Анимация оформления","Воспроизводить анимацию активного подарка и темы",motion){motion=it}
             StudioChoices(mapOf("orbit" to "Орбита","simple" to "Кольцо","none" to "Без рамки"),frame){frame=it}
-        }else Text("Примерка · для применения получите этого питомца")
+        }else if(item.str("kind")!="pet"&&item.optBoolean("free")){
+            Button(enabled=online&&!busy,onClick={submit("send",json("owner" to uid,"sku" to sku,"nonce" to nonce),"Добавлено")}){Text("Забрать фон бесплатно")}
+        }else Text("Примерка · для применения получите этот подарок")
     }
     detail?.let{gift->
         StudioModal(gift.str("title"),{detail=null}){
