@@ -34,7 +34,7 @@ internal fun studioError(e:Exception):String=when((e as? ApiError)?.detail){
 }
 
 @Composable internal fun StudioName(mark:JSONObject?,content:@Composable ()->Unit){
-    if(mark==null){content();return}
+    if(mark==null || !mark.optBoolean("server_collectible",false)){content();return}
     val sku=mark.str("sku").takeIf{it in worldsSCM}?:mark.str("style")
     if(sku !in worldsSCM){content();return}
     val color=studioColors[when(sku){
@@ -159,10 +159,10 @@ internal fun verifyStudioOwner(data:JSONObject,item:JSONObject,owner:Long,challe
                         verticalArrangement=Arrangement.spacedBy(8.dp)){
                         if(design.str("bio").isNotBlank()){Text("О себе",color=accent);Text(design.str("bio"))}
                         if(person.str("tag").isNotBlank())ScmCopyText(person.str("tag"),"Игровой тег")
-                        Text("Оформление  ·  "+design.str("title").ifBlank{"Северное сияние"})
+                        if(design.optBoolean("server_collectible",false)&&design.str("title").isNotBlank())Text("Оформление  ·  "+design.str("title"))
                         if(design.str("badge").isNotBlank())Text("✦  "+design.str("badge"),color=accent)
                     }
-                    StudioShelf(token,peer,design.rows("gifts"))
+                    StudioShelf(token,peer,design.rows("gifts").filter{it.optBoolean("server_collectible",false)})
                     if(viewer>0 && peer>0 && viewer!=peer && token.isNotBlank())StudioShared(viewer,peer,accent)
                     if(options!=null)TextButton(onClick=options){Text("Настройки переписки",color=accent)}
                 }
