@@ -211,7 +211,11 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
                 Text("Мои подарки · "+gifts.size,style=MaterialTheme.typography.titleMedium)
                 if(gifts.isEmpty())Text("В коллекции пока нет подарков.")
                 else StudioShelf(token,uid,gifts){detail=it}
-                if(profile.str("badge").isNotBlank())Text("✦ "+profile.str("badge"))
+                val legacyBadge=profile.str("badge")
+                if(legacyBadge.isNotBlank()){
+                    val level=when(legacyBadge){"Первый сбор"->1;"Завсегдатай"->2;"Ветеран SCM"->3;"Легенда сезона"->4;else->0}
+                    ScmAchievementShelf(listOf(ScmAchievement(ScmAchievementKind.SCM,legacyBadge,null,level,"Текущее звание по действующей статистике сервера. Накопительные достижения пока недоступны.")))
+                }
                 return@StudioFixedModal
             }
         }
