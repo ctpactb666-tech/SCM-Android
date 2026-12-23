@@ -139,8 +139,10 @@ internal fun studioBase(style:String)=when(style){
 }
 
 @Composable internal fun StudioHero(token:String,person:JSONObject,design:JSONObject,room:String="scm",own:Boolean=false){
-    val style=design.str("style")
-    val accent=studioColors[design.str("accent")]?:studioGold
+    val style=design.str("sku").takeIf{it in worldsSCM}?:design.str("style")
+    val accent=studioColors[if(style in worldsSCM)when(style){
+        "robot","snow","owl"->"ice";"dragon","ship"->"mint";"time"->"rose";else->"gold"
+    }else design.str("accent")]?:studioGold
     var expanded by remember{mutableStateOf(false)}
     Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.BottomCenter){
         Box(Modifier.fillMaxWidth().padding(bottom=55.dp).aspectRatio(2.4f)){
