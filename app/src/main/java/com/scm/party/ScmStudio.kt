@@ -177,13 +177,14 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
         var accent by remember(profile.str("accent"),sku){mutableStateOf(if(sku==profile.str("sku"))profile.str("accent") else when(sku){
             "robot","snow","owl"->"ice";"dragon","ship"->"mint";"time","sakura"->"rose";else->"gold"
         })}
-        val design=JSONObject(item?.toString()?:"{}").put("accent",accent).put("motion",true).put("frame",frame)
+        var motion by remember(profile.optBoolean("motion",true),sku){mutableStateOf(profile.optBoolean("motion",true))}
+        val design=JSONObject(item?.toString()?:"{}").put("accent",accent).put("motion",motion).put("frame",frame)
     StudioFixedModal(title,close,footer={
         if(self&&section=="catalog"&&item!=null){
             val owned=item.optBoolean("owned")
             if(!owned)Text("Для применения сначала получите подарок",style=MaterialTheme.typography.bodySmall)
             Button(modifier=Modifier.fillMaxWidth(),enabled=owned&&online&&!busy,onClick={
-                submit("save",json("sku" to sku,"accent" to accent,"motion" to true,"frame" to frame,
+                submit("save",json("sku" to sku,"accent" to accent,"motion" to motion,"frame" to frame,
                     "status" to profile.str("status"),"bio" to profile.str("bio")),"Профиль обновлён")
             }){Text("Применить к профилю")}
         }
@@ -237,6 +238,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
             }
         }else if(item.optBoolean("owned")){
             Text("Цвет имени и рамка",Modifier.fillMaxWidth())
+            ScmSettingSwitch("Анимация оформления","Воспроизводить анимацию активного подарка и темы",motion){motion=it}
             StudioChoices(mapOf("gold" to "Золото","mint" to "Мята","ice" to "Лёд","rose" to "Роза"),accent){accent=it}
             StudioChoices(mapOf("orbit" to "Орбита","simple" to "Кольцо","none" to "Без рамки"),frame){frame=it}
         }else if(item.str("kind")=="theme"&&item.optBoolean("free")){
