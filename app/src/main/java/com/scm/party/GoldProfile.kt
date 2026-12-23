@@ -131,8 +131,9 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
                 }
                 }
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                    Box(Modifier.weight(1f)){ScmProfileIdentity(profile.str("nickname"),profile.str("tag"),profile.str("role"),user!=null)}
-                    if(onRating!=null)IconButton(onClick=onRating){ScmCityIcon(R.drawable.scm_city_ranking,Modifier.size(32.dp))}
+                    if(onRating!=null)Spacer(Modifier.width(48.dp))
+                    Box(Modifier.weight(1f),contentAlignment=Alignment.Center){ScmProfileIdentity(profile.str("nickname"),profile.str("tag"),profile.str("role"),user!=null)}
+                    if(onRating!=null)IconButton(onClick=onRating,modifier=Modifier.size(48.dp)){ScmCityIcon(R.drawable.scm_city_ranking,Modifier.size(32.dp))}
                 }
             }
         }else identityDetails(Modifier.fillMaxWidth())
