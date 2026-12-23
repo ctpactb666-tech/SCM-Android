@@ -57,14 +57,15 @@ internal fun studioBase(style:String)=when(style){
 }
 
 @Composable internal fun StudioArt(item:JSONObject,side:Dp=72.dp,animate:Boolean=true){
-    val key=item.str("sku")
+    val key=item.str("sku").takeIf{it in worldsSCM}?:item.str("style")
     val sheet=worldsSCM[key]?.second
     if(sheet==null){
         Image(painterResource(studioCover(item.str("style"))),item.str("title"),Modifier.size(side),contentScale=ContentScale.Crop)
         return
     }
     val image=ImageBitmap.imageResource(sheet)
-    val motion=animate&&runningStudio()
+    val running=runningStudio()
+    val motion=animate&&running
     var frame by remember(key){mutableIntStateOf(0)}
     LaunchedEffect(key,motion){
         frame=0
@@ -171,7 +172,7 @@ internal fun studioBase(style:String)=when(style){
                     if(own)GoldAvatar(token,person.str("avatar_version"),size=avatarSize)
                     else ScmPersonAvatar(token,person,avatarSize,room)
                 }
-                if(gift)StudioArt(design, minOf(78.dp,avatarSize),true)
+                if(gift)StudioArt(design, minOf(78.dp,avatarSize),design.optBoolean("motion",true))
             }
         }
     }
