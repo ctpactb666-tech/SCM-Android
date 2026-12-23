@@ -128,10 +128,13 @@ internal fun verifyStudioOwner(data:JSONObject,item:JSONObject,owner:Long,challe
     val peer=person.optLong("uid")
     val design=remember(person){person.optJSONObject("showcase")?:JSONObject()}
     val name=person.str("nickname").ifBlank{"Участник SCM"}
-    val accent=studioColors[design.str("accent")]?:studioGold
+    val pet=design.str("sku").takeIf{it in worldsSCM}?:design.str("style")
+    val accent=studioColors[if(pet in worldsSCM)when(pet){
+        "robot","snow","owl"->"ice";"dragon","ship"->"mint";"time"->"rose";else->"gold"
+    }else design.str("accent")]?:studioGold
     var give by remember(peer){mutableStateOf(false)}
     if(give)StudioDialog(token,viewer,person,recipient=peer){give=false}
-    Surface(Modifier.fillMaxSize(),color=studioBase(design.str("style")),contentColor=Color(0xFFF4FCF9)){
+    Surface(Modifier.fillMaxSize(),color=studioBase(pet),contentColor=Color(0xFFF4FCF9)){
         Column(Modifier.verticalScroll(rememberScrollState()),horizontalAlignment=Alignment.CenterHorizontally){
             Column(Modifier.widthIn(max=640.dp).fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally){
                 StudioHero(token,person,design,room)
