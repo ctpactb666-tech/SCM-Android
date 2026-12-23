@@ -25,6 +25,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
     var open by remember(token,uid,admin){mutableStateOf(false)}
     var shelf by remember(token,uid){mutableStateOf<List<JSONObject>>(emptyList())}
     var selectedGift by remember(token,uid){mutableStateOf<JSONObject?>(null)}
+    var shelfLoaded by remember(token,uid){mutableStateOf(false)}
     LaunchedEffect(token,uid,open,admin){
         if(!admin&&!open&&uid>0){
             try{
@@ -52,17 +53,21 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
                     pages++
                 }
                 shelf=visible.values.toList()
-            }catch(e:CancellationException){throw e}catch(_:Exception){shelf=emptyList()}
+                shelfLoaded=true
+            }catch(e:CancellationException){throw e}catch(_:Exception){/* Preserve the last confirmed shelf on transient network failure. */}
         }
     }
-    if(!admin&&shelf.isNotEmpty()){
-        Text("Подарки",style=MaterialTheme.typography.titleMedium)
+    if(!admin&&shelfLoaded&&shelf.isNotEmpty()){
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            Text("Подарки · "+shelf.size,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
+            TextButton(onClick={open=true}){Text("Все подарки")}
+        }
         StudioShelf(token,uid,shelf){selectedGift=it}
     }
     selectedGift?.let{gift->
         StudioModal(gift.str("title"),{selectedGift=null}){StudioProof(token,uid,gift)}
     }
-    ScmActionTile(if(admin)"Магазин и персонализация" else "Управление коллекцией",
+    ScmActionTile(if(admin)"Управление коллекциями" else "Управление коллекцией",
         if(admin)"Каталог, обложки, выдача и история" else "Подарки, темы и публичный профиль",R.drawable.ic_scm_palette){open=true}
     if(open){
         val person=remember(uid,identity){JSONObject(home.optJSONObject("profile")?.toString()?:"{}")
@@ -107,6 +112,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
     var confirmation by remember{mutableStateOf<JSONObject?>(null)}
     var nonce by remember(chosen,detail){mutableStateOf(studioNonce())}
     var request by remember{mutableIntStateOf(0)}
+    var section by remember{mutableStateOf("owned")}
     val self=!admin&&!giving
     suspend fun refresh(){
         val fresh=goldAction(token,"chat",if(admin)"studio_admin" else "studio_get")
@@ -160,7 +166,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
             finally{busy=false}
         }
     }
-    val title=when{admin->"Магазин и персонализация";giving->"Подарок · "+person.str("nickname");else->"Моя коллекция"}
+    val title=when{admin->"Управление коллекциями";giving->"Подарок · "+person.str("nickname");else->"Моя коллекция"}
     StudioModal(title,close){
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         if(note.isNotEmpty())ScmBanner(note,failed)
@@ -192,8 +198,14 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
             }
         }
         if(self){
-            StudioShelf(token,uid,gifts){detail=it}
-            if(profile.str("badge").isNotBlank())Text("✦ "+profile.str("badge"))
+            StudioChoices(mapOf("owned" to "Мои подарки","catalog" to "Каталог и оформление"),section){section=it}
+            if(section=="owned"){
+                Text("Мои подарки · "+gifts.size,style=MaterialTheme.typography.titleMedium)
+                if(gifts.isEmpty())Text("В коллекции пока нет подарков.")
+                else StudioShelf(token,uid,gifts){detail=it}
+                if(profile.str("badge").isNotBlank())Text("✦ "+profile.str("badge"))
+                return@StudioModal
+            }
         }
         Text("Каталог · примерка оформления",style=MaterialTheme.typography.titleMedium)
         Text("Персонажи и артефакты",Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium)
@@ -237,7 +249,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
                     confirmation=json("id" to gift.getInt("id"),"owner" to recipient,"revision" to gift.getInt("revision"),"nonce" to nonce)
                 }){Text("Передать свой экземпляр")}
             }else{
-                Button(onClick={chosen=gift.str("sku");detail=null},modifier=Modifier.fillMaxWidth()){Text("Выбрать для профиля")}
+                Button(onClick={chosen=gift.str("sku");section="catalog";detail=null},modifier=Modifier.fillMaxWidth()){Text("Выбрать для профиля")}
                 TextButton(enabled=online&&!busy,onClick={val visible=!gift.optBoolean("visible");detail=null
                     submit("display",json("id" to gift.getInt("id"),"visible" to visible),if(visible)"На витрине" else "Скрыто")
                 }){Text(if(gift.optBoolean("visible"))"Скрыть с витрины" else "На витрину")}
