@@ -182,8 +182,11 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
     StudioFixedModal(title,close,footer={
         if(self&&section=="catalog"&&item!=null){
             val owned=item.optBoolean("owned")
+            val current=catalog.find{it.str("sku")==profile.str("sku")}
+            val conflicts=current!=null&&current.str("sku")!=sku&&((current.str("kind")=="pet")!=(item.str("kind")=="pet"))
+            if(conflicts)Text("Совместное применение питомца и отдельного фона требует обновления сервера. Текущее оформление сохранено.",style=MaterialTheme.typography.bodySmall)
             if(!owned)Text("Для применения сначала получите подарок",style=MaterialTheme.typography.bodySmall)
-            Button(modifier=Modifier.fillMaxWidth(),enabled=owned&&online&&!busy,onClick={
+            Button(modifier=Modifier.fillMaxWidth(),enabled=owned&&online&&!busy&&!conflicts,onClick={
                 submit("save",json("sku" to sku,"accent" to accent,"motion" to motion,"frame" to frame,
                     "status" to profile.str("status"),"bio" to profile.str("bio")),"Профиль обновлён")
             }){Text(if(item.str("kind")!="pet")"Применить фон" else if(sku==profile.str("sku"))"Сохранить оформление" else "Активировать питомца")}
