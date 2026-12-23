@@ -186,7 +186,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
             Button(modifier=Modifier.fillMaxWidth(),enabled=owned&&online&&!busy,onClick={
                 submit("save",json("sku" to sku,"accent" to accent,"motion" to motion,"frame" to frame,
                     "status" to profile.str("status"),"bio" to profile.str("bio")),"Профиль обновлён")
-            }){Text("Применить к профилю")}
+            }){Text(if(sku==profile.str("sku"))"Сохранить оформление" else "Активировать питомца")}
         }
     }){
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -198,8 +198,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
             StudioAdmin(result,busy||!online,::submit)
             return@StudioFixedModal
         }
-        if(item==null)return@StudioFixedModal
-        Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(22.dp),color=studioBase(item.str("style"))){
+        if(item!=null)Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(22.dp),color=studioBase(item.str("style"))){
             Column(horizontalAlignment=Alignment.CenterHorizontally){
                 StudioHero(token,person,design,own=self)
                 Text(person.str("nickname").ifBlank{"SCM Party"},color=studioColors[accent]?:studioGold,style=MaterialTheme.typography.titleLarge)
@@ -207,6 +206,8 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
             }
         }
         if(self){
+            val active=catalog.firstOrNull{it.str("sku")==profile.str("sku")&&it.optBoolean("owned")}
+            Text(if(active==null)"Активный питомец не выбран" else "Активный питомец · "+active.str("title"),style=MaterialTheme.typography.titleMedium)
             StudioChoices(mapOf("owned" to "Мои подарки","catalog" to "Питомцы и оформление"),section){section=it}
             if(section=="owned"){
                 Text("Мои подарки · "+gifts.size,style=MaterialTheme.typography.titleMedium)
@@ -220,6 +221,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
                 return@StudioFixedModal
             }
         }
+        if(item==null){Text("Питомцы пока недоступны.");return@StudioFixedModal}
         Text("Каталог · примерка оформления",style=MaterialTheme.typography.titleMedium)
         Text("Персонажи и артефакты",Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium)
         StudioRail(catalog.filter{it.str("kind")=="pet"},sku){chosen=it.str("sku")}
