@@ -168,7 +168,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
     }
     val title=when{admin->"Управление коллекциями";giving->"Подарок · "+person.str("nickname");else->"Моя коллекция"}
     val profile=data?.optJSONObject("profile")?:JSONObject()
-    val catalog=data?.rows("items").orEmpty().filter{admin||(it.str("kind")=="pet"&&(it.optBoolean("enabled")||it.optBoolean("owned")))}
+    val catalog=data?.rows("items").orEmpty().filter{admin||(it.str("kind")=="pet"&&it.optBoolean("server_collectible",false)&&(it.optBoolean("enabled")||it.optBoolean("owned")))}
     val gifts=profile.rows("gifts")
         val fallback=if(giving)"fox" else profile.str("sku")
         val item=catalog.find{it.str("sku")==chosen}?:catalog.find{it.str("sku")==fallback}?:catalog.firstOrNull()
@@ -208,7 +208,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
         if(self){
             val active=catalog.firstOrNull{it.str("kind")=="pet"&&it.str("sku")==profile.str("sku")&&it.optBoolean("owned")}
             Text(if(active==null)"Активный питомец не выбран" else "Активный питомец · "+active.str("title"),style=MaterialTheme.typography.titleMedium)
-            StudioChoices(mapOf("owned" to "Мои подарки","catalog" to "Питомцы и оформление"),section){section=it}
+            StudioChoices(mapOf("owned" to "Мои подарки","catalog" to "Магазин коллекций"),section){section=it}
             if(section=="owned"){
                 Text("Мои подарки · "+gifts.size,style=MaterialTheme.typography.titleMedium)
                 if(gifts.isEmpty())Text("В коллекции пока нет подарков.")
@@ -221,7 +221,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
                 return@StudioFixedModal
             }
         }
-        if(item==null){Text("Питомцы пока недоступны.");return@StudioFixedModal}
+        if(item==null){Text("Новые коллекции появятся после обновления серверного каталога.");return@StudioFixedModal}
         Text("Каталог · примерка оформления",style=MaterialTheme.typography.titleMedium)
         Text("Персонажи и артефакты",Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium)
         StudioRail(catalog.filter{it.str("kind")=="pet"},sku){chosen=it.str("sku")}
