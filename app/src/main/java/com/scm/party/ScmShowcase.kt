@@ -35,17 +35,18 @@ internal fun studioError(e:Exception):String=when((e as? ApiError)?.detail){
 
 @Composable internal fun StudioName(mark:JSONObject?,content:@Composable ()->Unit){
     if(mark==null){content();return}
-    val sku=mark.str("sku")
-    val color=when(sku){
+    val sku=mark.str("sku").ifBlank{mark.str("style")}
+    if(sku.isBlank()){content();return}
+    val color=studioColors[mark.str("accent")]?:when(sku){
         "robot","snow"->Color(0xFF72DFFF)
         "owl","time"->Color(0xFFCAB2FF)
         "dragon","ship"->Color(0xFF80F5CB)
         "fox","castle"->studioGold
-        else->studioColors[mark.str("accent")]?:studioGold
+        else->studioGold
     }
     Row(Modifier.background(Brush.horizontalGradient(listOf(color.copy(.32f),color.copy(.05f))),RoundedCornerShape(14.dp)).padding(horizontal=5.dp,vertical=1.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
-        if(sku in worldsSCM)StudioArt(mark,28.dp,mark.optBoolean("motion",true))
+        if(sku in worldsSCM || mark.str("style") in worldsSCM)StudioArt(mark,28.dp,mark.optBoolean("motion",true))
         Box(Modifier.weight(1f,fill=false)){content()}
     }
 }
