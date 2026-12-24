@@ -26,6 +26,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
     var shelf by remember(token,uid){mutableStateOf<List<JSONObject>>(emptyList())}
     var selectedGift by remember(token,uid){mutableStateOf<JSONObject?>(null)}
     var shelfLoaded by remember(token,uid){mutableStateOf(false)}
+    var achievements by remember(token,uid){mutableStateOf<List<ScmAchievement>>(emptyList())}
     LaunchedEffect(token,uid,open,admin,galleryOnly){
         if(!admin&&!open&&uid>0){
             try{
@@ -52,12 +53,14 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
                     cursor=last
                     pages++
                 }
+                achievements=scmProfileAchievements(profile)
                 shelf=visible.values.toList()
                 shelfLoaded=true
             }catch(e:CancellationException){throw e}catch(_:Exception){/* Preserve the last confirmed shelf on transient network failure. */}
         }
     }
     if(!admin&&galleryOnly&&shelfLoaded){
+        ScmAchievementShelf(achievements)
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Text("Подарки · "+shelf.size,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
             TextButton(onClick={open=true}){Text("Все подарки")}
