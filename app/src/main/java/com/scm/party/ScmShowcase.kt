@@ -148,6 +148,15 @@ internal fun verifyStudioOwner(data:JSONObject,item:JSONObject,owner:Long,challe
                         if(role.isNotEmpty())GoldRoleBadge(role)
                     }
                     if(design.str("status").isNotBlank())Text(design.str("status"),color=accent)
+                    val gameAccounts=person.rows("profiles").filter{it.optInt("slot") in 1..2&&it.str("nickname").isNotBlank()}
+                    if(gameAccounts.isNotEmpty())GoldProfileAccounts(gameAccounts)
+                    else if(person.str("tag").isNotBlank()){
+                        Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally){
+                            Text("Игровой аккаунт",style=MaterialTheme.typography.labelSmall)
+                            Text(name,style=MaterialTheme.typography.titleMedium)
+                            ScmCopyText(person.str("tag"),"Игровой тег")
+                        }
+                    }
                     if(peer>0&&peer!=viewer)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
                         if(write!=null)Button(onClick={write(person)},modifier=Modifier.weight(1f).heightIn(min=48.dp),
                             colors=ButtonDefaults.buttonColors(containerColor=accent,contentColor=Color(0xFF10241F))){Text("Написать")}
@@ -158,7 +167,7 @@ internal fun verifyStudioOwner(data:JSONObject,item:JSONObject,owner:Long,challe
                     Column(Modifier.fillMaxWidth().background(Color.White.copy(.065f),RoundedCornerShape(22.dp)).padding(16.dp),
                         verticalArrangement=Arrangement.spacedBy(8.dp)){
                         if(design.str("bio").isNotBlank()){Text("О себе",color=accent);Text(design.str("bio"))}
-                        if(person.str("tag").isNotBlank())ScmCopyText(person.str("tag"),"Игровой тег")
+
                         if(design.optBoolean("server_collectible",false)&&design.str("title").isNotBlank())Text("Оформление  ·  "+design.str("title"))
                         if(design.str("badge").isNotBlank())Text("✦  "+design.str("badge"),color=accent)
                     }
