@@ -137,7 +137,23 @@ internal fun verifyStudioOwner(data:JSONObject,item:JSONObject,owner:Long,challe
     Surface(Modifier.fillMaxSize(),color=studioBase(pet),contentColor=Color(0xFFF4FCF9)){
         Column(Modifier.verticalScroll(rememberScrollState()),horizontalAlignment=Alignment.CenterHorizontally){
             Column(Modifier.widthIn(max=640.dp).fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally){
-                StudioHero(token,person,design,room)
+                Box(Modifier.fillMaxWidth()){
+                    StudioHero(token,person,design,room)
+                    Column(Modifier.align(Alignment.TopEnd).padding(8.dp)){
+                    if(peer>0&&viewer>0&&peer!=viewer){
+                        var menu by remember(peer){mutableStateOf(false)}
+                        Box(Modifier.background(Color(0xDD10241F),RoundedCornerShape(24.dp))){
+                            TextButton(onClick={menu=true}){Text("⋮",style=MaterialTheme.typography.titleLarge,color=accent)}
+                            DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
+                                val friendship=person.str("friendship")
+                                if(friendship=="accepted")DropdownMenuItem(text={Text("В друзьях")},onClick={menu=false},enabled=false)
+                                else DropdownMenuItem(text={Text("Добавить в друзья · скоро")},onClick={},enabled=false)
+                                if(options!=null)DropdownMenuItem(text={Text("Настройки переписки")},onClick={menu=false;options.invoke()})
+                            }
+                        }
+                    }else if(options!=null)TextButton(onClick=options){Text("Настройки переписки",color=accent)}
+                    }
+                }
                 Column(Modifier.fillMaxWidth().padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
                     val role=person.str("role").ifBlank{person.str("current_role")}
                     CompositionLocalProvider(LocalContentColor provides accent){
@@ -165,7 +181,7 @@ internal fun verifyStudioOwner(data:JSONObject,item:JSONObject,owner:Long,challe
                             modifier=Modifier.weight(1f).heightIn(min=48.dp),border=BorderStroke(1.dp,accent)){Text("Отправить подарок",color=accent)}
                     }
                     if(failed)TextButton(onClick=retry){Text("Не удалось обновить профиль · Повторить",color=accent)}
-                    Column(Modifier.fillMaxWidth().background(Color.White.copy(.065f),RoundedCornerShape(22.dp)).padding(16.dp),
+                    if(design.str("bio").isNotBlank()||(design.optBoolean("server_collectible",false)&&design.str("title").isNotBlank()))Column(Modifier.fillMaxWidth().background(Color.White.copy(.065f),RoundedCornerShape(22.dp)).padding(16.dp),
                         verticalArrangement=Arrangement.spacedBy(8.dp)){
                         if(design.str("bio").isNotBlank()){Text("О себе",color=accent);Text(design.str("bio"))}
 
@@ -174,18 +190,7 @@ internal fun verifyStudioOwner(data:JSONObject,item:JSONObject,owner:Long,challe
                     }
                     StudioShelf(token,peer,design.rows("gifts").filter{it.optBoolean("server_collectible",false)})
                     if(viewer>0 && peer>0 && viewer!=peer && token.isNotBlank())StudioShared(viewer,peer,accent)
-                    if(peer>0&&viewer>0&&peer!=viewer){
-                        var menu by remember(peer){mutableStateOf(false)}
-                        Box(Modifier.align(Alignment.End)){
-                            TextButton(onClick={menu=true}){Text("⋮",style=MaterialTheme.typography.titleLarge,color=accent)}
-                            DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
-                                val friendship=person.str("friendship")
-                                if(friendship=="accepted")DropdownMenuItem(text={Text("В друзьях")},onClick={menu=false},enabled=false)
-                                else DropdownMenuItem(text={Text("Добавить в друзья · скоро")},onClick={},enabled=false)
-                                if(options!=null)DropdownMenuItem(text={Text("Настройки переписки")},onClick={menu=false;options.invoke()})
-                            }
-                        }
-                    }else if(options!=null)TextButton(onClick=options){Text("Настройки переписки",color=accent)}
+
                 }
             }
         }
