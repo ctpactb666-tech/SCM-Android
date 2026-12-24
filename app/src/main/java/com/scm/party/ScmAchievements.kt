@@ -97,3 +97,18 @@ internal data class ScmAchievement(val kind:ScmAchievementKind,val title:String,
         }
     }
 }
+
+internal fun scmProfileAchievements(profile:org.json.JSONObject):List<ScmAchievement>{
+    val earned=profile.rows("achievements").mapNotNull{row->
+        val kind=ScmAchievementKind.values().firstOrNull{it.name.equals(row.str("kind"),ignoreCase=true)}?:return@mapNotNull null
+        val level=row.optInt("level")
+        val title=row.str("title")
+        if(level !in 1..4||title.isBlank())return@mapNotNull null
+        ScmAchievement(kind,title,row.optLong("count").takeIf{row.has("count")&&!row.isNull("count")&&it>=0},level,row.str("reason"))
+    }.groupBy{it.kind}.values.mapNotNull{it.maxByOrNull{a->a.level}}.sortedBy{it.kind.ordinal}
+    if(earned.isNotEmpty())return earned
+    val badge=profile.str("badge")
+    if(badge.isBlank())return emptyList()
+    val level=when(badge){"Первый сбор"->1;"Завсегдатай"->2;"Ветеран SCM"->3;"Легенда сезона"->4;else->0}
+    return listOf(ScmAchievement(ScmAchievementKind.SCM,badge,null,level,"Текущее звание по действующей статистике сервера."))
+}
