@@ -11,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -99,7 +100,7 @@ internal fun ScmPrivateDialog.person()=json("uid" to peer,"nickname" to nickname
         items(rows,key={it.optLong("uid")}){p->
             Row(Modifier.fillMaxWidth().clickable{select(p)}.padding(horizontal=16.dp,vertical=8.dp),
                 horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){
-                Box(Modifier.clickable{openProfile(p)}){ScmPersonAvatar(token,p,48.dp)}
+                Box(Modifier.testTag("directory_avatar_${p.optLong("uid")}").clickable{openProfile(p)}){ScmPersonAvatar(token,p,48.dp)}
                 Column(Modifier.weight(1f)){
                     Text(p.str("nickname").ifBlank{"Участник SCM"},maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleMedium)
                     Text(scmTr(when{p.optBoolean("online")->"В сети";p.has("online")->"Не в сети";else->"Личная переписка"}),
