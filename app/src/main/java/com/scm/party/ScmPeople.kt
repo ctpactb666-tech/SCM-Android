@@ -61,8 +61,9 @@ internal fun ScmPrivateDialog.person()=json("uid" to peer,"nickname" to nickname
     }
 }
 
-@Composable internal fun ColumnScope.ScmPeople(token:String,dialogs:List<ScmPrivateDialog>,back:()->Unit,select:(JSONObject)->Unit){
+@Composable internal fun ColumnScope.ScmPeople(token:String,dialogs:List<ScmPrivateDialog>,back:()->Unit,select:(JSONObject)->Unit,viewer:Long=0,openProfile:(JSONObject)->Unit=select){
     var query by remember{mutableStateOf("")}
+    var alphabetical by remember{mutableStateOf(false)}
     var people by remember(token){mutableStateOf<List<JSONObject>>(emptyList())}
     var after by remember(token){mutableLongStateOf(0L)}
     var more by remember(token){mutableLongStateOf(0L)}
@@ -83,24 +84,25 @@ internal fun ScmPrivateDialog.person()=json("uid" to peer,"nickname" to nickname
             Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_scm_back),null,Modifier.size(21.dp))
             Text(scmTr("К чатам"))
         }
-        Text(scmTr("Пользователи"),Modifier.weight(1f).padding(start=10.dp),style=MaterialTheme.typography.titleLarge)
+        Text("Новое сообщение",Modifier.weight(1f).padding(start=10.dp),style=MaterialTheme.typography.titleMedium)
+        TextButton(onClick={alphabetical=!alphabetical}){Text(if(alphabetical)"А–Я" else "Онлайн")}
     }
     OutlinedTextField(query,{query=it.take(100)},Modifier.fillMaxWidth().padding(horizontal=12.dp),singleLine=true,
         placeholder={Text(scmTr("Никнейм или тег"))})
-    val rows=remember(people,dialogs,query){
+    val rows=remember(people,dialogs,query,alphabetical,viewer){
         val tags=dialogs.associate{it.peer to it.tag}
-        (people+dialogs.map{it.person()}).distinctBy{it.optLong("uid")}.filter{
+        (people+dialogs.map{it.person()}).distinctBy{it.optLong("uid")}.filter{it.optLong("uid")>0&&it.optLong("uid")!=viewer}.filter{
             it.str("nickname").contains(query.trim(),true)||it.str("tag").contains(query.trim(),true)||tags[it.optLong("uid")].orEmpty().contains(query.trim(),true)
-        }.sortedWith(compareByDescending<JSONObject>{it.optBoolean("online")}.thenBy{it.str("nickname").lowercase()})
+        }.sortedWith(if(alphabetical)compareBy<JSONObject>{it.str("nickname").lowercase()} else compareByDescending<JSONObject>{it.optBoolean("online")}.thenBy{it.str("nickname").lowercase()})
     }
     LazyColumn(Modifier.fillMaxWidth().weight(1f).imePadding(),contentPadding=PaddingValues(vertical=8.dp)){
         items(rows,key={it.optLong("uid")}){p->
             Row(Modifier.fillMaxWidth().clickable{select(p)}.padding(horizontal=16.dp,vertical=8.dp),
                 horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){
-                ScmPersonAvatar(token,p,48.dp)
+                Box(Modifier.clickable{openProfile(p)}){ScmPersonAvatar(token,p,48.dp)}
                 Column(Modifier.weight(1f)){
                     Text(p.str("nickname").ifBlank{"Участник SCM"},maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleMedium)
-                    Text(scmTr(when{p.optBoolean("online")->"В сети";p.has("online")->"Участник общего чата";else->"Личная переписка"}),
+                    Text(scmTr(when{p.optBoolean("online")->"В сети";p.has("online")->"Не в сети";else->"Личная переписка"}),
                         style=MaterialTheme.typography.bodyMedium,color=if(p.optBoolean("online"))MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
