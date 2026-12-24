@@ -195,6 +195,22 @@ internal fun verifyStudioOwner(data:JSONObject,item:JSONObject,owner:Long,challe
 
                     }
                     StudioShelf(token,peer,design.rows("gifts").filter{it.optBoolean("server_collectible",false)})
+                    person.optJSONObject("visible_friends")?.let{friends->
+                        var showFriends by remember(peer){mutableStateOf(false)}
+                        val entries=friends.rows("items").filter{it.optLong("uid")>0&&it.str("nickname").isNotBlank()}.distinctBy{it.optLong("uid")}
+                        OutlinedButton(onClick={showFriends=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){
+                            Text("Друзья"+if(friends.has("count"))" · "+friends.optInt("count").coerceAtLeast(0) else "",color=accent)
+                        }
+                        if(showFriends)StudioModal("Друзья",{showFriends=false}){
+                            if(entries.isEmpty())Text(if(friends.has("count")&&friends.optInt("count")==0)"Пока нет друзей" else "Список недоступен")
+                            entries.forEach{friend->
+                                Row(Modifier.fillMaxWidth().padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                                    GoldAvatar(token,friend.str("avatar_version"),friend.optLong("uid"),room,44.dp)
+                                    Text(friend.str("nickname"),Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
                     if(viewer>0 && peer>0 && viewer!=peer && token.isNotBlank())StudioShared(viewer,peer,accent)
 
                 }
