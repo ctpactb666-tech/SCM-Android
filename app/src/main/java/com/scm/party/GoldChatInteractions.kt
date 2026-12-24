@@ -41,13 +41,14 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import org.json.JSONObject
 
-@Composable internal fun GoldMessageGesture(enabled:Boolean,onMenu:()->Unit,onReply:()->Unit,modifier:Modifier=Modifier,content:@Composable ()->Unit){
+@Composable internal fun GoldMessageGesture(enabled:Boolean,onMenu:()->Unit,onReply:()->Unit,modifier:Modifier=Modifier,onQuickReaction:(()->Unit)?=null,content:@Composable ()->Unit){
     val density=LocalDensity.current
     val threshold=with(density){56.dp.toPx()}
     val maxDrag=with(density){78.dp.toPx()}
     val haptic=LocalHapticFeedback.current
     val menu by rememberUpdatedState(onMenu)
     val respond by rememberUpdatedState(onReply)
+    val quick by rememberUpdatedState(onQuickReaction)
     var drag by remember{mutableFloatStateOf(0f)}
     var dragging by remember{mutableStateOf(false)}
     var crossed by remember{mutableStateOf(false)}
@@ -67,7 +68,7 @@ import org.json.JSONObject
                 if(ready&&!crossed)haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 crossed=ready
             })
-    }.pointerInput(Unit){detectTapGestures(onLongPress={haptic.performHapticFeedback(HapticFeedbackType.LongPress);menu()})} else Modifier
+    }.pointerInput(onQuickReaction!=null){detectTapGestures(onDoubleTap=if(onQuickReaction!=null){{quick?.invoke();Unit}}else null,onLongPress={haptic.performHapticFeedback(HapticFeedbackType.LongPress);menu()})} else Modifier
     LaunchedEffect(enabled){if(!enabled){drag=0f;dragging=false;crossed=false}}
     Box(modifier.then(gestures).testTag("scm_message_gesture")){
         if(shift>0f)Box(Modifier.align(Alignment.CenterStart).padding(start=4.dp).size(34.dp).graphicsLayer{alpha=(shift/threshold).coerceIn(0f,1f)},contentAlignment=Alignment.Center){
