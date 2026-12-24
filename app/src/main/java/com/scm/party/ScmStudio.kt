@@ -21,12 +21,12 @@ import java.util.UUID
 private val studioRoom=UUID.nameUUIDFromBytes("scm.studio.private".toByteArray())
 private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArray())
 
-@Composable internal fun StudioButton(token:String,uid:Long,home:JSONObject,identity:JSONObject?,admin:Boolean=false){
+@Composable internal fun StudioButton(token:String,uid:Long,home:JSONObject,identity:JSONObject?,admin:Boolean=false,galleryOnly:Boolean=false){
     var open by remember(token,uid,admin){mutableStateOf(false)}
     var shelf by remember(token,uid){mutableStateOf<List<JSONObject>>(emptyList())}
     var selectedGift by remember(token,uid){mutableStateOf<JSONObject?>(null)}
     var shelfLoaded by remember(token,uid){mutableStateOf(false)}
-    LaunchedEffect(token,uid,open,admin){
+    LaunchedEffect(token,uid,open,admin,galleryOnly){
         if(!admin&&!open&&uid>0){
             try{
                 val fresh=goldAction(token,"chat","studio_get")
@@ -34,7 +34,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
                 val profile=fresh.getJSONObject("profile")
                 val visible=linkedMapOf<Int,JSONObject>()
                 fun collect(page:JSONObject){
-                    page.rows("gifts").filter{it.optBoolean("visible")}.forEach{
+                    page.rows("gifts").filter{it.optBoolean("server_collectible",false)&&(galleryOnly||it.optBoolean("visible"))}.forEach{
                         val id=it.optInt("id")
                         if(id>0)visible[id]=it
                     }
@@ -57,7 +57,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
             }catch(e:CancellationException){throw e}catch(_:Exception){/* Preserve the last confirmed shelf on transient network failure. */}
         }
     }
-    if(!admin&&shelfLoaded&&shelf.isNotEmpty()){
+    if(!admin&&galleryOnly&&shelfLoaded){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Text("Подарки · "+shelf.size,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
             TextButton(onClick={open=true}){Text("Все подарки")}
@@ -67,7 +67,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
     selectedGift?.let{gift->
         StudioModal(gift.str("title"),{selectedGift=null}){StudioProof(token,uid,gift)}
     }
-    ScmActionTile(if(admin)"Управление коллекциями" else "Управление коллекцией",
+    if(!galleryOnly)ScmActionTile(if(admin)"Управление коллекциями" else "Управление коллекцией",
         if(admin)"Каталог, обложки, выдача и история" else "Питомцы, подарки и публичный профиль",R.drawable.ic_scm_palette){open=true}
     if(open){
         val person=remember(uid,identity){JSONObject(home.optJSONObject("profile")?.toString()?:"{}")
@@ -169,7 +169,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
     val title=when{admin->"Управление коллекциями";giving->"Подарок · "+person.str("nickname");else->"Моя коллекция"}
     val profile=data?.optJSONObject("profile")?:JSONObject()
     val catalog=data?.rows("items").orEmpty().filter{admin||(it.str("kind")=="pet"&&it.optBoolean("server_collectible",false)&&(it.optBoolean("enabled")||it.optBoolean("owned")))}
-    val gifts=profile.rows("gifts")
+    val gifts=profile.rows("gifts").filter{admin||it.optBoolean("server_collectible",false)}
         val fallback=if(giving)"fox" else profile.str("sku")
         val item=catalog.find{it.str("sku")==chosen}?:catalog.find{it.str("sku")==fallback}?:catalog.firstOrNull()
         val sku=item?.str("sku").orEmpty()
