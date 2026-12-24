@@ -203,12 +203,16 @@ internal fun verifyStudioOwner(data:JSONObject,item:JSONObject,owner:Long,challe
                     person.optJSONObject("visible_friends")?.let{friends->
                         var showFriends by remember(peer){mutableStateOf(false)}
                         val entries=friends.rows("items").filter{it.optLong("uid")>0&&it.str("nickname").isNotBlank()}.distinctBy{it.optLong("uid")}
+                        var friendQuery by remember(peer,showFriends){mutableStateOf("")}
+                        val filteredFriends=entries.filter{it.str("nickname").contains(friendQuery.trim(),ignoreCase=true)}
                         OutlinedButton(onClick={showFriends=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){
                             Text("Друзья"+if(friends.has("count"))" · "+friends.optInt("count").coerceAtLeast(0) else "",color=accent)
                         }
                         if(showFriends)StudioModal("Друзья",{showFriends=false}){
                             if(entries.isEmpty())Text(if(friends.has("count")&&friends.optInt("count")==0)"Пока нет друзей" else "Список недоступен")
-                            entries.forEach{friend->
+                            if(entries.isNotEmpty())OutlinedTextField(value=friendQuery,onValueChange={friendQuery=it},label={Text("Поиск друзей")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                            if(entries.isNotEmpty()&&filteredFriends.isEmpty())Text("Ничего не найдено")
+                            filteredFriends.forEach{friend->
                                 Row(Modifier.fillMaxWidth().padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                                     GoldAvatar(token,friend.str("avatar_version"),friend.optLong("uid"),room,44.dp)
                                     Text(friend.str("nickname"),Modifier.weight(1f))
