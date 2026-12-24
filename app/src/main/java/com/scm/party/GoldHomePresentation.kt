@@ -37,23 +37,29 @@ import java.util.Locale
 }
 
 @Composable internal fun GoldHomeBalance(data:JSONObject?,failure:String) {
-    val balance=data?.takeIf{it.has("balance")&&!it.isNull("balance")}?.let{NumberFormat.getIntegerInstance(Locale("ru","RU")).format(it.optLong("balance"))}?:if(failure.isBlank())"Загрузка…" else "Недоступно"
-    val tickets=data?.takeIf{it.has("tickets")&&!it.isNull("tickets")}?.optLong("tickets")?.toString()?:"—"
-    @Composable fun Metric(label:String,value:String,icon:Int,modifier:Modifier=Modifier) {
-        Row(modifier.padding(horizontal=8.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-            ScmCityIcon(icon,Modifier.size(18.dp))
-            Text(scmTr(label),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value,style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.secondary,fontWeight=FontWeight.SemiBold)
+    val format=NumberFormat.getIntegerInstance(Locale("ru","RU"))
+    val balance=data?.takeIf{it.has("balance")&&!it.isNull("balance")}?.let{format.format(it.optLong("balance"))}?:if(failure.isBlank())"Загрузка…" else "Недоступно"
+    val tickets=data?.takeIf{it.has("tickets")&&!it.isNull("tickets")}?.let{format.format(it.optLong("tickets"))}?:"—"
+    val platinum=data?.takeIf{it.has("platinum_balance")&&!it.isNull("platinum_balance")}?.let{format.format(it.optLong("platinum_balance"))}?:"—"
+    @Composable fun Metric(label:String,value:String,kind:Int,modifier:Modifier=Modifier) {
+        val tint=when(kind){0->Color(0xFFEAC65A);1->Color(0xFFB7D9F4);else->MaterialTheme.colorScheme.secondary}
+        Column(modifier.padding(horizontal=4.dp,vertical=8.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)) {
+            if(kind==2)ScmCityIcon(R.drawable.scm_city_ticket,Modifier.size(28.dp))
+            else Box(Modifier.size(28.dp).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(tint.copy(alpha=.35f),tint.copy(alpha=.12f))),androidx.compose.foundation.shape.CircleShape).border(1.5.dp,tint,androidx.compose.foundation.shape.CircleShape),contentAlignment=Alignment.Center){
+                Text("E",color=tint,fontWeight=FontWeight.Bold)
+            }
+            Text(scmTr(label),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,textAlign=TextAlign.Center)
+            Text(value,style=MaterialTheme.typography.labelLarge,color=tint,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center)
         }
     }
     val shape=RoundedCornerShape(14.dp)
     BoxWithConstraints(Modifier.fillMaxWidth().clip(shape).then(if(LocalScmStyle.current==ScmStyle.LIQUID_GLASS)Modifier.then(scmGlassSurface()).border(.75.dp,Color.White.copy(alpha=.28f),shape)else Modifier.background(MaterialTheme.colorScheme.surface.copy(alpha=.68f))).padding(horizontal=4.dp)){
-        if(maxWidth<300.dp||LocalDensity.current.fontScale>1.3f){
-            Column{Metric("Баланс Е",balance,R.drawable.scm_city_profile);Metric("Билеты",tickets,R.drawable.scm_city_ticket)}
-        }else Row(Modifier.fillMaxWidth().heightIn(min=36.dp),verticalAlignment=Alignment.CenterVertically){
-            Metric("Баланс Е",balance,R.drawable.scm_city_profile,Modifier.weight(1.2f))
-            Box(Modifier.width(1.dp).height(18.dp).background(MaterialTheme.colorScheme.secondary.copy(alpha=.3f)))
-            Metric("Билеты",tickets,R.drawable.scm_city_ticket,Modifier.weight(1f))
+        if(maxWidth<260.dp||LocalDensity.current.fontScale>1.3f){
+            Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally){Metric("Золотые Е",balance,0);Metric("Платиновые Е",platinum,1);Metric("Билеты",tickets,2)}
+        }else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top){
+            Metric("Золотые Е",balance,0,Modifier.weight(1f))
+            Metric("Платиновые Е",platinum,1,Modifier.weight(1f))
+            Metric("Билеты",tickets,2,Modifier.weight(1f))
         }
     }
     if(failure.isNotBlank())ScmBanner(if(data!=null)"Последние полученные данные. Обновление временно недоступно." else failure,true)
