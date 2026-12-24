@@ -174,7 +174,18 @@ internal fun verifyStudioOwner(data:JSONObject,item:JSONObject,owner:Long,challe
                     }
                     StudioShelf(token,peer,design.rows("gifts").filter{it.optBoolean("server_collectible",false)})
                     if(viewer>0 && peer>0 && viewer!=peer && token.isNotBlank())StudioShared(viewer,peer,accent)
-                    if(options!=null)TextButton(onClick=options){Text("Настройки переписки",color=accent)}
+                    if(peer>0&&viewer>0&&peer!=viewer){
+                        var menu by remember(peer){mutableStateOf(false)}
+                        Box(Modifier.align(Alignment.End)){
+                            TextButton(onClick={menu=true}){Text("⋮",style=MaterialTheme.typography.titleLarge,color=accent)}
+                            DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
+                                val friendship=person.str("friendship")
+                                if(friendship=="accepted")DropdownMenuItem(text={Text("В друзьях")},onClick={menu=false},enabled=false)
+                                else DropdownMenuItem(text={Text("Добавить в друзья · скоро")},onClick={},enabled=false)
+                                if(options!=null)DropdownMenuItem(text={Text("Настройки переписки")},onClick={menu=false;options.invoke()})
+                            }
+                        }
+                    }else if(options!=null)TextButton(onClick=options){Text("Настройки переписки",color=accent)}
                 }
             }
         }
