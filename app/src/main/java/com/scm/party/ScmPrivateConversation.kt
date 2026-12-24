@@ -570,7 +570,11 @@ import kotlinx.coroutines.withContext
     }
     actionMessage?.let{m->
         var expandedReactions by remember(m.id){mutableStateOf(false)}
-        AlertDialog(onDismissRequest={actionMessage=null},title={Text("Действия с сообщением")},text={Column(Modifier.verticalScroll(rememberScrollState())){
+        androidx.compose.ui.window.Dialog(onDismissRequest={actionMessage=null}){
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Surface(shape=RoundedCornerShape(24.dp),color=MaterialTheme.colorScheme.surface){
+                    Column(Modifier.padding(6.dp)){
+
             Row(horizontalArrangement=Arrangement.SpaceEvenly,modifier=Modifier.fillMaxWidth()){
                 listOf("👍","❤️","🔥","😂","👏").forEach{emoji->TextButton(modifier=Modifier.weight(1f),contentPadding=PaddingValues(0.dp),onClick={actionMessage=null;updateReaction(m.copy(reaction=if(m.reaction==emoji)null else emoji))}){Text(emoji)}}
             }
@@ -580,6 +584,10 @@ import kotlinx.coroutines.withContext
                     group.forEach{emoji->TextButton(onClick={actionMessage=null;updateReaction(m.copy(reaction=if(m.reaction==emoji)null else emoji))}){Text(emoji)}}
                 }
             }
+                    }
+                }
+                Surface(shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.surface){
+                    Column(Modifier.padding(10.dp)){
             TextButton(onClick={toggle(m);actionMessage=null}){Text("Выбрать")}
             TextButton(onClick={cancelEdit();reply=m;actionMessage=null}){Text("Ответить")}
             m.voice?.let{id->ScmLocalSpeech(audio={checkNotNull(history.loadVoice(dialog.room,id))})}
@@ -587,7 +595,11 @@ import kotlinx.coroutines.withContext
                 TextButton(onClick={clipboard.setText(AnnotatedString(value));actionMessage=null}){Text("Копировать")}
                 if(m.attachment==null&&m.sender==uid&&System.currentTimeMillis()-m.createdMillis in 0L..300000L)TextButton(onClick={if(editing==null)beforeEdit=input;editing=m;reply=null;input=value;actionMessage=null}){Text("Редактировать")}
             }
-        }},confirmButton={TextButton(onClick={actionMessage=null}){Text("Закрыть")}})
+                        TextButton(onClick={actionMessage=null}){Text("Закрыть")}
+                    }
+                }
+            }
+        }
     }
     (editing?:reply)?.let{m->
         Surface(shape=RoundedCornerShape(12.dp),color=MaterialTheme.colorScheme.surfaceVariant){
