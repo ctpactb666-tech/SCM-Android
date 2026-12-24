@@ -148,11 +148,11 @@ internal fun verifyStudioOwner(data:JSONObject,item:JSONObject,owner:Long,challe
                         if(role.isNotEmpty())GoldRoleBadge(role)
                     }
                     if(design.str("status").isNotBlank())Text(design.str("status"),color=accent)
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                    if(peer>0&&peer!=viewer)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
                         if(write!=null)Button(onClick={write(person)},modifier=Modifier.weight(1f).heightIn(min=48.dp),
                             colors=ButtonDefaults.buttonColors(containerColor=accent,contentColor=Color(0xFF10241F))){Text("Написать")}
                         if(token.isNotBlank()&&peer>0&&peer!=viewer)OutlinedButton(onClick={give=true},
-                            modifier=Modifier.weight(1f).heightIn(min=48.dp),border=BorderStroke(1.dp,accent)){Text("Подарить",color=accent)}
+                            modifier=Modifier.weight(1f).heightIn(min=48.dp),border=BorderStroke(1.dp,accent)){Text("Отправить подарок",color=accent)}
                     }
                     if(failed)TextButton(onClick=retry){Text("Не удалось обновить профиль · Повторить",color=accent)}
                     Column(Modifier.fillMaxWidth().background(Color.White.copy(.065f),RoundedCornerShape(22.dp)).padding(16.dp),
