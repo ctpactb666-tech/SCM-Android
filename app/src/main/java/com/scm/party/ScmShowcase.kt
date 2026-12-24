@@ -181,9 +181,15 @@ internal fun verifyStudioOwner(data:JSONObject,item:JSONObject,owner:Long,challe
                             modifier=Modifier.weight(1f).heightIn(min=48.dp),border=BorderStroke(1.dp,accent)){Text("Отправить подарок",color=accent)}
                     }
                     if(failed)TextButton(onClick=retry){Text("Не удалось обновить профиль · Повторить",color=accent)}
-                    if(design.str("bio").isNotBlank()||(design.optBoolean("server_collectible",false)&&design.str("title").isNotBlank()))Column(Modifier.fillMaxWidth().background(Color.White.copy(.065f),RoundedCornerShape(22.dp)).padding(16.dp),
+                    // Only display additional personal fields explicitly released by the server.
+                    val visibleDetails=person.optJSONObject("visible_details")
+                    val birthday=visibleDetails?.str("birthday").orEmpty()
+                    val phone=visibleDetails?.str("phone").orEmpty()
+                    if(design.str("bio").isNotBlank()||birthday.isNotBlank()||phone.isNotBlank()||(design.optBoolean("server_collectible",false)&&design.str("title").isNotBlank()))Column(Modifier.fillMaxWidth().background(Color.White.copy(.065f),RoundedCornerShape(22.dp)).padding(16.dp),
                         verticalArrangement=Arrangement.spacedBy(8.dp)){
                         if(design.str("bio").isNotBlank()){Text("О себе",color=accent);Text(design.str("bio"))}
+                        if(birthday.isNotBlank()){Text("День рождения",color=accent);Text(birthday)}
+                        if(phone.isNotBlank()){Text("Телефон",color=accent);ScmCopyText(phone,"Телефон")}
 
                         if(design.optBoolean("server_collectible",false)&&design.str("title").isNotBlank())Text("Оформление  ·  "+design.str("title"))
 
