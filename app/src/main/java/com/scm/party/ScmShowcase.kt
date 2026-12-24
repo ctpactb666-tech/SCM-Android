@@ -147,6 +147,7 @@ internal fun verifyStudioOwner(data:JSONObject,item:JSONObject,owner:Long,challe
                         if(!failed&&person.optBoolean("online"))Text("● Онлайн",color=Color(0xFF71E9A1))
                         if(role.isNotEmpty())GoldRoleBadge(role)
                     }
+                    ScmAchievementShelf(scmProfileAchievements(design))
                     if(design.str("status").isNotBlank())Text(design.str("status"),color=accent)
                     val gameAccounts=person.rows("profiles").filter{it.optInt("slot") in 1..2&&it.str("nickname").isNotBlank()}
                     if(gameAccounts.isNotEmpty())GoldProfileAccounts(gameAccounts)
@@ -169,7 +170,7 @@ internal fun verifyStudioOwner(data:JSONObject,item:JSONObject,owner:Long,challe
                         if(design.str("bio").isNotBlank()){Text("О себе",color=accent);Text(design.str("bio"))}
 
                         if(design.optBoolean("server_collectible",false)&&design.str("title").isNotBlank())Text("Оформление  ·  "+design.str("title"))
-                        if(design.str("badge").isNotBlank())Text("✦  "+design.str("badge"),color=accent)
+
                     }
                     StudioShelf(token,peer,design.rows("gifts").filter{it.optBoolean("server_collectible",false)})
                     if(viewer>0 && peer>0 && viewer!=peer && token.isNotBlank())StudioShared(viewer,peer,accent)
