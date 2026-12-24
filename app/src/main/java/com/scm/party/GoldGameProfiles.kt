@@ -113,3 +113,49 @@ import org.json.JSONObject
         }
     },confirmButton={TextButton(onClick={opened=false},enabled=!busy){Text("Закрыть")}})
 }
+
+@Composable internal fun GoldProfileAccounts(profiles:List<JSONObject>,active:Int?=null,onSwitch:((Int)->Unit)?=null){
+    val rows=profiles.filter{it.optInt("slot") in 1..2&&it.str("nickname").isNotBlank()}.distinctBy{it.optInt("slot")}.sortedBy{it.optInt("slot")}
+    if(rows.isEmpty())return
+    Row(Modifier.fillMaxWidth().padding(vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(8.dp,Alignment.CenterHorizontally)){
+        rows.forEach{row->
+            val slot=row.optInt("slot")
+            Column(Modifier.weight(1f).padding(top=if(rows.size==2&&slot==2)8.dp else 0.dp),horizontalAlignment=Alignment.CenterHorizontally){
+                Text(if(rows.size==1)"Игровой аккаунт" else if(slot==1)"Основной" else "Второй",style=MaterialTheme.typography.labelSmall)
+                Text(row.str("nickname"),style=MaterialTheme.typography.titleMedium,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                if(row.str("tag").isNotBlank())Text(row.str("tag"),textAlign=androidx.compose.ui.text.style.TextAlign.Center,style=MaterialTheme.typography.bodySmall)
+                if(active==slot)Text("Активен",color=MaterialTheme.colorScheme.secondary,style=MaterialTheme.typography.labelSmall)
+                else if(onSwitch!=null)TextButton(onClick={onSwitch(slot)}){Text("Выбрать")}
+            }
+        }
+    }
+}
+
+@Composable internal fun GoldOwnProfileAccounts(token:String,fallback:JSONObject,changed:(JSONObject)->Unit){
+    var data by remember(token){mutableStateOf<JSONObject?>(null)}
+    var busy by remember(token){mutableStateOf(false)}
+    var error by remember(token){mutableStateOf("")}
+    val scope=rememberCoroutineScope()
+    LaunchedEffect(token){
+        try{data=goldAction(token,"collections","game_profiles")}
+        catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}
+    }
+    val rows=data?.rows("profiles").orEmpty()
+    if(rows.isNotEmpty())GoldProfileAccounts(rows,data?.optInt("active"),if(busy)null else {slot:Int->
+        scope.launch{
+            busy=true;error=""
+            try{
+                val result=goldAction(token,"collections","game_profile_switch",json("slot" to slot))
+                check(result.optInt("active")==slot)
+                data=result;changed(result)
+            }catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{busy=false}
+        }
+    }) else if(fallback.str("nickname").isNotBlank()){
+        Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally){
+            Text("Текущий игровой аккаунт",style=MaterialTheme.typography.labelSmall)
+            Text(fallback.str("nickname"));Text(fallback.str("tag"))
+        }
+    }
+    if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+    if(error.isNotBlank())ScmBanner(error,true)
+}
