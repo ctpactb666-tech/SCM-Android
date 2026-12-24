@@ -138,7 +138,7 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
                 if(gameSwitch!=null)gameSwitch()
             }
         }else identityDetails(Modifier.fillMaxWidth())
-        if((editable||profileView)&&owner>0)ScmOwnBio(owner,editable)
+        if((editable||profileView)&&owner>0)ScmOwnBio(owner,editable,token)
         if(editable){
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(status.isNotBlank())ScmBanner(status)
@@ -634,22 +634,27 @@ internal fun ownPaymentState(row:JSONObject):String{
         if(role.isNotBlank())GoldRoleBadge(role)
     }
 }
-@Composable private fun ScmOwnBio(uid:Long,editable:Boolean){
+@Composable private fun ScmOwnBio(uid:Long,editable:Boolean,token:String){
     val ctx=LocalContext.current
     val prefs=remember(ctx,uid){ctx.getSharedPreferences("scm_profile_draft_$uid",Context.MODE_PRIVATE)}
     var bio by remember(uid){mutableStateOf(prefs.getString("bio","").orEmpty())}
     var edit by remember(uid){mutableStateOf(false)}
     var draft by remember(uid){mutableStateOf("")}
     var expanded by remember(uid){mutableStateOf(false)}
-    if(!editable&&bio.isBlank())return
+    var confirmed by remember(uid,token){mutableStateOf<String?>(null)}
+    LaunchedEffect(uid,token){
+        try{val result=goldAction(token,"chat","studio_get");if(result.optLong("uid")==uid)confirmed=result.getJSONObject("profile").str("bio")}
+        catch(e:CancellationException){throw e}catch(_:Exception){}
+    }
+    if(!editable&&(confirmed?:bio).isBlank())return
     Row(Modifier.fillMaxWidth().clickable{expanded=!expanded}.padding(horizontal=12.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically){
         Column(Modifier.weight(1f)){
             Text("О себе",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.secondary)
-            Text(bio.ifBlank{if(editable)"Добавить информацию о себе" else "Не указано"},style=MaterialTheme.typography.bodyMedium,maxLines=if(expanded)Int.MAX_VALUE else 1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            if(editable)Text("Локальный черновик",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text((if(editable)bio.ifBlank{confirmed.orEmpty()} else confirmed?:bio).ifBlank{if(editable)"Добавить информацию о себе" else "Не указано"},style=MaterialTheme.typography.bodyMedium,maxLines=if(expanded)Int.MAX_VALUE else 1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if(editable)Text("Локальный черновик · не опубликован",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Text(if(expanded)"⌃" else "⌄",color=MaterialTheme.colorScheme.secondary)
-        if(editable)IconButton(onClick={draft=bio;edit=true}){Icon(painterResource(R.drawable.ic_scm_edit),"Редактировать",Modifier.size(20.dp))}
+        if(editable)IconButton(onClick={draft=bio.ifBlank{confirmed.orEmpty()};edit=true}){Icon(painterResource(R.drawable.ic_scm_edit),"Редактировать",Modifier.size(20.dp))}
     }
     if(edit)AlertDialog(onDismissRequest={edit=false},title={Text("О себе")},text={
         Column{
