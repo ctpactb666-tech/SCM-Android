@@ -120,7 +120,7 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
         if(editable||profileView){
             Column(Modifier.fillMaxWidth().padding(vertical=2.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
                 Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
-                    if(gameSwitch!=null)Box(Modifier.align(Alignment.CenterStart)){gameSwitch()}
+                    
                     Box(contentAlignment=Alignment.BottomEnd){
                     GoldAvatar(token,user?.str("avatar_version").orEmpty(),size=96.dp)
                     if(editable)IconButton(onClick={photoMenu=true},enabled=!busy,modifier=Modifier.size(40.dp).background(MaterialTheme.colorScheme.surface,CircleShape)){Icon(painterResource(R.drawable.ic_scm_edit),"Изменить фото",Modifier.size(20.dp))}
@@ -132,9 +132,10 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
                 }
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     if(onRating!=null)Spacer(Modifier.width(48.dp))
-                    Box(Modifier.weight(1f),contentAlignment=Alignment.Center){ScmProfileIdentity(profile.str("nickname"),profile.str("tag"),profile.str("role"),user!=null)}
+                    Box(Modifier.weight(1f),contentAlignment=Alignment.Center){ScmProfileIdentity(profile.str("nickname"),if(gameSwitch!=null)"" else profile.str("tag"),profile.str("role"),user!=null)}
                     if(onRating!=null)IconButton(onClick=onRating,modifier=Modifier.size(48.dp)){ScmCityIcon(R.drawable.scm_city_ranking,Modifier.size(32.dp))}
                 }
+                if(gameSwitch!=null)gameSwitch()
             }
         }else identityDetails(Modifier.fillMaxWidth())
         if((editable||profileView)&&owner>0)ScmOwnBio(owner,editable)
