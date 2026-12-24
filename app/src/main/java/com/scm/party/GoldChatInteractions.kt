@@ -91,6 +91,7 @@ import org.json.JSONObject
 @Composable internal fun GoldMessageMenu(message:JSONObject,own:Boolean,staff:Boolean,pinned:Boolean,busy:Boolean,dismiss:()->Unit,react:(String)->Unit,choose:(String)->Unit,serverNow:Double=System.currentTimeMillis()/1000.0){
     val c=MaterialTheme.colorScheme
     val shape=RoundedCornerShape(16.dp)
+    var expandedReactions by remember(message.optLong("id")){mutableStateOf(false)}
     val actions=buildList{
         add(Triple("reply","Ответить",R.drawable.ic_scm_reply))
         add(Triple("select","Выделить",R.drawable.ic_scm_check))
@@ -109,6 +110,12 @@ import org.json.JSONObject
                 Row(Modifier.fillMaxWidth().background(c.surfaceVariant,RoundedCornerShape(24.dp)),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){
                     listOf("👍","❤️","😂","🔥","👑","👎").forEach{emoji->
                         TextButton(onClick={react(emoji)},enabled=!busy,modifier=Modifier.weight(1f).heightIn(min=44.dp),contentPadding=PaddingValues(0.dp)){Text(emoji,fontSize=23.sp,maxLines=1)}
+                    }
+                    TextButton(onClick={expandedReactions=!expandedReactions},enabled=!busy,modifier=Modifier.weight(1f).heightIn(min=44.dp),contentPadding=PaddingValues(0.dp)){Text(if(expandedReactions)"⌃" else "⌄",fontSize=22.sp)}
+                }
+                if(expandedReactions)listOf("👏","😁","🤝","🥰","😍","😢","😡","🎉","😎","🤔","💯","🙏").chunked(4).forEach{group->
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
+                        group.forEach{emoji->TextButton(onClick={react(emoji)},enabled=!busy,modifier=Modifier.weight(1f),contentPadding=PaddingValues(0.dp)){Text(emoji,fontSize=23.sp)}}
                     }
                 }
                 HorizontalDivider(color=GoldMid.copy(alpha=.35f))
