@@ -140,19 +140,11 @@ internal fun verifyStudioOwner(data:JSONObject,item:JSONObject,owner:Long,challe
                 Box(Modifier.fillMaxWidth()){
                     StudioHero(token,person,design,room)
                     Column(Modifier.align(Alignment.TopEnd).padding(8.dp)){
-                    if(peer>0&&viewer>0&&peer!=viewer){
+                    if(peer>0&&viewer>0&&peer!=viewer&&options!=null){
                         var menu by remember(peer){mutableStateOf(false)}
                         Box(Modifier.background(Color(0xDD10241F),RoundedCornerShape(24.dp))){
                             TextButton(onClick={menu=true}){Text("⋮",style=MaterialTheme.typography.titleLarge,color=accent)}
                             DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
-                                val friendship=person.str("friendship")
-                                val friendshipLabel=when(friendship){
-                                    "accepted"->"В друзьях"
-                                    "outgoing"->"Заявка отправлена"
-                                    "incoming"->"Входящая заявка"
-                                    else->"Добавить в друзья · скоро"
-                                }
-                                DropdownMenuItem(text={Text(friendshipLabel)},onClick={},enabled=false)
                                 if(options!=null)DropdownMenuItem(text={Text("Настройки переписки")},onClick={menu=false;options.invoke()})
                             }
                         }
@@ -200,26 +192,6 @@ internal fun verifyStudioOwner(data:JSONObject,item:JSONObject,owner:Long,challe
 
                     }
                     StudioShelf(token,peer,design.rows("gifts").filter{it.optBoolean("server_collectible",false)})
-                    person.optJSONObject("visible_friends")?.let{friends->
-                        var showFriends by remember(peer){mutableStateOf(false)}
-                        val entries=friends.rows("items").filter{it.optLong("uid")>0&&it.str("nickname").isNotBlank()}.distinctBy{it.optLong("uid")}
-                        var friendQuery by remember(peer,showFriends){mutableStateOf("")}
-                        val filteredFriends=entries.filter{it.str("nickname").contains(friendQuery.trim(),ignoreCase=true)}
-                        OutlinedButton(onClick={showFriends=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){
-                            Text("Друзья"+if(friends.has("count"))" · "+friends.optInt("count").coerceAtLeast(0) else "",color=accent)
-                        }
-                        if(showFriends)StudioModal("Друзья",{showFriends=false}){
-                            if(entries.isEmpty())Text(if(friends.has("count")&&friends.optInt("count")==0)"Пока нет друзей" else "Список недоступен")
-                            if(entries.isNotEmpty())OutlinedTextField(value=friendQuery,onValueChange={friendQuery=it},label={Text("Поиск друзей")},singleLine=true,modifier=Modifier.fillMaxWidth())
-                            if(entries.isNotEmpty()&&filteredFriends.isEmpty())Text("Ничего не найдено")
-                            filteredFriends.forEach{friend->
-                                Row(Modifier.fillMaxWidth().padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                                    GoldAvatar(token,friend.str("avatar_version"),friend.optLong("uid"),room,44.dp)
-                                    Text(friend.str("nickname"),Modifier.weight(1f))
-                                }
-                            }
-                        }
-                    }
                     if(viewer>0 && peer>0 && viewer!=peer && token.isNotBlank())StudioShared(viewer,peer,accent)
 
                 }
