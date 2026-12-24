@@ -115,7 +115,18 @@ import kotlinx.coroutines.launch
     }
     if(openFailed)Text(scmTr("Не удалось открыть переписку"),color=MaterialTheme.colorScheme.error)
     if(directory){
-        ScmPeople(token,dialogs.filter{it.room !in removed},{directory=false},{person=it})
+        ScmPeople(token,dialogs.filter{it.room !in removed},{directory=false},select={selected->
+            if(!opening){
+                opening=true
+                scope.launch{
+                    try{
+                        val d=withContext(Dispatchers.IO){ScmPrivateDirectory(context,uid).open(selected.getLong("uid"),selected.str("nickname"),selected.str("tag"),selected.str("avatar_version"))}
+                        directory=false;onOpen(d)
+                    }catch(e:CancellationException){throw e}catch(_:Exception){openFailed=true}
+                    finally{opening=false}
+                }
+            }
+        },viewer=uid,openProfile={person=it})
         return
     }
     Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
