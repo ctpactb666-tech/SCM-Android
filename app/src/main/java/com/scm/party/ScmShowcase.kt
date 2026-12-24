@@ -146,8 +146,13 @@ internal fun verifyStudioOwner(data:JSONObject,item:JSONObject,owner:Long,challe
                             TextButton(onClick={menu=true}){Text("⋮",style=MaterialTheme.typography.titleLarge,color=accent)}
                             DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
                                 val friendship=person.str("friendship")
-                                if(friendship=="accepted")DropdownMenuItem(text={Text("В друзьях")},onClick={menu=false},enabled=false)
-                                else DropdownMenuItem(text={Text("Добавить в друзья · скоро")},onClick={},enabled=false)
+                                val friendshipLabel=when(friendship){
+                                    "accepted"->"В друзьях"
+                                    "outgoing"->"Заявка отправлена"
+                                    "incoming"->"Входящая заявка"
+                                    else->"Добавить в друзья · скоро"
+                                }
+                                DropdownMenuItem(text={Text(friendshipLabel)},onClick={},enabled=false)
                                 if(options!=null)DropdownMenuItem(text={Text("Настройки переписки")},onClick={menu=false;options.invoke()})
                             }
                         }
