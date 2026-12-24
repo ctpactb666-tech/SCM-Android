@@ -139,7 +139,6 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
             }
         }else identityDetails(Modifier.fillMaxWidth())
         if((editable||profileView)&&owner>0)ScmOwnBio(owner,editable,token)
-        if(editable&&owner>0)ScmOwnFriends(home.optJSONObject("friends"))
         if(editable){
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(status.isNotBlank())ScmBanner(status)
@@ -665,22 +664,3 @@ internal fun ownPaymentState(row:JSONObject):String{
     },confirmButton={TextButton(onClick={bio=draft.trim();prefs.edit().putString("bio",bio).apply();edit=false}){Text("Сохранить")}},dismissButton={TextButton(onClick={edit=false}){Text("Отмена")}})
 }
 
-@Composable private fun ScmOwnFriends(data:JSONObject?){
-    var open by remember(data){mutableStateOf(false)}
-    OutlinedButton(onClick={open=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Друзья и заявки")}
-    if(open)StudioModal("Друзья и заявки",{open=false}){
-        if(data==null)Text("Список друзей станет доступен после обновления сервера.")
-        else{
-            var tab by remember{mutableIntStateOf(0)}
-            val labels=listOf("Друзья","Входящие","Исходящие")
-            val keys=listOf("accepted","incoming","outgoing")
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
-                labels.forEachIndexed{i,label->TextButton(onClick={tab=i}){Text(label,color=if(tab==i)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)}}
-            }
-            val rows=data.rows(keys[tab]).filter{it.optLong("uid")>0&&it.str("nickname").isNotBlank()}.distinctBy{it.optLong("uid")}
-            if(!data.has(keys[tab]))Text("Список недоступен")
-            else if(rows.isEmpty())Text("Пока нет записей")
-            rows.forEach{friend->Text(friend.str("nickname"),Modifier.fillMaxWidth().padding(8.dp))}
-        }
-    }
-}
