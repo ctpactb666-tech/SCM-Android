@@ -63,7 +63,7 @@ import kotlinx.coroutines.launch
             dialogs.associate{it.room to history.page(it.room,limit=1).firstOrNull()}
         }}catch(e:CancellationException){throw e}catch(_:Exception){previewError=true}
     }
-    fun flag(d:ScmPrivateDialog,key:String)=prefs.getBoolean("${d.room}:$key",false)
+    fun flag(d:ScmPrivateDialog,key:String)=if(key=="unread")ScmDirectDelivery.unread(context,uid,d.room)>0 else prefs.getBoolean("${d.room}:$key",false)
     fun set(d:ScmPrivateDialog,key:String,value:Boolean){
         if(key=="unread"){
             if(value)ScmDirectDelivery.markUnread(context,uid,d.room) else ScmDirectDelivery.seen(context,uid,d.room)
