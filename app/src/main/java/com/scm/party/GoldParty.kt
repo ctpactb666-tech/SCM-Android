@@ -672,9 +672,14 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                         DisposableEffect(ctx){
                             val window=(ctx as? android.app.Activity)?.window
                             val flag=android.view.WindowManager.LayoutParams.FLAG_SECURE
-                            val alreadySecure=window?.attributes?.flags?.and(flag)!=0
+                            val alreadySecure=((window?.attributes?.flags?:0) and flag)!=0
                             window?.addFlags(flag)
-                            onDispose{if(!alreadySecure)window?.clearFlags(flag)}
+                            val activity=ctx as? android.app.Activity
+                            if(Build.VERSION.SDK_INT>=33)activity?.setRecentsScreenshotEnabled(false)
+                            onDispose{
+                                if(!alreadySecure)window?.clearFlags(flag)
+                                if(Build.VERSION.SDK_INT>=33&&!alreadySecure)activity?.setRecentsScreenshotEnabled(true)
+                            }
                         }
                         ScmCard(Modifier.fillMaxWidth()){
                             Column(Modifier.fillMaxWidth().padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
