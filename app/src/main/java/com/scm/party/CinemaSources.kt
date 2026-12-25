@@ -65,7 +65,10 @@ private suspend fun playable(url:String)=withContext(Dispatchers.IO){
 private data class CinemaEpisode(val season:Int,val episode:Int,val title:String,val url:String)
 
 @Composable internal fun CinemaSources(busy:Boolean,replacing:Boolean=false,canStart:Boolean=true,schedule:(JSONObject)->Unit){
-    val queuePrefs=LocalContext.current.getSharedPreferences("scm_cinema_episode_queue",android.content.Context.MODE_PRIVATE)
+    val queueContext=LocalContext.current
+    val queueToken=goldVault(queueContext.applicationContext).read()
+    val queueAccount=remember(queueToken){queueToken?.let{value->java.security.MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)).joinToString(""){byte->"%02x".format(byte.toInt() and 255)}}}
+    val queuePrefs=remember(queueAccount){queueContext.getSharedPreferences("scm_cinema_episode_queue_"+(queueAccount?:"signed_out"),android.content.Context.MODE_PRIVATE)}
     var queue by remember(queuePrefs){mutableStateOf(runCatching{
         val rows=org.json.JSONArray(queuePrefs.getString("episodes","[]")?:"[]")
         (0 until minOf(rows.length(),100)).mapNotNull{i->
@@ -79,7 +82,7 @@ private data class CinemaEpisode(val season:Int,val episode:Int,val title:String
         queue=items
         val rows=org.json.JSONArray()
         items.forEach{entry->rows.put(JSONObject().put("season",entry.season).put("episode",entry.episode).put("title",entry.title).put("url",entry.url))}
-        queuePrefs.edit().putString("episodes",rows.toString()).apply()
+        if(queueAccount!=null)queuePrefs.edit().putString("episodes",rows.toString()).apply()
     }
     var mode by remember{mutableStateOf("")}
     var title by remember{mutableStateOf("")}
