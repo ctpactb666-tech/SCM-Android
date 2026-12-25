@@ -11,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.shape.CircleShape
@@ -189,6 +190,12 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
     }
     val split=wide&&!full&&chatVisible
     val showing=controls||menu||failed||paused||ended||error.isNotBlank()
+    val cinemaMotion=LocalScmMotion.current
+    val controlsReveal=remember{androidx.compose.animation.core.Animatable(1f)}
+    LaunchedEffect(showing,mini,cinemaMotion){
+        if(!cinemaMotion)controlsReveal.snapTo(1f)
+        else if(showing&&!mini){controlsReveal.snapTo(.35f);controlsReveal.animateTo(1f,androidx.compose.animation.core.tween(180))}
+    }
     val density=androidx.compose.ui.platform.LocalDensity.current
     val imeVisible=WindowInsets.ime.getBottom(density)>0
     val typing=imeVisible&&!full
@@ -302,13 +309,13 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                     }
                 }
                 if(!mini&&showing&&!typing&&!failed&&!ended){
-                    if(full)Box(Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal+WindowInsetsSides.Top))){header()}
-                    if(host)Row(Modifier.align(Alignment.Center),horizontalArrangement=Arrangement.spacedBy(14.dp),verticalAlignment=Alignment.CenterVertically){
+                    if(full)Box(Modifier.align(Alignment.TopCenter).graphicsLayer{alpha=controlsReveal.value}.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal+WindowInsetsSides.Top))){header()}
+                    if(host)Row(Modifier.align(Alignment.Center).graphicsLayer{alpha=controlsReveal.value},horizontalArrangement=Arrangement.spacedBy(14.dp),verticalAlignment=Alignment.CenterVertically){
                         CinemaTransport("Назад на 30 секунд","back",!busy){control("seek",(seconds-30).coerceAtLeast(0))}
                         CinemaTransport(if(paused)"Продолжить" else "Пауза",if(paused)"play" else "pause",!busy){control(if(paused)"resume" else "pause",0)}
                         CinemaTransport("Вперёд на 30 секунд","forward",!busy){control("seek",(seconds+30).coerceAtMost(if(duration>0)duration else Int.MAX_VALUE))}
                     }
-                    Box(Modifier.align(Alignment.BottomCenter).then(if(full)Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal+WindowInsetsSides.Bottom))else Modifier)){actions()}
+                    Box(Modifier.align(Alignment.BottomCenter).graphicsLayer{alpha=controlsReveal.value}.then(if(full)Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal+WindowInsetsSides.Bottom))else Modifier)){actions()}
                 }
                 if(full&&!failed&&!ended){
                     if(!mini){
