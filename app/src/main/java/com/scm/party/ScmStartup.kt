@@ -33,12 +33,12 @@ internal fun ScmStartup(foreground: Boolean, connecting:Boolean=false) {
     val progress=remember{androidx.compose.animation.core.Animatable(1f)}
     var played by remember{mutableStateOf(false)}
     LaunchedEffect(foreground,motion){
-        if(!foreground||!motion){progress.snapTo(1f)}
+        if(!foreground||!motion){progress.snapTo(1f);if(foreground){played=true;prefs.edit().putBoolean("seen",true).apply()}}
         else if(!played){
             played=true
+            prefs.edit().putBoolean("seen",true).apply()
             progress.snapTo(0f)
             progress.animateTo(1f,androidx.compose.animation.core.tween(if(first)900 else 420))
-            prefs.edit().putBoolean("seen",true).apply()
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
