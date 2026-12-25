@@ -65,6 +65,7 @@ private suspend fun playable(url:String)=withContext(Dispatchers.IO){
 private data class CinemaEpisode(val season:Int,val episode:Int,val title:String,val url:String)
 
 @Composable internal fun CinemaSources(busy:Boolean,replacing:Boolean=false,canStart:Boolean=true,schedule:(JSONObject)->Unit){
+    var queue by remember{mutableStateOf<List<CinemaEpisode>>(emptyList())}
     var mode by remember{mutableStateOf("")}
     var title by remember{mutableStateOf("")}
     var url by remember{mutableStateOf("")}
@@ -113,16 +114,22 @@ private data class CinemaEpisode(val season:Int,val episode:Int,val title:String
             OutlinedTextField(season,{season=it.filter{c->c.isDigit()}.take(3)},Modifier.weight(1f),enabled=enabled,label={Text("Сезон")},singleLine=true)
             OutlinedTextField(episode,{episode=it.filter{c->c.isDigit()}.take(4)},Modifier.weight(1f),enabled=enabled,label={Text("Серия")},singleLine=true)
         }
-        var queue by remember{mutableStateOf<List<CinemaEpisode>>(emptyList())}
         if(serial){
             Text("Очередь серий на этом устройстве",style=MaterialTheme.typography.titleSmall)
             TextButton(enabled=enabled&&validMovie(url)&&(season.toIntOrNull()?:0)>0&&(episode.toIntOrNull()?:0)>0&&queue.size<100,onClick={
                 val entry=CinemaEpisode(season.toInt(),episode.toInt(),title.trim().take(80),url)
                 queue=(queue.filterNot{it.season==entry.season&&it.episode==entry.episode}+entry).sortedWith(compareBy<CinemaEpisode>{it.season}.thenBy{it.episode})
             }){Text("Добавить серию в очередь")}
-            queue.forEach{entry->
+            val ordered=queue.sortedWith(compareBy<CinemaEpisode>{it.season}.thenBy{it.episode})
+            val current=ordered.indexOfFirst{it.season==season.toIntOrNull()&&it.episode==episode.toIntOrNull()}
+            fun pick(entry:CinemaEpisode){season=entry.season.toString();episode=entry.episode.toString();title=entry.title;url=entry.url;error=""}
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                TextButton(enabled=enabled&&current>0,onClick={ordered.getOrNull(current-1)?.let{pick(it)}}){Text("Предыдущая")}
+                TextButton(enabled=enabled&&current>=0&&current<ordered.lastIndex,onClick={ordered.getOrNull(current+1)?.let{pick(it)}}){Text("Следующая")}
+            }
+            ordered.forEach{entry->
                 Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
-                    TextButton(modifier=Modifier.weight(1f),enabled=enabled,onClick={season=entry.season.toString();episode=entry.episode.toString();title=entry.title;url=entry.url;error=""}){Text("Сезон ${entry.season} · Серия ${entry.episode}")}
+                    TextButton(modifier=Modifier.weight(1f),enabled=enabled,onClick={pick(entry)}){Text("Сезон ${entry.season} · Серия ${entry.episode}")}
                     TextButton(enabled=enabled,onClick={queue=queue.filterNot{it==entry}}){Text("Убрать")}
                 }
             }
