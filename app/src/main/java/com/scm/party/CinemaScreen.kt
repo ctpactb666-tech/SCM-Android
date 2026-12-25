@@ -101,7 +101,8 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
     val orderedEpisodes=entries.sortedWith(compareBy<JSONObject>{it.optInt("season")}.thenBy{it.optInt("episode")})
     val currentEpisode=orderedEpisodes.indexOfFirst{it.optString("url")==info.optString("url")}
     val nextEpisode=if(currentEpisode>=0)orderedEpisodes.getOrNull(currentEpisode+1) else null
-    var autoNext by remember{mutableStateOf(false)}
+    val autoNextPrefs=remember(ctx){ctx.getSharedPreferences("scm_cinema_playback_preferences",android.content.Context.MODE_PRIVATE)}
+    var autoNext by remember(autoNextPrefs){mutableStateOf(autoNextPrefs.getBoolean("suggest_next",false))}
     var cancelledNext by remember{mutableStateOf(false)}
     var countdown by remember{mutableIntStateOf(15)}
     val latestEpisodeAction by rememberUpdatedState(onEpisode)
@@ -122,7 +123,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
         var season by remember(entries){mutableIntStateOf(entries.firstOrNull{it.optString("url")==info.optString("url")}?.optInt("season")?:seasons.firstOrNull()?:1)}
         AlertDialog(onDismissRequest={episodesOpen=false},title={Text("Сезоны и серии")},text={
             Column(Modifier.heightIn(max=320.dp).verticalScroll(rememberScrollState())){
-                Row(verticalAlignment=Alignment.CenterVertically){Text("Предлагать следующую серию",Modifier.weight(1f));Switch(checked=autoNext,onCheckedChange={autoNext=it;cancelledNext=false})}
+                Row(verticalAlignment=Alignment.CenterVertically){Text("Предлагать следующую серию",Modifier.weight(1f));Switch(checked=autoNext,onCheckedChange={autoNext=it;cancelledNext=false;autoNextPrefs.edit().putBoolean("suggest_next",it).apply()})}
                 if(entries.isEmpty())Text("Очередь пока пуста. Добавьте серии в настройках источника.")
                 Row(Modifier.horizontalScroll(rememberScrollState())){
                     seasons.forEach{s->FilterChip(selected=s==season,onClick={season=s},label={Text("Сезон $s")})}
