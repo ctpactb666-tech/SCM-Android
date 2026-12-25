@@ -61,8 +61,8 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     }
     val exportRoster=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){saveRoster(it,false)}
     val exportExcel=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")){saveRoster(it,true)}
-    var roundInfo by remember(token,slot){mutableStateOf<JSONObject?>(null)}
-    var rosterProfile by remember(token,slot){mutableStateOf<JSONObject?>(null)}
+    var roundInfo by remember(token,role,slot,section){mutableStateOf<JSONObject?>(null)}
+    var rosterProfile by remember(token,role,slot,section){mutableStateOf<JSONObject?>(null)}
     fun base()=json("slot" to slot)
     var legacyApplications by remember(token){mutableStateOf(false)}
     var receiptReady by remember(token,section,slot,notice){mutableStateOf(false)}
