@@ -31,13 +31,17 @@ internal fun scmAchievementLevel(count:Long):Int=when {
 internal data class ScmAchievement(val kind:ScmAchievementKind,val title:String,val count:Long?,val level:Int,val reason:String)
 
 @Composable internal fun ScmAchievementShelf(achievements:List<ScmAchievement>){
-    if(achievements.isEmpty())return
-    var selected by remember(achievements){mutableStateOf<ScmAchievement?>(null)}
+    val highest=achievements.groupBy{it.kind}.values.mapNotNull{it.maxByOrNull{a->a.level}}.sortedBy{it.kind.ordinal}
+    if(highest.isEmpty())return
+    var selected by remember(highest){mutableStateOf<ScmAchievement?>(null)}
     Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally){
         Text("Достижения SCM",style=MaterialTheme.typography.titleSmall)
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-            achievements.forEach{achievement->
-                ScmAchievementEmblem(achievement,Modifier.size(64.dp).clickable{selected=achievement})
+            highest.forEach{achievement->
+                Column(Modifier.width(80.dp).clickable(onClickLabel="Подробнее о достижении"){selected=achievement},horizontalAlignment=Alignment.CenterHorizontally){
+                    ScmAchievementEmblem(achievement,Modifier.size(64.dp))
+                    if(achievement.level>0)Text("Уровень ${achievement.level}",style=MaterialTheme.typography.labelSmall)
+                }
             }
         }
     }
@@ -66,8 +70,9 @@ internal data class ScmAchievement(val kind:ScmAchievementKind,val title:String,
                         scaleX=.78f+.22f*p;scaleY=scaleX;alpha=.35f+.65f*p
                     })
                 }
+                if(a.level>0)Text("Уровень ${a.level}",style=MaterialTheme.typography.titleMedium)
                 a.count?.let{Text("Участий: $it",style=MaterialTheme.typography.titleLarge)}
-                Text(a.reason)
+                if(a.reason.isNotBlank())Text(a.reason)
             }
         },confirmButton={TextButton(onClick={selected=null}){Text("Закрыть")}})
     }
@@ -75,7 +80,7 @@ internal data class ScmAchievement(val kind:ScmAchievementKind,val title:String,
 @Composable private fun ScmAchievementEmblem(a:ScmAchievement,modifier:Modifier){
     val metal=when(a.level){1->Color(0xFFBD895B);2->Color(0xFFC5D5E4);3->Color(0xFFEBC363);4->Color(0xFF8CE9DA);else->Color(0xFF87938E)}
     val dark=Color(0xFF16352B)
-    Canvas(modifier.semantics{contentDescription=a.title}){
+    Canvas(modifier.semantics{contentDescription=a.title+(if(a.level>0)", уровень ${a.level}" else "")}){
         val w=size.width;val h=size.height
         fun point(x:Float,y:Float)=Offset(w*x,h*y)
         fun polygon(vararg coords:Float)=Path().apply{
