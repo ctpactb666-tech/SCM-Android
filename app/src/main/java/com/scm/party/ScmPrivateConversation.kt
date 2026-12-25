@@ -154,6 +154,7 @@ import kotlinx.coroutines.withContext
     val cameraPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->if(granted)launchCamera()else importError=true}
     var generation by remember(uid,dialog.room){mutableLongStateOf(0L)}
     suspend fun load(older:Boolean){
+        if(older&&loading)return
         val request=++generation
         loading=true;error=false
         try{
@@ -225,10 +226,10 @@ import kotlinx.coroutines.withContext
             selected=emptySet()
             if(query.isNotBlank())kotlinx.coroutines.delay(300)
         }
-        val bottom=!chatListState.canScrollBackward
+        val bottom=!chatListState.canScrollBackward&&!chatListState.isScrollInProgress
         load(false)
         lastQuery=query
-        if((changed||bottom)&&messages.isNotEmpty()){
+        if(!error&&(changed||bottom&&!chatListState.isScrollInProgress)&&messages.isNotEmpty()){
             chatListState.requestScrollToItem(0)
         }
     }
