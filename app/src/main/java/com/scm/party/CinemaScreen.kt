@@ -273,7 +273,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
             if(duration>0&&(!full||wide))Text(cinemaClock(duration),color=Color.White,fontSize=11.sp,maxLines=1)
             CinemaAction(if(mute)"Включить звук" else "Без звука",if(mute)"muted" else "volume"){sound()}
             CinemaAction(if(full)"Свернуть" else "Развернуть",if(full)"shrink" else "expand"){fullscreen(!full)}
-            if(full)Spacer(Modifier.width(80.dp))
+
         }
     }
     LaunchedEffect(failed,ended){if(failed||ended)fullscreen(false)}
