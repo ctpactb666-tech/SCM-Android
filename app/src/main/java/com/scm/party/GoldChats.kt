@@ -608,7 +608,14 @@ import org.json.JSONArray
                 if(selection.isNotEmpty()&&m.optLong("id")>0)Checkbox(checked=m.optLong("id") in selection,onCheckedChange={toggleSelection(m.optLong("id"))},modifier=Modifier.size(36.dp))
                 if(!own){if(!joinedBottom)Box(Modifier.clickable(enabled=m.optLong("uid")>0){publicProfile=m}){GoldAvatar(token,m.str("avatar_version"),m.optLong("uid"),id,28.dp)} else Spacer(Modifier.width(28.dp));Spacer(Modifier.width(5.dp))}
                 GoldMessageGesture(enabled=selection.isEmpty()&&!busy&&!m.optBoolean("pending")&&m.optLong("id")>0,onMenu={selected=m},onReply={startReply(m)},modifier=Modifier.widthIn(max=bubbleMax),onQuickReaction={scope.launch{action("reaction",body("id" to m.optLong("id"),"emoji" to "👍","add" to true))}}){
-                Surface((if(GoldVoiceApi.isVoice(m))Modifier.width(bubbleMax) else Modifier.width(IntrinsicSize.Max)),shape=shape,color=Color.Transparent,contentColor=if(id=="scm"&&(paletteHue>=0f||tuning.brightness>=0f))scmTunedInk(tuning) else MaterialTheme.colorScheme.onSurface){
+                val collectible=m.optJSONObject("mark")?.takeIf{it.optBoolean("server_collectible",false)}
+                val collectibleContour=when(collectible?.str("rarity")?.lowercase(java.util.Locale.ROOT)){
+                    "rare"->Color(0xFF579DFF)
+                    "epic"->Color(0xFFAD75F4)
+                    "legendary"->Color(0xFFF06464)
+                    else->null
+                }
+                Surface((if(GoldVoiceApi.isVoice(m))Modifier.width(bubbleMax) else Modifier.width(IntrinsicSize.Max)).then(if(collectibleContour!=null)Modifier.border(1.5.dp,collectibleContour.copy(alpha=.85f),shape) else Modifier),shape=shape,color=Color.Transparent,contentColor=if(id=="scm"&&(paletteHue>=0f||tuning.brightness>=0f))scmTunedInk(tuning) else MaterialTheme.colorScheme.onSurface){
                     Column((if(chatStyle==ScmStyle.LIQUID_GLASS)Modifier.then(scmGlassSurface()).background(if(own)Color(0x334CA98A)else Color(0x223C657A)).border(.75.dp,Color.White.copy(alpha=.28f),shape) else if(id=="scm"&&(paletteHue>=0f||tuning.brightness>=0f))Modifier.background(scmTunedFill(paletteHue,contour,own,m.optLong("uid"),tuning)) else if(id=="scm"&&contour==9)Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(if(own)listOf(Color(0xFF542B3B),Color(0xFF281923)) else listOf(Color(0xFF235C48),Color(0xFF0A2624)))) else if(id=="scm"&&contour>0)Modifier.background(scmThemeBrush(contour,own,m.optLong("uid"))) else Modifier.background(chatBubbleFill(own))).then(if(id=="scm"&&contour==9)Modifier.scmWinterOrnament(m.optLong("id"),animationMode){winterPhase.floatValue} else if(id=="scm"&&contour>0)Modifier.scmThemeOrnament(contour) else Modifier).padding(horizontal=8.dp,vertical=3.dp),verticalArrangement=Arrangement.spacedBy(1.dp)){
                         if(!own&&!joinedTop)Box(Modifier.clickable(enabled=m.optLong("uid")>0){publicProfile=m}){StudioName(m.optJSONObject("mark")){GoldMessageHeader(own,m.str("nickname"),m.str("current_role"),m.optBoolean("online"),textSize)}}
                         if(!m.isNull("reply_to")){
