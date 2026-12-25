@@ -399,7 +399,7 @@ import kotlinx.coroutines.withContext
                 Row(Modifier.padding(6.dp),verticalAlignment=Alignment.CenterVertically){
                     ScmPersonAvatar(token,person,40.dp)
                     Column(Modifier.weight(1f).padding(start=8.dp)){
-                        StudioName(person.optJSONObject("mark")){Text(person.str("nickname").ifBlank{dialog.nickname.ifBlank{"Личная переписка"}},maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleMedium)}
+                        StudioName(person.optJSONObject("mark"),token){Text(person.str("nickname").ifBlank{dialog.nickname.ifBlank{"Личная переписка"}},maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleMedium)}
                         Text(when{
                             blocked->"Заблокирован"
                             !linked&&activeOnScm==true&&connectionLabel=="Подключаемся…"->"В сети · устанавливаем связь"
@@ -604,13 +604,13 @@ import kotlinx.coroutines.withContext
                     Column(Modifier.padding(6.dp)){
 
             Row(horizontalArrangement=Arrangement.SpaceEvenly,modifier=Modifier.fillMaxWidth()){
-                listOf("👍","❤️","😂","🔥","👑","👎").forEach{emoji->TextButton(modifier=Modifier.weight(1f),contentPadding=PaddingValues(0.dp),onClick={actionMessage=null;updateReaction(m.copy(reaction=if(m.reaction==emoji)null else emoji))}){Text(emoji,color=if(m.reaction==emoji)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)}}
+                listOf("👍","❤️","😂","🔥","👑","👎").forEach{emoji->TextButton(modifier=Modifier.weight(1f),contentPadding=PaddingValues(0.dp),colors=ButtonDefaults.textButtonColors(containerColor=if(m.reaction==emoji)MaterialTheme.colorScheme.secondaryContainer else Color.Transparent),onClick={actionMessage=null;updateReaction(m.copy(reaction=if(m.reaction==emoji)null else emoji))}){Text(emoji,color=if(m.reaction==emoji)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)}}
             }
             TextButton(onClick={expandedReactions=!expandedReactions},modifier=Modifier.fillMaxWidth()){Text(if(expandedReactions)"Свернуть реакции" else "Ещё реакции ⌄")}
             androidx.compose.animation.AnimatedVisibility(visible=expandedReactions,enter=if(menuMotion)androidx.compose.animation.expandVertically()+androidx.compose.animation.fadeIn() else androidx.compose.animation.EnterTransition.None,exit=if(menuMotion)androidx.compose.animation.shrinkVertically()+androidx.compose.animation.fadeOut() else androidx.compose.animation.ExitTransition.None){Column{
             listOf("👏","😁","🤝","🥰","😍","😢","😡","🎉","😎","🤔","💯","🙏").chunked(4).forEach{group->
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
-                    group.forEach{emoji->TextButton(onClick={actionMessage=null;updateReaction(m.copy(reaction=if(m.reaction==emoji)null else emoji))}){Text(emoji)}}
+                    group.forEach{emoji->TextButton(colors=ButtonDefaults.textButtonColors(containerColor=if(m.reaction==emoji)MaterialTheme.colorScheme.secondaryContainer else Color.Transparent),onClick={actionMessage=null;updateReaction(m.copy(reaction=if(m.reaction==emoji)null else emoji))}){Text(emoji)}}
                 }
             }
             }}
