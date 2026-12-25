@@ -19,13 +19,19 @@ internal fun NotificationSettingsScreen(context: Context) {
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         revision++;ScmNotifications.enqueue(context)
     }
-    LaunchedEffect(Unit) { while(true) { delay(1200);revision++ } }
-    val enabled=remember(revision) { ScmNotifications.allowed(context) }
-    val exact=remember(revision) { ScmNotifications.exact(context) }
-    val high=remember(revision) { ScmNotifications.highPriority(context) }
-    val selected=remember(revision) { ScmNotifications.selected(context) }
-    val fcm=remember(revision) { ScmNotifications.firebaseReady(context) }
-    val status=remember(revision) { ScmNotifications.prefs(context).getString("status","Ещё не синхронизировано").orEmpty() }
+    val lifecycleState=androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState().value
+    LaunchedEffect(context,lifecycleState) {
+        if(lifecycleState==androidx.lifecycle.Lifecycle.State.RESUMED){
+            revision++
+            while(true) { delay(1200);revision++ }
+        }
+    }
+    val enabled=remember(context,revision) { ScmNotifications.allowed(context) }
+    val exact=remember(context,revision) { ScmNotifications.exact(context) }
+    val high=remember(context,revision) { ScmNotifications.highPriority(context) }
+    val selected=remember(context,revision) { ScmNotifications.selected(context) }
+    val fcm=remember(context,revision) { ScmNotifications.firebaseReady(context) }
+    val status=remember(context,revision) { ScmNotifications.prefs(context).getString("status","Ещё не синхронизировано").orEmpty() }
     ScmSection("Уведомления", "Звук, напоминания и разрешения")
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         Text("Напоминания приходят только для подтверждённых мест. Время проверяется по серверу. Приглашение в игру приходит независимо от выбранных минут напоминаний, если уведомления разрешены.")
