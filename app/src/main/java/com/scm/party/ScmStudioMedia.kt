@@ -56,7 +56,7 @@ internal fun studioBase(style:String)=when(style){
     return state.isAtLeast(Lifecycle.State.RESUMED)&&LocalScmMotion.current
 }
 
-@Composable internal fun StudioArt(item:JSONObject,side:Dp=72.dp,animate:Boolean=true){
+@Composable internal fun StudioArt(item:JSONObject,side:Dp=72.dp,animate:Boolean=true,token:String=""){
     if(item.optBoolean("server_collectible",false)){
         val tint=when(item.str("rarity").lowercase(java.util.Locale.ROOT)){
             "common"->Color(0xFF49C989)
@@ -65,7 +65,9 @@ internal fun studioBase(style:String)=when(style){
             "legendary"->Color(0xFFF06464)
             else->MaterialTheme.colorScheme.onSurfaceVariant
         }
-        Canvas(Modifier.size(side)){
+        val motion=animate&&runningStudio()
+        Box(Modifier.size(side)){
+        Canvas(Modifier.fillMaxSize()){
             val radius=size.minDimension*.38f
             drawCircle(tint.copy(alpha=.12f),radius)
             drawCircle(tint,radius,style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
@@ -77,6 +79,8 @@ internal fun studioBase(style:String)=when(style){
                 close()
             }
             drawPath(gem,tint.copy(alpha=.65f))
+        }
+        if(token.isNotBlank()&&item.str("revision").matches(Regex("[0-9a-f]{64}")))StudioRemote(token,item,motion,ContentScale.Fit)
         }
         return
     }
@@ -126,7 +130,7 @@ internal fun studioBase(style:String)=when(style){
     }
 }
 
-@Composable private fun StudioRemote(token:String,item:JSONObject,motion:Boolean){
+@Composable private fun StudioRemote(token:String,item:JSONObject,motion:Boolean,scale:ContentScale=ContentScale.Crop){
     val ctx=LocalContext.current
     val revision=item.str("revision")
     val movie=item.str("mime")=="video/mp4"
@@ -157,7 +161,7 @@ internal fun studioBase(style:String)=when(style){
             }
         }catch(e:CancellationException){throw e}catch(_:Exception){ /* keep bundled art */ }
     }
-    photo?.let{Image(it,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)}
+    photo?.let{Image(it,null,Modifier.fillMaxSize(),contentScale=scale)}
     video?.let{StudioLoop(it)}
 }
 
@@ -197,7 +201,7 @@ internal fun studioBase(style:String)=when(style){
                     if(own)GoldAvatar(token,person.str("avatar_version"),size=avatarSize)
                     else ScmPersonAvatar(token,person,avatarSize,room)
                 }
-                if(gift)StudioArt(design, minOf(78.dp,avatarSize),design.optBoolean("motion",true))
+                if(gift)StudioArt(design, minOf(78.dp,avatarSize),design.optBoolean("motion",true),token=token)
             }
         }
     }
