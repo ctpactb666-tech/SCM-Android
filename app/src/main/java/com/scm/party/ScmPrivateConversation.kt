@@ -646,6 +646,7 @@ import kotlinx.coroutines.withContext
     val hasFiles=draftEntries.isNotEmpty()&&editing==null
     key(uid,dialog.room){
     ScmPrivateVoice(context,foreground=foreground,enabled=!blocked&&!importing&&!clearing&&!savingText&&editing==null&&selected.isEmpty(),recordState={live.recording=it;recordingVoice=it},onStartRecording={scmStopPrivateVoice(voicePlayer);activeVoice=null},onTranscript={input=it.take(16000)},onSave={recording->
+        if(blocked||savingText||clearing||importing||selected.isNotEmpty())throw IllegalStateException("Отправка голосового сообщения сейчас недоступна")
         importing=true
         try{
             val quote=reply?.id
