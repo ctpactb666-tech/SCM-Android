@@ -450,7 +450,7 @@ import kotlinx.coroutines.withContext
             }
             val dissolveAlpha by androidx.compose.animation.core.animateFloatAsState(if(message.id in dissolvedIds)0f else 1f,androidx.compose.animation.core.tween(if(dissolveMotion)200 else 0),label="messageDissolve")
             Row(Modifier.fillMaxWidth().graphicsLayer{val p=if(dissolveMotion)dissolveAlpha else if(message.id in dissolvedIds)0f else 1f;alpha=p;scaleX=if(dissolveMotion).92f+.08f*p else 1f;scaleY=scaleX;translationY=if(dissolveMotion)(1f-p)*4.dp.toPx() else 0f}.background(if(message.id in selected)MaterialTheme.colorScheme.primary.copy(alpha=.24f) else Color.Transparent),horizontalArrangement=if(message.sender==uid)Arrangement.End else Arrangement.Start){
-                val glass=(LocalScmChatStyle.current?:LocalScmStyle.current)==ScmStyle.LIQUID_GLASS
+                val glass=LocalScmStyle.current==ScmStyle.LIQUID_GLASS
                 val shape=RoundedCornerShape(topStart=18.dp,topEnd=18.dp,bottomStart=if(message.sender==uid)18.dp else 4.dp,bottomEnd=if(message.sender==uid)4.dp else 18.dp)
                 val mark=person.optJSONObject("mark")?.takeIf{message.sender!=uid&&it.optBoolean("server_collectible",false)}
                 val giftContour=when(mark?.str("rarity")?.lowercase(java.util.Locale.ROOT)){
