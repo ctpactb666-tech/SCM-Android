@@ -522,10 +522,10 @@ import org.json.JSONArray
     val last=displayMessages.lastOrNull()?.optLong("id")?:0
     var previousLast by remember(token,id){mutableLongStateOf(0)}
     var initialBottomReached by remember(token,id){mutableStateOf(false)}
-    var focusHandled by remember(focusMessage){mutableStateOf(false)}
+    var focusHandled by remember(token,id,focusMessage){mutableStateOf(false)}
     LaunchedEffect(id,last,displayMessages.size,before,query,focusMessage,messagesLoaded){
         if(displayMessages.isNotEmpty()&&before==0L&&query.isBlank()){
-            if(!focusHandled&&focusMessage>0){focusHandled=true;val index=displayMessages.indexOfFirst{it.optLong("id")==focusMessage};if(index>=0){list.scrollToItem(index);previousLast=last;initialBottomReached=true;return@LaunchedEffect}}
+            if(!focusHandled&&focusMessage>0){val index=displayMessages.indexOfFirst{it.optLong("id")==focusMessage};if(index>=0){list.scrollToItem(index);focusHandled=true;previousLast=last;initialBottomReached=true;return@LaunchedEffect}}
             val visible=list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
             if(!initialBottomReached||previousLast==0L||last<0){list.scrollToItem(displayMessages.lastIndex);initialBottomReached=true}
             else if(visible>=displayMessages.lastIndex-2 && last!=previousLast){if(motion)list.animateScrollToItem(displayMessages.lastIndex)else list.scrollToItem(displayMessages.lastIndex)}
