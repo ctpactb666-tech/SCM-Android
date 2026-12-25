@@ -90,7 +90,7 @@ import androidx.compose.ui.platform.LocalConfiguration
     val cancel by rememberUpdatedState(newValue={recorder.close();recording=false;locked=false;recordPaused=false})
     val complete by rememberUpdatedState(newValue={finish()})
     fun enqueue(audio:GoldVoiceRecorder.Recording){
-        if(saving)return
+        if(saving||!foreground||!enabled)return
         saving=true;error="";player.close();playing=false;paused=false
         scope.launch{try{onSave(audio);draft=null}catch(e:CancellationException){throw e}catch(_:Exception){error="Не удалось отправить. Запись сохранена для повтора."}finally{saving=false}}
     }
