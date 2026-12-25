@@ -50,7 +50,7 @@ import org.json.JSONObject
                     rounds.forEach{row->Box(Modifier.weight(1f)){GoldRoundDashboardCard(row,token,compact){open(row.optInt("slot"))}}}
                 }
             }else Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
-                rounds.forEach{row->GoldRoundDashboardCard(row,token,staff){open(row.optInt("slot"))}}
+                rounds.forEach{row->GoldRoundDashboardCard(row,token,compact){open(row.optInt("slot"))}}
             }
         }
         if(openEvents!=null)GoldEventDashboardCard(eventData,token,compact,openEvents)
