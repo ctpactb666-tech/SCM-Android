@@ -32,20 +32,6 @@ import java.io.File
 internal val studioGold=Color(0xFFFFD780)
 internal val studioColors=mapOf("gold" to studioGold,"mint" to Color(0xFF80F5CB),"ice" to Color(0xFFA8DCFF),"rose" to Color(0xFFFFBADA))
 internal val stylesSCM=mapOf("aurora" to "Сияние","sakura" to "Сакура","noir" to "Нуар")
-internal val worldsSCM=mapOf(
-    "dragon" to Triple(R.drawable.scm_world_dragon,R.drawable.scm_sheet_dragon,"Храм дракона"),
-    "fox" to Triple(R.drawable.scm_world_fox,R.drawable.scm_sheet_fox,"Янтарный лес"),
-    "owl" to Triple(R.drawable.scm_world_owl,R.drawable.scm_sheet_owl,"Лунная чаща"),
-    "snow" to Triple(R.drawable.scm_world_snow,R.drawable.scm_sheet_snow,"Ледяное озеро"),
-    "robot" to Triple(R.drawable.scm_world_robot,R.drawable.scm_sheet_robot,"Неоновая мастерская"),
-    "castle" to Triple(R.drawable.scm_world_castle,R.drawable.scm_sheet_castle,"Острова над облаками"),
-    "time" to Triple(R.drawable.scm_world_time,R.drawable.scm_sheet_time,"Обсерватория"),
-    "ship" to Triple(R.drawable.scm_world_ship,R.drawable.scm_sheet_ship,"Бухта маяка"))
-internal fun studioCover(style:String)=worldsSCM[style]?.first?:when(style){
-    "sakura"->R.drawable.scm_cover_sakura
-    "noir"->R.drawable.scm_cover_noir
-    else->R.drawable.scm_cover_aurora
-}
 internal fun studioBase(style:String)=when(style){
     "sakura","time","robot"->Color(0xFF261524)
     "noir","snow","castle","owl","ship"->Color(0xFF101826)
