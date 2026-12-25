@@ -326,7 +326,8 @@ import kotlinx.coroutines.withContext
                 if(deleteBoth)Text("Запрос будет передан при прямом соединении. Нужна версия 303 или новее.",style=MaterialTheme.typography.bodySmall)
             }
         }},
-        confirmButton={TextButton(onClick={
+        confirmButton={TextButton(enabled=!savingText&&!clearing&&!importing&&selected.isNotEmpty(),onClick={
+            if(savingText||clearing||importing||selected.isEmpty())return@TextButton
             deletePrompt=false
             val ids=selected
             savingText=true
