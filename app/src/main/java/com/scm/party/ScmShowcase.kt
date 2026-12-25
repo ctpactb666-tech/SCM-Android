@@ -157,7 +157,14 @@ internal fun verifyStudioOwner(data:JSONObject,item:JSONObject,owner:Long,challe
                         ProvideTextStyle(MaterialTheme.typography.headlineSmall){ScmName(name,role)}
                     }
                     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                        if(!failed&&person.optBoolean("online"))Text("● Онлайн",color=Color(0xFF71E9A1))
+                        if(!failed){
+                            if(person.has("online"))Text(if(person.optBoolean("online"))"● Онлайн" else "Не в сети",color=if(person.optBoolean("online"))Color(0xFF71E9A1) else MaterialTheme.colorScheme.onSurfaceVariant)
+                            val activityLabels=mapOf("game" to "В игре Sunday City","cinema" to "В кинотеатре","overlay" to "В SCM Overlay")
+                            val activity=person.optJSONArray("visible_activity")
+                            if(activity!=null) (0 until activity.length()).mapNotNull{activityLabels[activity.optString(it)]}.distinct().forEach{label->
+                                Text(label,style=MaterialTheme.typography.labelMedium,color=accent)
+                            }
+                        }
                         if(role.isNotEmpty())GoldRoleBadge(role)
                     }
                     ScmAchievementShelf(scmProfileAchievements(design))
