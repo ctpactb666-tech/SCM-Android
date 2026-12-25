@@ -32,6 +32,8 @@ class CinemaWindow:Activity(){
         scope.launch{
             var failures=0
             var url=""
+            var lastSeek=0L
+            var appliedRevision=Long.MIN_VALUE
             while(isActive&&!isFinishing){
                 try{
                     if(token!=goldVault(applicationContext).read()){finish();break}
@@ -57,7 +59,14 @@ class CinemaWindow:Activity(){
                         player.prepare()
                     }
                     val play=room.optString("state")=="playing"
-                    if(p.isCurrentMediaItemSeekable && kotlin.math.abs(p.currentPosition-target)>(if(play)1600L else 350L))p.seekTo(target)
+                    val now=android.os.SystemClock.elapsedRealtime()
+                    val revision=room.optLong("revision")
+                    if(rendered&&p.playbackState==Player.STATE_READY&&p.isCurrentMediaItemSeekable){
+                        if(kotlin.math.abs(p.currentPosition-target)>(if(play)1700L else 350L)&&(revision!=appliedRevision||now-lastSeek>8000L)){
+                            p.seekTo(target);lastSeek=now
+                        }
+                        appliedRevision=revision
+                    }
                     p.playWhenReady=play
                     failures=0
                 }catch(e:CancellationException){throw e}
