@@ -62,7 +62,8 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
             Text("Подарки · "+shelf.size,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
             TextButton(onClick={open=true}){Text("Все подарки")}
         }
-        StudioShelf(token,uid,shelf){selectedGift=it}
+        if(shelf.isEmpty())Text("У вас пока нет коллекционных подарков",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        else StudioShelf(token,uid,shelf){selectedGift=it}
     }
     selectedGift?.let{gift->
         StudioModal(gift.str("title"),{selectedGift=null}){StudioProof(token,uid,gift)}
