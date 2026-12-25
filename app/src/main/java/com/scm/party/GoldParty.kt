@@ -688,7 +688,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                     "notifications"->{GoldNoticeSettings(t,isStaffRole(role),settingsOnly=true,actorId=actorId,openNotice={target->openNotice(target)}){target->openApplication(target)}}
                     "privacy"->ScmPrivacySettings(actorId)
                     "direct_data"->ScmDirectSettingsContent()
-                    "appearance"->{ScmSection("Оформление","Выберите тему приложения");ScmThemeDrag(style,changeStyle);ScmSettingSwitch("Анимации интерфейса","Переходы, золотые блики и эффекты нажатия",motion,onMotion);FoldPreferences(motion);ScmCitySettings()}
+                    "appearance"->{ScmThemeDrag(style,changeStyle);ScmFontSettings();ScmSettingSwitch("Анимации интерфейса","Переходы, золотые блики и эффекты нажатия",motion,onMotion);FoldPreferences(motion);ScmCitySettings()}
                     "language"->{
                         val language=LocalScmLanguage.current
                         val changeLanguage=LocalScmLanguageChange.current
@@ -1273,4 +1273,22 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
         }
         Text(name(selected),color=MaterialTheme.colorScheme.onSurface,style=MaterialTheme.typography.labelLarge)
     }
+}
+
+internal val LocalScmFontPercent=compositionLocalOf{100}
+internal val LocalScmFontChange=compositionLocalOf<(Int)->Unit>{{}}
+@Composable private fun ScmFontSettings(){
+    val percent=LocalScmFontPercent.current
+    val change=LocalScmFontChange.current
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+        Text("Размер текста",Modifier.weight(1f))
+        Text("$percent%")
+    }
+    Row(verticalAlignment=Alignment.CenterVertically){
+        Text("А",style=MaterialTheme.typography.labelSmall)
+        Slider(value=percent.toFloat(),onValueChange={change((kotlin.math.round(it/5f)*5).toInt())},valueRange=90f..115f,steps=4,modifier=Modifier.weight(1f))
+        Text("А",style=MaterialTheme.typography.headlineSmall)
+    }
+    Text("Пример текста SCM Party",style=MaterialTheme.typography.bodyLarge)
+    TextButton(onClick={change(100)}){Text("По умолчанию")}
 }
