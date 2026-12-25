@@ -80,7 +80,7 @@ import androidx.compose.ui.platform.LocalConfiguration
         recordState(recording&&!recordPaused)
         onDispose{recordState(false)}
     }
-    LaunchedEffect(recording){
+    LaunchedEffect(recording,recordPaused){
         while(recording){elapsed=recorder.elapsedMs();if(!recordPaused)wave=(wave+(recorder.amplitude()/32767f).coerceIn(0f,1f)).takeLast(24);delay(100)}
     }
     LaunchedEffect(playing,paused){while(playing&&!paused){position=player.positionMs();delay(100)}}
@@ -91,10 +91,11 @@ import androidx.compose.ui.platform.LocalConfiguration
     val complete by rememberUpdatedState(newValue={finish()})
     fun enqueue(audio:GoldVoiceRecorder.Recording){
         if(saving)return
-        saving=true;player.close();playing=false
+        saving=true;error="";player.close();playing=false;paused=false
         scope.launch{try{onSave(audio);draft=null}catch(e:CancellationException){throw e}catch(_:Exception){error="Не удалось отправить. Запись сохранена для повтора."}finally{saving=false}}
     }
     val release by rememberUpdatedState(newValue={finish();draft?.let{enqueue(it)}})
+    val previewRecording by rememberUpdatedState(newValue={finish()})
     val recordingNow by rememberUpdatedState(recording)
     var travel by remember{mutableStateOf(Offset.Zero)}
     LaunchedEffect(recording){if(!recording)travel=Offset.Zero}
@@ -146,7 +147,7 @@ import androidx.compose.ui.platform.LocalConfiguration
         Row(Modifier.fillMaxWidth().padding(horizontal=5.dp,vertical=3.dp).heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
             if(recording){
                 Row(Modifier.weight(1f).background(MaterialTheme.colorScheme.surfaceVariant,CircleShape).heightIn(min=44.dp).padding(horizontal=9.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
-                    Text("●",color=Color(0xFFE56B70))
+                    Text(if(recordPaused)"Ⅱ" else "●",color=if(recordPaused)MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFFE56B70))
                     Text("%d:%02d,%d".format(elapsed/60000,elapsed/1000%60,elapsed/100%10),style=MaterialTheme.typography.labelMedium)
                     if(locked){
                         IconButton(onClick={cancel()},modifier=Modifier.size(40.dp)){Icon(painterResource(R.drawable.ic_scm_delete),"Удалить запись")}
@@ -175,14 +176,14 @@ import androidx.compose.ui.platform.LocalConfiguration
                     val arrow=y+(24-10*p).dp.toPx()
                     for(sign in listOf(-1,1))drawLine(GoldLight,Offset(x,arrow),Offset(x+sign*r,arrow+r),2.dp.toPx(),StrokeCap.Round)
                 }
-                if(recording)drawCircle(Color(0xff24b388).copy(alpha=.33f),size.width*(.78f+wave.last()*.42f))
+                if(recording&&!recordPaused)drawCircle(Color(0xFFE56B70).copy(alpha=.30f),size.width*(.78f+wave.last()*.42f))
                 drawCircle(Color(0xff176044),size.width*if(recording&&!locked).71f else .5f)
             }
-                .semantics{contentDescription=if(locked)"Сохранить голосовое" else "Микрофон";onClick{if(enabled){if(recording&&locked){release()}else{begin();if(recording)locked=true};true}else false}}
+                .semantics{contentDescription=if(locked)"Сохранить голосовое" else "Микрофон";onClick{if(enabled){if(recording&&locked){previewRecording()}else{begin();if(recording)locked=true};true}else false}}
                 .pointerInput(enabled,foreground,threshold,lockDistance){
                     if(enabled&&foreground)awaitEachGesture{
                         val down=awaitFirstDown(requireUnconsumed=false)
-                        if(recordingNow&&lockedNow){down.consume();release();return@awaitEachGesture}
+                        if(recordingNow&&lockedNow){down.consume();previewRecording();return@awaitEachGesture}
                         down.consume()
                         begin()
                         var fixed=false
@@ -201,7 +202,7 @@ import androidx.compose.ui.platform.LocalConfiguration
                         }finally{if(!fixed&&!cancelled&&recording)cancel()}
                     }
                 },contentAlignment=Alignment.Center){
-                if(recording&&locked)GoldChatSendGlyph(true)else Icon(painterResource(R.drawable.ic_scm_voice_mic),"Запись",Modifier.size(26.dp),tint=GoldLight)
+                if(recording&&locked)Icon(painterResource(R.drawable.ic_scm_voice_stop),"Предпрослушивание",Modifier.size(24.dp),tint=GoldLight)else Icon(painterResource(R.drawable.ic_scm_voice_mic),"Запись",Modifier.size(26.dp),tint=GoldLight)
             }
         }
     }
