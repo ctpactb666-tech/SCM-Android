@@ -9,6 +9,8 @@ import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -593,10 +595,10 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
     var islandEvent by remember(t,actorId){mutableIntStateOf(0)}
     var islandVisible by remember(t,actorId){mutableStateOf(false)}
     val islandUnread=unreadChats+unreadDirect
-    LaunchedEffect(foreground,islandUnread,page){
+    LaunchedEffect(foreground,islandUnread,page,selectedInvite,overlayQuick){
         val previous=islandBaseline
         islandBaseline=islandUnread
-        if(!foreground||page==ScmPage.CHAT){islandVisible=false}
+        if(!foreground||page==ScmPage.CHAT||selectedInvite.isNotBlank()||overlayQuick||islandUnread==0){islandVisible=false}
         else if(previous!=null&&islandUnread>previous){islandEvent++;islandVisible=true}
     }
     LaunchedEffect(islandEvent){if(islandEvent>0){delay(4500);islandVisible=false}}
@@ -608,11 +610,11 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
         }
     }
     ScmShell(if(page==ScmPage.STAFF&&staffFromCollections)ScmPage.COLLECTIONS else page,role,true,busy,true,!connectionLost,{openPage(it)},{scope.launch{refresh()}},{openPage(ScmPage.SETTINGS);sub="notice_inbox"},cinemaToken=t,cinemaForeground=foreground,unreadChats=unreadChats+unreadDirect,unreadNotices=unreadNotices,onOverlay=if(actorId>0)({overlayQuick=true})else null,onStaffMode={advanced->openPage(ScmPage.STAFF);staffSection=if(advanced&&role=="superadmin")"super" else ""},routeKey=Triple(page,sub,slot),onBack=if(page!=ScmPage.HOME||sub.isNotBlank()||slot!=0)({goBack()})else null,screenTitle=when{slot in 1..2&&page==ScmPage.COLLECTIONS->"Сбор №$slot";sub=="events"->"Мероприятия";sub=="settings"->"Настройки";sub=="account"->"Мой аккаунт";sub=="security"->"Вход и безопасность";sub=="notifications"->"Настройки уведомлений";sub=="privacy"->"Конфиденциальность";sub=="direct_data"->"Данные и хранилище";sub=="notice_inbox"->"Уведомления";sub=="appearance"->"Оформление";sub=="updates"->"Обновления";sub=="permissions"->"Разрешения";sub=="rating"->"Рейтинг";sub=="receipts"->"Мои чеки";sub=="participation"->"Мои участия";sub=="personal_video"->"Личный видеофон";sub=="about"->"О приложении";sub=="support"->"Поддержка";sub=="language"->"Язык";sub=="moderation"->"Модерация чата";page==ScmPage.STAFF->when{staffFromCollections&&staffSection=="inbox"->"Заявки на сборы";staffFromCollections&&staffSection=="events_admin"->"Мероприятия";staffFromCollections&&staffSection=="create"->"Создать сбор";staffFromCollections->"Сборы · управление";staffSection=="super"->"Панель суперадмина";else->"Панель администратора"};page==ScmPage.HOME||page==ScmPage.PROFILE->"Профиль";else->page.label}) {
-        if(foreground&&islandVisible&&page!=ScmPage.CHAT&&selectedInvite.isBlank()&&!overlayQuick){
-            val islandScale by androidx.compose.animation.core.animateFloatAsState(if(islandVisible)1f else .92f,androidx.compose.animation.core.tween(if(motion)180 else 0),label="islandScale")
+        val islandAllowed=foreground&&page!=ScmPage.CHAT&&selectedInvite.isBlank()&&!overlayQuick
+        if(islandAllowed) androidx.compose.animation.AnimatedVisibility(visible=islandVisible,enter=if(motion)androidx.compose.animation.expandVertically()+androidx.compose.animation.fadeIn() else androidx.compose.animation.EnterTransition.None,exit=if(motion)androidx.compose.animation.shrinkVertically()+androidx.compose.animation.fadeOut() else androidx.compose.animation.ExitTransition.None){
             Box(Modifier.fillMaxWidth().padding(vertical=4.dp),contentAlignment=Alignment.Center){
-                Surface(modifier=Modifier.graphicsLayer{scaleX=islandScale;scaleY=islandScale}.widthIn(max=320.dp),shape=RoundedCornerShape(28.dp),color=MaterialTheme.colorScheme.inverseSurface,contentColor=MaterialTheme.colorScheme.inverseOnSurface){
-                    Row(Modifier.clickable{islandVisible=false;openPage(ScmPage.CHAT)}.padding(horizontal=16.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
+                Surface(modifier=Modifier.widthIn(max=320.dp),shape=RoundedCornerShape(28.dp),color=MaterialTheme.colorScheme.inverseSurface,contentColor=MaterialTheme.colorScheme.inverseOnSurface){
+                    Row(Modifier.clickable(enabled=islandVisible){islandVisible=false;openPage(ScmPage.CHAT)}.padding(horizontal=16.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
                         Icon(painterResource(R.drawable.scm_city_notification),null,Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp));Text("Новые сообщения",style=MaterialTheme.typography.labelLarge)
                         Spacer(Modifier.width(8.dp));Text("$islandUnread",style=MaterialTheme.typography.labelMedium)
@@ -684,7 +686,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                     "notifications"->{GoldNoticeSettings(t,isStaffRole(role),settingsOnly=true,actorId=actorId,openNotice={target->openNotice(target)}){target->openApplication(target)}}
                     "privacy"->ScmPrivacySettings(actorId)
                     "direct_data"->ScmDirectSettingsContent()
-                    "appearance"->{ScmSection("Оформление","Выберите тему приложения");ScmStyleChoices(style,changeStyle);ScmSettingSwitch("Анимации интерфейса","Переходы, золотые блики и эффекты нажатия",motion,onMotion);FoldPreferences(motion);ScmCitySettings()}
+                    "appearance"->{ScmSection("Оформление","Выберите тему приложения");ScmThemeDrag(style,changeStyle);ScmSettingSwitch("Анимации интерфейса","Переходы, золотые блики и эффекты нажатия",motion,onMotion);FoldPreferences(motion);ScmCitySettings()}
                     "language"->{
                         val language=LocalScmLanguage.current
                         val changeLanguage=LocalScmLanguageChange.current
@@ -982,7 +984,7 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
                 Text(title,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleSmall)
                 Text(subtitle,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Switch(checked,onChange,enabled=enabled,colors=SwitchDefaults.colors(checkedThumbColor=MaterialTheme.colorScheme.onSecondary,checkedTrackColor=MaterialTheme.colorScheme.secondary,checkedBorderColor=MaterialTheme.colorScheme.secondary))
+            ScmLivingSwitch(checked,onChange,enabled=enabled)
         }
     }
 }
@@ -997,7 +999,7 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
                 val motion=LocalScmMotion.current
                 val crystal by androidx.compose.animation.core.animateFloatAsState(if(filled)1f else 0f,androidx.compose.animation.core.tween(if(motion&&filled)180 else 0),label="pinCrystal")
                 Box(Modifier.weight(1f).aspectRatio(1.25f).clip(RoundedCornerShape(12.dp)).background(colors.surfaceVariant.copy(alpha=.65f)).border(if(i==value.length)2.dp else 1.dp,colors.secondary.copy(alpha=if(i<=value.length)1f else .38f),RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center){
-                    if(filled)Box(Modifier.size(11.dp).graphicsLayer{scaleX=.65f+.35f*crystal;scaleY=scaleX;rotationZ=45f}.clip(RoundedCornerShape(3.dp)).background(colors.secondary))
+                    if(filled)Box(Modifier.size(11.dp).graphicsLayer{val p=if(motion)crystal else 1f;scaleX=.65f+.35f*p;scaleY=scaleX;rotationZ=45f;alpha=.5f+.5f*p}.clip(RoundedCornerShape(3.dp)).background(colors.secondary))
                 }
             }
         }
@@ -1230,5 +1232,24 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
                 }
             }
         }
+    }
+}
+
+/** Drag preview uses existing styles; only the released selection is persisted. */
+@Composable private fun ScmThemeDrag(style:ScmStyle,onSelect:(ScmStyle)->Unit){
+    val styles=ScmStyle.values().toList()
+    var preview by remember(style){mutableFloatStateOf(styles.indexOf(style).coerceAtLeast(0).toFloat())}
+    val selected=styles[preview.toInt().coerceIn(0,styles.lastIndex)]
+    val haptic=androidx.compose.ui.platform.LocalHapticFeedback.current
+    val interaction=remember{androidx.compose.foundation.interaction.MutableInteractionSource()}
+    val dragging by interaction.collectIsDraggedAsState()
+    val pressed by interaction.collectIsPressedAsState()
+    val motion=LocalScmMotion.current
+    val color by androidx.compose.animation.animateColorAsState(selected.accent,androidx.compose.animation.core.tween(if(motion)160 else 0),label="themePreview")
+    val stretch by androidx.compose.animation.core.animateFloatAsState(if(motion&&(dragging||pressed))1.06f else 1f,androidx.compose.animation.core.spring(),label="themeLens")
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(selected.panel).border(1.dp,color.copy(alpha=.6f),RoundedCornerShape(24.dp)).padding(12.dp)){
+        Text("Выбор темы · "+selected.name,color=selected.text)
+        Slider(value=preview,onValueChange={val next=kotlin.math.round(it);if(next!=preview){preview=next;haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)}},onValueChangeFinished={onSelect(styles[preview.toInt().coerceIn(0,styles.lastIndex)])},interactionSource=interaction,modifier=Modifier.graphicsLayer{scaleY=stretch},valueRange=0f..styles.lastIndex.toFloat(),steps=(styles.size-2).coerceAtLeast(0),colors=SliderDefaults.colors(thumbColor=color,activeTrackColor=color,inactiveTrackColor=selected.background))
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){styles.forEach{item->Box(Modifier.size(24.dp).clip(RoundedCornerShape(12.dp)).background(item.accent).border(if(item==selected)2.dp else 0.dp,selected.text,RoundedCornerShape(12.dp)))}}
     }
 }

@@ -575,13 +575,16 @@ import org.json.JSONArray
         if(searchOpen){delay(350);val q=search.trim();if(q!=query){before=0L;query=q}}
     }
     val chatSearchFocus=remember(id){FocusRequester()}
-    LaunchedEffect(searchOpen){if(searchOpen)chatSearchFocus.requestFocus()}
     BackHandler(searchOpen&&selection.isEmpty()){search="";query="";before=0L;searchOpen=false;keyboard?.hide()}
-    if(searchOpen||query.isNotBlank())Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant,RoundedCornerShape(24.dp)).padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){
+    val searchMotion=LocalScmMotion.current
+    androidx.compose.animation.AnimatedVisibility(visible=searchOpen||query.isNotBlank(),enter=if(searchMotion)androidx.compose.animation.expandVertically()+androidx.compose.animation.fadeIn() else androidx.compose.animation.EnterTransition.None,exit=if(searchMotion)androidx.compose.animation.shrinkVertically()+androidx.compose.animation.fadeOut() else androidx.compose.animation.ExitTransition.None){
+        LaunchedEffect(searchOpen){if(searchOpen)chatSearchFocus.requestFocus()}
+        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant,RoundedCornerShape(24.dp)).padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){
         Icon(painterResource(R.drawable.ic_scm_search),null,Modifier.size(20.dp),tint=GoldLight)
-        BasicTextField(search,{search=it.take(100)},modifier=Modifier.weight(1f).focusRequester(chatSearchFocus).then(if(chatStyle==ScmStyle.LIQUID_GLASS)Modifier.clip(RoundedCornerShape(18.dp)).then(scmGlassSurface()).border(1.dp,Color.White.copy(alpha=.28f),RoundedCornerShape(18.dp))else Modifier).padding(horizontal=8.dp,vertical=12.dp),singleLine=true,textStyle=MaterialTheme.typography.bodyMedium.copy(color=MaterialTheme.colorScheme.onSurface),cursorBrush=SolidColor(GoldLight),decorationBox={inner->Box{if(search.isEmpty())Text("Поиск сообщений",color=MaterialTheme.colorScheme.onSurfaceVariant);inner()}})
+        BasicTextField(search,{search=it.take(100)},modifier=Modifier.weight(1f).focusRequester(chatSearchFocus).then(if(chatStyle==ScmStyle.LIQUID_GLASS)Modifier.clip(RoundedCornerShape(18.dp)).then(scmGlassSurface()).border(1.dp,Color.White.copy(alpha=.28f),RoundedCornerShape(18.dp))else Modifier).padding(horizontal=8.dp,vertical=12.dp),enabled=searchOpen,singleLine=true,textStyle=MaterialTheme.typography.bodyMedium.copy(color=MaterialTheme.colorScheme.onSurface),cursorBrush=SolidColor(GoldLight),decorationBox={inner->Box{if(search.isEmpty())Text("Поиск сообщений",color=MaterialTheme.colorScheme.onSurfaceVariant);inner()}})
         if(search.isNotEmpty())IconButton(onClick={search="";query="";before=0L},modifier=Modifier.size(44.dp)){Text("×",Modifier.semantics{contentDescription="Очистить поиск"})}
         IconButton(onClick={search="";query="";before=0L;searchOpen=false;keyboard?.hide()},modifier=Modifier.size(44.dp)){Icon(painterResource(R.drawable.ic_scm_close_small),"Закрыть поиск",Modifier.size(20.dp),tint=GoldLight)}
+    }
     }
     if(before>0)TextButton(onClick={query="";search="";before=0;searchOpen=false}){Text(scmTr("К новым сообщениям"))}
     if(pinned>0)Text(scmTr("Закреплено: сообщение №")+"$pinned",color=MaterialTheme.colorScheme.secondary)

@@ -442,8 +442,11 @@ internal class ScmDynamicOverlay:Service(){
                 background=ring
                 if(transmitting&&motionEnabled)pttGlow=android.animation.ValueAnimator.ofFloat(0f,1f).apply{
                     duration=1000;repeatCount=android.animation.ValueAnimator.INFINITE
+                    var smoothLevel=0f
                     addUpdateListener{
-                        val level=(engine?.voiceLevel()?:0f).coerceIn(0f,1f)
+                        val sample=(engine?.voiceLevel()?:0f).coerceIn(0f,1f)
+                        smoothLevel+=(sample-smoothLevel)*.22f
+                        val level=smoothLevel
                         val opacity=(150+105*level).toInt()
                         ring.setStroke(dp(2)+(dp(3)*level).toInt(),(opacity shl 24) or 0x00FF3030)
                     };start()

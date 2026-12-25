@@ -59,9 +59,10 @@ internal data class ScmAchievement(val kind:ScmAchievementKind,val title:String,
                         val p=reveal.value
                         val radius=size.minDimension*(.30f+.18f*p)
                         drawCircle(ringColor.copy(alpha=if(motion)(1f-p)*.65f else 0f),radius,style=Stroke(2.dp.toPx()))
+                        if(motion&&p<1f)drawCircle(ringColor.copy(alpha=(1f-p)*.18f),radius*.86f,style=Stroke(4.dp.toPx()))
                     }
                     ScmAchievementEmblem(a,Modifier.size(100.dp).graphicsLayer{
-                        val p=reveal.value
+                        val p=if(motion)reveal.value else 1f
                         scaleX=.78f+.22f*p;scaleY=scaleX;alpha=.35f+.65f*p
                     })
                 }
