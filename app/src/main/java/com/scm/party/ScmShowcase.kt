@@ -34,7 +34,7 @@ internal fun studioError(e:Exception):String=when((e as? ApiError)?.detail){
     else -> goldError(e)
 }
 
-@Composable internal fun StudioName(mark:JSONObject?,content:@Composable ()->Unit){
+@Composable internal fun StudioName(mark:JSONObject?,token:String="",content:@Composable ()->Unit){
     if(mark==null || !mark.optBoolean("server_collectible",false)){content();return}
     val color=when(mark.str("rarity").lowercase(java.util.Locale.ROOT)){
         "common"->Color(0xFF49C989)
@@ -45,7 +45,7 @@ internal fun studioError(e:Exception):String=when((e as? ApiError)?.detail){
     }
     Row(Modifier.background(Brush.horizontalGradient(listOf(color.copy(.32f),color.copy(.05f))),RoundedCornerShape(14.dp)).padding(horizontal=5.dp,vertical=1.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
-        StudioArt(mark,28.dp,mark.optBoolean("motion",true))
+        StudioArt(mark,28.dp,mark.optBoolean("motion",true),token=token)
         Box(Modifier.weight(1f,fill=false)){content()}
     }
 }
