@@ -236,24 +236,21 @@ internal fun studioBase(style:String)=when(style){
 }
 
 @Composable internal fun StudioHero(token:String,person:JSONObject,design:JSONObject,room:String="scm",own:Boolean=false){
-    val style=design.str("sku").takeIf{it in worldsSCM}?:design.str("style")
-    val accent=studioColors[if(style in worldsSCM)when(style){
-        "robot","snow","owl"->"ice";"dragon","ship"->"mint";"time"->"rose";else->"gold"
-    }else design.str("accent")]?:studioGold
+    val collectible=design.optBoolean("server_collectible",false)
+    val style=if(collectible)"" else design.str("style")
+    val accent=if(collectible)when(design.str("rarity").lowercase(java.util.Locale.ROOT)){
+        "common"->Color(0xFF49C989)
+        "rare"->Color(0xFF579DFF)
+        "epic"->Color(0xFFAD75F4)
+        "legendary"->Color(0xFFF06464)
+        else->MaterialTheme.colorScheme.primary
+    }else MaterialTheme.colorScheme.primary
     var expanded by remember{mutableStateOf(false)}
     Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.BottomCenter){
         Box(Modifier.fillMaxWidth().padding(bottom=55.dp).aspectRatio(2.4f)){
-            Image(painterResource(studioCover(style)),null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(accent.copy(alpha=.20f),MaterialTheme.colorScheme.surface))))
             val motion=token.isNotBlank()&&design.optBoolean("motion",true)&&runningStudio()
-            if(design.str("revision").length==64)key(design.str("revision")){StudioRemote(token,design,motion)}
-            else if(motion && style in stylesSCM){
-                val res=when(style){
-                    "sakura"->R.raw.scm_loop_sakura
-                    "noir"->R.raw.scm_loop_noir
-                    else->R.raw.scm_loop_aurora
-                }
-                StudioLoop(Uri.parse("android.resource://"+LocalContext.current.packageName+"/"+res))
-            }
+            if(collectible&&design.str("revision").length==64)key(design.str("revision")){StudioRemote(token,design,motion)}
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color.Transparent,studioBase(style)))))
         }
         val border=when(design.str("frame")){
@@ -263,7 +260,7 @@ internal fun studioBase(style:String)=when(style){
                 .padding(5.dp).border(1.dp,accent.copy(.75f),CircleShape)
         }
         BoxWithConstraints(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
-            val gift=style in worldsSCM && !expanded
+            val gift=collectible && !expanded
             val avatarSize=if(expanded)minOf(210.dp,(maxWidth-16.dp).coerceAtLeast(48.dp)) else if(gift)minOf(104.dp,(maxWidth-32.dp).coerceAtLeast(48.dp)/2) else minOf(104.dp,(maxWidth-16.dp).coerceAtLeast(48.dp))
             Row(horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){
                 Box(Modifier.clickable(enabled=person.str("avatar_version").isNotEmpty()){expanded=!expanded}
