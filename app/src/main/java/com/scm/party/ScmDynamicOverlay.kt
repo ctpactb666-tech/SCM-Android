@@ -433,13 +433,21 @@ internal class ScmDynamicOverlay:Service(){
         val unavailable=e==null||!e.connected||!e.mic||(e.speakerId.isNotBlank()&&e.speakerId!=e.ownId)||(!transmitting&&ScmMicLease.busy())
         val color=when{transmitting->0xFFFF3030.toInt();unavailable->dim;else->gold}
         ptt?.apply{
-            val styleKey="$color:$alphaPercent:"+resources.displayMetrics.densityDpi+":"+System.identityHashCode(this)
+            val motionEnabled=getSharedPreferences("scm_appearance",MODE_PRIVATE).getBoolean("motion",true)
+            val styleKey="$color:$alphaPercent:$motionEnabled:"+resources.displayMetrics.densityDpi+":"+System.identityHashCode(this)
             if(pttStyleKey!=styleKey){
                 pttStyleKey=styleKey
                 pttGlow?.cancel();pttGlow=null
                 val ring=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(0xFF244C37.toInt(),0xFF071710.toInt())).apply{shape=GradientDrawable.OVAL;setStroke(dp(2),color)}
                 background=ring
-                if(transmitting)pttGlow=android.animation.ValueAnimator.ofInt(100,255).apply{duration=650;repeatMode=android.animation.ValueAnimator.REVERSE;repeatCount=android.animation.ValueAnimator.INFINITE;addUpdateListener{a->ring.setStroke(dp(4),((a.animatedValue as Int) shl 24) or 0x00FF3030)};start()}
+                if(transmitting&&motionEnabled)pttGlow=android.animation.ValueAnimator.ofFloat(0f,1f).apply{
+                    duration=1000;repeatCount=android.animation.ValueAnimator.INFINITE
+                    addUpdateListener{
+                        val level=(engine?.voiceLevel()?:0f).coerceIn(0f,1f)
+                        val opacity=(150+105*level).toInt()
+                        ring.setStroke(dp(2)+(dp(3)*level).toInt(),(opacity shl 24) or 0x00FF3030)
+                    };start()
+                }
                 imageTintList=ColorStateList.valueOf(color)
                 alpha=alphaPercent/100f
             }

@@ -17,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -173,7 +174,17 @@ import org.json.JSONObject
 }
 
 @Composable private fun ReceiptStatusPill(status:String,tone:Color,ink:Color){
-    Surface(color=tone,contentColor=ink,shape=RoundedCornerShape(50),border=BorderStroke(1.dp,when(status){"approved"->Color(0xFF6DDE78);"rejected"->Color(0xFFFF8B80);else->Color(0xFFFFD24D)})){
+    val motion=LocalScmMotion.current
+    var previousStatus by remember{mutableStateOf(status)}
+    val reveal=remember{androidx.compose.animation.core.Animatable(1f)}
+    LaunchedEffect(status,motion){
+        val changed=previousStatus!=status
+        previousStatus=status
+        if(motion&&changed&&(status=="approved"||status=="rejected")){
+            reveal.snapTo(.86f);reveal.animateTo(1f,androidx.compose.animation.core.tween(260))
+        }else reveal.snapTo(1f)
+    }
+    Surface(modifier=Modifier.graphicsLayer{scaleX=reveal.value;scaleY=reveal.value},color=tone,contentColor=ink,shape=RoundedCornerShape(50),border=BorderStroke(1.dp,when(status){"approved"->Color(0xFF6DDE78);"rejected"->Color(0xFFFF8B80);else->Color(0xFFFFD24D)})){
         Row(Modifier.padding(horizontal=7.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
             Icon(painterResource(when(status){"approved"->R.drawable.ic_scm_check;"rejected"->R.drawable.ic_scm_close;else->R.drawable.ic_scm_clock}),null,Modifier.size(13.dp),tint=ink)
             Text(when(status){"approved"->"Подтверждено";"rejected"->"Отклонена";else->"На проверке"},fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall)

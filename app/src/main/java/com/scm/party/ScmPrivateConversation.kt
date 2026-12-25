@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -311,6 +312,8 @@ import kotlinx.coroutines.withContext
     androidx.activity.compose.BackHandler(enabled=selected.isNotEmpty()||searchOpen||editing!=null||reply!=null){
         when{selected.isNotEmpty()->selected=emptySet();searchOpen->{query="";searchOpen=false};editing!=null->cancelEdit();else->reply=null}
     }
+    val dissolveMotion=LocalScmMotion.current
+    var dissolvedIds by remember(uid,dialog.room){mutableStateOf<Set<java.util.UUID>>(emptySet())}
     if(deletePrompt)AlertDialog(onDismissRequest={deletePrompt=false},
         title={Text("Удалить выбранные сообщения?")},
         text={Column{
@@ -335,8 +338,9 @@ import kotlinx.coroutines.withContext
                     if(other!=null)notice="Запрос на удаление в очереди"
                     if(reply?.id?.let{it in ids}==true)reply=null
                     if(editing?.id?.let{it in ids}==true)cancelEdit()
+                    if(dissolveMotion){dissolvedIds=ids;kotlinx.coroutines.delay(220)}
                     selected=emptySet();load(false)
-                }catch(e:CancellationException){throw e}catch(_:Exception){textError=true}finally{savingText=false}
+                }catch(e:CancellationException){throw e}catch(_:Exception){textError=true}finally{dissolvedIds=emptySet();savingText=false}
             }
         }){Text("Удалить")}},dismissButton={TextButton(onClick={deletePrompt=false}){Text("Отмена")}})
     destinations?.let{choices->
@@ -440,7 +444,8 @@ import kotlinx.coroutines.withContext
                     Surface(shape=CircleShape,color=MaterialTheme.colorScheme.surfaceVariant.copy(alpha=.88f)){Text(dateLabel.format(day),Modifier.padding(horizontal=12.dp,vertical=4.dp),style=MaterialTheme.typography.labelSmall)}
                 }
             }
-            Row(Modifier.fillMaxWidth().background(if(message.id in selected)MaterialTheme.colorScheme.primary.copy(alpha=.24f) else Color.Transparent),horizontalArrangement=if(message.sender==uid)Arrangement.End else Arrangement.Start){
+            val dissolveAlpha by androidx.compose.animation.core.animateFloatAsState(if(message.id in dissolvedIds)0f else 1f,androidx.compose.animation.core.tween(if(dissolveMotion)200 else 0),label="messageDissolve")
+            Row(Modifier.fillMaxWidth().graphicsLayer{alpha=dissolveAlpha;scaleX=.96f+.04f*dissolveAlpha;scaleY=scaleX}.background(if(message.id in selected)MaterialTheme.colorScheme.primary.copy(alpha=.24f) else Color.Transparent),horizontalArrangement=if(message.sender==uid)Arrangement.End else Arrangement.Start){
                 val glass=(LocalScmChatStyle.current?:LocalScmStyle.current)==ScmStyle.LIQUID_GLASS
                 val shape=RoundedCornerShape(topStart=18.dp,topEnd=18.dp,bottomStart=if(message.sender==uid)18.dp else 4.dp,bottomEnd=if(message.sender==uid)4.dp else 18.dp)
                 val mark=person.optJSONObject("mark")?.takeIf{message.sender!=uid&&it.optBoolean("server_collectible",false)}
