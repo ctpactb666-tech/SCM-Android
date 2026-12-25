@@ -163,9 +163,13 @@ private fun collectibleRarity(item:JSONObject)=when(item.str("rarity").lowercase
     Text(status)
 }
 
+internal val LocalScmProfileViewerRole=staticCompositionLocalOf<String>{""}
+
 @Composable internal fun ShowcaseProfile(token:String,person:JSONObject,room:String,viewer:Long,failed:Boolean,
     retry:()->Unit,write:((JSONObject)->Unit)?,options:(()->Unit)?){
     val peer=person.optLong("uid")
+    val viewerRole=LocalScmProfileViewerRole.current
+    val canSeeGameAccounts=(viewer>0&&viewer==peer)||viewerRole in setOf("superadmin","admin","moderator")
     val design=remember(person){person.optJSONObject("showcase")?:JSONObject()}
     val name=person.str("nickname").ifBlank{"Участник SCM"}
     val accent=if(design.optBoolean("server_collectible",false))when(design.str("rarity").lowercase(java.util.Locale.ROOT)){
@@ -222,8 +226,8 @@ private fun collectibleRarity(item:JSONObject)=when(item.str("rarity").lowercase
                     ScmAchievementShelf(scmProfileAchievements(design))
                     if(design.str("status").isNotBlank())Text(design.str("status"),color=accent)
                     val gameAccounts=person.rows("profiles").filter{it.optInt("slot") in 1..2&&it.str("nickname").isNotBlank()}
-                    if(gameAccounts.isNotEmpty())GoldProfileAccounts(gameAccounts)
-                    else if(person.str("tag").isNotBlank()){
+                    if(canSeeGameAccounts&&gameAccounts.isNotEmpty())GoldProfileAccounts(gameAccounts)
+                    else if(canSeeGameAccounts&&person.str("tag").isNotBlank()){
                         Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally){
                             Text("Игровой аккаунт",style=MaterialTheme.typography.labelSmall)
                             Text(name,style=MaterialTheme.typography.titleMedium)
