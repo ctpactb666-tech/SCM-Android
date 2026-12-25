@@ -595,6 +595,7 @@ import kotlinx.coroutines.withContext
         }
     }
     actionMessage?.let{m->
+        val reactionEnabled=!savingText&&!clearing&&!importing
         var expandedReactions by remember(m.id){mutableStateOf(false)}
         val menuMotion=LocalScmMotion.current
         val menuReveal=remember(m.id){androidx.compose.animation.core.Animatable(if(menuMotion).85f else 1f)}
@@ -605,13 +606,13 @@ import kotlinx.coroutines.withContext
                     Column(Modifier.padding(6.dp)){
 
             Row(horizontalArrangement=Arrangement.SpaceEvenly,modifier=Modifier.fillMaxWidth()){
-                listOf("👍","❤️","😂","🔥","👑","👎").forEach{emoji->TextButton(modifier=Modifier.weight(1f),contentPadding=PaddingValues(0.dp),colors=ButtonDefaults.textButtonColors(containerColor=if(m.reaction==emoji)MaterialTheme.colorScheme.secondaryContainer else Color.Transparent),onClick={actionMessage=null;updateReaction(m.copy(reaction=if(m.reaction==emoji)null else emoji))}){Text(emoji,color=if(m.reaction==emoji)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)}}
+                listOf("👍","❤️","😂","🔥","👑","👎").forEach{emoji->TextButton(enabled=reactionEnabled,modifier=Modifier.weight(1f).heightIn(min=44.dp),contentPadding=PaddingValues(0.dp),colors=ButtonDefaults.textButtonColors(containerColor=if(m.reaction==emoji)MaterialTheme.colorScheme.secondaryContainer else Color.Transparent),onClick={actionMessage=null;updateReaction(m.copy(reaction=if(m.reaction==emoji)null else emoji))}){Text(emoji,color=if(m.reaction==emoji)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)}}
             }
             TextButton(onClick={expandedReactions=!expandedReactions},modifier=Modifier.fillMaxWidth()){Text(if(expandedReactions)"Свернуть реакции" else "Ещё реакции ⌄")}
             androidx.compose.animation.AnimatedVisibility(visible=expandedReactions,enter=if(menuMotion)androidx.compose.animation.expandVertically()+androidx.compose.animation.fadeIn() else androidx.compose.animation.EnterTransition.None,exit=if(menuMotion)androidx.compose.animation.shrinkVertically()+androidx.compose.animation.fadeOut() else androidx.compose.animation.ExitTransition.None){Column{
             listOf("👏","😁","🤝","🥰","😍","😢","😡","🎉","😎","🤔","💯","🙏").chunked(4).forEach{group->
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
-                    group.forEach{emoji->TextButton(colors=ButtonDefaults.textButtonColors(containerColor=if(m.reaction==emoji)MaterialTheme.colorScheme.secondaryContainer else Color.Transparent),onClick={actionMessage=null;updateReaction(m.copy(reaction=if(m.reaction==emoji)null else emoji))}){Text(emoji)}}
+                    group.forEach{emoji->TextButton(enabled=reactionEnabled,modifier=Modifier.weight(1f).heightIn(min=44.dp),contentPadding=PaddingValues(0.dp),colors=ButtonDefaults.textButtonColors(containerColor=if(m.reaction==emoji)MaterialTheme.colorScheme.secondaryContainer else Color.Transparent),onClick={actionMessage=null;updateReaction(m.copy(reaction=if(m.reaction==emoji)null else emoji))}){Text(emoji)}}
                 }
             }
             }}
@@ -619,7 +620,7 @@ import kotlinx.coroutines.withContext
                 }
                 Surface(shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.surface){
                     Column(Modifier.padding(10.dp)){
-            TextButton(onClick={toggle(m);actionMessage=null}){Text("Выбрать")}
+            TextButton(onClick={toggle(m);actionMessage=null}){Text("Выделить")}
             TextButton(onClick={cancelEdit();reply=m;actionMessage=null}){Text("Ответить")}
             m.voice?.let{id->ScmLocalSpeech(audio={checkNotNull(history.loadVoice(dialog.room,id))})}
             m.text?.let{value->
