@@ -118,11 +118,11 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
     }
     Column(Modifier.fillMaxWidth().padding(vertical=2.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
         if(editable||profileView){
-            Column(Modifier.fillMaxWidth().padding(vertical=2.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
+            Column(Modifier.fillMaxWidth().then(if(profileView&&!editable) Modifier.clip(RoundedCornerShape(24.dp)).background(Brush.verticalGradient(listOf(MaterialTheme.colorScheme.primary.copy(alpha=.12f),MaterialTheme.colorScheme.surface.copy(alpha=.65f)))).border(1.dp,MaterialTheme.colorScheme.primary.copy(alpha=.24f),RoundedCornerShape(24.dp)).padding(horizontal=12.dp,vertical=18.dp) else Modifier.padding(vertical=2.dp)),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(if(profileView&&!editable)8.dp else 3.dp)){
                 Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
                     
                     Box(contentAlignment=Alignment.BottomEnd){
-                    GoldAvatar(token,user?.str("avatar_version").orEmpty(),size=96.dp)
+                    GoldAvatar(token,user?.str("avatar_version").orEmpty(),size=if(profileView&&!editable)112.dp else 96.dp)
                     if(editable)IconButton(onClick={photoMenu=true},enabled=!busy,modifier=Modifier.size(40.dp).background(MaterialTheme.colorScheme.surface,CircleShape)){Icon(painterResource(R.drawable.ic_scm_edit),"Изменить фото",Modifier.size(20.dp))}
                     if(editable)DropdownMenu(expanded=photoMenu,onDismissRequest={photoMenu=false}){
                         DropdownMenuItem(text={Text("Выбрать фото")},onClick={photoMenu=false;picker.launch("image/*")})
