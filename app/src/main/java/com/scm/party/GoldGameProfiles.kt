@@ -51,15 +51,19 @@ import org.json.JSONObject
         val active=d.optInt("active")
         d.rows("profiles").forEach{r->
             val slot=r.optInt("slot")
-            GoldProfileRow((if(slot==1)"Основной" else "Второй")+" · "+r.str("nickname"),
-                r.str("tag")+(if(slot==active)" · Активен" else " · Переключиться"),R.drawable.scm_city_profile,!busy&&slot!=active){
-                scope.launch{action("game_profile_switch",json("slot" to slot))}
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                Box(Modifier.weight(1f)){
+                    GoldProfileRow((if(slot==1)"Основной" else "Второй")+" · "+r.str("nickname"),
+                        r.str("tag")+(if(slot==active)" · Активен" else " · Переключиться"),R.drawable.scm_city_profile,!busy&&slot!=active){
+                        scope.launch{action("game_profile_switch",json("slot" to slot))}
+                    }
+                }
+                if(slot==1)IconButton(enabled=!busy,onClick={editMain=true;nickname=r.str("nickname");tag=r.str("tag");error="";create=true}){
+                    Icon(painterResource(R.drawable.ic_scm_edit),"Изменить основной игровой профиль",Modifier.size(20.dp))
+                }
             }
         }
-        d.rows("profiles").firstOrNull{it.optInt("slot")==1}?.let{first->
-            TextButton(onClick={editMain=true;nickname=first.str("nickname");tag=first.str("tag");error="";create=true},enabled=!busy,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Изменить основной профиль")}
-        }
-        if(d.rows("profiles").none{it.optInt("slot")==2})TextButton(onClick={editMain=false;nickname="";tag="";error="";create=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=!busy){Text(scmTr("+ Создать второй профиль"))}
+        if(d.rows("profiles").none{it.optInt("slot")==2})TextButton(onClick={editMain=false;nickname="";tag="";error="";create=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=!busy){Text(scmTr("+ Добавить второй профиль"))}
     }?:ScmOutline({scope.launch{action("game_profiles")}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Загрузить игровые профили"))}
     if(create)ScmDialog(onDismissRequest={if(!busy)create=false},title={Text(scmTr(if(editMain)"Основной игровой профиль" else "Второй игровой профиль"))},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
         if(editMain)Text("Ник и тег изменятся также в боте и в текущих сборах.") else Text(scmTr("Отдельный игровой ник и тег. Аккаунт Telegram и баланс остаются общими."))
