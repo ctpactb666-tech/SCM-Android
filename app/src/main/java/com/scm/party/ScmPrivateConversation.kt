@@ -70,6 +70,7 @@ import kotlinx.coroutines.withContext
     var blocked by remember(session){mutableStateOf(false)}
     val linked by live.connected.collectAsState()
     val progress=remember(session){mutableStateMapOf<java.util.UUID,Long>()}
+    val cancellingTransfers=remember(session){mutableStateMapOf<java.util.UUID,Boolean>()}
     var directReady by remember(session){mutableStateOf(false)}
     val voicePlayer=remember(context,uid,dialog.room){GoldVoicePlayer(context)}
     var activeVoice by remember(uid,dialog.room){mutableStateOf<java.util.UUID?>(null)}
@@ -525,9 +526,19 @@ import kotlinx.coroutines.withContext
                                 val size=android.text.format.Formatter.formatFileSize(context,file.size)
                                 if(transferred!=null){
                                     LinearProgressIndicator(progress={(transferred.toFloat()/file.size.coerceAtLeast(1L)).coerceIn(0f,1f)},modifier=Modifier.width(220.dp))
-                                    TextButton(onClick={scope.launch(Dispatchers.IO){session.cancel(message.id)};live.transfers.value=live.transfers.value-message.id;progress.remove(message.id)}){Text("Отмена · $size")}
-                                }else TextButton(enabled=foreground&&remote!=null&&!blocked,onClick={
-                                    if(!foreground||blocked||progress[message.id]?.let{it>=0L}==true)return@TextButton
+                                    TextButton(enabled=cancellingTransfers[message.id]!=true,onClick={
+                                        if(cancellingTransfers[message.id]==true)return@TextButton
+                                        cancellingTransfers[message.id]=true
+                                        scope.launch{
+                                            try{
+                                                withContext(Dispatchers.IO){session.cancel(message.id)}
+                                                live.transfers.value=live.transfers.value-message.id
+                                                progress.remove(message.id)
+                                            }catch(e:CancellationException){throw e}catch(_:Exception){notice="Не удалось отменить передачу"}finally{cancellingTransfers.remove(message.id)}
+                                        }
+                                    }){Text(if(cancellingTransfers[message.id]==true)"Отмена…" else "Отмена · $size")}
+                                }else TextButton(enabled=foreground&&remote!=null&&!blocked&&cancellingTransfers[message.id]!=true,onClick={
+                                    if(!foreground||blocked||cancellingTransfers[message.id]==true||progress[message.id]?.let{it>=0L}==true)return@TextButton
                                     val verified=remote?:return@TextButton
                                     progress[message.id]=0L
                                     scope.launch{
