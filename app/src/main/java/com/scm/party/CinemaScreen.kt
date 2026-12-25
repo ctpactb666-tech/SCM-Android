@@ -389,7 +389,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                 }
                 if(full&&!failed&&!ended){
                     if(!mini){
-                        Box(Modifier.align(Alignment.CenterEnd).safeDrawingPadding().padding(end=12.dp)){chatToggle()}
+                        Box(Modifier.align(Alignment.BottomEnd).safeDrawingPadding().padding(end=12.dp,bottom=72.dp)){chatToggle()}
                     }else if(mini){
                         BoxWithConstraints(Modifier.matchParentSize().safeDrawingPadding().imePadding().padding(8.dp)){
                             val panelHeight=if(wide)minOf(maxHeight, (maxHeight*.82f).coerceAtLeast(160.dp)) else minOf(maxHeight,290.dp)
