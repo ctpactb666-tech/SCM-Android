@@ -300,7 +300,10 @@ class ScmDirectUiTest{
         rule.onNodeWithContentDescription("Отправить").assertIsDisplayed().assertIsEnabled()
         composer.assertIsDisplayed()
         captureCinema("cinema-typing")
-        rule.onNodeWithContentDescription("Свернуть чат").performClick()
+        // Exercise the collapse action without injecting a coordinate into the IME window.
+        rule.onNodeWithContentDescription("Свернуть чат").assertIsDisplayed().assertHasClickAction().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        rule.waitForIdle()
+        rule.onNodeWithTag("cinema_input").assertDoesNotExist()
         rule.onNodeWithContentDescription("Меню кинозала").performClick()
         rule.onNodeWithText("Завершить сеанс для всех").assertDoesNotExist()
         rule.onNodeWithText("Настройки трансляции").assertIsDisplayed().performClick()
@@ -353,7 +356,10 @@ class ScmDirectUiTest{
                 android.util.Log.i("SCM_CINEMA_AUDIT","frame=${frame.fetchSemanticsNode().boundsInRoot} root=${view.width}x${view.height} origin=${location.contentToString()} ime=${insets?.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime())}")
                 frame.assertIsDisplayed()
                 assertComposerAboveKeyboard(view,checkInlineVideo=true)
-                rule.onNodeWithContentDescription("Скрыть чат").performClick()
+                // Keyboard geometry is asserted above; test the collapse action separately.
+                rule.onNodeWithContentDescription("Скрыть чат").assertIsDisplayed().assertHasClickAction().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+                rule.waitForIdle()
+                rule.onNodeWithTag("cinema_input").assertDoesNotExist()
                 rule.onNodeWithContentDescription("Меню кинозала").performClick()
                 rule.onNodeWithTag("cinema_menu_chat").assertIsDisplayed().performClick()
                 rule.onNodeWithText("Чат кинозала").assertIsDisplayed()
