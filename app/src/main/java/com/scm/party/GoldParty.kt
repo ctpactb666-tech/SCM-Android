@@ -684,7 +684,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                     "notifications"->{GoldNoticeSettings(t,isStaffRole(role),settingsOnly=true,actorId=actorId,openNotice={target->openNotice(target)}){target->openApplication(target)}}
                     "privacy"->ScmPrivacySettings(actorId)
                     "direct_data"->ScmDirectSettingsContent()
-                    "appearance"->{ScmSection("Оформление","Выберите тему приложения");ScmStyleChoices(style,changeStyle);ScmSettingSwitch("Анимации интерфейса","Переходы, золотые блики и эффекты нажатия",motion,onMotion);FoldPreferences(motion);ScmCitySettings()}
+                    "appearance"->{ScmSection("Оформление","Выберите тему приложения");ScmThemeDrag(style,changeStyle);ScmStyleChoices(style,changeStyle);ScmSettingSwitch("Анимации интерфейса","Переходы, золотые блики и эффекты нажатия",motion,onMotion);FoldPreferences(motion);ScmCitySettings()}
                     "language"->{
                         val language=LocalScmLanguage.current
                         val changeLanguage=LocalScmLanguageChange.current
@@ -1230,5 +1230,19 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
                 }
             }
         }
+    }
+}
+
+/** Drag preview uses existing styles; only the released selection is persisted. */
+@Composable private fun ScmThemeDrag(style:ScmStyle,onSelect:(ScmStyle)->Unit){
+    val styles=ScmStyle.values().toList()
+    var preview by remember(style){mutableFloatStateOf(styles.indexOf(style).coerceAtLeast(0).toFloat())}
+    val selected=styles[preview.toInt().coerceIn(0,styles.lastIndex)]
+    val motion=LocalScmMotion.current
+    val color by androidx.compose.animation.animateColorAsState(selected.accent,androidx.compose.animation.core.tween(if(motion)160 else 0),label="themePreview")
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(selected.panel).border(1.dp,color.copy(alpha=.6f),RoundedCornerShape(24.dp)).padding(12.dp)){
+        Text("Выбор темы",color=selected.text)
+        Slider(value=preview,onValueChange={preview=kotlin.math.round(it)},onValueChangeFinished={onSelect(selected)},valueRange=0f..styles.lastIndex.toFloat(),steps=(styles.size-2).coerceAtLeast(0),colors=SliderDefaults.colors(thumbColor=color,activeTrackColor=color,inactiveTrackColor=selected.background))
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){styles.forEach{item->Box(Modifier.size(24.dp).clip(RoundedCornerShape(12.dp)).background(item.accent).border(if(item==selected)2.dp else 0.dp,selected.text,RoundedCornerShape(12.dp)))}}
     }
 }
