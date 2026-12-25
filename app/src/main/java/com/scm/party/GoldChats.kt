@@ -736,12 +736,13 @@ import org.json.JSONArray
     if(outbox.size>=GoldChatOutbox.LIMIT)Text(scmTr("Очередь заполнена. Дождитесь отправки или удалите неотправленные сообщения."),style=MaterialTheme.typography.bodySmall)
     val canSend=uid>0&&input.isNotBlank()&&(if(edit!=null)!busy else outbox.size<GoldChatOutbox.LIMIT)
     key(id,uid){
-        ScmPrivateVoice(ctx,enabled=foreground&&uid>0&&edit==null,privateRoom=false,foreground=foreground,recordState={recordingForJump=it},
+        ScmPrivateVoice(ctx,enabled=foreground&&uid>0&&edit==null&&!busy&&selection.isEmpty(),privateRoom=false,foreground=foreground,recordState={recordingForJump=it},
             onStartRecording={
                 stopVoice()
                 voiceKey=java.util.UUID.randomUUID().toString().replace("-","")
                 voiceReply=reply?.optLong("id")
             },onTranscript={input=it.take(2000)},onSave={draft->
+                check(foreground&&uid>0&&edit==null&&!busy&&selection.isEmpty()){"Отправка голосового сообщения сейчас недоступна"}
                 stopVoice()
                 val result=GoldVoiceApi.send(token,id,draft.audio,draft.durationMs,voiceKey,voiceReply)
                 require(result.optLong("id")>0)
