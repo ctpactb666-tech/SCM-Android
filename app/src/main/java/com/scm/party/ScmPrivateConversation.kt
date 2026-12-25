@@ -349,7 +349,8 @@ import kotlinx.coroutines.withContext
             if(choices.isEmpty())Text("Других личных диалогов пока нет",Modifier.padding(16.dp))
             LazyColumn(Modifier.fillMaxWidth().heightIn(max=400.dp)){
                 items(choices){target->
-                    TextButton(modifier=Modifier.fillMaxWidth(),onClick={
+                    TextButton(modifier=Modifier.fillMaxWidth(),enabled=!savingText&&selected.isNotEmpty(),onClick={
+                        if(savingText||selected.isEmpty())return@TextButton
                         val ids=selected
                         destinations=null;savingText=true
                         scope.launch{
