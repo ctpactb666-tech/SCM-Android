@@ -127,13 +127,16 @@ internal fun verifyStudioOwner(data:JSONObject,item:JSONObject,owner:Long,challe
     val peer=person.optLong("uid")
     val design=remember(person){person.optJSONObject("showcase")?:JSONObject()}
     val name=person.str("nickname").ifBlank{"Участник SCM"}
-    val pet=design.str("sku").takeIf{it in worldsSCM}?:design.str("style")
-    val accent=studioColors[if(pet in worldsSCM)when(pet){
-        "robot","snow","owl"->"ice";"dragon","ship"->"mint";"time"->"rose";else->"gold"
-    }else design.str("accent")]?:studioGold
+    val accent=if(design.optBoolean("server_collectible",false))when(design.str("rarity").lowercase(java.util.Locale.ROOT)){
+        "common"->Color(0xFF49C989)
+        "rare"->Color(0xFF579DFF)
+        "epic"->Color(0xFFAD75F4)
+        "legendary"->Color(0xFFF06464)
+        else->MaterialTheme.colorScheme.primary
+    }else MaterialTheme.colorScheme.primary
     var give by remember(peer){mutableStateOf(false)}
     if(give)StudioDialog(token,viewer,person,recipient=peer){give=false}
-    Surface(Modifier.fillMaxSize(),color=studioBase(pet),contentColor=Color(0xFFF4FCF9)){
+    Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.surface,contentColor=MaterialTheme.colorScheme.onSurface){
         Column(Modifier.verticalScroll(rememberScrollState()),horizontalAlignment=Alignment.CenterHorizontally){
             Column(Modifier.widthIn(max=640.dp).fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally){
                 Box(Modifier.fillMaxWidth()){
