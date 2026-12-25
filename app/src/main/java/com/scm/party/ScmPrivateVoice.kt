@@ -140,6 +140,8 @@ import androidx.compose.ui.platform.LocalConfiguration
         else->Unit
     }
     // Keep the gesture surface composed while recording, so state changes do not cancel the pointer.
+    val voiceMotion=LocalScmMotion.current
+    val voicePulse by androidx.compose.animation.core.animateFloatAsState(if(recording&&!recordPaused)wave.lastOrNull()?:0f else 0f,androidx.compose.animation.core.tween(if(voiceMotion)100 else 0),label="voicePulse")
     val width=LocalConfiguration.current.screenWidthDp
     val threshold=with(androidx.compose.ui.platform.LocalDensity.current){minOf(140f,width*.35f).dp.toPx()}
     val lockDistance=with(androidx.compose.ui.platform.LocalDensity.current){57.dp.toPx()}
@@ -176,7 +178,7 @@ import androidx.compose.ui.platform.LocalConfiguration
                     val arrow=y+(24-10*p).dp.toPx()
                     for(sign in listOf(-1,1))drawLine(GoldLight,Offset(x,arrow),Offset(x+sign*r,arrow+r),2.dp.toPx(),StrokeCap.Round)
                 }
-                if(recording&&!recordPaused)drawCircle(Color(0xFFE56B70).copy(alpha=.30f),size.width*(.78f+wave.last()*.42f))
+                if(recording&&!recordPaused)drawCircle(Color(0xFFE56B70).copy(alpha=.30f),size.width*(.78f+if(voiceMotion)voicePulse*.42f else 0f))
                 drawCircle(Color(0xff176044),size.width*if(recording&&!locked).71f else .5f)
             }
                 .semantics{contentDescription=if(locked)"Сохранить голосовое" else "Микрофон";onClick{if(enabled){if(recording&&locked){previewRecording()}else{begin();if(recording)locked=true};true}else false}}
