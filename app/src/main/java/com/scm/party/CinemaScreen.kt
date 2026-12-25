@@ -101,6 +101,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
         }
     val orderedEpisodes=entries.sortedWith(compareBy<JSONObject>{it.optInt("season")}.thenBy{it.optInt("episode")})
     val currentEpisode=orderedEpisodes.indexOfFirst{it.optString("url")==info.optString("url")}
+    val previousEpisode=if(currentEpisode>0)orderedEpisodes.getOrNull(currentEpisode-1) else null
     val nextEpisode=if(currentEpisode>=0)orderedEpisodes.getOrNull(currentEpisode+1) else null
     fun historyKey(value:String)=java.security.MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)).joinToString(""){byte->"%02x".format(byte.toInt() and 255)}
     val historyPrefs=remember(sessionToken){sessionToken?.takeIf{it.isNotBlank()}?.let{ctx.getSharedPreferences("scm_cinema_history_"+historyKey(it),android.content.Context.MODE_PRIVATE)}}
@@ -144,6 +145,16 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
             Column(Modifier.heightIn(max=320.dp).verticalScroll(rememberScrollState())){
                 Row(verticalAlignment=Alignment.CenterVertically){Text("Предлагать следующую серию",Modifier.weight(1f));Switch(checked=autoNext,onCheckedChange={autoNext=it;cancelledNext=false;autoNextPrefs.edit().putBoolean("suggest_next",it).apply()})}
                 if(host&&previousPosition>0&&duration>previousPosition&&!busy)TextButton(onClick={episodesOpen=false;resumePrompt=true}){Text("Продолжить с сохранённой позиции")}
+                if(currentEpisode>=0)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                    listOf("Предыдущая" to previousEpisode,"Следующая" to nextEpisode).forEach{(label,entry)->
+                        TextButton(enabled=entry!=null&&!busy&&onEpisode!=null&&info.optBoolean("can_replace"),onClick={
+                            if(entry!=null&&!busy&&host&&info.optBoolean("can_replace")){
+                                episodesOpen=false
+                                onEpisode?.invoke(JSONObject().put("url",entry.optString("url")).put("title",(entry.optString("title").ifBlank{"Кинотеатр SCM"}+" · Сезон "+entry.optInt("season")+", серия "+entry.optInt("episode")).take(120)).put("delay",0))
+                            }
+                        }){Text(label)}
+                    }
+                }
                 if(entries.isEmpty())Text("Источник не передал список серий. Автопереход недоступен. Можно добавить серии вручную в настройках очереди.")
                 Row(Modifier.horizontalScroll(rememberScrollState())){
                     seasons.forEach{s->FilterChip(selected=s==season,onClick={season=s},label={Text("Сезон $s")})}
