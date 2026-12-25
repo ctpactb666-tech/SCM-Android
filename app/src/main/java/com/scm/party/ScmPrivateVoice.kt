@@ -140,7 +140,7 @@ import androidx.compose.ui.platform.LocalConfiguration
         else->Unit
     }
     // Keep the gesture surface composed while recording, so state changes do not cancel the pointer.
-    val voiceMotion=LocalScmMotion.current
+    val voiceMotion=LocalScmMotion.current&&foreground
     val voicePulse by androidx.compose.animation.core.animateFloatAsState(if(recording&&!recordPaused)wave.lastOrNull()?:0f else 0f,androidx.compose.animation.core.tween(if(voiceMotion)100 else 0),label="voicePulse")
     val width=LocalConfiguration.current.screenWidthDp
     val threshold=with(androidx.compose.ui.platform.LocalDensity.current){minOf(140f,width*.35f).dp.toPx()}
