@@ -281,7 +281,12 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
         catch(e:CancellationException){throw e}catch(e:Exception){error=passwordError(e)}
     }
     val current=status
-    if(current!=null)GoldPasswordSettings(token,current){status=it}
+    if(current!=null){
+        GoldPasswordSettings(token,current){status=it}
+        var recoveryInfo by remember(token){mutableStateOf(false)}
+        TextButton(onClick={recoveryInfo=true}){Text("Сбросить логин и пароль")}
+        if(recoveryInfo)AlertDialog(onDismissRequest={recoveryInfo=false},title={Text("Восстановление доступа")},text={Text("Подача заявки пока недоступна. После подключения сервиса восстановления потребуется подтверждение личности и одобрение суперадминистратора. Срок ожидания составит 24 часа после одобрения. Сейчас данные входа не изменяются.")},confirmButton={TextButton(onClick={recoveryInfo=false}){Text("Закрыть")}})
+    }
     else{
         ScmSection("Логин и пароль SCM")
         if(error.isNotBlank()){ScmBanner(error,true);TextButton(onClick={retry++}){Text("Повторить")}}
