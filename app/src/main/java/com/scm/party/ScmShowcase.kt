@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -115,7 +116,34 @@ internal fun verifyStudioOwner(data:JSONObject,item:JSONObject,owner:Long,challe
             status="✓ Подпись SCM проверена"
         }catch(e:CancellationException){throw e}catch(_:Exception){status="Проверка владельца недоступна"}
     }
-    StudioArt(gift,154.dp,token=token)
+    val motion=LocalScmMotion.current
+    val rarity=gift.str("rarity").lowercase(java.util.Locale.ROOT)
+    val glow=when(rarity){
+        "rare"->Color(0xFF63B8FF)
+        "epic"->Color(0xFFBD82FF)
+        "legendary"->Color(0xFFFF626D)
+        else->Color(0xFF61C99A)
+    }
+    val reveal=remember(owner,gift.optInt("id")){androidx.compose.animation.core.Animatable(1f)}
+    LaunchedEffect(owner,gift.optInt("id"),motion){
+        if(!motion)reveal.snapTo(1f)
+        else{
+            reveal.snapTo(0f)
+            reveal.animateTo(1f,androidx.compose.animation.core.tween(when(rarity){"legendary"->850;"epic"->650;else->400}))
+        }
+    }
+    Box(Modifier.size(184.dp),contentAlignment=Alignment.Center){
+        Canvas(Modifier.matchParentSize()){
+            val p=reveal.value
+            if(motion&&p<1f){
+                drawCircle(glow.copy(alpha=(1f-p)*.22f),size.minDimension*(.26f+.22f*p))
+                drawCircle(glow.copy(alpha=(1f-p)*.7f),size.minDimension*(.30f+.18f*p),style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+            }
+        }
+        Box(Modifier.graphicsLayer{val p=reveal.value;scaleX=.82f+.18f*p;scaleY=scaleX;alpha=.4f+.6f*p}){
+            StudioArt(gift,154.dp,token=token)
+        }
+    }
     val cap=gift.optInt("cap")
     Text("SCM  № "+gift.optInt("edition")+(if(cap>0)" из $cap" else ""),style=MaterialTheme.typography.titleLarge)
     Text(studioRank(gift)+" · "+studioDays(gift)+" дн. у владельца")
