@@ -527,8 +527,8 @@ import org.json.JSONArray
         if(displayMessages.isNotEmpty()&&before==0L&&query.isBlank()){
             if(!focusHandled&&focusMessage>0){val index=displayMessages.indexOfFirst{it.optLong("id")==focusMessage};if(index>=0){list.scrollToItem(index);focusHandled=true;previousLast=last;initialBottomReached=true;return@LaunchedEffect}}
             val visible=list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-            if(!initialBottomReached||previousLast==0L||last<0){list.scrollToItem(displayMessages.lastIndex);initialBottomReached=true}
-            else if(visible>=displayMessages.lastIndex-2 && last!=previousLast){if(motion)list.animateScrollToItem(displayMessages.lastIndex)else list.scrollToItem(displayMessages.lastIndex)}
+            if(!initialBottomReached||previousLast==0L){list.scrollToItem(displayMessages.lastIndex);initialBottomReached=true}
+            else if(!list.isScrollInProgress&&visible>=displayMessages.lastIndex-2 && last!=previousLast){if(motion)list.animateScrollToItem(displayMessages.lastIndex)else list.scrollToItem(displayMessages.lastIndex)}
             previousLast=last
         } else {previousLast=0;initialBottomReached=false}
     }
