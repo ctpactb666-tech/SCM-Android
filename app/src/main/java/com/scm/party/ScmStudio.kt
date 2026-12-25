@@ -113,11 +113,12 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
     var busy by remember{mutableStateOf(true)}
     var online by remember{mutableStateOf(false)}
     var note by remember{mutableStateOf("")}
-    var transferEvent by remember{mutableIntStateOf(0)}
+    var transferEvent by remember(token,uid,recipient){mutableIntStateOf(0)}
     val transferMotion=LocalScmMotion.current
-    val transferPulse=remember{androidx.compose.animation.core.Animatable(1f)}
-    LaunchedEffect(transferEvent,transferMotion){
-        if(transferEvent>0&&transferMotion){transferPulse.snapTo(0f);transferPulse.animateTo(1f,androidx.compose.animation.core.tween(650));transferEvent=0}
+    val transferPulse=remember(token,uid,recipient){androidx.compose.animation.core.Animatable(1f)}
+    val transferForeground=androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState().value==androidx.lifecycle.Lifecycle.State.RESUMED
+    LaunchedEffect(transferEvent,transferMotion,transferForeground){
+        if(transferEvent>0&&transferMotion&&transferForeground){transferPulse.snapTo(0f);transferPulse.animateTo(1f,androidx.compose.animation.core.tween(650));transferEvent=0}
         else{transferPulse.snapTo(1f);transferEvent=0}
     }
     var failed by remember{mutableStateOf(false)}
@@ -207,7 +208,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         if(note.isNotEmpty()){
             ScmBanner(note,failed)
-            if(!failed&&transferMotion&&transferEvent>0&&transferPulse.value<1f){
+            if(!failed&&transferMotion&&transferForeground&&transferEvent>0&&transferPulse.value<1f){
                 val energy=MaterialTheme.colorScheme.primary
                 Canvas(Modifier.fillMaxWidth().height(8.dp)){
                     val p=transferPulse.value
