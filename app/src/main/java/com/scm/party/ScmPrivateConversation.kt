@@ -314,7 +314,7 @@ import kotlinx.coroutines.withContext
     androidx.activity.compose.BackHandler(enabled=selected.isNotEmpty()||searchOpen||editing!=null||reply!=null){
         when{selected.isNotEmpty()->selected=emptySet();searchOpen->{query="";searchOpen=false};editing!=null->cancelEdit();else->reply=null}
     }
-    val dissolveMotion=LocalScmMotion.current
+    val dissolveMotion=LocalScmMotion.current&&foreground&&androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState().value==androidx.lifecycle.Lifecycle.State.RESUMED
     var dissolvedIds by remember(uid,dialog.room){mutableStateOf<Set<java.util.UUID>>(emptySet())}
     if(deletePrompt)AlertDialog(onDismissRequest={deletePrompt=false},
         title={Text("Удалить выбранные сообщения?")},
@@ -424,10 +424,10 @@ import kotlinx.coroutines.withContext
             }}
         }
     }
-    val privateSearchMotion=LocalScmMotion.current
+    val privateSearchMotion=LocalScmMotion.current&&foreground&&androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState().value==androidx.lifecycle.Lifecycle.State.RESUMED
     androidx.compose.animation.AnimatedVisibility(visible=searchOpen&&selected.isEmpty(),enter=if(privateSearchMotion)androidx.compose.animation.expandVertically()+androidx.compose.animation.fadeIn() else androidx.compose.animation.EnterTransition.None,exit=if(privateSearchMotion)androidx.compose.animation.shrinkVertically()+androidx.compose.animation.fadeOut() else androidx.compose.animation.ExitTransition.None){
         val searchFocus=remember{androidx.compose.ui.focus.FocusRequester()}
-        val searchMotion=LocalScmMotion.current
+        val searchMotion=LocalScmMotion.current&&foreground&&androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState().value==androidx.lifecycle.Lifecycle.State.RESUMED
         val searchReveal=remember{androidx.compose.animation.core.Animatable(if(searchMotion).8f else 1f)}
         LaunchedEffect(searchOpen){if(searchOpen)searchFocus.requestFocus()}
         LaunchedEffect(searchMotion){if(searchMotion)searchReveal.animateTo(1f,androidx.compose.animation.core.tween(160))else searchReveal.snapTo(1f)}
@@ -609,7 +609,7 @@ import kotlinx.coroutines.withContext
     actionMessage?.let{m->
         val reactionEnabled=!savingText&&!clearing&&!importing
         var expandedReactions by remember(m.id){mutableStateOf(false)}
-        val menuMotion=LocalScmMotion.current
+        val menuMotion=LocalScmMotion.current&&foreground&&androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState().value==androidx.lifecycle.Lifecycle.State.RESUMED
         val menuReveal=remember(m.id){androidx.compose.animation.core.Animatable(if(menuMotion).85f else 1f)}
         LaunchedEffect(m.id,menuMotion){if(menuMotion)menuReveal.animateTo(1f,androidx.compose.animation.core.tween(180))else menuReveal.snapTo(1f)}
         androidx.compose.ui.window.Dialog(onDismissRequest={actionMessage=null}){
