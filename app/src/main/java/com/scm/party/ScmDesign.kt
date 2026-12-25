@@ -689,7 +689,7 @@ internal fun ScmSettingSwitch(title: String, subtitle: String, checked: Boolean,
                 Text(scmTr(title), fontWeight = FontWeight.SemiBold)
                 if(subtitle.isNotBlank())Text(scmTr(subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Switch(checked = checked, onCheckedChange = onChange, colors = if(LocalScmStyle.current==ScmStyle.EMERALD)SwitchDefaults.colors(checkedThumbColor=GoldLight, checkedTrackColor=Color(0xFF236B43), checkedBorderColor=GoldMid, uncheckedThumbColor=Color(0xFF9CADA1), uncheckedTrackColor=Color(0xFF26392E), uncheckedBorderColor=GoldDeep) else SwitchDefaults.colors(checkedThumbColor=MaterialTheme.colorScheme.onPrimary,checkedTrackColor=MaterialTheme.colorScheme.primary,checkedBorderColor=MaterialTheme.colorScheme.primary,uncheckedThumbColor=MaterialTheme.colorScheme.onSurfaceVariant,uncheckedTrackColor=MaterialTheme.colorScheme.surfaceVariant,uncheckedBorderColor=MaterialTheme.colorScheme.outline))
+            ScmLivingSwitch(checked,onChange)
         }
     }
 }
@@ -708,4 +708,16 @@ internal fun ScmParticipantActions(participant: JSONObject, busy: Boolean, conte
 /** Decorative edge: no hit targets, no clipping of content, respects system bars. */
 @Composable internal fun ScmWindowEdge(modifier:Modifier=Modifier){
     if(LocalScmStyle.current==ScmStyle.EMERALD)Box(modifier.safeDrawingPadding().padding(2.dp).border(.75.dp,metalEdge(),RoundedCornerShape(15.dp)))
+}
+
+/** Shared switch retains Material toggle semantics and disabled behavior. */
+@Composable internal fun ScmLivingSwitch(checked:Boolean,onChange:(Boolean)->Unit,enabled:Boolean=true){
+    val motion=LocalScmMotion.current
+    val palette=MaterialTheme.colorScheme
+    val accent=if(LocalScmStyle.current==ScmStyle.EMERALD)GoldLight else palette.primary
+    val glow by animateColorAsState(if(checked)accent else palette.outline,tween(if(motion)180 else 0),label="livingGlassColor")
+    val lens by androidx.compose.animation.core.animateFloatAsState(if(checked)1f else .78f,tween(if(motion)180 else 0),label="livingGlassLens")
+    Switch(checked=checked,onCheckedChange=onChange,enabled=enabled,
+        colors=SwitchDefaults.colors(checkedThumbColor=accent,checkedTrackColor=palette.primaryContainer,checkedBorderColor=glow,uncheckedThumbColor=palette.onSurfaceVariant,uncheckedTrackColor=palette.surfaceVariant,uncheckedBorderColor=palette.outline),
+        thumbContent={Box(Modifier.size((12f*lens).dp).clip(CircleShape).background(Brush.radialGradient(listOf(Color.White.copy(alpha=.85f),glow.copy(alpha=.45f)))))})
 }
