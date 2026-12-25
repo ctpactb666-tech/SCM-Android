@@ -90,8 +90,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
     }
     var menu by remember(full){mutableStateOf(false)}
     var episodesOpen by remember{mutableStateOf(false)}
-    if(episodesOpen&&host){
-        val sessionToken=goldVault(ctx.applicationContext).read()
+    val sessionToken=goldVault(ctx.applicationContext).read()
         val entries=remember(sessionToken){
             runCatching{
                 val key=sessionToken?.let{value->java.security.MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)).joinToString(""){byte->"%02x".format(byte.toInt() and 255)}}
@@ -99,10 +98,31 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                 (0 until minOf(rows.length(),100)).mapNotNull{rows.optJSONObject(it)}.filter{it.optInt("season")>0&&it.optInt("episode")>0&&validMovie(it.optString("url"))}
             }.getOrDefault(emptyList())
         }
+    val orderedEpisodes=entries.sortedWith(compareBy<JSONObject>{it.optInt("season")}.thenBy{it.optInt("episode")})
+    val currentEpisode=orderedEpisodes.indexOfFirst{it.optString("url")==info.optString("url")}
+    val nextEpisode=if(currentEpisode>=0)orderedEpisodes.getOrNull(currentEpisode+1) else null
+    var autoNext by remember{mutableStateOf(false)}
+    var cancelledNext by remember{mutableStateOf(false)}
+    var countdown by remember{mutableIntStateOf(15)}
+    val latestEpisodeAction by rememberUpdatedState(onEpisode)
+    val canCount=autoNext&&ended&&foreground&&host&&!busy&&!cancelledNext&&nextEpisode!=null&&onEpisode!=null&&info.optBoolean("can_replace")
+    LaunchedEffect(canCount,nextEpisode){
+        if(canCount){
+            countdown=15
+            while(countdown>0){delay(1000);countdown--}
+            nextEpisode?.let{entry->
+                cancelledNext=true
+                latestEpisodeAction?.invoke(JSONObject().put("url",entry.optString("url")).put("title",(entry.optString("title")+" · Сезон "+entry.optInt("season")+", серия "+entry.optInt("episode")).take(120)).put("delay",0))
+            }
+        }
+    }
+    if(canCount)AlertDialog(onDismissRequest={cancelledNext=true},title={Text("Следующая серия")},text={Text("Через $countdown сек. — сезон "+nextEpisode?.optInt("season")+", серия "+nextEpisode?.optInt("episode"))},confirmButton={TextButton(onClick={cancelledNext=true}){Text("Отменить")}})
+    if(episodesOpen&&host){
         val seasons=entries.map{it.optInt("season")}.distinct().sorted()
         var season by remember(entries){mutableIntStateOf(entries.firstOrNull{it.optString("url")==info.optString("url")}?.optInt("season")?:seasons.firstOrNull()?:1)}
         AlertDialog(onDismissRequest={episodesOpen=false},title={Text("Сезоны и серии")},text={
             Column(Modifier.heightIn(max=320.dp).verticalScroll(rememberScrollState())){
+                Row(verticalAlignment=Alignment.CenterVertically){Text("Предлагать следующую серию",Modifier.weight(1f));Switch(checked=autoNext,onCheckedChange={autoNext=it;cancelledNext=false})}
                 if(entries.isEmpty())Text("Очередь пока пуста. Добавьте серии в настройках источника.")
                 Row(Modifier.horizontalScroll(rememberScrollState())){
                     seasons.forEach{s->FilterChip(selected=s==season,onClick={season=s},label={Text("Сезон $s")})}
