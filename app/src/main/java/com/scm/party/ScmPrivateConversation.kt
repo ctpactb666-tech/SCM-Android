@@ -305,7 +305,7 @@ import kotlinx.coroutines.withContext
     }
     fun updateReaction(message:ScmPrivateMessage){
         val verified=remote
-        if(verified==null||!directReady)return
+        if(verified==null||!directReady||blocked||!foreground){notice="Реакции пока недоступны";return}
         if(savingText||clearing||importing)return
         savingText=true
         scope.launch{
@@ -611,7 +611,7 @@ import kotlinx.coroutines.withContext
         }
     }
     actionMessage?.let{m->
-        val reactionEnabled=!savingText&&!clearing&&!importing
+        val reactionEnabled=foreground&&remote!=null&&directReady&&!blocked&&!savingText&&!clearing&&!importing
         var expandedReactions by remember(m.id){mutableStateOf(false)}
         val menuMotion=LocalScmMotion.current&&foreground&&androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState().value==androidx.lifecycle.Lifecycle.State.RESUMED
         val menuReveal=remember(m.id){androidx.compose.animation.core.Animatable(if(menuMotion).85f else 1f)}
