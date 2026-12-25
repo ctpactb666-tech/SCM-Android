@@ -11,6 +11,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -1238,18 +1240,37 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
 /** Drag preview uses existing styles; only the released selection is persisted. */
 @Composable private fun ScmThemeDrag(style:ScmStyle,onSelect:(ScmStyle)->Unit){
     val styles=ScmStyle.values().toList()
-    var preview by remember(style){mutableFloatStateOf(styles.indexOf(style).coerceAtLeast(0).toFloat())}
-    val selected=styles[preview.toInt().coerceIn(0,styles.lastIndex)]
+    var preview by remember(style){mutableIntStateOf(styles.indexOf(style).coerceAtLeast(0))}
+    var dragging by remember{mutableStateOf(false)}
+    val selected=styles[preview]
     val haptic=androidx.compose.ui.platform.LocalHapticFeedback.current
-    val interaction=remember{androidx.compose.foundation.interaction.MutableInteractionSource()}
-    val dragging by interaction.collectIsDraggedAsState()
-    val pressed by interaction.collectIsPressedAsState()
     val motion=LocalScmMotion.current
-    val color by androidx.compose.animation.animateColorAsState(selected.accent,androidx.compose.animation.core.tween(if(motion)160 else 0),label="themePreview")
-    val stretch by androidx.compose.animation.core.animateFloatAsState(if(motion&&(dragging||pressed))1.06f else 1f,androidx.compose.animation.core.spring(),label="themeLens")
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(selected.panel).border(1.dp,color.copy(alpha=.6f),RoundedCornerShape(24.dp)).padding(12.dp)){
-        Text("Выбор темы · "+selected.name,color=selected.text)
-        Slider(value=preview,onValueChange={val next=kotlin.math.round(it);if(next!=preview){preview=next;haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)}},onValueChangeFinished={onSelect(styles[preview.toInt().coerceIn(0,styles.lastIndex)])},interactionSource=interaction,modifier=Modifier.graphicsLayer{scaleY=stretch},valueRange=0f..styles.lastIndex.toFloat(),steps=(styles.size-2).coerceAtLeast(0),colors=SliderDefaults.colors(thumbColor=color,activeTrackColor=color,inactiveTrackColor=selected.background))
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){styles.forEach{item->Box(Modifier.size(24.dp).clip(RoundedCornerShape(12.dp)).background(item.accent).border(if(item==selected)2.dp else 0.dp,selected.text,RoundedCornerShape(12.dp)))}}
+    val selectLatest by rememberUpdatedState(onSelect)
+    fun name(item:ScmStyle)=when(item.name){"WHITE"->"Светлая";"EMERALD"->"Изумрудная";"VIOLET"->"Фиолетовая";"LIQUID_GLASS"->"Жидкое стекло";"DARK","BLACK"->"Тёмная";else->item.name}
+    fun glyph(item:ScmStyle)=when(item.name){"WHITE"->"☀";"EMERALD"->"◇";"VIOLET"->"✦";"LIQUID_GLASS"->"◈";else->"☾"}
+    val position by androidx.compose.animation.core.animateFloatAsState(preview.toFloat(),if(motion)androidx.compose.animation.core.spring() else androidx.compose.animation.core.snap(),label="lensPosition")
+    val stretch by androidx.compose.animation.core.animateFloatAsState(if(motion&&dragging)1.12f else 1f,if(motion)androidx.compose.animation.core.spring() else androidx.compose.animation.core.snap(),label="lensStretch")
+    Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally){
+        BoxWithConstraints(Modifier.fillMaxWidth().height(72.dp)){
+            val slot=maxWidth/styles.size
+            val shape=RoundedCornerShape(40.dp)
+            Box(Modifier.fillMaxWidth().height(56.dp).align(Alignment.Center).clip(shape).background(selected.panel).border(1.dp,selected.accent.copy(alpha=.55f),shape))
+            Box(Modifier.offset(x=slot*position).width(slot).height(64.dp).align(Alignment.CenterStart).graphicsLayer{scaleX=stretch;scaleY=stretch}.padding(horizontal=3.dp).clip(shape).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(selected.accent.copy(alpha=.55f),selected.accent.copy(alpha=.12f),selected.accent.copy(alpha=.38f)))).border(1.5.dp,selected.accent,shape))
+            Row(Modifier.fillMaxSize(),verticalAlignment=Alignment.CenterVertically){
+                styles.forEachIndexed{i,item->
+                    Box(Modifier.weight(1f).fillMaxHeight().semantics{contentDescription=name(item)}.clickable{preview=i;selectLatest(item)},contentAlignment=Alignment.Center){
+                        Text(glyph(item),color=if(i==preview)selected.text else item.accent,style=MaterialTheme.typography.headlineSmall)
+                    }
+                }
+            }
+            Box(Modifier.fillMaxSize().pointerInput(styles){
+                detectHorizontalDragGestures(onDragStart={dragging=true},onDragCancel={dragging=false;preview=styles.indexOf(style).coerceAtLeast(0)},onDragEnd={dragging=false;selectLatest(styles[preview])}){change,_->
+                    change.consume()
+                    val next=(change.position.x/size.width*styles.size).toInt().coerceIn(0,styles.lastIndex)
+                    if(next!=preview){preview=next;haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)}
+                }
+            })
+        }
+        Text(name(selected),color=MaterialTheme.colorScheme.onSurface,style=MaterialTheme.typography.labelLarge)
     }
 }
