@@ -162,13 +162,22 @@ internal fun verifyStudioOwner(data:JSONObject,item:JSONObject,owner:Long,challe
         "legendary"->Color(0xFFF06464)
         else->MaterialTheme.colorScheme.primary
     }else MaterialTheme.colorScheme.primary
+    val profileMotion=LocalScmMotion.current
+    val profileReveal=remember(peer){androidx.compose.animation.core.Animatable(1f)}
+    LaunchedEffect(peer,profileMotion){
+        if(!profileMotion)profileReveal.snapTo(1f)
+        else{profileReveal.snapTo(0f);profileReveal.animateTo(1f,androidx.compose.animation.core.tween(320))}
+    }
     var give by remember(peer){mutableStateOf(false)}
     if(give)StudioDialog(token,viewer,person,recipient=peer){give=false}
     Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.surface,contentColor=MaterialTheme.colorScheme.onSurface){
         Column(Modifier.verticalScroll(rememberScrollState()),horizontalAlignment=Alignment.CenterHorizontally){
             Column(Modifier.widthIn(max=640.dp).fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally){
                 Box(Modifier.fillMaxWidth()){
-                    StudioHero(token,person,design,room)
+                    Box(Modifier.fillMaxWidth().graphicsLayer{
+                        val p=profileReveal.value
+                        scaleX=.94f+.06f*p;scaleY=scaleX;alpha=.65f+.35f*p
+                    }){StudioHero(token,person,design,room)}
                     Column(Modifier.align(Alignment.TopEnd).padding(8.dp)){
                     if(peer>0&&viewer>0&&peer!=viewer&&options!=null){
                         var menu by remember(peer){mutableStateOf(false)}
