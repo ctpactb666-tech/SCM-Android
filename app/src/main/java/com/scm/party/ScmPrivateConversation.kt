@@ -117,7 +117,7 @@ import kotlinx.coroutines.withContext
             importing=true;importError=false;tooLarge=false;progressBytes=0L
             try{withContext(Dispatchers.IO){uris.forEach{uri->drafts.add(uri){bytes->scope.launch(Dispatchers.Main.immediate){progressBytes=bytes}}}}}
             catch(e:CancellationException){throw e}catch(_:ScmFileTooLarge){tooLarge=true}catch(_:Exception){importError=true}
-            finally{importing=false;scope.launch{refreshDrafts()}}
+            finally{try{refreshDrafts()}finally{importing=false}}
         }
     }
     var capturePath by androidx.compose.runtime.saveable.rememberSaveable(uid,dialog.room){mutableStateOf<String?>(null)}
@@ -132,8 +132,8 @@ import kotlinx.coroutines.withContext
                     try{withContext(Dispatchers.IO){
                         val uri=androidx.core.content.FileProvider.getUriForFile(context,context.packageName+".files",file)
                         drafts.add(uri){bytes->scope.launch(Dispatchers.Main.immediate){progressBytes=bytes}}
-                    };refreshDrafts()}catch(e:CancellationException){throw e}catch(_:ScmFileTooLarge){tooLarge=true}catch(_:Exception){importError=true}
-                    finally{file.delete();importing=false}
+                    }}catch(e:CancellationException){throw e}catch(_:ScmFileTooLarge){tooLarge=true}catch(_:Exception){importError=true}
+                    finally{try{refreshDrafts()}finally{file.delete();importing=false}}
                 }
             }else file.delete()
         }
