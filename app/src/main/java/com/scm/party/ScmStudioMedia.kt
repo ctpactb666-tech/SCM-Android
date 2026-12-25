@@ -68,6 +68,15 @@ internal fun studioBase(style:String)=when(style){
         }
         val motion=animate&&runningStudio()
         var interaction by remember(item.str("sku"),item.str("revision")){mutableIntStateOf(0)}
+        var interactive by remember(item.str("sku"),item.str("revision")){mutableStateOf(false)}
+        val interactiveRevision=item.str("interactive_revision").takeIf{it.matches(Regex("[0-9a-f]{64}"))}
+        LaunchedEffect(interaction,motion,interactiveRevision){
+            interactive=false
+            if(interaction>0&&motion&&interactiveRevision!=null){
+                interactive=true
+                try{delay(item.optLong("interactive_duration_ms",3000L).coerceIn(500L,10000L))}finally{interactive=false}
+            }
+        }
         val pulse=remember{androidx.compose.animation.core.Animatable(1f)}
         LaunchedEffect(interaction,motion){
             pulse.snapTo(1f)
@@ -90,7 +99,8 @@ internal fun studioBase(style:String)=when(style){
             }
             drawPath(gem,tint.copy(alpha=.65f))
         }
-        if(token.isNotBlank()&&item.str("revision").matches(Regex("[0-9a-f]{64}")))StudioRemote(token,item,motion,ContentScale.Fit)
+        val media=if(interactive&&interactiveRevision!=null)JSONObject(item.toString()).put("revision",interactiveRevision).put("mime",item.str("interactive_mime")) else item
+        if(token.isNotBlank()&&media.str("revision").matches(Regex("[0-9a-f]{64}")))key(media.str("revision")){StudioRemote(token,media,motion,ContentScale.Fit)}
         }
         return
     }
