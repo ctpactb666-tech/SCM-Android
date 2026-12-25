@@ -105,6 +105,10 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
     val historyPrefs=remember(sessionToken){sessionToken?.takeIf{it.isNotBlank()}?.let{ctx.getSharedPreferences("scm_cinema_history_"+historyKey(it),android.content.Context.MODE_PRIVATE)}}
     val historyId=remember(info.optString("url")){historyKey(info.optString("url"))}
     var historyRevision by remember{mutableIntStateOf(0)}
+    val previousPosition=remember(historyPrefs,historyId){historyPrefs?.getInt("position_"+historyId,0)?:0}
+    var resumePrompt by remember(historyId){mutableStateOf(false)}
+    if(resumePrompt&&host&&duration>0)AlertDialog(onDismissRequest={resumePrompt=false},title={Text("Продолжить просмотр?")},text={Text("Перемотать трансляцию для всех зрителей на сохранённую позицию: "+previousPosition/60+" мин. "+previousPosition%60+" сек.?")},confirmButton={TextButton(enabled=!busy,onClick={resumePrompt=false;control("seek",previousPosition.coerceIn(0,duration))}){Text("Продолжить")}},dismissButton={TextButton(onClick={resumePrompt=false}){Text("Отмена")}})
+
     LaunchedEffect(historyPrefs,historyId,foreground,ended,seconds/10){
         if(foreground&&historyPrefs!=null&&duration>0&&seconds>0){
             historyPrefs.edit().putInt("position_"+historyId,seconds.coerceIn(0,duration)).apply()
@@ -138,6 +142,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
         AlertDialog(onDismissRequest={episodesOpen=false},title={Text("Сезоны и серии")},text={
             Column(Modifier.heightIn(max=320.dp).verticalScroll(rememberScrollState())){
                 Row(verticalAlignment=Alignment.CenterVertically){Text("Предлагать следующую серию",Modifier.weight(1f));Switch(checked=autoNext,onCheckedChange={autoNext=it;cancelledNext=false;autoNextPrefs.edit().putBoolean("suggest_next",it).apply()})}
+                if(host&&previousPosition>0&&duration>previousPosition&&!busy)TextButton(onClick={episodesOpen=false;resumePrompt=true}){Text("Продолжить с сохранённой позиции")}
                 if(entries.isEmpty())Text("Очередь пока пуста. Добавьте серии в настройках источника.")
                 Row(Modifier.horizontalScroll(rememberScrollState())){
                     seasons.forEach{s->FilterChip(selected=s==season,onClick={season=s},label={Text("Сезон $s")})}
