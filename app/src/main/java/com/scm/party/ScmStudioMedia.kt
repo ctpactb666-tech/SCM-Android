@@ -135,6 +135,7 @@ internal fun studioBase(style:String)=when(style){
     val revision=item.str("revision")
     val movie=item.str("mime")=="video/mp4"
     if(!revision.matches(Regex("[0-9a-f]{64}"))||movie&&!motion)return
+    var animated by remember(revision){mutableStateOf<android.graphics.drawable.Drawable?>(null)}
     var video by remember(revision){mutableStateOf<Uri?>(null)}
     var photo by remember(revision){mutableStateOf<ImageBitmap?>(null)}
     LaunchedEffect(token,revision){
@@ -151,7 +152,13 @@ internal fun studioBase(style:String)=when(style){
                         ?.sortedByDescending{it.lastModified()}?.drop(16)?.forEach{it.delete()}
                 }
                 if(movie)video=Uri.fromFile(file)
-                else{
+                else if(android.os.Build.VERSION.SDK_INT>=28 && item.str("mime") in listOf("image/webp","image/gif")){
+                    animated=android.graphics.ImageDecoder.decodeDrawable(android.graphics.ImageDecoder.createSource(file)){decoder,info,_->
+                        val w=info.size.width;val h=info.size.height
+                        val factor=maxOf(1f,maxOf(w,h)/768f)
+                        decoder.setTargetSize(maxOf(1,(w/factor).toInt()),maxOf(1,(h/factor).toInt()))
+                    }
+                }else{
                     val opt=BitmapFactory.Options().apply{inJustDecodeBounds=true;inSampleSize=1}
                     BitmapFactory.decodeFile(file.path,opt)
                     opt.inJustDecodeBounds=false
@@ -162,7 +169,18 @@ internal fun studioBase(style:String)=when(style){
         }catch(e:CancellationException){throw e}catch(_:Exception){ /* keep bundled art */ }
     }
     photo?.let{Image(it,null,Modifier.fillMaxSize(),contentScale=scale)}
-    video?.let{StudioLoop(it)}
+    animated?.let{drawable->
+        AndroidView(factory={android.widget.ImageView(it)},modifier=Modifier.fillMaxSize(),update={view->
+            view.scaleType=if(scale==ContentScale.Fit)android.widget.ImageView.ScaleType.FIT_CENTER else android.widget.ImageView.ScaleType.CENTER_CROP
+            if(view.drawable!==drawable)view.setImageDrawable(drawable)
+        })
+        DisposableEffect(drawable,motion){
+            val animation=drawable as? android.graphics.drawable.Animatable
+            if(motion)animation?.start() else animation?.stop()
+            onDispose{animation?.stop()}
+        }
+    }
+    if(motion)video?.let{StudioLoop(it)}
 }
 
 @Composable internal fun StudioHero(token:String,person:JSONObject,design:JSONObject,room:String="scm",own:Boolean=false){
