@@ -213,10 +213,15 @@ import kotlinx.coroutines.withContext
         }catch(e:CancellationException){throw e}catch(_:Exception){directStatus="Нет связи"}
     }
     val transferState by live.transfers.collectAsState()
+    var observedTransfers by remember(session){mutableStateOf(emptySet<java.util.UUID>())}
     LaunchedEffect(transferState,linked){
-        if(!linked)progress.clear() else{
-            progress.keys.toList().filter{it !in transferState}.forEach{progress.remove(it)}
+        if(!linked){
+            progress.clear()
+            observedTransfers=emptySet()
+        }else{
+            (observedTransfers-transferState.keys).forEach{progress.remove(it)}
             progress.putAll(transferState)
+            observedTransfers=transferState.keys.toSet()
         }
     }
     // A single owner for initial history, incoming revisions and search.
