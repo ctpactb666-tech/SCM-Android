@@ -214,7 +214,10 @@ import kotlinx.coroutines.withContext
     }
     val transferState by live.transfers.collectAsState()
     LaunchedEffect(transferState,linked){
-        if(!linked)progress.clear() else progress.putAll(transferState)
+        if(!linked)progress.clear() else{
+            progress.keys.toList().filter{it !in transferState}.forEach{progress.remove(it)}
+            progress.putAll(transferState)
+        }
     }
     // A single owner for initial history, incoming revisions and search.
     // Avoid competing first-page loads and remeasure only after the list is committed.
