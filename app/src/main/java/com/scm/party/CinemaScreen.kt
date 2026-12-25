@@ -92,14 +92,14 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
     var menu by remember(full){mutableStateOf(false)}
     var episodesOpen by remember{mutableStateOf(false)}
     val sessionToken=goldVault(ctx.applicationContext).read()
-        val entries=remember(sessionToken){
+        val entries=remember(sessionToken,episodesOpen,info.optString("url")){
             runCatching{
                 val key=sessionToken?.let{value->java.security.MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)).joinToString(""){byte->"%02x".format(byte.toInt() and 255)}}
                 val rows=org.json.JSONArray(if(key==null)"[]" else ctx.getSharedPreferences("scm_cinema_episode_queue_"+key,android.content.Context.MODE_PRIVATE).getString("episodes","[]")?:"[]")
                 (0 until minOf(rows.length(),100)).mapNotNull{rows.optJSONObject(it)}.filter{it.optInt("season")>0&&it.optInt("episode")>0&&validMovie(it.optString("url"))}
             }.getOrDefault(emptyList())
         }
-    val orderedEpisodes=entries.sortedWith(compareBy<JSONObject>{it.optInt("season")}.thenBy{it.optInt("episode")})
+    val orderedEpisodes=entries.distinctBy{it.optInt("season") to it.optInt("episode")}.sortedWith(compareBy<JSONObject>{it.optInt("season")}.thenBy{it.optInt("episode")})
     val currentEpisode=orderedEpisodes.indexOfFirst{it.optString("url")==info.optString("url")}
     val previousEpisode=if(currentEpisode>0)orderedEpisodes.getOrNull(currentEpisode-1) else null
     val nextEpisode=if(currentEpisode>=0)orderedEpisodes.getOrNull(currentEpisode+1) else null
@@ -127,7 +127,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
     val latestEpisodeAction by rememberUpdatedState(onEpisode)
     val remaining=(duration-seconds).coerceAtLeast(0)
     val canAdvance=autoNext&&foreground&&host&&!busy&&!cancelledNext&&nextEpisode!=null&&onEpisode!=null&&info.optBoolean("can_replace")
-    val canCount=canAdvance&&!ended&&!paused&&duration>15&&seconds>0&&remaining in 0..15
+    val canCount=canAdvance&&!episodesOpen&&!ended&&!paused&&duration>15&&seconds>0&&remaining in 0..15
     fun advanceEpisode(){
         val entry=nextEpisode?:return
         if(!canAdvance)return
