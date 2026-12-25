@@ -54,18 +54,19 @@ internal fun studioBase(style:String)=when(style){
         }
         val running=runningStudio()
         val motion=animate&&running
-        var interaction by remember(item.str("sku"),item.str("revision")){mutableIntStateOf(0)}
-        var interactive by remember(item.str("sku"),item.str("revision")){mutableStateOf(false)}
+        var interaction by remember(token,item.str("sku"),item.str("revision")){mutableIntStateOf(0)}
+        var interactive by remember(token,item.str("sku"),item.str("revision")){mutableStateOf(false)}
         val interactiveRevision=item.str("interactive_revision").takeIf{it.matches(Regex("[0-9a-f]{64}"))}
-        LaunchedEffect(interaction,interactiveRevision){
+        LaunchedEffect(token,interaction,interactiveRevision,motion){
             interactive=false
+            if(!motion){interaction=0;return@LaunchedEffect}
             if(interaction>0&&motion&&interactiveRevision!=null){
                 interactive=true
                 try{delay(item.optLong("interactive_duration_ms",3000L).coerceIn(500L,10000L))}finally{interactive=false}
             }
         }
-        var soundEnabled by remember(item.str("sku")){mutableStateOf(false)}
-        var audioTap by remember(item.str("sku"),item.str("revision")){mutableIntStateOf(0)}
+        var soundEnabled by remember(token,item.str("sku")){mutableStateOf(false)}
+        var audioTap by remember(token,item.str("sku"),item.str("revision")){mutableIntStateOf(0)}
         val audioRevision=item.str("audio_revision").takeIf{it.matches(Regex("[0-9a-f]{64}"))}
         if(side>=120.dp&&token.isNotBlank()&&audioRevision!=null){
             Row(verticalAlignment=Alignment.CenterVertically){
@@ -74,7 +75,8 @@ internal fun studioBase(style:String)=when(style){
             }
             val context=LocalContext.current
             LaunchedEffect(audioTap,soundEnabled,motion,audioRevision,token){
-                if(audioTap<=0||!soundEnabled||!motion)return@LaunchedEffect
+                if(!motion){audioTap=0;return@LaunchedEffect}
+                if(audioTap<=0||!soundEnabled)return@LaunchedEffect
                 var player:android.media.MediaPlayer?=null
                 var file:File?=null
                 try{
@@ -97,7 +99,7 @@ internal fun studioBase(style:String)=when(style){
                 }catch(e:CancellationException){throw e}catch(_:Exception){}finally{player?.release();file?.delete()}
             }
         }
-        val pulse=remember{androidx.compose.animation.core.Animatable(1f)}
+        val pulse=remember(token,item.str("sku"),item.str("revision")){androidx.compose.animation.core.Animatable(1f)}
         LaunchedEffect(interaction,motion){
             pulse.snapTo(1f)
             if(interaction>0&&motion){
