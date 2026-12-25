@@ -23,6 +23,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
 
 @Composable internal fun StudioButton(token:String,uid:Long,home:JSONObject,identity:JSONObject?,admin:Boolean=false,galleryOnly:Boolean=false){
     var open by remember(token,uid,admin){mutableStateOf(false)}
+    var initialGiftSku by remember(token,uid){mutableStateOf("")}
     var shelf by remember(token,uid){mutableStateOf<List<JSONObject>>(emptyList())}
     var selectedGift by remember(token,uid){mutableStateOf<JSONObject?>(null)}
     var shelfLoaded by remember(token,uid){mutableStateOf(false)}
@@ -62,17 +63,23 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
             Text("Подарки · "+shelf.size,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
             TextButton(onClick={open=true}){Text("Все подарки")}
         }
-        StudioShelf(token,uid,shelf){selectedGift=it}
+        if(shelf.isEmpty())Text("У вас пока нет коллекционных подарков",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        else StudioShelf(token,uid,shelf){selectedGift=it}
     }
     selectedGift?.let{gift->
-        StudioModal(gift.str("title"),{selectedGift=null}){StudioProof(token,uid,gift)}
+        StudioModal(gift.str("title"),{selectedGift=null}){
+            StudioProof(token,uid,gift)
+            Button(onClick={selectedGift=null;initialGiftSku=gift.str("sku");open=true},modifier=Modifier.fillMaxWidth()){
+                Text("Открыть оформление подарка")
+            }
+        }
     }
     if(!galleryOnly)ScmActionTile(if(admin)"Управление коллекциями" else "Управление коллекцией",
         if(admin)"Каталог, обложки, выдача и история" else "Питомцы, подарки и публичный профиль",R.drawable.ic_scm_palette){open=true}
     if(open){
         val person=remember(uid,identity){JSONObject(home.optJSONObject("profile")?.toString()?:"{}")
             .put("uid",uid).put("avatar_version",identity?.str("avatar_version").orEmpty())}
-        StudioDialog(token,uid,person,admin=admin){open=false}
+        StudioDialog(token,uid,person,admin=admin,initialGiftSku=initialGiftSku){open=false;initialGiftSku=""}
     }
 }
 
@@ -98,7 +105,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
     }
 }
 
-@Composable internal fun StudioDialog(token:String,uid:Long,person:JSONObject,recipient:Long=0,admin:Boolean=false,close:()->Unit){
+@Composable internal fun StudioDialog(token:String,uid:Long,person:JSONObject,recipient:Long=0,admin:Boolean=false,initialGiftSku:String="",close:()->Unit){
     val ctx=LocalContext.current
     val scope=rememberCoroutineScope()
     val giving=recipient>0
@@ -107,12 +114,12 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
     var online by remember{mutableStateOf(false)}
     var note by remember{mutableStateOf("")}
     var failed by remember{mutableStateOf(false)}
-    var chosen by remember{mutableStateOf("")}
+    var chosen by remember(initialGiftSku){mutableStateOf(initialGiftSku)}
     var detail by remember{mutableStateOf<JSONObject?>(null)}
     var confirmation by remember{mutableStateOf<JSONObject?>(null)}
     var nonce by remember(chosen,detail){mutableStateOf(studioNonce())}
     var request by remember{mutableIntStateOf(0)}
-    var section by remember{mutableStateOf("owned")}
+    var section by remember(initialGiftSku){mutableStateOf(if(initialGiftSku.isBlank())"owned" else "catalog")}
     val self=!admin&&!giving
     suspend fun refresh(){
         val fresh=goldAction(token,"chat",if(admin)"studio_admin" else "studio_get")
@@ -170,7 +177,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
     val profile=data?.optJSONObject("profile")?:JSONObject()
     val catalog=data?.rows("items").orEmpty().filter{admin||(it.str("kind")=="pet"&&it.optBoolean("server_collectible",false)&&(it.optBoolean("enabled")||it.optBoolean("owned")))}
     val gifts=profile.rows("gifts").filter{admin||it.optBoolean("server_collectible",false)}
-        val fallback=if(giving)"fox" else profile.str("sku")
+        val fallback=if(giving)"" else profile.str("sku")
         val item=catalog.find{it.str("sku")==chosen}?:catalog.find{it.str("sku")==fallback}?:catalog.firstOrNull()
         val sku=item?.str("sku").orEmpty()
         var frame by remember(profile.str("frame")){mutableStateOf(profile.str("frame").ifBlank{"orbit"})}
@@ -198,11 +205,11 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
             StudioAdmin(result,busy||!online,::submit)
             return@StudioFixedModal
         }
-        if(item!=null)Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(22.dp),color=studioBase(item.str("style"))){
+        if(item!=null)Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(22.dp),color=MaterialTheme.colorScheme.surface){
             Column(horizontalAlignment=Alignment.CenterHorizontally){
                 StudioHero(token,person,design,own=self)
                 Text(person.str("nickname").ifBlank{"SCM Party"},color=studioColors[accent]?:studioGold,style=MaterialTheme.typography.titleLarge)
-                Text(worldsSCM[sku]?.third?:item.str("title"),Modifier.padding(10.dp),color=studioGold)
+                Text(item.str("title"),Modifier.padding(10.dp),color=studioGold)
             }
         }
         if(self){
@@ -302,11 +309,10 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
     Text("СБП, TON и Stars отключены. Цены хранятся как черновики.")
     StudioRail(items,selected){selected=it.str("sku")}
     val freeSlot=(1..12).map{"studio$it"}.firstOrNull{k->items.none{it.str("sku")==k}}
-    if(freeSlot!=null)TextButton(onClick={selected=freeSlot}){Text("+ Создать тему")}
+    if(freeSlot!=null)Text("Создание новых коллекционных моделей будет доступно после подключения серверного каталога.",style=MaterialTheme.typography.bodySmall)
     Text("Выдано · "+(item?.optInt("issued")?:0),style=MaterialTheme.typography.titleMedium)
     OutlinedTextField(title,{title=it.take(40)},label={Text("Название")})
     if(selected.startsWith("studio")){
-        StudioChoices(stylesSCM,style){style=it}
         if(item!=null)TextButton(enabled=!busy,onClick={pending=selected;uploadError="";picker.launch(arrayOf("image/jpeg","image/png","video/mp4"))}){Text("Загрузить обложку · до 600 КБ")}
         if(uploadError.isNotEmpty())Text(uploadError)
     }

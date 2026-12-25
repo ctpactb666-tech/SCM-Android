@@ -35,14 +35,13 @@ internal fun studioError(e:Exception):String=when((e as? ApiError)?.detail){
 
 @Composable internal fun StudioName(mark:JSONObject?,content:@Composable ()->Unit){
     if(mark==null || !mark.optBoolean("server_collectible",false)){content();return}
-    val sku=mark.str("sku").takeIf{it in worldsSCM}?:mark.str("style")
-    if(sku !in worldsSCM){content();return}
-    val color=studioColors[when(sku){
-        "robot","snow","owl"->"ice"
-        "dragon","ship"->"mint"
-        "time"->"rose"
-        else->"gold"
-    }]?:studioGold
+    val color=when(mark.str("rarity").lowercase(java.util.Locale.ROOT)){
+        "common"->Color(0xFF49C989)
+        "rare"->Color(0xFF579DFF)
+        "epic"->Color(0xFFAD75F4)
+        "legendary"->Color(0xFFF06464)
+        else->MaterialTheme.colorScheme.onSurfaceVariant
+    }
     Row(Modifier.background(Brush.horizontalGradient(listOf(color.copy(.32f),color.copy(.05f))),RoundedCornerShape(14.dp)).padding(horizontal=5.dp,vertical=1.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
         StudioArt(mark,28.dp,mark.optBoolean("motion",true))
@@ -96,7 +95,7 @@ internal fun verifyStudioOwner(data:JSONObject,item:JSONObject,owner:Long,challe
                 .clickable{if(manage==null)selected=gift else manage(gift)}.padding(7.dp),
                 horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)){
                 Box(Modifier.background(Brush.radialGradient(listOf(studioGold.copy(if(studioDays(gift)>=30).4f else .1f),Color.Transparent)))){
-                    StudioArt(gift,88.dp)
+                    StudioArt(gift,88.dp,token=token)
                 }
                 Text(gift.str("title"),style=MaterialTheme.typography.labelMedium,maxLines=2)
                 Text("№ "+gift.optInt("edition"),style=MaterialTheme.typography.labelSmall)
@@ -116,7 +115,7 @@ internal fun verifyStudioOwner(data:JSONObject,item:JSONObject,owner:Long,challe
             status="✓ Подпись SCM проверена"
         }catch(e:CancellationException){throw e}catch(_:Exception){status="Проверка владельца недоступна"}
     }
-    StudioArt(gift,154.dp)
+    StudioArt(gift,154.dp,token=token)
     val cap=gift.optInt("cap")
     Text("SCM  № "+gift.optInt("edition")+(if(cap>0)" из $cap" else ""),style=MaterialTheme.typography.titleLarge)
     Text(studioRank(gift)+" · "+studioDays(gift)+" дн. у владельца")
@@ -128,13 +127,16 @@ internal fun verifyStudioOwner(data:JSONObject,item:JSONObject,owner:Long,challe
     val peer=person.optLong("uid")
     val design=remember(person){person.optJSONObject("showcase")?:JSONObject()}
     val name=person.str("nickname").ifBlank{"Участник SCM"}
-    val pet=design.str("sku").takeIf{it in worldsSCM}?:design.str("style")
-    val accent=studioColors[if(pet in worldsSCM)when(pet){
-        "robot","snow","owl"->"ice";"dragon","ship"->"mint";"time"->"rose";else->"gold"
-    }else design.str("accent")]?:studioGold
+    val accent=if(design.optBoolean("server_collectible",false))when(design.str("rarity").lowercase(java.util.Locale.ROOT)){
+        "common"->Color(0xFF49C989)
+        "rare"->Color(0xFF579DFF)
+        "epic"->Color(0xFFAD75F4)
+        "legendary"->Color(0xFFF06464)
+        else->MaterialTheme.colorScheme.primary
+    }else MaterialTheme.colorScheme.primary
     var give by remember(peer){mutableStateOf(false)}
     if(give)StudioDialog(token,viewer,person,recipient=peer){give=false}
-    Surface(Modifier.fillMaxSize(),color=studioBase(pet),contentColor=Color(0xFFF4FCF9)){
+    Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.surface,contentColor=MaterialTheme.colorScheme.onSurface){
         Column(Modifier.verticalScroll(rememberScrollState()),horizontalAlignment=Alignment.CenterHorizontally){
             Column(Modifier.widthIn(max=640.dp).fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally){
                 Box(Modifier.fillMaxWidth()){
