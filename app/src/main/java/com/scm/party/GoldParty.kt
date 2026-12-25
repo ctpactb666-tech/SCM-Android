@@ -669,6 +669,13 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                         if(confirmLogout)ScmDialog(onDismissRequest={confirmLogout=false},title={Text("Выйти из аккаунта?")},text={Text("Завершить текущий сеанс на этом устройстве?")},confirmButton={TextButton(onClick={confirmLogout=false;scope.launch{logout()}}){Text("Выйти")}},dismissButton={TextButton(onClick={confirmLogout=false}){Text("Отмена")}})
                     }
                     "security"->{
+                        DisposableEffect(ctx){
+                            val window=(ctx as? android.app.Activity)?.window
+                            val flag=android.view.WindowManager.LayoutParams.FLAG_SECURE
+                            val alreadySecure=window?.attributes?.flags?.and(flag)!=0
+                            window?.addFlags(flag)
+                            onDispose{if(!alreadySecure)window?.clearFlags(flag)}
+                        }
                         ScmCard(Modifier.fillMaxWidth()){
                             Column(Modifier.fillMaxWidth().padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
                                 ScmGlyph(R.drawable.ic_scm_lock,Modifier.size(42.dp))
