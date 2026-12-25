@@ -100,15 +100,16 @@ internal class ScmDirectPreferences(context:Context){
 @Composable internal fun ScmPrivacySettings(uid:Long){
     val ctx=LocalContext.current
     val prefs=remember(ctx,uid){ctx.getSharedPreferences("scm_privacy_draft_$uid",Context.MODE_PRIVATE)}
-    val labels=listOf("Кто может писать мне","Кто видит мою фотографию","Кто видит время посещения","Кто видит информацию обо мне","Кто может делиться моим профилем","Кто видит мой номер телефона","Кто видит дату рождения","Кто видит мою текущую активность","Кто видит мои подарки","Кто видит мои достижения")
+    val labels=listOf("Кто может писать мне","Кто видит мою фотографию","Кто видит время посещения","Кто видит информацию обо мне","Кто может делиться моим профилем","Кто видит мой номер телефона","Кто видит дату рождения","Кто видит мою текущую активность","Кто видит мои подарки","Кто видит мои достижения","Кто видит мой рейтинг")
     if(uid<=0){Text("Настройки конфиденциальности доступны после входа в аккаунт.");return}
     var selected by remember(uid){mutableStateOf<Int?>(null)}
     var values by remember(ctx,uid){mutableStateOf(labels.indices.map{when(prefs.getString("rule_$it",null)){"all"->"all";"none"->"none";else->"unset"}})}
     Column(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Text("Личное общение и профиль",style=MaterialTheme.typography.titleMedium)
         Text("Настройки не активированы. Выбранные правила сохраняются только на этом устройстве и пока не защищают данные от просмотра другими участниками.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Игровые аккаунты доступны владельцу и администрации. Балансы и билеты — владельцу, модераторам и суперадминистраторам. Эти правила не изменяются настройками профиля.",style=MaterialTheme.typography.bodySmall)
         labels.forEachIndexed{i,label->
-            GoldProfileRow(label,when(values[i]){"all"->"Черновик: все участники SCM";"none"->"Черновик: никто";else->"Черновик не задан"},R.drawable.scm_city_lock){selected=i}
+            GoldProfileRow(label,when(values[i]){"all"->"Черновик: все участники SCM";"none"->if(i in listOf(0,4))"Черновик: никто" else "Черновик: только я и уполномоченная администрация";else->"Черновик не задан"},R.drawable.scm_city_lock){selected=i}
             HorizontalDivider(color=MaterialTheme.colorScheme.onSurface.copy(alpha=.12f))
         }
         Text("Заблокированные участники",style=MaterialTheme.typography.titleSmall)
@@ -117,7 +118,7 @@ internal class ScmDirectPreferences(context:Context){
     selected?.let{i->
         AlertDialog(onDismissRequest={selected=null},title={Text(labels[i])},text={
             Column{
-                listOf("all" to "Все участники SCM","none" to "Никто","unset" to "Не задано").forEach{(key,label)->
+                listOf("all" to "Все участники SCM","none" to (if(i in listOf(0,4))"Никто" else "Только я и уполномоченная администрация"),"unset" to "Не задано").forEach{(key,label)->
                     Row(verticalAlignment=Alignment.CenterVertically){
                         RadioButton(selected=values[i]==key,onClick={values=values.toMutableList().apply{set(i,key)};prefs.edit().putString("rule_$i",key).apply();selected=null})
                         Text(label)
