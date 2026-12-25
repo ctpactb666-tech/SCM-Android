@@ -58,9 +58,10 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
         if(!enable)requested=false
         full=enable
     }
-    DisposableEffect(activity,requested){
+    val multiWindow=activity?.isInMultiWindowMode==true
+    DisposableEffect(activity,requested,multiWindow,foreground){
         val original=activity?.requestedOrientation
-        val rotate=requested && activity is MainActivity && !activity.isInMultiWindowMode
+        val rotate=requested && foreground && activity is MainActivity && !multiWindow
         if(rotate)activity?.requestedOrientation=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         onDispose{if(rotate&&original!=null)activity?.requestedOrientation=original}
     }
