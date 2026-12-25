@@ -373,8 +373,8 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                             val panelHeight=if(wide)minOf(maxHeight, (maxHeight*.82f).coerceAtLeast(160.dp)) else minOf(maxHeight,290.dp)
                             Surface(Modifier.align(Alignment.BottomEnd).width(if(wide)minOf(maxWidth,(maxWidth*.34f).coerceIn(260.dp,380.dp)) else maxWidth).height(panelHeight).testTag("cinema_mini_panel"),
                                 shape=androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
-                                color=Color(0xC2031E18),contentColor=Color.White,border=BorderStroke(1.dp,Color.White.copy(.24f))){
-                                MaterialTheme(colorScheme=darkColorScheme(primary=gold,onSurface=Color.White,onSurfaceVariant=Color(0xFFE1E9E7))){
+                                color=MaterialTheme.colorScheme.surface,contentColor=MaterialTheme.colorScheme.onSurface,border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)){
+                                Box{
                                     CinemaChat(info,draft,edit,post,busy,Modifier.fillMaxSize(),{foldChat()},panelHeight<180.dp,error)
                                 }
                             }
@@ -394,23 +394,24 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
 }
 
 @Composable internal fun CinemaChat(info:JSONObject,draft:String,edit:(String)->Unit,post:()->Unit,busy:Boolean,modifier:Modifier,collapse:(()->Unit)?=null,compact:Boolean=false,error:String="",inline:Boolean=false){
+    val palette=MaterialTheme.colorScheme
     val messages=info.optJSONArray("chat")
-    Column(modifier.then(if(inline)Modifier.background(Color(0xFF071E19)) else Modifier).padding(horizontal=10.dp,vertical=8.dp)){
+    Column(modifier.then(if(inline)Modifier.background(palette.surface) else Modifier).padding(horizontal=10.dp,vertical=8.dp)){
         if(!compact)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.weight(1f)){
-                Text("Чат кинозала",style=MaterialTheme.typography.titleMedium,color=Color.White,maxLines=1)
-                if(info.has("viewers"))CinemaViewerCount(info.optInt("viewers"))
+                Text("Чат кинозала",style=MaterialTheme.typography.titleMedium,color=palette.onSurface,maxLines=1)
+                if(info.has("viewers"))Text(viewerLabel(info.optInt("viewers")),color=palette.onSurfaceVariant,style=MaterialTheme.typography.labelMedium)
             }
-            if(collapse!=null)CinemaAction(if(inline)"Скрыть чат" else "Свернуть чат",if(inline)"down" else "close",collapse)
+            if(collapse!=null)TextButton(onClick=collapse){Text("Скрыть")}
         }
-        if(error.isNotBlank())Text(error,color=Color(0xFFFFB8AB),maxLines=1)
+        if(error.isNotBlank())Text(error,color=palette.error,maxLines=1)
         val scroll=androidx.compose.foundation.lazy.rememberLazyListState()
         LaunchedEffect(messages?.optJSONObject(0)?.optLong("id")){
             if(scroll.firstVisibleItemIndex<=1)scroll.scrollToItem(0)
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=scroll,reverseLayout=true){
             if(messages==null||messages.length()==0)item{
-                Text("Напишите первое сообщение",Modifier.padding(vertical=12.dp),color=Color(0xFFBACFC9))
+                Text("Напишите первое сообщение",Modifier.padding(vertical=12.dp),color=palette.onSurfaceVariant)
             }
             items(messages?.length()?:0,key={messages!!.getJSONObject(it).getLong("id")}){i->
                 val m=messages!!.getJSONObject(i)
@@ -420,8 +421,8 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                         Text(author.take(1).uppercase(),color=Color.White)
                     }
                     Column(Modifier.weight(1f)){
-                        StudioName(m.optJSONObject("mark")){Text(author,color=Color(0xFFFFDB88),style=MaterialTheme.typography.labelMedium)}
-                        Text(m.optString("body"),color=Color.White,modifier=Modifier.padding(top=3.dp).background(Color.White.copy(.105f),androidx.compose.foundation.shape.RoundedCornerShape(13.dp)).padding(horizontal=10.dp,vertical=6.dp))
+                        StudioName(m.optJSONObject("mark")){Text(author,color=palette.primary,style=MaterialTheme.typography.labelMedium)}
+                        Text(m.optString("body"),color=palette.onSurface,modifier=Modifier.padding(top=3.dp).background(palette.surfaceVariant,androidx.compose.foundation.shape.RoundedCornerShape(13.dp)).padding(horizontal=10.dp,vertical=6.dp))
                     }
                 }
             }
@@ -429,20 +430,20 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
         Row(verticalAlignment=Alignment.CenterVertically){
             androidx.compose.foundation.text.BasicTextField(draft,edit,
                 // Keep the focus rectangle as tall as the adjacent 48 dp send action.
-                Modifier.weight(1f).testTag("cinema_input").background(Color(0xCB25423C),CircleShape).heightIn(min=48.dp).padding(horizontal=14.dp,vertical=10.dp),
-                textStyle=MaterialTheme.typography.bodyLarge.copy(color=Color.White),cursorBrush=androidx.compose.ui.graphics.SolidColor(Color(0xFFFFDB88)),
+                Modifier.weight(1f).testTag("cinema_input").background(palette.surfaceVariant,CircleShape).heightIn(min=48.dp).padding(horizontal=14.dp,vertical=10.dp),
+                textStyle=MaterialTheme.typography.bodyLarge.copy(color=palette.onSurface),cursorBrush=androidx.compose.ui.graphics.SolidColor(palette.primary),
                 maxLines=if(compact)1 else 2,decorationBox={field->Box(contentAlignment=Alignment.CenterStart){
-                    if(draft.isBlank())Text("Сообщение",color=Color(0xFFCFDDD7),maxLines=1)
+                    if(draft.isBlank())Text("Сообщение",color=palette.onSurfaceVariant,maxLines=1)
                     field()
                 }})
-            if(compact&&collapse!=null)CinemaAction(if(inline)"Скрыть чат" else "Свернуть чат","close",collapse)
+            if(compact&&collapse!=null)TextButton(onClick=collapse){Text("Скрыть")}
             Spacer(Modifier.width(6.dp))
             FilledIconButton(enabled=!busy&&draft.isNotBlank(),onClick=post,
-                colors=IconButtonDefaults.filledIconButtonColors(containerColor=Color(0xFFFFDB88),disabledContainerColor=Color(0xFF456C60)),
+                colors=IconButtonDefaults.filledIconButtonColors(containerColor=palette.primary,disabledContainerColor=palette.surfaceVariant,disabledContentColor=palette.onSurfaceVariant),
                 modifier=Modifier.semantics{contentDescription="Отправить"}){
                 Canvas(Modifier.size(21.dp)){
                     val u=size.width/24f
-                    drawPath(androidx.compose.ui.graphics.Path().apply{moveTo(1*u,2*u);lineTo(23*u,12*u);lineTo(u,22*u);lineTo(4*u,13*u);lineTo(15*u,12*u);lineTo(4*u,11*u);close()},Color(0xFF05251D))
+                    drawPath(androidx.compose.ui.graphics.Path().apply{moveTo(1*u,2*u);lineTo(23*u,12*u);lineTo(u,22*u);lineTo(4*u,13*u);lineTo(15*u,12*u);lineTo(4*u,11*u);close()},palette.onPrimary)
                 }
             }
         }
