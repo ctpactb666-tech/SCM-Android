@@ -75,7 +75,7 @@ internal fun studioBase(style:String)=when(style){
             val context=LocalContext.current
             LaunchedEffect(audioTap,soundEnabled,motion,audioRevision,token){
                 if(audioTap<=0||!soundEnabled||!motion)return@LaunchedEffect
-                                var player:android.media.MediaPlayer?=null
+                var player:android.media.MediaPlayer?=null
                 var file:File?=null
                 try{
                     val data=withContext(Dispatchers.IO){
