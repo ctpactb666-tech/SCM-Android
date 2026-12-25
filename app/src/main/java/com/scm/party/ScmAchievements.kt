@@ -46,7 +46,7 @@ internal data class ScmAchievement(val kind:ScmAchievementKind,val title:String,
             Column(horizontalAlignment=Alignment.CenterHorizontally,modifier=Modifier.fillMaxWidth()){
                 val motion=LocalScmMotion.current
                 val ringColor=MaterialTheme.colorScheme.primary
-                val reveal=remember(a){androidx.compose.animation.core.Animatable(0f)}
+                val reveal=remember(a){androidx.compose.animation.core.Animatable(if(motion)0f else 1f)}
                 LaunchedEffect(a,motion){
                     if(!motion)reveal.snapTo(1f)
                     else{
