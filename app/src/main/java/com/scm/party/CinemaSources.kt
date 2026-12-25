@@ -197,6 +197,7 @@ internal fun readCinemaPage(view:WebView,done:(JSONObject)->Unit){
 @Composable private fun MovieBrowser(close:()->Unit,select:(String,String)->Unit,canStart:Boolean,replacing:Boolean,start:(JSONObject)->Unit){
     var address by remember{mutableStateOf("")}
     var browser by remember{mutableStateOf<WebView?>(null)}
+    var canForward by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf("")}
     var progress by remember{mutableIntStateOf(0)}
     var candidate by remember{mutableStateOf("")}
@@ -315,8 +316,8 @@ internal fun readCinemaPage(view:WebView,done:(JSONObject)->Unit){
                 Row(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=4.dp),
                     horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                     IconButton(onClick={if(browser?.canGoBack()==true)browser?.goBack() else close()},modifier=Modifier.semantics{contentDescription="Назад"}){Text("←",style=MaterialTheme.typography.titleLarge)}
-                    IconButton(onClick={browser?.goForward()},modifier=Modifier.semantics{contentDescription="Вперёд"}){Text("→",style=MaterialTheme.typography.titleLarge)}
-                    IconButton(onClick={browser?.reload()},modifier=Modifier.semantics{contentDescription="Обновить"}){Text("↻",style=MaterialTheme.typography.titleLarge)}
+                    IconButton(enabled=canForward,onClick={browser?.goForward()},modifier=Modifier.semantics{contentDescription="Вперёд"}){Text("→",style=MaterialTheme.typography.titleLarge)}
+                    IconButton(enabled=browser!=null,onClick={browser?.reload()},modifier=Modifier.semantics{contentDescription="Обновить"}){Text("↻",style=MaterialTheme.typography.titleLarge)}
                     Button(enabled=!inspecting,onClick={findVideo()},modifier=Modifier.weight(1f).heightIn(min=48.dp),
                         contentPadding=PaddingValues(horizontal=8.dp,vertical=6.dp)){
                         Text(if(inspecting)"Ищем видео…" else if(canStart)"▶ В кинозал" else "Выбрать видео")
@@ -366,14 +367,14 @@ internal fun readCinemaPage(view:WebView,done:(JSONObject)->Unit){
                                 }
                                 return false
                             }
-                            override fun doUpdateVisitedHistory(view:WebView,url:String,isReload:Boolean){
+                            override fun doUpdateVisitedHistory(view:WebView,url:String,isReload:Boolean){canForward=view.canGoForward();
                                 address=url
                                 frames=emptyList()
                                 navigation++
                                 error=""
                                 choices=emptyList()
                             }
-                            override fun onPageFinished(view:WebView,url:String){progress=100}
+                            override fun onPageFinished(view:WebView,url:String){progress=100;canForward=view.canGoForward()}
                             override fun onReceivedHttpError(view:WebView,request:WebResourceRequest,response:WebResourceResponse){
                                 if(request.isForMainFrame && response.statusCode>=400)error="Сайт вернул HTTP ${response.statusCode}. Проверьте адрес или выберите другой источник."
                             }
