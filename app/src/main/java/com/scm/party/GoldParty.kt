@@ -11,6 +11,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -637,7 +639,6 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                         GoldHomeBalance(wallet,walletError)
                         StudioButton(t,actorId,h,identityData,galleryOnly=true)
                         invites.filter(::goldInviteActive).forEach{row->GoldInviteCard(row){selectedInvite=row.str("id")}}
-                        GoldPersonalCollections(t,h.rows("collections"),home=true,onOpen={selected,resume->openPage(ScmPage.COLLECTIONS);slot=selected;sub=if(resume)"receipt" else ""})
                         if(availableVersion.isNotBlank())ScmActionTile("Доступно обновление $availableVersion","Открыть сведения о выпуске",R.drawable.ic_scm_download){updateSnoozedUntil=0L;forceUpdateCheck++}
 
 
@@ -661,12 +662,25 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                             GoldProfileRow("Мои участия и история","Текущие заявки и статистика",R.drawable.scm_city_calendar){sub="participation"}
                             GoldProfileRow("Мои чеки","Текущие заявки и суммы оплат",R.drawable.scm_city_receipt){sub="receipts"}
                         }
+                        GoldHomeBalance(wallet,walletError)
                         StudioButton(t,actorId,h,identityData)
                         var confirmLogout by remember(t){mutableStateOf(false)}
                         TextButton(onClick={confirmLogout=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=!busy,colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text(scmTr("Выйти из аккаунта"))}
                         if(confirmLogout)ScmDialog(onDismissRequest={confirmLogout=false},title={Text("Выйти из аккаунта?")},text={Text("Завершить текущий сеанс на этом устройстве?")},confirmButton={TextButton(onClick={confirmLogout=false;scope.launch{logout()}}){Text("Выйти")}},dismissButton={TextButton(onClick={confirmLogout=false}){Text("Отмена")}})
                     }
                     "security"->{
+                        DisposableEffect(ctx){
+                            val window=(ctx as? android.app.Activity)?.window
+                            val flag=android.view.WindowManager.LayoutParams.FLAG_SECURE
+                            val alreadySecure=((window?.attributes?.flags?:0) and flag)!=0
+                            window?.addFlags(flag)
+                            val activity=ctx as? android.app.Activity
+                            if(Build.VERSION.SDK_INT>=33)activity?.setRecentsScreenshotEnabled(false)
+                            onDispose{
+                                if(!alreadySecure)window?.clearFlags(flag)
+                                if(Build.VERSION.SDK_INT>=33&&!alreadySecure)activity?.setRecentsScreenshotEnabled(true)
+                            }
+                        }
                         ScmCard(Modifier.fillMaxWidth()){
                             Column(Modifier.fillMaxWidth().padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
                                 ScmGlyph(R.drawable.ic_scm_lock,Modifier.size(42.dp))
@@ -686,7 +700,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                     "notifications"->{GoldNoticeSettings(t,isStaffRole(role),settingsOnly=true,actorId=actorId,openNotice={target->openNotice(target)}){target->openApplication(target)}}
                     "privacy"->ScmPrivacySettings(actorId)
                     "direct_data"->ScmDirectSettingsContent()
-                    "appearance"->{ScmSection("Оформление","Выберите тему приложения");ScmThemeDrag(style,changeStyle);ScmSettingSwitch("Анимации интерфейса","Переходы, золотые блики и эффекты нажатия",motion,onMotion);FoldPreferences(motion);ScmCitySettings()}
+                    "appearance"->{ScmThemeDrag(style,changeStyle);ScmFontSettings();ScmSettingSwitch("Анимации интерфейса","Переходы, золотые блики и эффекты нажатия",motion,onMotion);FoldPreferences(motion);ScmCitySettings()}
                     "language"->{
                         val language=LocalScmLanguage.current
                         val changeLanguage=LocalScmLanguageChange.current
@@ -1238,18 +1252,55 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
 /** Drag preview uses existing styles; only the released selection is persisted. */
 @Composable private fun ScmThemeDrag(style:ScmStyle,onSelect:(ScmStyle)->Unit){
     val styles=ScmStyle.values().toList()
-    var preview by remember(style){mutableFloatStateOf(styles.indexOf(style).coerceAtLeast(0).toFloat())}
-    val selected=styles[preview.toInt().coerceIn(0,styles.lastIndex)]
+    var preview by remember(style){mutableIntStateOf(styles.indexOf(style).coerceAtLeast(0))}
+    var dragging by remember{mutableStateOf(false)}
+    val selected=styles[preview]
     val haptic=androidx.compose.ui.platform.LocalHapticFeedback.current
-    val interaction=remember{androidx.compose.foundation.interaction.MutableInteractionSource()}
-    val dragging by interaction.collectIsDraggedAsState()
-    val pressed by interaction.collectIsPressedAsState()
     val motion=LocalScmMotion.current
-    val color by androidx.compose.animation.animateColorAsState(selected.accent,androidx.compose.animation.core.tween(if(motion)160 else 0),label="themePreview")
-    val stretch by androidx.compose.animation.core.animateFloatAsState(if(motion&&(dragging||pressed))1.06f else 1f,androidx.compose.animation.core.spring(),label="themeLens")
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(selected.panel).border(1.dp,color.copy(alpha=.6f),RoundedCornerShape(24.dp)).padding(12.dp)){
-        Text("Выбор темы · "+selected.name,color=selected.text)
-        Slider(value=preview,onValueChange={val next=kotlin.math.round(it);if(next!=preview){preview=next;haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)}},onValueChangeFinished={onSelect(styles[preview.toInt().coerceIn(0,styles.lastIndex)])},interactionSource=interaction,modifier=Modifier.graphicsLayer{scaleY=stretch},valueRange=0f..styles.lastIndex.toFloat(),steps=(styles.size-2).coerceAtLeast(0),colors=SliderDefaults.colors(thumbColor=color,activeTrackColor=color,inactiveTrackColor=selected.background))
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){styles.forEach{item->Box(Modifier.size(24.dp).clip(RoundedCornerShape(12.dp)).background(item.accent).border(if(item==selected)2.dp else 0.dp,selected.text,RoundedCornerShape(12.dp)))}}
+    val selectLatest by rememberUpdatedState(onSelect)
+    fun name(item:ScmStyle)=when(item.name){"WHITE"->"Светлая";"EMERALD"->"Изумрудная";"VIOLET"->"Фиолетовая";"LIQUID_GLASS"->"Жидкое стекло";"DARK","BLACK"->"Тёмная";else->item.name}
+    fun glyph(item:ScmStyle)=when(item.name){"WHITE"->"☀";"EMERALD"->"◇";"VIOLET"->"✦";"LIQUID_GLASS"->"◈";else->"☾"}
+    val position by androidx.compose.animation.core.animateFloatAsState(preview.toFloat(),if(motion)androidx.compose.animation.core.spring() else androidx.compose.animation.core.snap(),label="lensPosition")
+    val stretch by androidx.compose.animation.core.animateFloatAsState(if(motion&&dragging)1.12f else 1f,if(motion)androidx.compose.animation.core.spring() else androidx.compose.animation.core.snap(),label="lensStretch")
+    Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally){
+        BoxWithConstraints(Modifier.fillMaxWidth().height(72.dp)){
+            val slot=maxWidth/styles.size
+            val shape=RoundedCornerShape(40.dp)
+            Box(Modifier.fillMaxWidth().height(56.dp).align(Alignment.Center).clip(shape).background(selected.panel).border(1.dp,selected.accent.copy(alpha=.55f),shape))
+            Box(Modifier.offset(x=slot*position).width(slot).height(64.dp).align(Alignment.CenterStart).graphicsLayer{scaleX=stretch;scaleY=stretch}.padding(horizontal=3.dp).clip(shape).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(selected.accent.copy(alpha=.55f),selected.accent.copy(alpha=.12f),selected.accent.copy(alpha=.38f)))).border(1.5.dp,selected.accent,shape))
+            Row(Modifier.fillMaxSize(),verticalAlignment=Alignment.CenterVertically){
+                styles.forEachIndexed{i,item->
+                    Box(Modifier.weight(1f).fillMaxHeight().semantics{contentDescription=name(item)}.clickable{preview=i;selectLatest(item)},contentAlignment=Alignment.Center){
+                        Text(glyph(item),color=if(i==preview)selected.text else item.accent,style=MaterialTheme.typography.headlineSmall)
+                    }
+                }
+            }
+            Box(Modifier.fillMaxSize().pointerInput(styles){
+                detectHorizontalDragGestures(onDragStart={dragging=true},onDragCancel={dragging=false;preview=styles.indexOf(style).coerceAtLeast(0)},onDragEnd={dragging=false;selectLatest(styles[preview])}){change,_->
+                    change.consume()
+                    val next=(change.position.x/size.width*styles.size).toInt().coerceIn(0,styles.lastIndex)
+                    if(next!=preview){preview=next;haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)}
+                }
+            })
+        }
+        Text(name(selected),color=MaterialTheme.colorScheme.onSurface,style=MaterialTheme.typography.labelLarge)
     }
+}
+
+internal val LocalScmFontPercent=compositionLocalOf{100}
+internal val LocalScmFontChange=compositionLocalOf<(Int)->Unit>{{}}
+@Composable private fun ScmFontSettings(){
+    val percent=LocalScmFontPercent.current
+    val change=LocalScmFontChange.current
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+        Text("Размер текста",Modifier.weight(1f))
+        Text("$percent%")
+    }
+    Row(verticalAlignment=Alignment.CenterVertically){
+        Text("А",style=MaterialTheme.typography.labelSmall)
+        Slider(value=percent.toFloat(),onValueChange={change((kotlin.math.round(it/5f)*5).toInt())},valueRange=90f..115f,steps=4,modifier=Modifier.weight(1f))
+        Text("А",style=MaterialTheme.typography.headlineSmall)
+    }
+    Text("Пример текста SCM Party",style=MaterialTheme.typography.bodyLarge)
+    TextButton(onClick={change(100)}){Text("По умолчанию")}
 }

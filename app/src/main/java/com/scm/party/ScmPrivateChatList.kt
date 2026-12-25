@@ -63,7 +63,7 @@ import kotlinx.coroutines.launch
             dialogs.associate{it.room to history.page(it.room,limit=1).firstOrNull()}
         }}catch(e:CancellationException){throw e}catch(_:Exception){previewError=true}
     }
-    fun flag(d:ScmPrivateDialog,key:String)=prefs.getBoolean("${d.room}:$key",false)
+    fun flag(d:ScmPrivateDialog,key:String)=if(key=="unread")ScmDirectDelivery.unread(context,uid,d.room)>0 else prefs.getBoolean("${d.room}:$key",false)
     fun set(d:ScmPrivateDialog,key:String,value:Boolean){
         if(key=="unread"){
             if(value)ScmDirectDelivery.markUnread(context,uid,d.room) else ScmDirectDelivery.seen(context,uid,d.room)
@@ -253,7 +253,7 @@ import kotlinx.coroutines.launch
         }
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
             Row(verticalAlignment=Alignment.CenterVertically){
-                Box(Modifier.weight(1f)){StudioName(mark){Text(title,maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)}}
+                Box(Modifier.weight(1f)){StudioName(mark,token){Text(title,maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)}}
                 if(muted)Text(" ♫̸",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 if(receipt!=null)ScmReceiptMark(receipt)
                 if(time!=null)Text("  "+time,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)

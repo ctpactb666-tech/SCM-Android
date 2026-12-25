@@ -31,13 +31,13 @@ internal fun scmAchievementLevel(count:Long):Int=when {
 internal data class ScmAchievement(val kind:ScmAchievementKind,val title:String,val count:Long?,val level:Int,val reason:String)
 
 @Composable internal fun ScmAchievementShelf(achievements:List<ScmAchievement>){
-    if(achievements.isEmpty())return
-    var selected by remember(achievements){mutableStateOf<ScmAchievement?>(null)}
-    Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally){
-        Text("Достижения SCM",style=MaterialTheme.typography.titleSmall)
-        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-            achievements.forEach{achievement->
-                ScmAchievementEmblem(achievement,Modifier.size(64.dp).clickable{selected=achievement})
+    val highest=achievements.groupBy{it.kind}.values.mapNotNull{it.maxByOrNull{a->a.level}}.sortedBy{it.kind.ordinal}
+    if(highest.isEmpty())return
+    var selected by remember(highest){mutableStateOf<ScmAchievement?>(null)}
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
+        highest.forEach{achievement->
+            Box(Modifier.size(44.dp).clickable(onClickLabel="Подробнее о достижении"){selected=achievement},contentAlignment=Alignment.Center){
+                ScmAchievementEmblem(achievement,Modifier.size(32.dp))
             }
         }
     }
@@ -66,16 +66,17 @@ internal data class ScmAchievement(val kind:ScmAchievementKind,val title:String,
                         scaleX=.78f+.22f*p;scaleY=scaleX;alpha=.35f+.65f*p
                     })
                 }
+                if(a.level>0)Text("Уровень ${a.level}",style=MaterialTheme.typography.titleMedium)
                 a.count?.let{Text("Участий: $it",style=MaterialTheme.typography.titleLarge)}
-                Text(a.reason)
+                if(a.reason.isNotBlank())Text(a.reason)
             }
         },confirmButton={TextButton(onClick={selected=null}){Text("Закрыть")}})
     }
 }
 @Composable private fun ScmAchievementEmblem(a:ScmAchievement,modifier:Modifier){
-    val metal=when(a.level){1->Color(0xFFBD895B);2->Color(0xFFC5D5E4);3->Color(0xFFEBC363);4->Color(0xFF8CE9DA);else->Color(0xFF87938E)}
+    val metal=when(a.level){1->Color(0xFFBD895B);2->Color(0xFFC5D5E4);3->Color(0xFFEBC363);4->Color(0xFFBCE3F5);else->Color(0xFF87938E)}
     val dark=Color(0xFF16352B)
-    Canvas(modifier.semantics{contentDescription=a.title}){
+    Canvas(modifier.semantics{contentDescription=a.title+(if(a.level>0)", уровень ${a.level}" else "")}){
         val w=size.width;val h=size.height
         fun point(x:Float,y:Float)=Offset(w*x,h*y)
         fun polygon(vararg coords:Float)=Path().apply{
@@ -83,9 +84,10 @@ internal data class ScmAchievement(val kind:ScmAchievementKind,val title:String,
             for(i in 2 until coords.size step 2)lineTo(w*coords[i],h*coords[i+1])
             close()
         }
-        val shield=polygon(.5f,.05f,.9f,.24f,.82f,.7f,.5f,.95f,.18f,.7f,.1f,.24f)
+        val shield=polygon(.5f,.04f,.93f,.27f,.93f,.73f,.5f,.96f,.07f,.73f,.07f,.27f)
         drawPath(shield,dark)
-        drawPath(shield,metal,style=Stroke(w*.025f))
+        drawPath(shield,metal,style=Stroke(w*.035f))
+        if(a.level>=2)drawPath(polygon(.5f,.12f,.85f,.31f,.85f,.69f,.5f,.88f,.15f,.69f,.15f,.31f),metal.copy(alpha=.65f),style=Stroke(w*.018f))
         when(a.kind){
             ScmAchievementKind.SPONSOR->{
                 val gem=polygon(.25f,.39f,.36f,.26f,.64f,.26f,.75f,.39f,.5f,.76f)
@@ -103,10 +105,10 @@ internal data class ScmAchievement(val kind:ScmAchievementKind,val title:String,
                 }
             }
             ScmAchievementKind.GUEST->{
-                drawRect(metal,point(.32f,.25f),Size(w*.36f,h*.49f),style=Stroke(w*.025f))
-                drawCircle(metal,w*.075f,point(.5f,.4f))
-                drawOval(metal,point(.39f,.49f),Size(w*.22f,h*.13f))
-                drawLine(metal,point(.4f,.68f),point(.6f,.68f),w*.018f)
+                drawRoundRect(metal,point(.22f,.33f),Size(w*.56f,h*.34f),cornerRadius=androidx.compose.ui.geometry.CornerRadius(w*.04f),style=Stroke(w*.03f))
+                drawCircle(metal,w*.065f,point(.36f,.43f))
+                drawOval(metal,point(.27f,.51f),Size(w*.18f,h*.09f))
+                for(y in listOf(.43f,.52f,.59f))drawLine(metal,point(.51f,y),point(.71f,y),w*.025f)
             }
             ScmAchievementKind.SEASON->{
                 drawPath(polygon(.31f,.29f,.69f,.29f,.64f,.49f,.5f,.58f,.36f,.49f),metal)

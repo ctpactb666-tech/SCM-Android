@@ -42,7 +42,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable internal fun CinemaScreen(
     info:JSONObject,stamp:Long,foreground:Boolean,busy:Boolean,canEnd:Boolean,error:String,
-    draft:String,edit:(String)->Unit,post:()->Unit,control:(String,Int)->Unit,end:()->Unit,exit:()->Unit,settings:(()->Unit)?=null,onWatching:(Boolean)->Unit={}
+    draft:String,edit:(String)->Unit,post:()->Unit,control:(String,Int)->Unit,end:()->Unit,exit:()->Unit,settings:(()->Unit)?=null,onWatching:(Boolean)->Unit={},onEpisode:((JSONObject)->Unit)?=null
 ){
     val wide=LocalConfiguration.current.orientation==Configuration.ORIENTATION_LANDSCAPE
     val ctx=LocalContext.current
@@ -51,7 +51,8 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
             .filterIsInstance<android.app.Activity>().firstOrNull()
     }
     var requested by remember{mutableStateOf(false)}
-    var full by remember(wide){mutableStateOf(wide||requested)}
+    var full by remember{mutableStateOf(wide)}
+    LaunchedEffect(wide,requested){if(requested&&wide)full=true}
     fun fullscreen(enable:Boolean){
         if(enable&&!wide)requested=true
         if(!enable)requested=false
@@ -88,6 +89,73 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
         onDispose{if(full)bars?.show(WindowInsetsCompat.Type.systemBars())}
     }
     var menu by remember(full){mutableStateOf(false)}
+    var episodesOpen by remember{mutableStateOf(false)}
+    val sessionToken=goldVault(ctx.applicationContext).read()
+        val entries=remember(sessionToken){
+            runCatching{
+                val key=sessionToken?.let{value->java.security.MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)).joinToString(""){byte->"%02x".format(byte.toInt() and 255)}}
+                val rows=org.json.JSONArray(if(key==null)"[]" else ctx.getSharedPreferences("scm_cinema_episode_queue_"+key,android.content.Context.MODE_PRIVATE).getString("episodes","[]")?:"[]")
+                (0 until minOf(rows.length(),100)).mapNotNull{rows.optJSONObject(it)}.filter{it.optInt("season")>0&&it.optInt("episode")>0&&validMovie(it.optString("url"))}
+            }.getOrDefault(emptyList())
+        }
+    val orderedEpisodes=entries.sortedWith(compareBy<JSONObject>{it.optInt("season")}.thenBy{it.optInt("episode")})
+    val currentEpisode=orderedEpisodes.indexOfFirst{it.optString("url")==info.optString("url")}
+    val nextEpisode=if(currentEpisode>=0)orderedEpisodes.getOrNull(currentEpisode+1) else null
+    fun historyKey(value:String)=java.security.MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)).joinToString(""){byte->"%02x".format(byte.toInt() and 255)}
+    val historyPrefs=remember(sessionToken){sessionToken?.takeIf{it.isNotBlank()}?.let{ctx.getSharedPreferences("scm_cinema_history_"+historyKey(it),android.content.Context.MODE_PRIVATE)}}
+    val historyId=remember(info.optString("url")){historyKey(info.optString("url"))}
+    var historyRevision by remember{mutableIntStateOf(0)}
+    val previousPosition=remember(historyPrefs,historyId){historyPrefs?.getInt("position_"+historyId,0)?:0}
+    var resumePrompt by remember(historyId){mutableStateOf(false)}
+    if(resumePrompt&&host&&duration>0)AlertDialog(onDismissRequest={resumePrompt=false},title={Text("Продолжить просмотр?")},text={Text("Перемотать трансляцию для всех зрителей на сохранённую позицию: "+previousPosition/60+" мин. "+previousPosition%60+" сек.?")},confirmButton={TextButton(enabled=!busy,onClick={resumePrompt=false;control("seek",previousPosition.coerceIn(0,duration))}){Text("Продолжить")}},dismissButton={TextButton(onClick={resumePrompt=false}){Text("Отмена")}})
+
+    LaunchedEffect(historyPrefs,historyId,foreground,ended,seconds/10){
+        if(foreground&&historyPrefs!=null&&duration>0&&seconds>0){
+            historyPrefs.edit().putInt("position_"+historyId,seconds.coerceIn(0,duration)).apply()
+            if(ended&&seconds>=duration-2){
+                historyPrefs.edit().putBoolean("watched_"+historyId,true).apply()
+                historyRevision++
+            }
+        }
+    }
+
+    val autoNextPrefs=remember(ctx){ctx.getSharedPreferences("scm_cinema_playback_preferences",android.content.Context.MODE_PRIVATE)}
+    var autoNext by remember(autoNextPrefs){mutableStateOf(autoNextPrefs.getBoolean("suggest_next",false))}
+    var cancelledNext by remember{mutableStateOf(false)}
+    var countdown by remember{mutableIntStateOf(15)}
+    val latestEpisodeAction by rememberUpdatedState(onEpisode)
+    val canCount=autoNext&&ended&&foreground&&host&&!busy&&!cancelledNext&&nextEpisode!=null&&onEpisode!=null&&info.optBoolean("can_replace")
+    LaunchedEffect(canCount,nextEpisode){
+        if(canCount){
+            countdown=15
+            while(countdown>0){delay(1000);countdown--}
+            nextEpisode?.let{entry->
+                cancelledNext=true
+                latestEpisodeAction?.invoke(JSONObject().put("url",entry.optString("url")).put("title",(entry.optString("title")+" · Сезон "+entry.optInt("season")+", серия "+entry.optInt("episode")).take(120)).put("delay",0))
+            }
+        }
+    }
+    if(canCount)AlertDialog(onDismissRequest={cancelledNext=true},title={Text("Следующая серия")},text={Text("Через $countdown сек. — сезон "+nextEpisode?.optInt("season")+", серия "+nextEpisode?.optInt("episode"))},confirmButton={TextButton(onClick={cancelledNext=true}){Text("Отменить")}})
+    if(episodesOpen&&host){
+        val seasons=entries.map{it.optInt("season")}.distinct().sorted()
+        var season by remember(entries){mutableIntStateOf(entries.firstOrNull{it.optString("url")==info.optString("url")}?.optInt("season")?:seasons.firstOrNull()?:1)}
+        AlertDialog(onDismissRequest={episodesOpen=false},title={Text("Сезоны и серии")},text={
+            Column(Modifier.heightIn(max=320.dp).verticalScroll(rememberScrollState())){
+                Row(verticalAlignment=Alignment.CenterVertically){Text("Предлагать следующую серию",Modifier.weight(1f));Switch(checked=autoNext,onCheckedChange={autoNext=it;cancelledNext=false;autoNextPrefs.edit().putBoolean("suggest_next",it).apply()})}
+                if(host&&previousPosition>0&&duration>previousPosition&&!busy)TextButton(onClick={episodesOpen=false;resumePrompt=true}){Text("Продолжить с сохранённой позиции")}
+                if(entries.isEmpty())Text("Очередь пока пуста. Добавьте серии в настройках источника.")
+                Row(Modifier.horizontalScroll(rememberScrollState())){
+                    seasons.forEach{s->FilterChip(selected=s==season,onClick={season=s},label={Text("Сезон $s")})}
+                }
+                entries.filter{it.optInt("season")==season}.sortedBy{it.optInt("episode")}.forEach{entry->
+                    val current=entry.optString("url")==info.optString("url")
+                    val watched=remember(historyRevision,entry,historyPrefs){historyPrefs?.getBoolean("watched_"+historyKey(entry.optString("url")),false)==true}
+                    TextButton(enabled=!current&&!busy&&onEpisode!=null&&info.optBoolean("can_replace"),onClick={episodesOpen=false;onEpisode?.invoke(JSONObject().put("url",entry.optString("url")).put("title",(entry.optString("title").ifBlank{"Кинотеатр SCM"}+" · Сезон "+entry.optInt("season")+", серия "+entry.optInt("episode")).take(120)).put("delay",0))}){Text("Серия "+entry.optInt("episode")+(if(current)" · Сейчас идёт" else if(watched)" · Просмотрено" else ""),color=if(current)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)}
+                }
+                if(entries.isNotEmpty())Text("Выберите серию для подтверждения смены показа.")
+            }
+        },confirmButton={TextButton(onClick={episodesOpen=false;settings?.invoke()}){Text("Настройки очереди")}},dismissButton={TextButton(onClick={episodesOpen=false}){Text("Закрыть")}})
+    }
     var mini by remember(full){mutableStateOf(false)}
     val messages=info.optJSONArray("chat")
     val latest=if(messages==null)null else messages.optJSONObject(0)?.optLong("id")?:0L
@@ -207,7 +275,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
         ctx.startActivity(android.content.Intent(ctx,CinemaWindow::class.java).putExtra("starts",info.optDouble("starts")).putExtra("mute",mute))
     }
     fun sound(){mute=!mute;player?.volume=if(mute)0f else 1f}
-    var crop by remember{mutableStateOf(true)}
+    var crop by remember{mutableStateOf(false)}
     val header:@Composable ()->Unit={
         Column(Modifier.fillMaxWidth().background(if(full)Brush.verticalGradient(listOf(shade,Color.Transparent))
             else Brush.verticalGradient(listOf(shade,Color(0xFF081E19)))).padding(horizontal=4.dp)){
@@ -219,6 +287,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                 Column(Modifier.weight(1f).padding(start=8.dp)){
                     Text(if(wide)"SCM PARTY   │   Кинотеатр" else "SCM PARTY",
                         style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,color=if(full)Color.White else gold)
+                    if(info.optString("title").isNotBlank())Text(info.optString("title"),color=Color.White,style=MaterialTheme.typography.labelLarge,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     if((full||!chatVisible)&&info.has("viewers"))CinemaViewerCount(info.optInt("viewers"))
                 }
                 if(pip)CinemaAction("В окно","pip"){inWindow()}
@@ -229,6 +298,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                         HorizontalDivider(color=Color.White.copy(.16f))
                         if(settings!=null)DropdownMenuItem(text={Text("Настройки трансляции",color=Color.White)},onClick={menu=false;settings()})
                         if(host&&settings!=null&&info.optBoolean("can_replace"))DropdownMenuItem(text={Text("Сменить фильм",color=Color.White)},onClick={menu=false;settings()})
+                        if(host&&settings!=null&&info.optBoolean("can_replace"))DropdownMenuItem(text={Text("Сезоны и серии · очередь",color=Color.White)},onClick={menu=false;episodesOpen=true})
                         if(pip)DropdownMenuItem(leadingIcon={CinemaGlyph("pip")},text={Text("Картинка в картинке",color=Color.White)},onClick={menu=false;inWindow()})
                         if(full&&!failed&&!ended)DropdownMenuItem(text={Text(if(crop)"Показать кадр целиком" else "Заполнить экран",color=Color.White)},onClick={menu=false;crop=!crop})
                         if(!failed&&!ended){
@@ -272,7 +342,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
             if(duration>0&&(!full||wide))Text(cinemaClock(duration),color=Color.White,fontSize=11.sp,maxLines=1)
             CinemaAction(if(mute)"Включить звук" else "Без звука",if(mute)"muted" else "volume"){sound()}
             CinemaAction(if(full)"Свернуть" else "Развернуть",if(full)"shrink" else "expand"){fullscreen(!full)}
-            if(full)Spacer(Modifier.width(80.dp))
+
         }
     }
     LaunchedEffect(failed,ended){if(failed||ended)fullscreen(false)}
@@ -319,14 +389,14 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                 }
                 if(full&&!failed&&!ended){
                     if(!mini){
-                        Box(Modifier.align(Alignment.BottomEnd).safeDrawingPadding().padding(end=16.dp,bottom=6.dp)){chatToggle()}
+                        Box(Modifier.align(Alignment.CenterEnd).safeDrawingPadding().padding(end=12.dp)){chatToggle()}
                     }else if(mini){
                         BoxWithConstraints(Modifier.matchParentSize().safeDrawingPadding().padding(8.dp)){
-                            val panelHeight=if(wide)maxHeight else minOf(maxHeight,290.dp)
+                            val panelHeight=if(wide)minOf(maxHeight, (maxHeight*.82f).coerceAtLeast(160.dp)) else minOf(maxHeight,290.dp)
                             Surface(Modifier.align(Alignment.BottomEnd).width(if(wide)minOf(maxWidth,(maxWidth*.34f).coerceIn(260.dp,380.dp)) else maxWidth).height(panelHeight).testTag("cinema_mini_panel"),
                                 shape=androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
-                                color=Color(0xC2031E18),contentColor=Color.White,border=BorderStroke(1.dp,Color.White.copy(.24f))){
-                                MaterialTheme(colorScheme=darkColorScheme(primary=gold,onSurface=Color.White,onSurfaceVariant=Color(0xFFE1E9E7))){
+                                color=MaterialTheme.colorScheme.surface,contentColor=MaterialTheme.colorScheme.onSurface,border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)){
+                                Box{
                                     CinemaChat(info,draft,edit,post,busy,Modifier.fillMaxSize(),{foldChat()},panelHeight<180.dp,error)
                                 }
                             }
@@ -346,23 +416,24 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
 }
 
 @Composable internal fun CinemaChat(info:JSONObject,draft:String,edit:(String)->Unit,post:()->Unit,busy:Boolean,modifier:Modifier,collapse:(()->Unit)?=null,compact:Boolean=false,error:String="",inline:Boolean=false){
+    val palette=MaterialTheme.colorScheme
     val messages=info.optJSONArray("chat")
-    Column(modifier.then(if(inline)Modifier.background(Color(0xFF071E19)) else Modifier).padding(horizontal=10.dp,vertical=8.dp)){
+    Column(modifier.then(if(inline)Modifier.background(palette.surface) else Modifier).padding(horizontal=10.dp,vertical=8.dp)){
         if(!compact)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.weight(1f)){
-                Text("Чат кинозала",style=MaterialTheme.typography.titleMedium,color=Color.White,maxLines=1)
-                if(info.has("viewers"))CinemaViewerCount(info.optInt("viewers"))
+                Text("Чат кинозала",style=MaterialTheme.typography.titleMedium,color=palette.onSurface,maxLines=1)
+                if(info.has("viewers"))Text(viewerLabel(info.optInt("viewers")),color=palette.onSurfaceVariant,style=MaterialTheme.typography.labelMedium)
             }
-            if(collapse!=null)CinemaAction(if(inline)"Скрыть чат" else "Свернуть чат",if(inline)"down" else "close",collapse)
+            if(collapse!=null)TextButton(onClick=collapse){Text("Скрыть")}
         }
-        if(error.isNotBlank())Text(error,color=Color(0xFFFFB8AB),maxLines=1)
+        if(error.isNotBlank())Text(error,color=palette.error,maxLines=1)
         val scroll=androidx.compose.foundation.lazy.rememberLazyListState()
         LaunchedEffect(messages?.optJSONObject(0)?.optLong("id")){
             if(scroll.firstVisibleItemIndex<=1)scroll.scrollToItem(0)
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=scroll,reverseLayout=true){
             if(messages==null||messages.length()==0)item{
-                Text("Напишите первое сообщение",Modifier.padding(vertical=12.dp),color=Color(0xFFBACFC9))
+                Text("Напишите первое сообщение",Modifier.padding(vertical=12.dp),color=palette.onSurfaceVariant)
             }
             items(messages?.length()?:0,key={messages!!.getJSONObject(it).getLong("id")}){i->
                 val m=messages!!.getJSONObject(i)
@@ -372,8 +443,8 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                         Text(author.take(1).uppercase(),color=Color.White)
                     }
                     Column(Modifier.weight(1f)){
-                        StudioName(m.optJSONObject("mark")){Text(author,color=Color(0xFFFFDB88),style=MaterialTheme.typography.labelMedium)}
-                        Text(m.optString("body"),color=Color.White,modifier=Modifier.padding(top=3.dp).background(Color.White.copy(.105f),androidx.compose.foundation.shape.RoundedCornerShape(13.dp)).padding(horizontal=10.dp,vertical=6.dp))
+                        StudioName(m.optJSONObject("mark")){Text(author,color=palette.primary,style=MaterialTheme.typography.labelMedium)}
+                        Text(m.optString("body"),color=palette.onSurface,modifier=Modifier.padding(top=3.dp).background(palette.surfaceVariant,androidx.compose.foundation.shape.RoundedCornerShape(13.dp)).padding(horizontal=10.dp,vertical=6.dp))
                     }
                 }
             }
@@ -381,20 +452,20 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
         Row(verticalAlignment=Alignment.CenterVertically){
             androidx.compose.foundation.text.BasicTextField(draft,edit,
                 // Keep the focus rectangle as tall as the adjacent 48 dp send action.
-                Modifier.weight(1f).testTag("cinema_input").background(Color(0xCB25423C),CircleShape).heightIn(min=48.dp).padding(horizontal=14.dp,vertical=10.dp),
-                textStyle=MaterialTheme.typography.bodyLarge.copy(color=Color.White),cursorBrush=androidx.compose.ui.graphics.SolidColor(Color(0xFFFFDB88)),
+                Modifier.weight(1f).testTag("cinema_input").background(palette.surfaceVariant,CircleShape).heightIn(min=48.dp).padding(horizontal=14.dp,vertical=10.dp),
+                textStyle=MaterialTheme.typography.bodyLarge.copy(color=palette.onSurface),cursorBrush=androidx.compose.ui.graphics.SolidColor(palette.primary),
                 maxLines=if(compact)1 else 2,decorationBox={field->Box(contentAlignment=Alignment.CenterStart){
-                    if(draft.isBlank())Text("Сообщение",color=Color(0xFFCFDDD7),maxLines=1)
+                    if(draft.isBlank())Text("Сообщение",color=palette.onSurfaceVariant,maxLines=1)
                     field()
                 }})
-            if(compact&&collapse!=null)CinemaAction(if(inline)"Скрыть чат" else "Свернуть чат","close",collapse)
+            if(compact&&collapse!=null)TextButton(onClick=collapse){Text("Скрыть")}
             Spacer(Modifier.width(6.dp))
             FilledIconButton(enabled=!busy&&draft.isNotBlank(),onClick=post,
-                colors=IconButtonDefaults.filledIconButtonColors(containerColor=Color(0xFFFFDB88),disabledContainerColor=Color(0xFF456C60)),
+                colors=IconButtonDefaults.filledIconButtonColors(containerColor=palette.primary,disabledContainerColor=palette.surfaceVariant,disabledContentColor=palette.onSurfaceVariant),
                 modifier=Modifier.semantics{contentDescription="Отправить"}){
                 Canvas(Modifier.size(21.dp)){
                     val u=size.width/24f
-                    drawPath(androidx.compose.ui.graphics.Path().apply{moveTo(1*u,2*u);lineTo(23*u,12*u);lineTo(u,22*u);lineTo(4*u,13*u);lineTo(15*u,12*u);lineTo(4*u,11*u);close()},Color(0xFF05251D))
+                    drawPath(androidx.compose.ui.graphics.Path().apply{moveTo(1*u,2*u);lineTo(23*u,12*u);lineTo(u,22*u);lineTo(4*u,13*u);lineTo(15*u,12*u);lineTo(4*u,11*u);close()},palette.onPrimary)
                 }
             }
         }

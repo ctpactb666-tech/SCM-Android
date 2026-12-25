@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -117,7 +118,7 @@ import org.json.JSONObject
                     listOf("👍","❤️","😂","🔥","👑","👎").forEach{emoji->
                         TextButton(onClick={react(emoji)},enabled=!busy,modifier=Modifier.weight(1f).heightIn(min=44.dp),contentPadding=PaddingValues(0.dp)){Text(emoji,fontSize=23.sp,maxLines=1)}
                     }
-                    TextButton(onClick={expandedReactions=!expandedReactions},enabled=!busy,modifier=Modifier.weight(1f).heightIn(min=44.dp),contentPadding=PaddingValues(0.dp)){Text(if(expandedReactions)"⌃" else "⌄",fontSize=22.sp)}
+                    TextButton(onClick={expandedReactions=!expandedReactions},enabled=!busy,modifier=Modifier.weight(1f).heightIn(min=44.dp),contentPadding=PaddingValues(0.dp)){Text(if(expandedReactions)"⌃" else "⌄",fontSize=22.sp,modifier=Modifier.semantics{contentDescription=if(expandedReactions)"Свернуть реакции" else "Все реакции"})}
                 }
                 androidx.compose.animation.AnimatedVisibility(visible=expandedReactions,enter=if(motion)androidx.compose.animation.expandVertically()+androidx.compose.animation.fadeIn() else androidx.compose.animation.EnterTransition.None,exit=if(motion)androidx.compose.animation.shrinkVertically()+androidx.compose.animation.fadeOut() else androidx.compose.animation.ExitTransition.None){Column{
                 listOf("👏","😁","🤝","🥰","😍","😢","😡","🎉","😎","🤔","💯","🙏").chunked(4).forEach{group->

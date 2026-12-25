@@ -157,8 +157,8 @@ import androidx.compose.ui.platform.LocalConfiguration
                         IconButton(onClick={complete()},modifier=Modifier.size(36.dp)){Icon(painterResource(R.drawable.ic_scm_voice_stop),"Предпрослушивание",Modifier.size(21.dp))}
                     }else Column(Modifier.weight(1f)){
                         Canvas(Modifier.fillMaxWidth().height(18.dp)){
-                            val step=size.width/wave.size
-                            wave.forEachIndexed{i,a->val h=size.height*(.1f+.9f*kotlin.math.sqrt(a));drawLine(GoldLight,Offset((i+.5f)*step,(size.height-h)/2),Offset((i+.5f)*step,(size.height+h)/2),minOf(2.dp.toPx(),step*.55f),StrokeCap.Round)}
+                            val step=size.width/wave.size.coerceAtLeast(1)
+                            wave.forEachIndexed{i,a->val h=size.height*(.1f+.9f*kotlin.math.sqrt(a.coerceIn(0f,1f)));drawLine(GoldLight,Offset((i+.5f)*step,(size.height-h)/2),Offset((i+.5f)*step,(size.height+h)/2),minOf(2.dp.toPx(),step*.55f),StrokeCap.Round)}
                         }
                         Text(if(travel.y < -lockDistance*.25f)"↑ Зафиксировать" else "‹ Сдвиньте для отмены",style=MaterialTheme.typography.labelSmall,maxLines=1)
                         LinearProgressIndicator(progress={maxOf(-travel.x/threshold,-travel.y/lockDistance,0f).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth().height(2.dp))

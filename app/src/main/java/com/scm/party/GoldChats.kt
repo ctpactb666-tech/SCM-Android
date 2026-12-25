@@ -224,16 +224,13 @@ import org.json.JSONArray
     val imeVisible=WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)>0
     fun startReply(m:JSONObject){if(busy||m.optLong("id")<=0)return;reply=m;edit=null;selected=null;composerFocus.requestFocus();keyboard?.show()}
     val chatPrefs=remember{ctx.getSharedPreferences("scm_chat_appearance",android.content.Context.MODE_PRIVATE)}
-    var textSize by remember{mutableFloatStateOf(chatPrefs.getFloat("size",15f).coerceIn(12f,24f))}
-    var appearance by remember{mutableStateOf(false)}
-    var backgroundMenu by remember{mutableStateOf(false)}
+    val textSize=15f
     val contour=0
     val paletteHue=-1f
     val tuning=ScmChatTuning.decode("")
     val animationMode=0
     val winterPhase=remember{mutableFloatStateOf(0f)}
     val chatStyle=LocalScmStyle.current
-    val changeChatStyle=LocalScmChatStyleChange.current
     var roomMenu by remember{mutableStateOf(false)}
     var messagesLoaded by remember(id){mutableStateOf(false)}
     var revision by remember{mutableLongStateOf(-1)}
@@ -555,8 +552,6 @@ import org.json.JSONArray
         Box{
             IconButton(onClick={roomMenu=true}){Icon(painterResource(R.drawable.ic_scm_more),"Меню чата",Modifier.size(21.dp).rotate(90f),tint=MaterialTheme.colorScheme.secondary)}
             DropdownMenu(expanded=roomMenu,onDismissRequest={roomMenu=false}){
-                DropdownMenuItem(text={Text(scmTr("Внешний вид чата"))},onClick={roomMenu=false;backgroundMenu=true})
-                DropdownMenuItem(text={Text(scmTr("Размер текста"))},leadingIcon={Text("Aa",color=MaterialTheme.colorScheme.secondary)},onClick={roomMenu=false;appearance=true})
                 if(isStaffRole(role)&&id=="scm")DropdownMenuItem(text={Text(scmTr("Заявки на сборы")+" · "+pendingApplications)},leadingIcon={Icon(painterResource(R.drawable.ic_scm_receipt),null,tint=MaterialTheme.colorScheme.secondary)},onClick={roomMenu=false;onApplications()})
                 if(isStaffRole(role))DropdownMenuItem(text={Text(scmTr("Модерация чата"))},leadingIcon={Icon(painterResource(R.drawable.ic_scm_staff),null,tint=MaterialTheme.colorScheme.secondary)},enabled=!busy,onClick={roomMenu=false;moderation=true;moderationTab=0})
                 if(isStaffRole(role)&&room.str("kind") in listOf("public","closed","private")&&id!="scm")DropdownMenuItem(text={Text(scmTr("Настройки комнаты"))},onClick={roomMenu=false;manage=true})
@@ -564,8 +559,6 @@ import org.json.JSONArray
         }
     }
     if(selection.isEmpty()&&id=="scm"&&isStaffRole(role)&&pendingApplications>0)ScmOutline(onApplications,Modifier.fillMaxWidth()){ScmGlyph(R.drawable.ic_scm_receipt);Spacer(Modifier.width(6.dp));Text(scmTr("Заявки на сборы")+" · "+pendingApplications)}
-    if(backgroundMenu)ScmDialog(onDismissRequest={backgroundMenu=false},title={Text(scmTr("Тема чата"))},text={Column{ScmStyleChoices(chatStyle){changeChatStyle(it);backgroundMenu=false};TextButton(onClick={changeChatStyle(null);backgroundMenu=false}){Text(scmTr("Как в приложении"))}}},confirmButton={TextButton(onClick={backgroundMenu=false}){Text(scmTr("Закрыть"))}})
-    if(appearance)ScmDialog(onDismissRequest={appearance=false},title={Text(scmTr("Размер текста чата"))},text={Column{Text("${textSize.toInt()} sp");Slider(value=textSize,onValueChange={textSize=it},valueRange=12f..24f,steps=11,onValueChangeFinished={chatPrefs.edit().putFloat("size",textSize).apply()});Text(scmTr("Пример сообщения SCM"),fontSize=textSize.sp)}},confirmButton={TextButton(onClick={chatPrefs.edit().putFloat("size",textSize).apply();appearance=false}){Text(scmTr("Готово"))}})
     if(connectionError.isNotBlank())Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
         Text(if(messagesLoaded)"Нет связи · сохранённые сообщения" else "Не удалось загрузить чат",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         TextButton(onClick={retryConnection++;deltaRetryAt=0L;connectionError=""}){Text("Повторить")}
@@ -634,7 +627,7 @@ import org.json.JSONArray
                 }else Modifier
                 Surface((if(GoldVoiceApi.isVoice(m))Modifier.width(bubbleMax) else Modifier.width(IntrinsicSize.Max)).then(collectibleBorder),shape=shape,color=Color.Transparent,contentColor=if(id=="scm"&&(paletteHue>=0f||tuning.brightness>=0f))scmTunedInk(tuning) else MaterialTheme.colorScheme.onSurface){
                     Column((if(chatStyle==ScmStyle.LIQUID_GLASS)Modifier.then(scmGlassSurface()).background(if(own)Color(0x334CA98A)else Color(0x223C657A)).border(.75.dp,Color.White.copy(alpha=.28f),shape) else if(id=="scm"&&(paletteHue>=0f||tuning.brightness>=0f))Modifier.background(scmTunedFill(paletteHue,contour,own,m.optLong("uid"),tuning)) else if(id=="scm"&&contour==9)Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(if(own)listOf(Color(0xFF542B3B),Color(0xFF281923)) else listOf(Color(0xFF235C48),Color(0xFF0A2624)))) else if(id=="scm"&&contour>0)Modifier.background(scmThemeBrush(contour,own,m.optLong("uid"))) else Modifier.background(chatBubbleFill(own))).then(if(id=="scm"&&contour==9)Modifier.scmWinterOrnament(m.optLong("id"),animationMode){winterPhase.floatValue} else if(id=="scm"&&contour>0)Modifier.scmThemeOrnament(contour) else Modifier).padding(horizontal=8.dp,vertical=3.dp),verticalArrangement=Arrangement.spacedBy(1.dp)){
-                        if(!own&&!joinedTop)Box(Modifier.clickable(enabled=m.optLong("uid")>0){publicProfile=m}){StudioName(m.optJSONObject("mark")){GoldMessageHeader(own,m.str("nickname"),m.str("current_role"),m.optBoolean("online"),textSize)}}
+                        if(!own&&!joinedTop)Box(Modifier.clickable(enabled=m.optLong("uid")>0){publicProfile=m}){StudioName(m.optJSONObject("mark"),token){GoldMessageHeader(own,m.str("nickname"),m.str("current_role"),m.optBoolean("online"),textSize)}}
                         if(!m.isNull("reply_to")){
                             val target=messages.firstOrNull{it.optLong("id")==m.optLong("reply_to")}
                             GoldChatQuote(target?.str("nickname")?.ifBlank{"Участник"}?:"Ответ",target?.str("body")?:"Сообщение №${m.optLong("reply_to")}",Modifier.fillMaxWidth().clickable{
@@ -654,13 +647,13 @@ import org.json.JSONArray
                             Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){
                                 
                                 IconButton(enabled=foreground&&!ScmMicLease.busy(),onClick={playVoice(m.optLong("id"))},modifier=Modifier.size(44.dp)){
-                                    Box(Modifier.size(36.dp).background((customInk?:GoldLight).copy(alpha=.22f),RoundedCornerShape(50)),contentAlignment=Alignment.Center){Icon(painterResource(if(active&&!playbackPaused)R.drawable.ic_scm_voice_pause else R.drawable.ic_scm_voice_play),if(active&&!playbackPaused)"Пауза" else "Воспроизвести",Modifier.size(22.dp),tint=customInk?:GoldLight)}
+                                    Box(Modifier.size(36.dp).background((customInk?:MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha=.22f),RoundedCornerShape(50)),contentAlignment=Alignment.Center){Icon(painterResource(if(active&&!playbackPaused)R.drawable.ic_scm_voice_pause else R.drawable.ic_scm_voice_play),if(active&&!playbackPaused)"Пауза" else "Воспроизвести",Modifier.size(22.dp),tint=customInk?:MaterialTheme.colorScheme.onSurfaceVariant)}
                                 }
                                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.Center){
                                     val actualPeaks=voicePeaks[m.optLong("id")]
                                     val peaks=actualPeaks?.takeIf{it.isNotEmpty()} ?: List(40){0f}
                                     run {
-                                        val ink=customInk?:GoldLight
+                                        val ink=customInk?:MaterialTheme.colorScheme.onSurfaceVariant
                                         val seekEnabled=active&&playbackDuration>0
                                         Box(Modifier.fillMaxWidth().height(24.dp).semantics{
                                             contentDescription="Звуковая волна"
@@ -689,7 +682,7 @@ import org.json.JSONArray
                                         }
                                     }
                                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
-                                        Text(if(active)"%d:%02d / %d:%02d".format(position/60000,position/1000%60,duration/60000,duration/1000%60) else "%d:%02d".format(duration/60000,duration/1000%60),color=customInk?:GoldLight,fontSize=10.sp,maxLines=1)
+                                        Text(if(active)"%d:%02d / %d:%02d".format(position/60000,position/1000%60,duration/60000,duration/1000%60) else "%d:%02d".format(duration/60000,duration/1000%60),color=customInk?:MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp,maxLines=1)
                                         if(!m.optBoolean("pending")&&!m.optBoolean("failed"))Text(timeLabel,color=customInk?:MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp,maxLines=1)
                                     }
                                 }

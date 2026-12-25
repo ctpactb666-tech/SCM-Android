@@ -62,7 +62,28 @@ private suspend fun playable(url:String)=withContext(Dispatchers.IO){
     }
 }
 
+private data class CinemaEpisode(val season:Int,val episode:Int,val title:String,val url:String)
+
 @Composable internal fun CinemaSources(busy:Boolean,replacing:Boolean=false,canStart:Boolean=true,schedule:(JSONObject)->Unit){
+    val queueContext=LocalContext.current
+    val queueToken=goldVault(queueContext.applicationContext).read()
+    val queueAccount=remember(queueToken){queueToken?.let{value->java.security.MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)).joinToString(""){byte->"%02x".format(byte.toInt() and 255)}}}
+    val queuePrefs=remember(queueAccount){queueContext.getSharedPreferences("scm_cinema_episode_queue_"+(queueAccount?:"signed_out"),android.content.Context.MODE_PRIVATE)}
+    var queue by remember(queuePrefs){mutableStateOf(runCatching{
+        val rows=org.json.JSONArray(queuePrefs.getString("episodes","[]")?:"[]")
+        (0 until minOf(rows.length(),100)).mapNotNull{i->
+            val row=rows.optJSONObject(i)?:return@mapNotNull null
+            val link=row.optString("url")
+            val s=row.optInt("season");val e=row.optInt("episode")
+            if(s>0&&e>0&&validMovie(link))CinemaEpisode(s,e,row.optString("title").take(80),link) else null
+        }.distinctBy{it.season to it.episode}
+    }.getOrDefault(emptyList()))}
+    fun saveQueue(items:List<CinemaEpisode>){
+        queue=items
+        val rows=org.json.JSONArray()
+        items.forEach{entry->rows.put(JSONObject().put("season",entry.season).put("episode",entry.episode).put("title",entry.title).put("url",entry.url))}
+        if(queueAccount!=null)queuePrefs.edit().putString("episodes",rows.toString()).apply()
+    }
     var mode by remember{mutableStateOf("")}
     var title by remember{mutableStateOf("")}
     var url by remember{mutableStateOf("")}
@@ -100,6 +121,39 @@ private suspend fun playable(url:String)=withContext(Dispatchers.IO){
     }
     if(mode=="Google Диск")DriveMovies(::select)
     if(mode=="Ссылка"){
+        var serial by remember{mutableStateOf(false)}
+        var season by remember{mutableStateOf("1")}
+        var episode by remember{mutableStateOf("1")}
+        Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+            Checkbox(checked=serial,onCheckedChange={serial=it},enabled=enabled)
+            Text("Серия сериала")
+        }
+        if(serial)Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            OutlinedTextField(season,{season=it.filter{c->c.isDigit()}.take(3)},Modifier.weight(1f),enabled=enabled,label={Text("Сезон")},singleLine=true)
+            OutlinedTextField(episode,{episode=it.filter{c->c.isDigit()}.take(4)},Modifier.weight(1f),enabled=enabled,label={Text("Серия")},singleLine=true)
+        }
+        if(serial){
+            Text("Очередь серий на этом устройстве",style=MaterialTheme.typography.titleSmall)
+            TextButton(enabled=enabled&&validMovie(url)&&(season.toIntOrNull()?:0)>0&&(episode.toIntOrNull()?:0)>0&&queue.size<100,onClick={
+                val entry=CinemaEpisode(season.toInt(),episode.toInt(),title.trim().take(80),url)
+                saveQueue((queue.filterNot{it.season==entry.season&&it.episode==entry.episode}+entry).sortedWith(compareBy<CinemaEpisode>{it.season}.thenBy{it.episode}))
+            }){Text("Добавить серию в очередь")}
+            val ordered=queue.sortedWith(compareBy<CinemaEpisode>{it.season}.thenBy{it.episode})
+            val current=ordered.indexOfFirst{it.season==season.toIntOrNull()&&it.episode==episode.toIntOrNull()}
+            fun pick(entry:CinemaEpisode){season=entry.season.toString();episode=entry.episode.toString();title=entry.title;url=entry.url;error=""}
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                TextButton(enabled=enabled&&current>0,onClick={ordered.getOrNull(current-1)?.let{pick(it)}}){Text("Предыдущая")}
+                TextButton(enabled=enabled&&current>=0&&current<ordered.lastIndex,onClick={ordered.getOrNull(current+1)?.let{pick(it)}}){Text("Следующая")}
+            }
+            ordered.forEach{entry->
+                Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                    TextButton(modifier=Modifier.weight(1f),enabled=enabled,onClick={pick(entry)}){Text("Сезон ${entry.season} · Серия ${entry.episode}")}
+                    TextButton(enabled=enabled,onClick={saveQueue(queue.filterNot{it==entry})}){Text("Убрать")}
+                }
+            }
+        }
+        val episodeValid=!serial||((season.toIntOrNull()?:0)>0&&(episode.toIntOrNull()?:0)>0)
+        val displayTitle=title.trim().ifBlank{"Кинотеатр SCM"}+(if(serial&&episodeValid)" · Сезон ${season.toInt()}, серия ${episode.toInt()}" else "")
         OutlinedTextField(url,{url=it.trim().take(2048);error=""},Modifier.fillMaxWidth(),enabled=enabled,label={Text("Ссылка на видео или Google Диск")},maxLines=3)
         OutlinedTextField(title,{title=it.take(120)},Modifier.fillMaxWidth(),enabled=enabled,label={Text("Название фильма")},singleLine=true)
         Text("Все зрители увидят ссылку. Выберите общедоступное видео без пароля и личных ключей.")
@@ -107,11 +161,11 @@ private suspend fun playable(url:String)=withContext(Dispatchers.IO){
         if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
         if(!canStart)Text("Показ уже идёт. Выбор доступен для предварительной настройки.")
         if(url.isNotBlank()&&!validMovie(url))Text("Нужна открытая HTTPS-ссылка без пароля и токенов.",color=MaterialTheme.colorScheme.error)
-        Button(modifier=Modifier.fillMaxWidth(),enabled=canStart&&enabled&&validMovie(url)&&(minutes.toIntOrNull()?:-1) in 0..10080,onClick={
+        Button(modifier=Modifier.fillMaxWidth(),enabled=canStart&&enabled&&episodeValid&&validMovie(url)&&(minutes.toIntOrNull()?:-1) in 0..10080,onClick={
             checking=true
             scope.launch{
                 try{
-                    if(playable(url))schedule(JSONObject().put("title",title.trim().ifBlank{"Кинотеатр SCM"}).put("url",url).put("delay",minutes.toInt()*60))
+                    if(playable(url))schedule(JSONObject().put("title",displayTitle.take(120)).put("url",url).put("delay",minutes.toInt()*60))
                     else error="Нет открытого видеопотока. Проверьте доступ по ссылке или выберите другое видео."
                 }catch(e:CancellationException){throw e}
                 catch(_:Exception){error="Не удалось открыть ссылку. Проверьте адрес и интернет."}
@@ -197,6 +251,7 @@ internal fun readCinemaPage(view:WebView,done:(JSONObject)->Unit){
 @Composable private fun MovieBrowser(close:()->Unit,select:(String,String)->Unit,canStart:Boolean,replacing:Boolean,start:(JSONObject)->Unit){
     var address by remember{mutableStateOf("")}
     var browser by remember{mutableStateOf<WebView?>(null)}
+    var canForward by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf("")}
     var progress by remember{mutableIntStateOf(0)}
     var candidate by remember{mutableStateOf("")}
@@ -315,8 +370,8 @@ internal fun readCinemaPage(view:WebView,done:(JSONObject)->Unit){
                 Row(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=4.dp),
                     horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                     IconButton(onClick={if(browser?.canGoBack()==true)browser?.goBack() else close()},modifier=Modifier.semantics{contentDescription="Назад"}){Text("←",style=MaterialTheme.typography.titleLarge)}
-                    IconButton(onClick={browser?.goForward()},modifier=Modifier.semantics{contentDescription="Вперёд"}){Text("→",style=MaterialTheme.typography.titleLarge)}
-                    IconButton(onClick={browser?.reload()},modifier=Modifier.semantics{contentDescription="Обновить"}){Text("↻",style=MaterialTheme.typography.titleLarge)}
+                    IconButton(enabled=canForward,onClick={browser?.goForward()},modifier=Modifier.semantics{contentDescription="Вперёд"}){Text("→",style=MaterialTheme.typography.titleLarge)}
+                    IconButton(enabled=browser!=null,onClick={browser?.reload()},modifier=Modifier.semantics{contentDescription="Обновить"}){Text("↻",style=MaterialTheme.typography.titleLarge)}
                     Button(enabled=!inspecting,onClick={findVideo()},modifier=Modifier.weight(1f).heightIn(min=48.dp),
                         contentPadding=PaddingValues(horizontal=8.dp,vertical=6.dp)){
                         Text(if(inspecting)"Ищем видео…" else if(canStart)"▶ В кинозал" else "Выбрать видео")
@@ -366,14 +421,14 @@ internal fun readCinemaPage(view:WebView,done:(JSONObject)->Unit){
                                 }
                                 return false
                             }
-                            override fun doUpdateVisitedHistory(view:WebView,url:String,isReload:Boolean){
+                            override fun doUpdateVisitedHistory(view:WebView,url:String,isReload:Boolean){canForward=view.canGoForward();
                                 address=url
                                 frames=emptyList()
                                 navigation++
                                 error=""
                                 choices=emptyList()
                             }
-                            override fun onPageFinished(view:WebView,url:String){progress=100}
+                            override fun onPageFinished(view:WebView,url:String){progress=100;canForward=view.canGoForward()}
                             override fun onReceivedHttpError(view:WebView,request:WebResourceRequest,response:WebResourceResponse){
                                 if(request.isForMainFrame && response.statusCode>=400)error="Сайт вернул HTTP ${response.statusCode}. Проверьте адрес или выберите другой источник."
                             }
