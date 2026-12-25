@@ -214,7 +214,7 @@ internal fun studioBase(style:String)=when(style){
         "legendary"->Color(0xFFF06464)
         else->MaterialTheme.colorScheme.primary
     }else MaterialTheme.colorScheme.primary
-    var expanded by remember{mutableStateOf(false)}
+    var expanded by remember(token,person.optLong("uid"),person.str("avatar_version")){mutableStateOf(false)}
     Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.BottomCenter){
         Box(Modifier.fillMaxWidth().padding(bottom=55.dp).aspectRatio(2.4f)){
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(accent.copy(alpha=.20f),MaterialTheme.colorScheme.surface))))
