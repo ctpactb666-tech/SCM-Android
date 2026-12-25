@@ -320,10 +320,10 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                 }
                 if(full&&!failed&&!ended){
                     if(!mini){
-                        Box(Modifier.align(Alignment.BottomEnd).safeDrawingPadding().padding(end=16.dp,bottom=6.dp)){chatToggle()}
+                        Box(Modifier.align(Alignment.CenterEnd).safeDrawingPadding().padding(end=12.dp)){chatToggle()}
                     }else if(mini){
                         BoxWithConstraints(Modifier.matchParentSize().safeDrawingPadding().padding(8.dp)){
-                            val panelHeight=if(wide)maxHeight else minOf(maxHeight,290.dp)
+                            val panelHeight=if(wide)minOf(maxHeight, (maxHeight*.82f).coerceAtLeast(160.dp)) else minOf(maxHeight,290.dp)
                             Surface(Modifier.align(Alignment.BottomEnd).width(if(wide)minOf(maxWidth,(maxWidth*.34f).coerceIn(260.dp,380.dp)) else maxWidth).height(panelHeight).testTag("cinema_mini_panel"),
                                 shape=androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
                                 color=Color(0xC2031E18),contentColor=Color.White,border=BorderStroke(1.dp,Color.White.copy(.24f))){
