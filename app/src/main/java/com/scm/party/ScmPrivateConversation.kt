@@ -261,7 +261,7 @@ import kotlinx.coroutines.withContext
                 if(!clearing&&!savingText&&!importing){
                     run{
                         val snapshot=messages.filter{it.sender!=uid||states[it.id.toString().replace("-","")]!="read"}
-                        val visible=if(!chatWindow.isWindowFocused||!live.visible||menu||attachmentMenu||destinations!=null||searchOpen||directPanel||showProfile||actionMessage!=null||confirmClear||deletePrompt)emptySet()
+                        val visible=if(!chatWindow.isWindowFocused||!live.visible||loading||error||selected.isNotEmpty()||menu||attachmentMenu||destinations!=null||searchOpen||directPanel||showProfile||actionMessage!=null||confirmClear||deletePrompt)emptySet()
                             else chatListState.layoutInfo.visibleItemsInfo.map{it.key.toString()}.toSet()
                         withContext(Dispatchers.IO){session.receipts(verified,snapshot,visible)}
                     }
