@@ -118,13 +118,15 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
     val transferMotion=LocalScmMotion.current
     val transferPulse=remember(token,uid,recipient){androidx.compose.animation.core.Animatable(1f)}
     val transferForeground=androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState().value==androidx.lifecycle.Lifecycle.State.RESUMED
+    var consumedTransfer by remember(token,uid,recipient){mutableIntStateOf(0)}
     LaunchedEffect(transferEvent,transferMotion,transferForeground){
-        if(transferEvent>0){
-            if(transferMotion&&transferForeground){transferPulse.snapTo(0f);transferPulse.animateTo(1f,androidx.compose.animation.core.tween(650))}
-            else transferPulse.snapTo(1f)
-            transferEvent=0
-        }
-        else{transferPulse.snapTo(1f);transferEvent=0}
+        if(transferEvent>consumedTransfer){
+            consumedTransfer=transferEvent
+            if(transferMotion&&transferForeground){
+                transferPulse.snapTo(0f)
+                transferPulse.animateTo(1f,androidx.compose.animation.core.tween(650))
+            }else transferPulse.snapTo(1f)
+        }else transferPulse.snapTo(1f)
     }
     var failed by remember{mutableStateOf(false)}
     var chosen by remember(initialGiftSku){mutableStateOf(initialGiftSku)}
