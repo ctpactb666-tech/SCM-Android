@@ -142,7 +142,7 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
     var revoke by remember(token){mutableStateOf<JSONObject?>(null)}
     val fingerprint=remember{runCatching{ScmTrustedDeviceKey.fingerprint()}.getOrNull()}
     LaunchedEffect(token){while(true){delay(10000);refresh++}}
-    LaunchedEffect(codeUntil,codeRequestId){
+    LaunchedEffect(token,codeUntil,codeRequestId){
         if(codeUntil>0L){
             delay((codeUntil-System.currentTimeMillis()).coerceAtLeast(0L))
             securityCode="";codeRequestId="";codeUntil=0L
