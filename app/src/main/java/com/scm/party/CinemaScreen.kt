@@ -101,6 +101,20 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
     val orderedEpisodes=entries.sortedWith(compareBy<JSONObject>{it.optInt("season")}.thenBy{it.optInt("episode")})
     val currentEpisode=orderedEpisodes.indexOfFirst{it.optString("url")==info.optString("url")}
     val nextEpisode=if(currentEpisode>=0)orderedEpisodes.getOrNull(currentEpisode+1) else null
+    fun historyKey(value:String)=java.security.MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)).joinToString(""){byte->"%02x".format(byte.toInt() and 255)}
+    val historyPrefs=remember(sessionToken){sessionToken?.takeIf{it.isNotBlank()}?.let{ctx.getSharedPreferences("scm_cinema_history_"+historyKey(it),android.content.Context.MODE_PRIVATE)}}
+    val historyId=remember(info.optString("url")){historyKey(info.optString("url"))}
+    var historyRevision by remember{mutableIntStateOf(0)}
+    LaunchedEffect(historyPrefs,historyId,foreground,ended,seconds/10){
+        if(foreground&&historyPrefs!=null&&duration>0&&seconds>0){
+            historyPrefs.edit().putInt("position_"+historyId,seconds.coerceIn(0,duration)).apply()
+            if(ended&&seconds>=duration-2){
+                historyPrefs.edit().putBoolean("watched_"+historyId,true).apply()
+                historyRevision++
+            }
+        }
+    }
+
     val autoNextPrefs=remember(ctx){ctx.getSharedPreferences("scm_cinema_playback_preferences",android.content.Context.MODE_PRIVATE)}
     var autoNext by remember(autoNextPrefs){mutableStateOf(autoNextPrefs.getBoolean("suggest_next",false))}
     var cancelledNext by remember{mutableStateOf(false)}
@@ -130,7 +144,8 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                 }
                 entries.filter{it.optInt("season")==season}.sortedBy{it.optInt("episode")}.forEach{entry->
                     val current=entry.optString("url")==info.optString("url")
-                    TextButton(enabled=!current&&!busy&&onEpisode!=null&&info.optBoolean("can_replace"),onClick={episodesOpen=false;onEpisode?.invoke(JSONObject().put("url",entry.optString("url")).put("title",(entry.optString("title").ifBlank{"Кинотеатр SCM"}+" · Сезон "+entry.optInt("season")+", серия "+entry.optInt("episode")).take(120)).put("delay",0))}){Text("Серия "+entry.optInt("episode")+(if(current)" · Сейчас идёт" else ""),color=if(current)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)}
+                    val watched=remember(historyRevision,entry,historyPrefs){historyPrefs?.getBoolean("watched_"+historyKey(entry.optString("url")),false)==true}
+                    TextButton(enabled=!current&&!busy&&onEpisode!=null&&info.optBoolean("can_replace"),onClick={episodesOpen=false;onEpisode?.invoke(JSONObject().put("url",entry.optString("url")).put("title",(entry.optString("title").ifBlank{"Кинотеатр SCM"}+" · Сезон "+entry.optInt("season")+", серия "+entry.optInt("episode")).take(120)).put("delay",0))}){Text("Серия "+entry.optInt("episode")+(if(current)" · Сейчас идёт" else if(watched)" · Просмотрено" else ""),color=if(current)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)}
                 }
                 if(entries.isNotEmpty())Text("Выберите серию для подтверждения смены показа.")
             }
