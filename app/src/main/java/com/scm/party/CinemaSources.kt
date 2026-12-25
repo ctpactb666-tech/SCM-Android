@@ -62,6 +62,8 @@ private suspend fun playable(url:String)=withContext(Dispatchers.IO){
     }
 }
 
+private data class CinemaEpisode(val season:Int,val episode:Int,val title:String,val url:String)
+
 @Composable internal fun CinemaSources(busy:Boolean,replacing:Boolean=false,canStart:Boolean=true,schedule:(JSONObject)->Unit){
     var mode by remember{mutableStateOf("")}
     var title by remember{mutableStateOf("")}
@@ -110,6 +112,20 @@ private suspend fun playable(url:String)=withContext(Dispatchers.IO){
         if(serial)Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
             OutlinedTextField(season,{season=it.filter{c->c.isDigit()}.take(3)},Modifier.weight(1f),enabled=enabled,label={Text("Сезон")},singleLine=true)
             OutlinedTextField(episode,{episode=it.filter{c->c.isDigit()}.take(4)},Modifier.weight(1f),enabled=enabled,label={Text("Серия")},singleLine=true)
+        }
+        var queue by remember{mutableStateOf<List<CinemaEpisode>>(emptyList())}
+        if(serial){
+            Text("Очередь серий на этом устройстве",style=MaterialTheme.typography.titleSmall)
+            TextButton(enabled=enabled&&validMovie(url)&&(season.toIntOrNull()?:0)>0&&(episode.toIntOrNull()?:0)>0&&queue.size<100,onClick={
+                val entry=CinemaEpisode(season.toInt(),episode.toInt(),title.trim().take(80),url)
+                queue=(queue.filterNot{it.season==entry.season&&it.episode==entry.episode}+entry).sortedWith(compareBy<CinemaEpisode>{it.season}.thenBy{it.episode})
+            }){Text("Добавить серию в очередь")}
+            queue.forEach{entry->
+                Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                    TextButton(modifier=Modifier.weight(1f),enabled=enabled,onClick={season=entry.season.toString();episode=entry.episode.toString();title=entry.title;url=entry.url;error=""}){Text("Сезон ${entry.season} · Серия ${entry.episode}")}
+                    TextButton(enabled=enabled,onClick={queue=queue.filterNot{it==entry}}){Text("Убрать")}
+                }
+            }
         }
         val episodeValid=!serial||((season.toIntOrNull()?:0)>0&&(episode.toIntOrNull()?:0)>0)
         val displayTitle=title.trim().ifBlank{"Кинотеатр SCM"}+(if(serial&&episodeValid)" · Сезон ${season.toInt()}, серия ${episode.toInt()}" else "")
