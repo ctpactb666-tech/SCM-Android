@@ -86,20 +86,29 @@ internal fun verifyStudioOwner(data:JSONObject,item:JSONObject,owner:Long,challe
         verify(android.util.Base64.decode(data.getString("signature"),android.util.Base64.DEFAULT))
     }
 }
+private fun collectibleRarity(item:JSONObject)=when(item.str("rarity").lowercase(java.util.Locale.ROOT)){
+    "common"->"Обычный" to Color(0xFF49C989)
+    "rare"->"Редкий" to Color(0xFF579DFF)
+    "epic"->"Эпический" to Color(0xFFAD75F4)
+    "legendary"->"Легендарный" to Color(0xFFF06464)
+    else->"Редкость не указана" to Color.Gray
+}
 @Composable internal fun StudioShelf(token:String,owner:Long,gifts:List<JSONObject>,manage:((JSONObject)->Unit)?=null){
     var selected by remember(owner){mutableStateOf<JSONObject?>(null)}
-    Text(if(manage==null)"Витрина подарков" else "Моя коллекция",Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium)
+    if(manage==null)Text("Витрина подарков",Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium)
     if(gifts.isEmpty())Text(if(manage==null)"Пока нет выставленных подарков" else "Полученные подарки видны только вам, пока вы не разместите их на витрине.",Modifier.fillMaxWidth())
     else LazyRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
         items(gifts,key={it.optInt("id")}){gift->
-            Column(Modifier.width(112.dp).background(Color.White.copy(.07f),RoundedCornerShape(20.dp))
+            val (rarityLabel,rarityColor)=collectibleRarity(gift)
+            Column(Modifier.width(112.dp).background(Color.White.copy(.07f),RoundedCornerShape(20.dp)).border(1.dp,rarityColor.copy(alpha=.45f),RoundedCornerShape(20.dp))
                 .clickable{if(manage==null)selected=gift else manage(gift)}.padding(7.dp),
                 horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)){
-                Box(Modifier.background(Brush.radialGradient(listOf(studioGold.copy(if(studioDays(gift)>=30).4f else .1f),Color.Transparent)))){
+                Box(Modifier.background(Brush.radialGradient(listOf(rarityColor.copy(.24f),Color.Transparent)))){
                     StudioArt(gift,88.dp,token=token)
                 }
                 Text(gift.str("title"),style=MaterialTheme.typography.labelMedium,maxLines=2)
-                Text("№ "+gift.optInt("edition"),style=MaterialTheme.typography.labelSmall)
+                Text(rarityLabel,color=rarityColor,style=MaterialTheme.typography.labelSmall)
+                if(gift.optInt("edition")>0)Text("№ "+gift.optInt("edition"),style=MaterialTheme.typography.labelSmall)
                 if(manage!=null)Text(if(gift.optBoolean("visible"))"На витрине" else "Скрыто",style=MaterialTheme.typography.labelSmall)
             }
         }
@@ -147,8 +156,10 @@ internal fun verifyStudioOwner(data:JSONObject,item:JSONObject,owner:Long,challe
         }
     }
     val cap=gift.optInt("cap")
-    Text("SCM  № "+gift.optInt("edition")+(if(cap>0)" из $cap" else ""),style=MaterialTheme.typography.titleLarge)
-    Text(studioRank(gift)+" · "+studioDays(gift)+" дн. у владельца")
+    val (rarityLabel,rarityColor)=collectibleRarity(gift)
+    Text(rarityLabel,color=rarityColor,style=MaterialTheme.typography.titleMedium)
+    if(gift.optInt("edition")>0)Text("SCM  № "+gift.optInt("edition")+(if(cap>0)" из $cap" else ""),style=MaterialTheme.typography.titleLarge)
+    if(gift.optLong("since")>0)Text(studioDays(gift).toString()+" дн. у владельца")
     Text(status)
 }
 
