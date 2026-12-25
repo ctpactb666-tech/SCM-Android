@@ -560,7 +560,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
         if(!foreground||!ready||page!=ScmPage.COLLECTIONS||slot!=0||!isStaffRole(role))return@LaunchedEffect
         try{receiptSnapshots.staff{goldAction(current,"receipts","applications").also{require(it.optJSONArray("tasks")!=null)}}}catch(e:CancellationException){throw e}catch(_:Exception){}
     }
-    CompositionLocalProvider(LocalScmCollectionChanges provides collectionChanges,LocalReceiptSessionSnapshots provides receiptSnapshots){
+    CompositionLocalProvider(LocalScmCollectionChanges provides collectionChanges,LocalReceiptSessionSnapshots provides receiptSnapshots,LocalScmProfileViewerRole provides role){
     ScmTheme(if(page==ScmPage.CHAT)LocalScmChatStyle.current?:style else style){
     if(overlayQuick&&actorId>0)ScmDynamicOverlayEntry(t){overlayQuick=false}
     if(foreground&&appUnlocked&&actorId>0&&!(page==ScmPage.SETTINGS&&sub=="security")){
