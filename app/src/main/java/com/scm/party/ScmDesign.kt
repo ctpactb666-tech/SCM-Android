@@ -721,3 +721,9 @@ internal fun ScmParticipantActions(participant: JSONObject, busy: Boolean, conte
         colors=SwitchDefaults.colors(checkedThumbColor=accent,checkedTrackColor=palette.primaryContainer,checkedBorderColor=glow,uncheckedThumbColor=palette.onSurfaceVariant,uncheckedTrackColor=palette.surfaceVariant,uncheckedBorderColor=palette.outline),
         thumbContent={Box(Modifier.size((12f*lens).dp).clip(CircleShape).background(Brush.radialGradient(listOf(Color.White.copy(alpha=.85f),glow.copy(alpha=.45f)))))})
 }
+
+/** Continuous settings retain their original range and callback. */
+@Composable internal fun ScmLivingSlider(value:Float,onValueChange:(Float)->Unit,valueRange:ClosedFloatingPointRange<Float>,enabled:Boolean=true){
+    val palette=MaterialTheme.colorScheme
+    Slider(value=value,onValueChange=onValueChange,valueRange=valueRange,enabled=enabled,colors=SliderDefaults.colors(thumbColor=palette.secondary,activeTrackColor=palette.primary,inactiveTrackColor=palette.surfaceVariant))
+}
