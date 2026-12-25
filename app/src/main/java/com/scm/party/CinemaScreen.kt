@@ -230,6 +230,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                         HorizontalDivider(color=Color.White.copy(.16f))
                         if(settings!=null)DropdownMenuItem(text={Text("Настройки трансляции",color=Color.White)},onClick={menu=false;settings()})
                         if(host&&settings!=null&&info.optBoolean("can_replace"))DropdownMenuItem(text={Text("Сменить фильм",color=Color.White)},onClick={menu=false;settings()})
+                        if(host&&settings!=null&&info.optBoolean("can_replace"))DropdownMenuItem(text={Text("Сезоны и серии · очередь",color=Color.White)},onClick={menu=false;settings()})
                         if(pip)DropdownMenuItem(leadingIcon={CinemaGlyph("pip")},text={Text("Картинка в картинке",color=Color.White)},onClick={menu=false;inWindow()})
                         if(full&&!failed&&!ended)DropdownMenuItem(text={Text(if(crop)"Показать кадр целиком" else "Заполнить экран",color=Color.White)},onClick={menu=false;crop=!crop})
                         if(!failed&&!ended){
