@@ -170,6 +170,7 @@ internal val LocalScmProfileViewerRole=staticCompositionLocalOf<String>{""}
     val peer=person.optLong("uid")
     val viewerRole=LocalScmProfileViewerRole.current
     val canSeeGameAccounts=(viewer>0&&viewer==peer)||viewerRole in setOf("superadmin","admin","moderator")
+    val canSeeBalances=(viewer>0&&viewer==peer)||viewerRole in setOf("superadmin","moderator")
     val design=remember(person){person.optJSONObject("showcase")?:JSONObject()}
     val name=person.str("nickname").ifBlank{"Участник SCM"}
     val accent=if(design.optBoolean("server_collectible",false))when(design.str("rarity").lowercase(java.util.Locale.ROOT)){
@@ -238,6 +239,13 @@ internal val LocalScmProfileViewerRole=staticCompositionLocalOf<String>{""}
                             Text("Игровой аккаунт",style=MaterialTheme.typography.labelSmall)
                             Text(name,style=MaterialTheme.typography.titleMedium)
                             ScmCopyText(person.str("tag"),"Игровой тег")
+                        }
+                    }
+                    if(canSeeBalances&&!failed){
+                        // Render only explicitly supplied profile wallet fields; never query the viewer's wallet for another user.
+                        val profileWallet=person.optJSONObject("wallet")
+                        if(profileWallet!=null&&listOf("balance","platinum_balance","tickets").any{profileWallet.has(it)&&!profileWallet.isNull(it)}){
+                            GoldHomeBalance(profileWallet,"")
                         }
                     }
                     if(peer>0&&peer!=viewer)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
