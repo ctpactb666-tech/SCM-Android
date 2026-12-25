@@ -29,8 +29,19 @@ class GoldEmeraldUiTest {
         // times out on the CI emulator). Keep all semantic and click checks.
         rule.waitForIdle()
         val instrumentation=InstrumentationRegistry.getInstrumentation()
-        val bitmap=requireNotNull(instrumentation.uiAutomation.takeScreenshot()) {
-            "System screenshot unavailable for $name"
+        // A newly resized emulator display may temporarily have no capture buffer.
+        // Retry real display capture; never accept a missing screenshot.
+        var captured: Bitmap? = null
+        for (attempt in 0 until 8) {
+            captured = instrumentation.uiAutomation.takeScreenshot()
+            if (captured != null) break
+            if (attempt < 7) {
+                android.os.SystemClock.sleep(500)
+                instrumentation.waitForIdleSync()
+            }
+        }
+        val bitmap=requireNotNull(captured) {
+            "System screenshot unavailable after 8 attempts for $name"
         }
         try {
             check(File(dir,"$name.png").outputStream().use {
