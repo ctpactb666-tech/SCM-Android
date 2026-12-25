@@ -207,7 +207,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         if(note.isNotEmpty()){
             ScmBanner(note,failed)
-            if(!failed&&transferMotion&&transferPulse.value<1f){
+            if(!failed&&transferMotion&&transferEvent>0&&transferPulse.value<1f){
                 val energy=MaterialTheme.colorScheme.primary
                 Canvas(Modifier.fillMaxWidth().height(8.dp)){
                     val p=transferPulse.value

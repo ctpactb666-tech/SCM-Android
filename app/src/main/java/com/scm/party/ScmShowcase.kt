@@ -124,7 +124,7 @@ internal fun verifyStudioOwner(data:JSONObject,item:JSONObject,owner:Long,challe
         "legendary"->Color(0xFFFF626D)
         else->Color(0xFF61C99A)
     }
-    val reveal=remember(owner,gift.optInt("id")){androidx.compose.animation.core.Animatable(1f)}
+    val reveal=remember(owner,gift.optInt("id")){androidx.compose.animation.core.Animatable(if(motion)0f else 1f)}
     LaunchedEffect(owner,gift.optInt("id"),motion){
         if(!motion)reveal.snapTo(1f)
         else{
@@ -138,9 +138,11 @@ internal fun verifyStudioOwner(data:JSONObject,item:JSONObject,owner:Long,challe
             if(motion&&p<1f){
                 drawCircle(glow.copy(alpha=(1f-p)*.22f),size.minDimension*(.26f+.22f*p))
                 drawCircle(glow.copy(alpha=(1f-p)*.7f),size.minDimension*(.30f+.18f*p),style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+                val count=when(rarity){"legendary"->16;"epic"->10;"rare"->6;else->0}
+                repeat(count){i->val angle=i*2.0*Math.PI/count;val radius=size.minDimension*(.24f+.23f*p);drawCircle(glow.copy(alpha=(1f-p)*.8f),2.dp.toPx(),androidx.compose.ui.geometry.Offset(center.x+kotlin.math.cos(angle).toFloat()*radius,center.y+kotlin.math.sin(angle).toFloat()*radius))}
             }
         }
-        Box(Modifier.graphicsLayer{val p=reveal.value;scaleX=.82f+.18f*p;scaleY=scaleX;alpha=.4f+.6f*p}){
+        Box(Modifier.graphicsLayer{val p=if(motion)reveal.value else 1f;scaleX=.82f+.18f*p;scaleY=scaleX;alpha=.4f+.6f*p}){
             StudioArt(gift,154.dp,token=token)
         }
     }
@@ -163,7 +165,7 @@ internal fun verifyStudioOwner(data:JSONObject,item:JSONObject,owner:Long,challe
         else->MaterialTheme.colorScheme.primary
     }else MaterialTheme.colorScheme.primary
     val profileMotion=LocalScmMotion.current
-    val profileReveal=remember(peer){androidx.compose.animation.core.Animatable(1f)}
+    val profileReveal=remember(peer){androidx.compose.animation.core.Animatable(if(profileMotion)0f else 1f)}
     LaunchedEffect(peer,profileMotion){
         if(!profileMotion)profileReveal.snapTo(1f)
         else{profileReveal.snapTo(0f);profileReveal.animateTo(1f,androidx.compose.animation.core.tween(320))}
@@ -175,8 +177,8 @@ internal fun verifyStudioOwner(data:JSONObject,item:JSONObject,owner:Long,challe
             Column(Modifier.widthIn(max=640.dp).fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally){
                 Box(Modifier.fillMaxWidth()){
                     Box(Modifier.fillMaxWidth().graphicsLayer{
-                        val p=profileReveal.value
-                        scaleX=.94f+.06f*p;scaleY=scaleX;alpha=.65f+.35f*p
+                        val p=if(profileMotion)profileReveal.value else 1f
+                        scaleX=.94f+.06f*p;scaleY=scaleX;alpha=.65f+.35f*p;translationY=(1f-p)*8.dp.toPx()
                     }){StudioHero(token,person,design,room)}
                     Column(Modifier.align(Alignment.TopEnd).padding(8.dp)){
                     if(peer>0&&viewer>0&&peer!=viewer&&options!=null){

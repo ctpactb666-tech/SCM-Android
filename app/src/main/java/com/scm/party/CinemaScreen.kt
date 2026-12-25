@@ -191,7 +191,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
     val split=wide&&!full&&chatVisible
     val showing=controls||menu||failed||paused||ended||error.isNotBlank()
     val cinemaMotion=LocalScmMotion.current
-    val controlsReveal=remember{androidx.compose.animation.core.Animatable(1f)}
+    val controlsReveal=remember{androidx.compose.animation.core.Animatable(if(cinemaMotion&&showing&&!mini).35f else 1f)}
     LaunchedEffect(showing,mini,cinemaMotion){
         if(!cinemaMotion)controlsReveal.snapTo(1f)
         else if(showing&&!mini){controlsReveal.snapTo(.35f);controlsReveal.animateTo(1f,androidx.compose.animation.core.tween(180))}else controlsReveal.snapTo(1f)
@@ -309,7 +309,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                     }
                 }
                 if(!mini&&showing&&!typing&&!failed&&!ended){
-                    if(full)Box(Modifier.align(Alignment.TopCenter).graphicsLayer{alpha=controlsReveal.value}.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal+WindowInsetsSides.Top))){header()}
+                    if(full)Box(Modifier.align(Alignment.TopCenter).graphicsLayer{alpha=if(cinemaMotion)controlsReveal.value else 1f}.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal+WindowInsetsSides.Top))){header()}
                     if(host)Row(Modifier.align(Alignment.Center).graphicsLayer{alpha=controlsReveal.value},horizontalArrangement=Arrangement.spacedBy(14.dp),verticalAlignment=Alignment.CenterVertically){
                         CinemaTransport("Назад на 30 секунд","back",!busy){control("seek",(seconds-30).coerceAtLeast(0))}
                         CinemaTransport(if(paused)"Продолжить" else "Пауза",if(paused)"play" else "pause",!busy){control(if(paused)"resume" else "pause",0)}

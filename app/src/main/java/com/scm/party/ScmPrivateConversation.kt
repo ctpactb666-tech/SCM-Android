@@ -422,8 +422,11 @@ import kotlinx.coroutines.withContext
     }
     if(searchOpen&&selected.isEmpty()){
         val searchFocus=remember{androidx.compose.ui.focus.FocusRequester()}
+        val searchMotion=LocalScmMotion.current
+        val searchReveal=remember{androidx.compose.animation.core.Animatable(if(searchMotion).8f else 1f)}
         LaunchedEffect(Unit){searchFocus.requestFocus()}
-        Row(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
+        LaunchedEffect(searchMotion){if(searchMotion)searchReveal.animateTo(1f,androidx.compose.animation.core.tween(160))else searchReveal.snapTo(1f)}
+        Row(Modifier.graphicsLayer{alpha=if(searchMotion)searchReveal.value else 1f;scaleX=alpha}.fillMaxWidth().padding(horizontal=8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
             OutlinedTextField(value=query,onValueChange={query=it.take(200)},modifier=Modifier.weight(1f).focusRequester(searchFocus),singleLine=true,shape=RoundedCornerShape(24.dp),placeholder={Text("Поиск сообщений")},trailingIcon={
                 if(query.isNotEmpty())IconButton(onClick={query=""}){Text("×",Modifier.semantics{contentDescription="Очистить поиск"},fontSize=24.sp)}
             })
@@ -445,7 +448,7 @@ import kotlinx.coroutines.withContext
                 }
             }
             val dissolveAlpha by androidx.compose.animation.core.animateFloatAsState(if(message.id in dissolvedIds)0f else 1f,androidx.compose.animation.core.tween(if(dissolveMotion)200 else 0),label="messageDissolve")
-            Row(Modifier.fillMaxWidth().graphicsLayer{alpha=dissolveAlpha;scaleX=.96f+.04f*dissolveAlpha;scaleY=scaleX}.background(if(message.id in selected)MaterialTheme.colorScheme.primary.copy(alpha=.24f) else Color.Transparent),horizontalArrangement=if(message.sender==uid)Arrangement.End else Arrangement.Start){
+            Row(Modifier.fillMaxWidth().graphicsLayer{val p=if(dissolveMotion)dissolveAlpha else if(message.id in dissolvedIds)0f else 1f;alpha=p;scaleX=.92f+.08f*p;scaleY=scaleX;translationY=(1f-p)*4.dp.toPx()}.background(if(message.id in selected)MaterialTheme.colorScheme.primary.copy(alpha=.24f) else Color.Transparent),horizontalArrangement=if(message.sender==uid)Arrangement.End else Arrangement.Start){
                 val glass=(LocalScmChatStyle.current?:LocalScmStyle.current)==ScmStyle.LIQUID_GLASS
                 val shape=RoundedCornerShape(topStart=18.dp,topEnd=18.dp,bottomStart=if(message.sender==uid)18.dp else 4.dp,bottomEnd=if(message.sender==uid)4.dp else 18.dp)
                 val mark=person.optJSONObject("mark")?.takeIf{message.sender!=uid&&it.optBoolean("server_collectible",false)}
@@ -592,20 +595,25 @@ import kotlinx.coroutines.withContext
     }
     actionMessage?.let{m->
         var expandedReactions by remember(m.id){mutableStateOf(false)}
+        val menuMotion=LocalScmMotion.current
+        val menuReveal=remember(m.id){androidx.compose.animation.core.Animatable(if(menuMotion).85f else 1f)}
+        LaunchedEffect(m.id,menuMotion){if(menuMotion)menuReveal.animateTo(1f,androidx.compose.animation.core.tween(180))else menuReveal.snapTo(1f)}
         androidx.compose.ui.window.Dialog(onDismissRequest={actionMessage=null}){
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Column(Modifier.graphicsLayer{val p=if(menuMotion)menuReveal.value else 1f;scaleX=p;scaleY=p;alpha=p}.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Surface(shape=RoundedCornerShape(24.dp),color=MaterialTheme.colorScheme.surface){
                     Column(Modifier.padding(6.dp)){
 
             Row(horizontalArrangement=Arrangement.SpaceEvenly,modifier=Modifier.fillMaxWidth()){
-                listOf("👍","❤️","😂","🔥","👑","👎").forEach{emoji->TextButton(modifier=Modifier.weight(1f),contentPadding=PaddingValues(0.dp),onClick={actionMessage=null;updateReaction(m.copy(reaction=if(m.reaction==emoji)null else emoji))}){Text(emoji)}}
+                listOf("👍","❤️","😂","🔥","👑","👎").forEach{emoji->TextButton(modifier=Modifier.weight(1f),contentPadding=PaddingValues(0.dp),onClick={actionMessage=null;updateReaction(m.copy(reaction=if(m.reaction==emoji)null else emoji))}){Text(emoji,color=if(m.reaction==emoji)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)}}
             }
             TextButton(onClick={expandedReactions=!expandedReactions},modifier=Modifier.fillMaxWidth()){Text(if(expandedReactions)"Свернуть реакции" else "Ещё реакции ⌄")}
-            if(expandedReactions)listOf("👏","😁","🤝","🥰","😍","😢","😡","🎉","😎","🤔","💯","🙏").chunked(4).forEach{group->
+            androidx.compose.animation.AnimatedVisibility(visible=expandedReactions,enter=if(menuMotion)androidx.compose.animation.expandVertically()+androidx.compose.animation.fadeIn() else androidx.compose.animation.EnterTransition.None,exit=if(menuMotion)androidx.compose.animation.shrinkVertically()+androidx.compose.animation.fadeOut() else androidx.compose.animation.ExitTransition.None){Column{
+            listOf("👏","😁","🤝","🥰","😍","😢","😡","🎉","😎","🤔","💯","🙏").chunked(4).forEach{group->
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
                     group.forEach{emoji->TextButton(onClick={actionMessage=null;updateReaction(m.copy(reaction=if(m.reaction==emoji)null else emoji))}){Text(emoji)}}
                 }
             }
+            }}
                     }
                 }
                 Surface(shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.surface){

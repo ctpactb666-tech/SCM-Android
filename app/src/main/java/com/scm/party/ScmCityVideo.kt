@@ -261,7 +261,7 @@ private val cityPosters=android.util.LruCache<String,Bitmap>(4)
     ScmPersonalVideoSettings()
     }
         Text(scmTr("Затемнение фона")+": "+cfg.strength+"%",style=MaterialTheme.typography.bodySmall)
-        Slider(value=cfg.strength.toFloat(),onValueChange={p.edit().putInt("strength",it.toInt()).apply()},valueRange=15f..80f)
+        ScmLivingSlider(value=cfg.strength.toFloat(),onValueChange={p.edit().putInt("strength",it.toInt()).apply()},valueRange=15f..80f)
         if(cfg.enabled)Text(scmTr("Без звука. В чате нет фоновых фото и видео."),style=MaterialTheme.typography.bodySmall)
 }
 
