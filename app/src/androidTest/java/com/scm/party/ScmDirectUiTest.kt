@@ -137,7 +137,7 @@ class ScmDirectUiTest{
         rule.onNodeWithTag("scm_archive_badge",useUnmergedTree=true).assertIsDisplayed()
         rule.onNodeWithTag("scm_group_badge",useUnmergedTree=true).assertIsDisplayed()
         captureCinema("chat-list")
-        rule.onNodeWithContentDescription("Новый чат").assertIsDisplayed().performClick()
+        rule.onNodeWithContentDescription("Новое сообщение").assertIsDisplayed().performClick()
         rule.onNodeWithText("Новое сообщение").assertIsDisplayed()
         rule.onNodeWithTag("directory_avatar_852",useUnmergedTree=true).performTouchInput{click()}
         rule.onNodeWithText("Профиль участника").assertIsDisplayed()
