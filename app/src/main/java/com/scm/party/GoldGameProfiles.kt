@@ -123,7 +123,7 @@ import org.json.JSONObject
             Column(Modifier.weight(1f).padding(top=if(rows.size==2&&slot==2)8.dp else 0.dp),horizontalAlignment=Alignment.CenterHorizontally){
                 Text(if(rows.size==1)"Игровой аккаунт" else if(slot==1)"Основной" else "Второй",style=MaterialTheme.typography.labelSmall)
                 Text(row.str("nickname"),style=MaterialTheme.typography.titleMedium,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
-                if(row.str("tag").isNotBlank())Text(row.str("tag"),textAlign=androidx.compose.ui.text.style.TextAlign.Center,style=MaterialTheme.typography.bodySmall)
+                if(row.str("tag").isNotBlank())ScmCopyText(row.str("tag"),"Игровой тег")
                 if(active==slot)Text("Активен",color=MaterialTheme.colorScheme.secondary,style=MaterialTheme.typography.labelSmall)
                 else if(onSwitch!=null)TextButton(onClick={onSwitch(slot)}){Text("Выбрать")}
             }
@@ -153,7 +153,7 @@ import org.json.JSONObject
     }) else if(fallback.str("nickname").isNotBlank()){
         Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally){
             Text("Текущий игровой аккаунт",style=MaterialTheme.typography.labelSmall)
-            Text(fallback.str("nickname"));Text(fallback.str("tag"))
+            Text(fallback.str("nickname"));if(fallback.str("tag").isNotBlank())ScmCopyText(fallback.str("tag"),"Игровой тег")
         }
     }
     if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
