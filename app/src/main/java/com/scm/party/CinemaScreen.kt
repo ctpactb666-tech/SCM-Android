@@ -194,7 +194,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
     val controlsReveal=remember{androidx.compose.animation.core.Animatable(1f)}
     LaunchedEffect(showing,mini,cinemaMotion){
         if(!cinemaMotion)controlsReveal.snapTo(1f)
-        else if(showing&&!mini){controlsReveal.snapTo(.35f);controlsReveal.animateTo(1f,androidx.compose.animation.core.tween(180))}
+        else if(showing&&!mini){controlsReveal.snapTo(.35f);controlsReveal.animateTo(1f,androidx.compose.animation.core.tween(180))}else controlsReveal.snapTo(1f)
     }
     val density=androidx.compose.ui.platform.LocalDensity.current
     val imeVisible=WindowInsets.ime.getBottom(density)>0
