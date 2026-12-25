@@ -516,17 +516,18 @@ import kotlinx.coroutines.withContext
                                     else->{Text(file.name,maxLines=2);ScmFileExport(drafts,file)}
                                 }
                                 if(message.sender==uid&&transferred!=null&&transferred<file.size){
-                                    LinearProgressIndicator(progress={transferred.toFloat()/file.size},modifier=Modifier.widthIn(max=220.dp).fillMaxWidth())
-                                    Text("Отправка · "+(transferred*100/file.size)+"%",style=MaterialTheme.typography.labelSmall)
+                                    LinearProgressIndicator(progress={(transferred.toFloat()/file.size.coerceAtLeast(1L)).coerceIn(0f,1f)},modifier=Modifier.widthIn(max=220.dp).fillMaxWidth())
+                                    Text("Отправка · "+((transferred.toDouble()/file.size.coerceAtLeast(1L)*100).coerceIn(0.0,100.0).toInt())+"%",style=MaterialTheme.typography.labelSmall)
                                 }
                             }else{
                                 Text(file.name,maxLines=2,overflow=TextOverflow.Ellipsis)
                                 if(progress[message.id]==-1L)Text("Вложение недоступно. Попробуйте ещё раз",style=MaterialTheme.typography.labelSmall)
                                 val size=android.text.format.Formatter.formatFileSize(context,file.size)
                                 if(transferred!=null){
-                                    LinearProgressIndicator(progress={transferred.toFloat()/file.size},modifier=Modifier.width(220.dp))
+                                    LinearProgressIndicator(progress={(transferred.toFloat()/file.size.coerceAtLeast(1L)).coerceIn(0f,1f)},modifier=Modifier.width(220.dp))
                                     TextButton(onClick={scope.launch(Dispatchers.IO){session.cancel(message.id)};live.transfers.value=live.transfers.value-message.id;progress.remove(message.id)}){Text("Отмена · $size")}
-                                }else TextButton(enabled=remote!=null&&!blocked,onClick={
+                                }else TextButton(enabled=foreground&&remote!=null&&!blocked,onClick={
+                                    if(!foreground||blocked||progress[message.id]?.let{it>=0L}==true)return@TextButton
                                     val verified=remote?:return@TextButton
                                     progress[message.id]=0L
                                     scope.launch{
