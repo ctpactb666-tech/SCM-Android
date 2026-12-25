@@ -9,6 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -43,7 +44,27 @@ internal data class ScmAchievement(val kind:ScmAchievementKind,val title:String,
     selected?.let{a->
         AlertDialog(onDismissRequest={selected=null},title={Text(a.title)},text={
             Column(horizontalAlignment=Alignment.CenterHorizontally,modifier=Modifier.fillMaxWidth()){
-                ScmAchievementEmblem(a,Modifier.size(100.dp))
+                val motion=LocalScmMotion.current
+                val ringColor=MaterialTheme.colorScheme.primary
+                val reveal=remember(a){androidx.compose.animation.core.Animatable(0f)}
+                LaunchedEffect(a,motion){
+                    if(!motion)reveal.snapTo(1f)
+                    else{
+                        reveal.snapTo(0f)
+                        reveal.animateTo(1f,androidx.compose.animation.core.tween(480))
+                    }
+                }
+                Box(Modifier.size(132.dp),contentAlignment=Alignment.Center){
+                    Canvas(Modifier.matchParentSize()){
+                        val p=reveal.value
+                        val radius=size.minDimension*(.30f+.18f*p)
+                        drawCircle(ringColor.copy(alpha=if(motion)(1f-p)*.65f else 0f),radius,style=Stroke(2.dp.toPx()))
+                    }
+                    ScmAchievementEmblem(a,Modifier.size(100.dp).graphicsLayer{
+                        val p=reveal.value
+                        scaleX=.78f+.22f*p;scaleY=scaleX;alpha=.35f+.65f*p
+                    })
+                }
                 a.count?.let{Text("Участий: $it",style=MaterialTheme.typography.titleLarge)}
                 Text(a.reason)
             }
