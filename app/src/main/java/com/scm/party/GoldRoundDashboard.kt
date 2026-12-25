@@ -18,7 +18,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 
-@Composable internal fun GoldRoundDashboard(rows:List<JSONObject>,token:String?,role:String?,pending:Int?,open:(Int)->Unit,create:()->Unit,inbox:()->Unit,manage:()->Unit,events:()->Unit={},eventData:JSONObject?=null,openEvents:(()->Unit)?=null){
+@Composable internal fun GoldRoundDashboard(rows:List<JSONObject>,token:String?,role:String?,pending:Int?,open:(Int)->Unit,create:()->Unit,inbox:()->Unit,manage:()->Unit,events:()->Unit={},eventData:JSONObject?=null,openEvents:(()->Unit)?=null,openRating:(()->Unit)?=null){
     val staff=isStaffRole(role)
     val ctx=androidx.compose.ui.platform.LocalContext.current
     val prefs=remember(ctx){ctx.getSharedPreferences("scm_collection_layout",android.content.Context.MODE_PRIVATE)}
@@ -26,8 +26,14 @@ import org.json.JSONObject
     val palette=MaterialTheme.colorScheme
     val emerald=LocalScmStyle.current==ScmStyle.EMERALD
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(10.dp)){
-        if(role=="superadmin"){
-            Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+            if(openRating!=null)OutlinedButton(onClick=openRating,contentPadding=PaddingValues(horizontal=10.dp,vertical=4.dp)){
+                ScmCityIcon(R.drawable.scm_city_ranking,Modifier.size(24.dp))
+                Spacer(Modifier.width(5.dp))
+                Text("Рейтинг")
+            }
+            Spacer(Modifier.weight(1f))
+            if(role=="superadmin"){
                 val shape=RoundedCornerShape(50)
                 Row(Modifier.then(if(emerald)Modifier.border(1.dp,metalEdge(),shape)else Modifier.border(1.dp,palette.secondary.copy(alpha=.6f),shape)).background(if(emerald)EmeraldBlack else palette.surface,shape).padding(horizontal=14.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
                     ScmGlyph(R.drawable.ic_scm_crown,Modifier.size(21.dp))
