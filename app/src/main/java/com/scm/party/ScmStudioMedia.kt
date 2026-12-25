@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -66,7 +67,16 @@ internal fun studioBase(style:String)=when(style){
             else->MaterialTheme.colorScheme.onSurfaceVariant
         }
         val motion=animate&&runningStudio()
-        Box(Modifier.size(side)){
+        var interaction by remember(item.str("sku"),item.str("revision")){mutableIntStateOf(0)}
+        val pulse=remember{androidx.compose.animation.core.Animatable(1f)}
+        LaunchedEffect(interaction,motion){
+            pulse.snapTo(1f)
+            if(interaction>0&&motion){
+                pulse.animateTo(1.12f,androidx.compose.animation.core.tween(150))
+                pulse.animateTo(1f,androidx.compose.animation.core.spring())
+            }
+        }
+        Box(Modifier.size(side).then(if(side>=120.dp&&motion)Modifier.clickable(onClickLabel="Анимация подарка"){interaction++} else Modifier).graphicsLayer{scaleX=pulse.value;scaleY=pulse.value}){
         Canvas(Modifier.fillMaxSize()){
             val radius=size.minDimension*.38f
             drawCircle(tint.copy(alpha=.12f),radius)
