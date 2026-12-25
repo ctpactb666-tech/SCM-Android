@@ -719,7 +719,7 @@ internal fun ScmParticipantActions(participant: JSONObject, busy: Boolean, conte
     val lens by androidx.compose.animation.core.animateFloatAsState(if(checked)1f else .78f,tween(if(motion)180 else 0),label="livingGlassLens")
     Switch(checked=checked,onCheckedChange=onChange,enabled=enabled,
         colors=SwitchDefaults.colors(checkedThumbColor=accent,checkedTrackColor=palette.primaryContainer,checkedBorderColor=glow,uncheckedThumbColor=palette.onSurfaceVariant,uncheckedTrackColor=palette.surfaceVariant,uncheckedBorderColor=palette.outline),
-        thumbContent={Box(Modifier.size((12f*lens).dp).clip(CircleShape).background(Brush.radialGradient(listOf(Color.White.copy(alpha=.85f),glow.copy(alpha=.45f)))))})
+        thumbContent={Box(Modifier.size((12f*lens).dp).clip(CircleShape).background(Brush.radialGradient(listOf(Color.White.copy(alpha=if(enabled).85f else .20f),glow.copy(alpha=if(enabled).45f else .12f)))))})
 }
 
 /** Continuous settings retain their original range and callback. */
