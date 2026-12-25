@@ -441,7 +441,7 @@ import kotlinx.coroutines.withContext
                     else->null
                 }
                 Surface(modifier=(if(glass)Modifier.clip(shape).then(scmGlassSurface()).background(if(message.sender==uid)Color(0x334CA98A)else Color(0x223C657A)).border(.75.dp,Color.White.copy(alpha=.28f),shape)else Modifier).then(if(giftContour!=null)Modifier.border(1.5.dp,giftContour.copy(alpha=.85f),shape) else Modifier),shape=shape,color=if(glass)Color.Transparent else if(message.sender==uid)MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant){
-                    Column(Modifier.widthIn(max=if(message.attachment!=null)420.dp else 300.dp).combinedClickable(onClick={if(selected.isNotEmpty())toggle(message)},onDoubleClick={if(selected.isEmpty()&&!savingText&&!clearing&&!importing)updateReaction(message.copy(reaction=if(message.reaction=="👍")null else "👍"))},onLongClick={if(!savingText&&!clearing&&!importing){if(selected.isEmpty())actionMessage=message else toggle(message)}}).pointerInput(message,savingText,clearing,importing,swipeThreshold){
+                    Column(Modifier.widthIn(max=if(message.attachment!=null)420.dp else 300.dp).combinedClickable(onClick={if(selected.isNotEmpty()&&!savingText&&!clearing&&!importing)toggle(message)},onDoubleClick={if(selected.isEmpty()&&!savingText&&!clearing&&!importing)updateReaction(message.copy(reaction=if(message.reaction=="👍")null else "👍"))},onLongClick={if(!savingText&&!clearing&&!importing){if(selected.isEmpty())actionMessage=message else toggle(message)}}).pointerInput(message,savingText,clearing,importing,swipeThreshold){
                         var distance=0f
                         detectHorizontalDragGestures(onDragStart={distance=0f},onDragEnd={if(kotlin.math.abs(distance)>swipeThreshold&&selected.isEmpty()&&!savingText&&!clearing&&!importing){cancelEdit();reply=message};distance=0f},onDragCancel={distance=0f}){change,amount->distance+=amount;change.consume()}
                     }.padding(horizontal=10.dp,vertical=5.dp)){
@@ -583,10 +583,10 @@ import kotlinx.coroutines.withContext
                     Column(Modifier.padding(6.dp)){
 
             Row(horizontalArrangement=Arrangement.SpaceEvenly,modifier=Modifier.fillMaxWidth()){
-                listOf("👍","❤️","🔥","😂","👏").forEach{emoji->TextButton(modifier=Modifier.weight(1f),contentPadding=PaddingValues(0.dp),onClick={actionMessage=null;updateReaction(m.copy(reaction=if(m.reaction==emoji)null else emoji))}){Text(emoji)}}
+                listOf("👍","❤️","😂","🔥","👑","👎").forEach{emoji->TextButton(modifier=Modifier.weight(1f),contentPadding=PaddingValues(0.dp),onClick={actionMessage=null;updateReaction(m.copy(reaction=if(m.reaction==emoji)null else emoji))}){Text(emoji)}}
             }
             TextButton(onClick={expandedReactions=!expandedReactions},modifier=Modifier.fillMaxWidth()){Text(if(expandedReactions)"Свернуть реакции" else "Ещё реакции ⌄")}
-            if(expandedReactions)listOf("😁","🤝","🥰","🥱","😍","😢","😡","🎉","😎","🤔","💯","🙏").chunked(4).forEach{group->
+            if(expandedReactions)listOf("👏","😁","🤝","🥰","😍","😢","😡","🎉","😎","🤔","💯","🙏").chunked(4).forEach{group->
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
                     group.forEach{emoji->TextButton(onClick={actionMessage=null;updateReaction(m.copy(reaction=if(m.reaction==emoji)null else emoji))}){Text(emoji)}}
                 }
