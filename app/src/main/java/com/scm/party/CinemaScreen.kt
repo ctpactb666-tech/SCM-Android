@@ -266,6 +266,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                 Column(Modifier.weight(1f).padding(start=8.dp)){
                     Text(if(wide)"SCM PARTY   │   Кинотеатр" else "SCM PARTY",
                         style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,color=if(full)Color.White else gold)
+                    if(info.optString("title").isNotBlank())Text(info.optString("title"),color=Color.White,style=MaterialTheme.typography.labelLarge,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     if((full||!chatVisible)&&info.has("viewers"))CinemaViewerCount(info.optInt("viewers"))
                 }
                 if(pip)CinemaAction("В окно","pip"){inWindow()}
