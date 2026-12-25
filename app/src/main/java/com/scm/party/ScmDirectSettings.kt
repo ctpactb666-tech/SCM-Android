@@ -101,13 +101,14 @@ internal class ScmDirectPreferences(context:Context){
     val ctx=LocalContext.current
     val prefs=remember(ctx,uid){ctx.getSharedPreferences("scm_privacy_draft_$uid",Context.MODE_PRIVATE)}
     val labels=listOf("Кто может писать мне","Кто видит мою фотографию","Кто видит время посещения","Кто видит информацию обо мне","Кто может делиться моим профилем","Кто видит мой номер телефона","Кто видит дату рождения","Кто видит мою текущую активность","Кто видит мои подарки","Кто видит мои достижения")
+    if(uid<=0){Text("Настройки конфиденциальности доступны после входа в аккаунт.");return}
     var selected by remember(uid){mutableStateOf<Int?>(null)}
     var values by remember(uid){mutableStateOf(labels.indices.map{if(prefs.getString("rule_$it","none")=="all")"all" else "none"})}
     Column(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Text("Личное общение и профиль",style=MaterialTheme.typography.titleMedium)
-        Text("Локальный черновик. Эти настройки пока не ограничивают доступ на сервере.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Настройки не активированы. Выбранные правила сохраняются только на этом устройстве и пока не защищают данные от просмотра другими участниками.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         labels.forEachIndexed{i,label->
-            GoldProfileRow(label,if(values[i]=="all")"Все участники SCM" else "Никто",R.drawable.scm_city_lock){selected=i}
+            GoldProfileRow(label,if(values[i]=="all")"Черновик: все участники SCM" else "Черновик: никто",R.drawable.scm_city_lock){selected=i}
             HorizontalDivider(color=MaterialTheme.colorScheme.onSurface.copy(alpha=.12f))
         }
         Text("Заблокированные участники",style=MaterialTheme.typography.titleSmall)
