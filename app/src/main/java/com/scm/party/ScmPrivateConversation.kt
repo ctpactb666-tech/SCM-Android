@@ -1,5 +1,7 @@
 package com.scm.party
 
+import androidx.compose.animation.core.animateFloat
+
 import android.content.Context
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -461,7 +463,15 @@ import kotlinx.coroutines.withContext
                     "legendary"->Color(0xFFF06464)
                     else->null
                 }
-                Surface(modifier=(if(glass)Modifier.clip(shape).then(scmGlassSurface()).background(if(message.sender==uid)Color(0x334CA98A)else Color(0x223C657A)).border(.75.dp,Color.White.copy(alpha=.28f),shape)else Modifier).then(if(giftContour!=null)Modifier.border(when(mark?.str("rarity")?.lowercase(java.util.Locale.ROOT)){"legendary"->2.5.dp;"epic"->2.dp;else->1.5.dp},giftContour.copy(alpha=.85f),shape) else Modifier),shape=shape,color=if(glass)Color.Transparent else if(message.sender==uid)MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant){
+                val giftBorder=if(giftContour!=null){
+                    val stroke=when(mark?.str("rarity")?.lowercase(java.util.Locale.ROOT)){"legendary"->2.5.dp;"epic"->2.dp;else->1.5.dp}
+                    if(foreground&&LocalScmMotion.current&&mark?.optBoolean("motion",true)==true&&androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState().value==androidx.lifecycle.Lifecycle.State.RESUMED){
+                        val transition=androidx.compose.animation.core.rememberInfiniteTransition(label="privateCollectible")
+                        val phase=transition.animateFloat(initialValue=0f,targetValue=1f,animationSpec=androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1600),androidx.compose.animation.core.RepeatMode.Reverse),label="privateCollectiblePhase")
+                        Modifier.border(stroke,androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(giftContour.copy(alpha=.65f),giftContour.copy(alpha=.65f+.35f*phase.value),Color.White.copy(alpha=.15f+.55f*phase.value),giftContour)),shape)
+                    }else Modifier.border(stroke,giftContour.copy(alpha=.85f),shape)
+                }else Modifier
+                Surface(modifier=(if(glass)Modifier.clip(shape).then(scmGlassSurface()).background(if(message.sender==uid)Color(0x334CA98A)else Color(0x223C657A)).border(.75.dp,Color.White.copy(alpha=.28f),shape)else Modifier).then(giftBorder),shape=shape,color=if(glass)Color.Transparent else if(message.sender==uid)MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant){
                     Column(Modifier.widthIn(max=if(message.attachment!=null)420.dp else 300.dp).combinedClickable(onClick={if(selected.isNotEmpty()&&!savingText&&!clearing&&!importing)toggle(message)},onDoubleClick={if(selected.isEmpty()&&!savingText&&!clearing&&!importing)updateReaction(message.copy(reaction=if(message.reaction=="👍")null else "👍"))},onLongClick={if(!savingText&&!clearing&&!importing){if(selected.isEmpty())actionMessage=message else toggle(message)}}).pointerInput(message,savingText,clearing,importing,swipeThreshold){
                         var distance=0f
                         detectHorizontalDragGestures(onDragStart={distance=0f},onDragEnd={if(kotlin.math.abs(distance)>swipeThreshold&&selected.isEmpty()&&!savingText&&!clearing&&!importing){cancelEdit();reply=message};distance=0f},onDragCancel={distance=0f}){change,amount->distance+=amount;change.consume()}
