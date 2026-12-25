@@ -313,7 +313,10 @@ class MainActivity : FragmentActivity() {
         setContent {
             val appearance=remember { getSharedPreferences("scm_appearance",Context.MODE_PRIVATE) }
             var style by remember{mutableStateOf(ScmStyle.from(appearance.getString("style",null)))}
-            var chatOverride by remember{mutableStateOf(appearance.getString("chat_style",null))}
+            var chatOverride by remember{mutableStateOf<String?>(null)}
+            var fontPercent by remember{mutableIntStateOf(appearance.getInt("font_percent",100).coerceIn(90,115))}
+            val systemDensity=androidx.compose.ui.platform.LocalDensity.current
+            val appDensity=androidx.compose.ui.unit.Density(systemDensity.density,systemDensity.fontScale*fontPercent/100f)
             var language by remember{mutableStateOf(ScmTranslation.saved(this))}
             val light=style==ScmStyle.WHITE
             var motion by remember { mutableStateOf(appearance.getBoolean("motion",true)) }
@@ -324,7 +327,7 @@ class MainActivity : FragmentActivity() {
                 }
             }
             ScmTheme(style) {
-                CompositionLocalProvider(LocalScmLanguage provides language,LocalScmLanguageChange provides {l:ScmLanguage->language=l;appearance.edit().putString("language",l.name).apply();GoldPush.channels(this@MainActivity);ScmNotifications.channels(this@MainActivity)},LocalScmMotion provides (motion&&foreground),LocalScmStyleChange provides {s:ScmStyle->style=s;appearance.edit().putString("style",s.name).apply()},LocalScmChatStyle provides chatOverride?.let{ScmStyle.from(it)},LocalScmChatStyleChange provides {s:ScmStyle?->chatOverride=s?.name;appearance.edit().putString("chat_style",chatOverride).apply()}){
+                CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides appDensity,LocalScmFontPercent provides fontPercent,LocalScmFontChange provides {p:Int->fontPercent=p.coerceIn(90,115);appearance.edit().putInt("font_percent",fontPercent).apply()},LocalScmLanguage provides language,LocalScmLanguageChange provides {l:ScmLanguage->language=l;appearance.edit().putString("language",l.name).apply();GoldPush.channels(this@MainActivity);ScmNotifications.channels(this@MainActivity)},LocalScmMotion provides (motion&&foreground),LocalScmStyleChange provides {s:ScmStyle->style=s;appearance.edit().putString("style",s.name).apply()},LocalScmChatStyle provides chatOverride?.let{ScmStyle.from(it)},LocalScmChatStyleChange provides {s:ScmStyle?->chatOverride=s?.name;appearance.edit().putString("chat_style",chatOverride).apply()}){
                     ScmFoldFrame(motion){ ScmViewportFrame {
                         GoldParty(vault, foreground, goldNotice, {seq->if(goldNotice?.sequence==seq)goldNotice=null}, staffAccess, staffAuthMessage, ::authenticateStaff, ::lockStaff, { uid -> staffPinRevision;staffPins.has(uid) }, ::submitStaffPin, BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)==BiometricManager.BIOMETRIC_SUCCESS, getSystemService(android.app.KeyguardManager::class.java)?.isDeviceSecure==true, motion, { enabled -> motion=enabled;appearance.edit().putBoolean("motion",enabled).apply() })
                     }
