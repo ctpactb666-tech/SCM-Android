@@ -993,8 +993,11 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
         Text(label,style=MaterialTheme.typography.titleSmall,textAlign=TextAlign.Center)
         Row(Modifier.widthIn(max=232.dp).fillMaxWidth().testTag(tag).semantics{contentDescription=label},horizontalArrangement=Arrangement.spacedBy(8.dp)){
             repeat(4){i->
+                val filled=i<value.length
+                val motion=LocalScmMotion.current
+                val crystal by androidx.compose.animation.core.animateFloatAsState(if(filled)1f else 0f,androidx.compose.animation.core.tween(if(motion&&filled)180 else 0),label="pinCrystal")
                 Box(Modifier.weight(1f).aspectRatio(1.25f).clip(RoundedCornerShape(12.dp)).background(colors.surfaceVariant.copy(alpha=.65f)).border(if(i==value.length)2.dp else 1.dp,colors.secondary.copy(alpha=if(i<=value.length)1f else .38f),RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center){
-                    if(i<value.length)Box(Modifier.size(11.dp).clip(RoundedCornerShape(50)).background(colors.secondary))
+                    if(filled)Box(Modifier.size(11.dp).graphicsLayer{scaleX=.65f+.35f*crystal;scaleY=scaleX;rotationZ=45f}.clip(RoundedCornerShape(3.dp)).background(colors.secondary))
                 }
             }
         }
