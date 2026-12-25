@@ -142,6 +142,13 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
     var revoke by remember(token){mutableStateOf<JSONObject?>(null)}
     val fingerprint=remember{runCatching{ScmTrustedDeviceKey.fingerprint()}.getOrNull()}
     LaunchedEffect(token){while(true){delay(10000);refresh++}}
+    LaunchedEffect(codeUntil,codeRequestId){
+        if(codeUntil>0L){
+            delay((codeUntil-System.currentTimeMillis()).coerceAtLeast(0L))
+            securityCode="";codeRequestId="";codeUntil=0L
+        }
+    }
+
     LaunchedEffect(token,refresh){
         try{
             devices=gold("/auth/device/enroll/list",token)
@@ -186,7 +193,7 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
             dismissButton={TextButton(onClick={revoke=null},enabled=!busy){Text("Отмена")}})
     }
     if(fingerprint==null)ScmBanner("Android Keystore недоступен. Проверьте блокировку устройства.",true)
-    else if(rows==null||!(0 until rows.length()).any{rows.optJSONObject(it)?.str("fingerprint")==fingerprint}){
+    else if(rows!=null&&!(0 until rows.length()).any{rows.optJSONObject(it)?.str("fingerprint")==fingerprint}){
         ScmButton({
             busy=true;error="";message=""
             scope.launch{
