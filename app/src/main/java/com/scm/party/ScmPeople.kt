@@ -103,7 +103,9 @@ internal fun ScmPrivateDialog.person()=json("uid" to peer,"nickname" to nickname
                 Box(Modifier.testTag("directory_avatar_${p.optLong("uid")}").clickable{openProfile(p)}){ScmPersonAvatar(token,p,48.dp)}
                 Column(Modifier.weight(1f)){
                     Text(p.str("nickname").ifBlank{"Участник SCM"},maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleMedium)
-                    Text(scmTr(when{p.optBoolean("online")->"В сети";p.has("online")->"Не в сети";else->"Личная переписка"}),
+                    val gameTag=p.str("tag").ifBlank{dialogs.firstOrNull{it.peer==p.optLong("uid")}?.tag.orEmpty()}
+                    if(gameTag.isNotBlank())Text(gameTag,maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(scmTr(when{p.optBoolean("online")->"В сети";p.has("online")->"Не в сети";else->"Статус неизвестен"}),
                         style=MaterialTheme.typography.bodyMedium,color=if(p.optBoolean("online"))MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -111,6 +113,6 @@ internal fun ScmPrivateDialog.person()=json("uid" to peer,"nickname" to nickname
         if(loading)item{LinearProgressIndicator(Modifier.fillMaxWidth())}
         else if(failed)item{TextButton(onClick={retry++}){Text(scmTr("Каталог недоступен · Повторить"))}}
         else if(more>after)item{TextButton(onClick={after=more}){Text(scmTr("Загрузить ещё"))}}
-        else if(rows.isEmpty())item{Text(scmTr("Совпадений нет"),Modifier.padding(16.dp))}
+        else if(rows.isEmpty())item{Text(scmTr(if(query.isBlank())"Нет доступных пользователей" else "Совпадений нет"),Modifier.padding(16.dp))}
     }
 }
