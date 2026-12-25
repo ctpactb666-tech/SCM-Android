@@ -91,8 +91,9 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
         }catch(e:CancellationException){throw e}catch(e:Exception){error=if(e is ApiError)goldError(e) else e.message?.take(160) ?: "Не удалось сохранить аватар"}finally{busy=false}
     }
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->
-        if(uri!=null)scope.launch{
-            try{val bytes=goldAvatarBytes(ctx,uri);save(bytes)}catch(e:CancellationException){throw e}catch(e:Exception){error=e.message?.take(160)?:"Не удалось открыть фотографию"}
+        if(uri!=null&&editable&&!busy)scope.launch{
+            busy=true
+            try{val bytes=goldAvatarBytes(ctx,uri);save(bytes)}catch(e:CancellationException){throw e}catch(e:Exception){error=e.message?.take(160)?:"Не удалось открыть фотографию"}finally{busy=false}
         }
     }
     val profile=home.optJSONObject("profile")?:JSONObject()
@@ -160,7 +161,7 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
         }
         if(error.isNotBlank())ScmBanner(error,true)
     }
-    if(confirmRemove)ScmDialog(onDismissRequest={confirmRemove=false},title={Text(scmTr("Удалить аватарку?"))},text={Text(scmTr("Вместо фотографии будет показан стандартный значок SCM."))},confirmButton={TextButton(onClick={confirmRemove=false;scope.launch{save(null)}}){Text(scmTr("Удалить"))}},dismissButton={TextButton(onClick={confirmRemove=false}){Text(scmTr("Отмена"))}})
+    if(confirmRemove&&editable)ScmDialog(onDismissRequest={confirmRemove=false},title={Text(scmTr("Удалить аватарку?"))},text={Text(scmTr("Вместо фотографии будет показан стандартный значок SCM."))},confirmButton={TextButton(enabled=!busy,onClick={confirmRemove=false;scope.launch{save(null)}}){Text(scmTr("Удалить"))}},dismissButton={TextButton(onClick={confirmRemove=false}){Text(scmTr("Отмена"))}})
 }
 internal fun scmRatingMilestones(category:String,item:JSONObject):Int {
     val (value,thresholds)=when(category){
