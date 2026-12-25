@@ -184,7 +184,7 @@ import org.json.JSONObject
             reveal.snapTo(.86f);reveal.animateTo(1f,androidx.compose.animation.core.tween(260))
         }else reveal.snapTo(1f)
     }
-    Surface(modifier=Modifier.graphicsLayer{scaleX=reveal.value;scaleY=reveal.value},color=tone,contentColor=ink,shape=RoundedCornerShape(50),border=BorderStroke(1.dp,when(status){"approved"->Color(0xFF6DDE78);"rejected"->Color(0xFFFF8B80);else->Color(0xFFFFD24D)})){
+    Surface(modifier=Modifier.graphicsLayer{val p=if(motion)reveal.value else 1f;scaleX=p;scaleY=p;alpha=.65f+.35f*p},color=tone,contentColor=ink,shape=RoundedCornerShape(50),border=BorderStroke(1.dp,when(status){"approved"->Color(0xFF6DDE78);"rejected"->Color(0xFFFF8B80);else->Color(0xFFFFD24D)})){
         Row(Modifier.padding(horizontal=7.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
             Icon(painterResource(when(status){"approved"->R.drawable.ic_scm_check;"rejected"->R.drawable.ic_scm_close;else->R.drawable.ic_scm_clock}),null,Modifier.size(13.dp),tint=ink)
             Text(when(status){"approved"->"Подтверждено";"rejected"->"Отклонена";else->"На проверке"},fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall)
