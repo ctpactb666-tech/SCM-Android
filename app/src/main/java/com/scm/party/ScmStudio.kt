@@ -83,14 +83,14 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
     }
 }
 
-@Composable private fun StudioRail(items:List<JSONObject>,selected:String,choose:(JSONObject)->Unit){
+@Composable private fun StudioRail(items:List<JSONObject>,selected:String,token:String="",choose:(JSONObject)->Unit){
     LazyRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
         items(items,key={it.str("sku")}){item->
             val sku=item.str("sku")
             Column(Modifier.width(116.dp).clip(RoundedCornerShape(18.dp))
                 .background(if(sku==selected)MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant)
                 .clickable{choose(item)}.padding(9.dp),horizontalAlignment=Alignment.CenterHorizontally){
-                StudioArt(item,92.dp)
+                StudioArt(item,92.dp,token=token)
                 Text(item.str("title"),style=MaterialTheme.typography.labelLarge,maxLines=2)
                 if(item.optInt("cap")>0)Text("Серия · "+item.optInt("cap"),style=MaterialTheme.typography.labelSmall)
                 if(item.optInt("price")>0)Text("Продажи закрыты",style=MaterialTheme.typography.labelSmall)
@@ -248,7 +248,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
         if(item==null){Text("Новые коллекции появятся после обновления серверного каталога.");return@StudioFixedModal}
         Text("Каталог · примерка оформления",style=MaterialTheme.typography.titleMedium)
         Text("Персонажи и артефакты",Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium)
-        StudioRail(catalog.filter{it.str("kind")=="pet"},sku){chosen=it.str("sku")}
+        StudioRail(catalog.filter{it.str("kind")=="pet"},sku,token){chosen=it.str("sku")}
         if(giving){
             val root=result.optBoolean("root")
             val free=item.optBoolean("free")
