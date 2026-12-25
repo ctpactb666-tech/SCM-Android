@@ -65,7 +65,22 @@ private suspend fun playable(url:String)=withContext(Dispatchers.IO){
 private data class CinemaEpisode(val season:Int,val episode:Int,val title:String,val url:String)
 
 @Composable internal fun CinemaSources(busy:Boolean,replacing:Boolean=false,canStart:Boolean=true,schedule:(JSONObject)->Unit){
-    var queue by remember{mutableStateOf<List<CinemaEpisode>>(emptyList())}
+    val queuePrefs=LocalContext.current.getSharedPreferences("scm_cinema_episode_queue",android.content.Context.MODE_PRIVATE)
+    var queue by remember(queuePrefs){mutableStateOf(runCatching{
+        val rows=org.json.JSONArray(queuePrefs.getString("episodes","[]")?:"[]")
+        (0 until minOf(rows.length(),100)).mapNotNull{i->
+            val row=rows.optJSONObject(i)?:return@mapNotNull null
+            val link=row.optString("url")
+            val s=row.optInt("season");val e=row.optInt("episode")
+            if(s>0&&e>0&&validMovie(link))CinemaEpisode(s,e,row.optString("title").take(80),link) else null
+        }.distinctBy{it.season to it.episode}
+    }.getOrDefault(emptyList()))}
+    fun saveQueue(items:List<CinemaEpisode>){
+        queue=items
+        val rows=org.json.JSONArray()
+        items.forEach{entry->rows.put(JSONObject().put("season",entry.season).put("episode",entry.episode).put("title",entry.title).put("url",entry.url))}
+        queuePrefs.edit().putString("episodes",rows.toString()).apply()
+    }
     var mode by remember{mutableStateOf("")}
     var title by remember{mutableStateOf("")}
     var url by remember{mutableStateOf("")}
@@ -118,7 +133,7 @@ private data class CinemaEpisode(val season:Int,val episode:Int,val title:String
             Text("Очередь серий на этом устройстве",style=MaterialTheme.typography.titleSmall)
             TextButton(enabled=enabled&&validMovie(url)&&(season.toIntOrNull()?:0)>0&&(episode.toIntOrNull()?:0)>0&&queue.size<100,onClick={
                 val entry=CinemaEpisode(season.toInt(),episode.toInt(),title.trim().take(80),url)
-                queue=(queue.filterNot{it.season==entry.season&&it.episode==entry.episode}+entry).sortedWith(compareBy<CinemaEpisode>{it.season}.thenBy{it.episode})
+                saveQueue((queue.filterNot{it.season==entry.season&&it.episode==entry.episode}+entry).sortedWith(compareBy<CinemaEpisode>{it.season}.thenBy{it.episode}))
             }){Text("Добавить серию в очередь")}
             val ordered=queue.sortedWith(compareBy<CinemaEpisode>{it.season}.thenBy{it.episode})
             val current=ordered.indexOfFirst{it.season==season.toIntOrNull()&&it.episode==episode.toIntOrNull()}
@@ -130,7 +145,7 @@ private data class CinemaEpisode(val season:Int,val episode:Int,val title:String
             ordered.forEach{entry->
                 Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                     TextButton(modifier=Modifier.weight(1f),enabled=enabled,onClick={pick(entry)}){Text("Сезон ${entry.season} · Серия ${entry.episode}")}
-                    TextButton(enabled=enabled,onClick={queue=queue.filterNot{it==entry}}){Text("Убрать")}
+                    TextButton(enabled=enabled,onClick={saveQueue(queue.filterNot{it==entry})}){Text("Убрать")}
                 }
             }
         }
