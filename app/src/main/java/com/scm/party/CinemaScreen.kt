@@ -51,7 +51,8 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
             .filterIsInstance<android.app.Activity>().firstOrNull()
     }
     var requested by remember{mutableStateOf(false)}
-    var full by remember(wide){mutableStateOf(wide||requested)}
+    var full by remember{mutableStateOf(wide)}
+    LaunchedEffect(wide,requested){if(requested&&wide)full=true}
     fun fullscreen(enable:Boolean){
         if(enable&&!wide)requested=true
         if(!enable)requested=false
@@ -207,7 +208,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
         ctx.startActivity(android.content.Intent(ctx,CinemaWindow::class.java).putExtra("starts",info.optDouble("starts")).putExtra("mute",mute))
     }
     fun sound(){mute=!mute;player?.volume=if(mute)0f else 1f}
-    var crop by remember{mutableStateOf(true)}
+    var crop by remember{mutableStateOf(false)}
     val header:@Composable ()->Unit={
         Column(Modifier.fillMaxWidth().background(if(full)Brush.verticalGradient(listOf(shade,Color.Transparent))
             else Brush.verticalGradient(listOf(shade,Color(0xFF081E19)))).padding(horizontal=4.dp)){
