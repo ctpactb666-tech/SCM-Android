@@ -61,7 +61,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
     if(!admin&&galleryOnly&&shelfLoaded){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Text("Подарки · "+shelf.size,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
-            TextButton(onClick={open=true}){Text("Все подарки")}
+            TextButton(onClick={open=true}){Text("Мои питомцы и подарки")}
         }
         if(shelf.isEmpty())Text("У вас пока нет коллекционных подарков",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
         else StudioShelf(token,uid,shelf){selectedGift=it}
@@ -74,6 +74,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
             }
         }
     }
+    if(!admin&&galleryOnly&&!shelfLoaded)ScmActionTile("Мои питомцы и подарки","Открыть коллекцию",R.drawable.ic_scm_palette){open=true}
     if(!galleryOnly)ScmActionTile(if(admin)"Управление коллекциями" else "Управление коллекцией",
         if(admin)"Каталог, обложки, выдача и история" else "Питомцы, подарки и публичный профиль",R.drawable.ic_scm_palette){open=true}
     if(open){
