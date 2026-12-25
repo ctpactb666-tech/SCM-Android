@@ -656,12 +656,12 @@ internal fun ownPaymentState(row:JSONObject):String{
         try{val result=goldAction(token,"chat","studio_get");if(result.optLong("uid")==uid)confirmed=result.getJSONObject("profile").str("bio")}
         catch(e:CancellationException){throw e}catch(_:Exception){}
     }
-    if(!editable&&(confirmed?:bio).isBlank())return
+    if(!editable&&confirmed.isNullOrBlank())return
     Row(Modifier.fillMaxWidth().clickable{expanded=!expanded}.padding(horizontal=12.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically){
         Column(Modifier.weight(1f)){
             Text("О себе",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.secondary)
-            Text((if(editable)bio.ifBlank{confirmed.orEmpty()} else confirmed?:bio).ifBlank{if(editable)"Добавить информацию о себе" else "Не указано"},style=MaterialTheme.typography.bodyMedium,maxLines=if(expanded)Int.MAX_VALUE else 1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            if(editable)Text("Локальный черновик · не опубликован",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text((if(editable)bio.ifBlank{confirmed.orEmpty()} else confirmed.orEmpty()).ifBlank{if(editable)"Добавить информацию о себе" else "Не указано"},style=MaterialTheme.typography.bodyMedium,maxLines=if(expanded)Int.MAX_VALUE else 1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if(editable&&prefs.contains("bio"))Text("Локальный черновик · не опубликован",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Text(if(expanded)"⌃" else "⌄",color=MaterialTheme.colorScheme.secondary)
         if(editable)IconButton(onClick={draft=bio.ifBlank{confirmed.orEmpty()};edit=true}){Icon(painterResource(R.drawable.ic_scm_edit),"Редактировать",Modifier.size(20.dp))}
