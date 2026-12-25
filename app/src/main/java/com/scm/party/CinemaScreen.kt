@@ -119,13 +119,13 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
         }
     }
 
-    val autoNextPrefs=remember(ctx){ctx.getSharedPreferences("scm_cinema_playback_preferences",android.content.Context.MODE_PRIVATE)}
+    val autoNextPrefs=remember(ctx,sessionToken){ctx.getSharedPreferences("scm_cinema_playback_preferences_"+historyKey(sessionToken.orEmpty()),android.content.Context.MODE_PRIVATE)}
     var autoNext by remember(autoNextPrefs){mutableStateOf(autoNextPrefs.getBoolean("suggest_next",false))}
-    var cancelledNext by remember{mutableStateOf(false)}
-    var countdown by remember{mutableIntStateOf(15)}
+    var cancelledNext by remember(sessionToken,historyId){mutableStateOf(false)}
+    var countdown by remember(sessionToken,historyId){mutableIntStateOf(15)}
     val latestEpisodeAction by rememberUpdatedState(onEpisode)
     val canCount=autoNext&&ended&&foreground&&host&&!busy&&!cancelledNext&&nextEpisode!=null&&onEpisode!=null&&info.optBoolean("can_replace")
-    LaunchedEffect(canCount,nextEpisode){
+    LaunchedEffect(sessionToken,historyId,canCount,nextEpisode){
         if(canCount){
             countdown=15
             while(countdown>0){delay(1000);countdown--}
