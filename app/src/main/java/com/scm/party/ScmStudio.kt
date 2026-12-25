@@ -177,7 +177,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
     val profile=data?.optJSONObject("profile")?:JSONObject()
     val catalog=data?.rows("items").orEmpty().filter{admin||(it.str("kind")=="pet"&&it.optBoolean("server_collectible",false)&&(it.optBoolean("enabled")||it.optBoolean("owned")))}
     val gifts=profile.rows("gifts").filter{admin||it.optBoolean("server_collectible",false)}
-        val fallback=if(giving)"fox" else profile.str("sku")
+        val fallback=if(giving)"" else profile.str("sku")
         val item=catalog.find{it.str("sku")==chosen}?:catalog.find{it.str("sku")==fallback}?:catalog.firstOrNull()
         val sku=item?.str("sku").orEmpty()
         var frame by remember(profile.str("frame")){mutableStateOf(profile.str("frame").ifBlank{"orbit"})}
@@ -205,11 +205,11 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
             StudioAdmin(result,busy||!online,::submit)
             return@StudioFixedModal
         }
-        if(item!=null)Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(22.dp),color=studioBase(item.str("style"))){
+        if(item!=null)Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(22.dp),color=MaterialTheme.colorScheme.surface){
             Column(horizontalAlignment=Alignment.CenterHorizontally){
                 StudioHero(token,person,design,own=self)
                 Text(person.str("nickname").ifBlank{"SCM Party"},color=studioColors[accent]?:studioGold,style=MaterialTheme.typography.titleLarge)
-                Text(worldsSCM[sku]?.third?:item.str("title"),Modifier.padding(10.dp),color=studioGold)
+                Text(item.str("title"),Modifier.padding(10.dp),color=studioGold)
             }
         }
         if(self){
@@ -309,11 +309,10 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
     Text("СБП, TON и Stars отключены. Цены хранятся как черновики.")
     StudioRail(items,selected){selected=it.str("sku")}
     val freeSlot=(1..12).map{"studio$it"}.firstOrNull{k->items.none{it.str("sku")==k}}
-    if(freeSlot!=null)TextButton(onClick={selected=freeSlot}){Text("+ Создать тему")}
+    if(freeSlot!=null)Text("Создание новых коллекционных моделей будет доступно после подключения серверного каталога.",style=MaterialTheme.typography.bodySmall)
     Text("Выдано · "+(item?.optInt("issued")?:0),style=MaterialTheme.typography.titleMedium)
     OutlinedTextField(title,{title=it.take(40)},label={Text("Название")})
     if(selected.startsWith("studio")){
-        StudioChoices(stylesSCM,style){style=it}
         if(item!=null)TextButton(enabled=!busy,onClick={pending=selected;uploadError="";picker.launch(arrayOf("image/jpeg","image/png","video/mp4"))}){Text("Загрузить обложку · до 600 КБ")}
         if(uploadError.isNotEmpty())Text(uploadError)
     }
