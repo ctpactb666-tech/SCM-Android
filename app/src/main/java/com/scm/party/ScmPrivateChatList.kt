@@ -73,7 +73,13 @@ import kotlinx.coroutines.launch
     fun muted(d:ScmPrivateDialog)=prefs.getLong("${d.room}:mute",0L)>System.currentTimeMillis()
     fun mute(d:ScmPrivateDialog,until:Long){prefs.edit().putLong("${d.room}:mute",until).apply();revision++}
     val visible=remember(dialogs,archive,revision,removed,chatQuery,badges){dialogs.filter{it.room !in removed&&flag(it,"archive")==archive&&(it.nickname.contains(chatQuery.trim(),true)||it.tag.contains(chatQuery.trim(),true))}.sortedWith(compareByDescending<ScmPrivateDialog>{flag(it,"pin")}.thenByDescending{it.updatedMillis})}
-    BackHandler(archive||directory){if(directory)directory=false else archive=false}
+    BackHandler(archive||directory||searchOpen){
+        when{
+            directory->directory=false
+            searchOpen->{searchOpen=false;chatQuery=""}
+            else->{archive=false;chatQuery=""}
+        }
+    }
     person?.let{p->
         ScmPublicPerson(token,p,viewer=uid,close={person=null},write={selected->
             if(!opening){
@@ -83,7 +89,7 @@ import kotlinx.coroutines.launch
                         val d=withContext(Dispatchers.IO){
                             ScmPrivateDirectory(context,uid).open(selected.getLong("uid"),selected.str("nickname"),selected.str("tag"),selected.str("avatar_version"))
                         }
-                        if(person===p){person=null;onOpen(d)}
+                        if(person===p){person=null;directory=false;onOpen(d)}
                     }catch(e:CancellationException){throw e}catch(_:Exception){person=null;openFailed=true}
                     finally{opening=false}
                 }
@@ -157,7 +163,7 @@ import kotlinx.coroutines.launch
             if(archive&&visible.isEmpty())item{Text(scmTr("Архив пуст"),Modifier.padding(16.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)}
         }
         if(!archive)FloatingActionButton(
-            onClick={directory=true},
+            onClick={openFailed=false;directory=true},
             modifier=Modifier.align(Alignment.BottomEnd).padding(end=12.dp,bottom=12.dp),
             shape=CircleShape,containerColor=Color(0xFF0A503F),contentColor=Color(0xFFFFDF93)
         ){
@@ -165,7 +171,7 @@ import kotlinx.coroutines.launch
                 .background(Brush.linearGradient(listOf(Color(0xFF20775B),Color(0xFF054234))),CircleShape)
                 .border(1.dp,Brush.linearGradient(listOf(Color(0xFFFFE6A3),Color(0xFF99804C))),CircleShape),
                 contentAlignment=Alignment.Center){
-                Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_scm_new_dialog),scmTr("Новый чат"),Modifier.size(28.dp))
+                Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_scm_new_dialog),scmTr("Новое сообщение"),Modifier.size(28.dp))
             }
         }
     }

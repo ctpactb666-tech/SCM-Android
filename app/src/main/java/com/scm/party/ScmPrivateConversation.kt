@@ -22,6 +22,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.border
@@ -415,7 +416,16 @@ import kotlinx.coroutines.withContext
             }}
         }
     }
-    if(searchOpen&&selected.isEmpty())Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){OutlinedTextField(value=query,onValueChange={query=it.take(200)},modifier=Modifier.weight(1f),singleLine=true,placeholder={Text("Поиск сообщений")});TextButton(onClick={query="";searchOpen=false}){Text("Закрыть")}}
+    if(searchOpen&&selected.isEmpty()){
+        val searchFocus=remember{androidx.compose.ui.focus.FocusRequester()}
+        LaunchedEffect(Unit){searchFocus.requestFocus()}
+        Row(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
+            OutlinedTextField(value=query,onValueChange={query=it.take(200)},modifier=Modifier.weight(1f).focusRequester(searchFocus),singleLine=true,shape=RoundedCornerShape(24.dp),placeholder={Text("Поиск сообщений")},trailingIcon={
+                if(query.isNotEmpty())IconButton(onClick={query=""}){Text("×",Modifier.semantics{contentDescription="Очистить поиск"},fontSize=24.sp)}
+            })
+            TextButton(onClick={query="";searchOpen=false}){Text("Закрыть")}
+        }
+    }
     if(confirmClear)AlertDialog(onDismissRequest={confirmClear=false},title={Text("Очистить историю?")},text={Column{Text("Сообщения и локальные записи этой переписки будут удалены только на этом устройстве. Подготовленные вложения сохранятся.");Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=clearBoth,onCheckedChange={clearBoth=it});Text("Также очистить у собеседника")};if(clearBoth)Text("Защищённая доставка команд ещё не подключена.",color=MaterialTheme.colorScheme.error)}},confirmButton={TextButton(enabled=!clearBoth,onClick={confirmClear=false;scope.launch{clearing=true;try{scmStopPrivateVoice(voicePlayer);activeVoice=null;withContext(Dispatchers.IO){live.job?.cancel();live.job?.join();session.clear()};remote=null;directReady=false;directStatus="не в сети";states=emptyMap();cancelEdit();reply=null;load(false)}catch(e:CancellationException){throw e}catch(_:Exception){error=true}finally{clearing=false}}}){Text("Очистить")}},dismissButton={TextButton(onClick={confirmClear=false}){Text("Отмена")}})
     val dateFormat=remember{java.text.SimpleDateFormat("yyyyMMdd",java.util.Locale.getDefault())}
     val dateLabel=remember{java.text.SimpleDateFormat("d MMMM yyyy",java.util.Locale.forLanguageTag("ru"))}
@@ -441,7 +451,7 @@ import kotlinx.coroutines.withContext
                     else->null
                 }
                 Surface(modifier=(if(glass)Modifier.clip(shape).then(scmGlassSurface()).background(if(message.sender==uid)Color(0x334CA98A)else Color(0x223C657A)).border(.75.dp,Color.White.copy(alpha=.28f),shape)else Modifier).then(if(giftContour!=null)Modifier.border(1.5.dp,giftContour.copy(alpha=.85f),shape) else Modifier),shape=shape,color=if(glass)Color.Transparent else if(message.sender==uid)MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant){
-                    Column(Modifier.widthIn(max=if(message.attachment!=null)420.dp else 300.dp).combinedClickable(onClick={if(selected.isNotEmpty())toggle(message)},onDoubleClick={if(selected.isEmpty()&&!savingText&&!clearing&&!importing)updateReaction(message.copy(reaction=if(message.reaction=="👍")null else "👍"))},onLongClick={if(!savingText&&!clearing&&!importing){if(selected.isEmpty())actionMessage=message else toggle(message)}}).pointerInput(message,savingText,clearing,importing,swipeThreshold){
+                    Column(Modifier.widthIn(max=if(message.attachment!=null)420.dp else 300.dp).combinedClickable(onClick={if(selected.isNotEmpty()&&!savingText&&!clearing&&!importing)toggle(message)},onDoubleClick={if(selected.isEmpty()&&!savingText&&!clearing&&!importing)updateReaction(message.copy(reaction=if(message.reaction=="👍")null else "👍"))},onLongClick={if(!savingText&&!clearing&&!importing){if(selected.isEmpty())actionMessage=message else toggle(message)}}).pointerInput(message,savingText,clearing,importing,swipeThreshold){
                         var distance=0f
                         detectHorizontalDragGestures(onDragStart={distance=0f},onDragEnd={if(kotlin.math.abs(distance)>swipeThreshold&&selected.isEmpty()&&!savingText&&!clearing&&!importing){cancelEdit();reply=message};distance=0f},onDragCancel={distance=0f}){change,amount->distance+=amount;change.consume()}
                     }.padding(horizontal=10.dp,vertical=5.dp)){
@@ -548,7 +558,7 @@ import kotlinx.coroutines.withContext
     }
     if(searchOpen&&query.isNotBlank())Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
         val current=resultIndex.coerceIn(0,(messages.size-1).coerceAtLeast(0))
-        Text(if(messages.isEmpty())"Нет совпадений" else "${current+1} / ${messages.size}"+if(more)"+" else "",Modifier.weight(1f).padding(start=12.dp),style=MaterialTheme.typography.labelMedium)
+        Text(if(loading)"Поиск…" else if(messages.isEmpty())"Нет совпадений" else "${current+1} / ${messages.size}"+if(more)"+" else "",Modifier.weight(1f).padding(start=12.dp),style=MaterialTheme.typography.labelMedium)
         TextButton(enabled=!loading&&current>0,onClick={resultIndex=current-1;scope.launch{chatListState.animateScrollToItem(resultIndex)}}){Text("↓")}
         TextButton(enabled=!loading&&(current<messages.lastIndex||more),onClick={scope.launch{
             if(current==messages.lastIndex&&more)load(true)
@@ -583,10 +593,10 @@ import kotlinx.coroutines.withContext
                     Column(Modifier.padding(6.dp)){
 
             Row(horizontalArrangement=Arrangement.SpaceEvenly,modifier=Modifier.fillMaxWidth()){
-                listOf("👍","❤️","🔥","😂","👏").forEach{emoji->TextButton(modifier=Modifier.weight(1f),contentPadding=PaddingValues(0.dp),onClick={actionMessage=null;updateReaction(m.copy(reaction=if(m.reaction==emoji)null else emoji))}){Text(emoji)}}
+                listOf("👍","❤️","😂","🔥","👑","👎").forEach{emoji->TextButton(modifier=Modifier.weight(1f),contentPadding=PaddingValues(0.dp),onClick={actionMessage=null;updateReaction(m.copy(reaction=if(m.reaction==emoji)null else emoji))}){Text(emoji)}}
             }
             TextButton(onClick={expandedReactions=!expandedReactions},modifier=Modifier.fillMaxWidth()){Text(if(expandedReactions)"Свернуть реакции" else "Ещё реакции ⌄")}
-            if(expandedReactions)listOf("😁","🤝","🥰","🥱","😍","😢","😡","🎉","😎","🤔","💯","🙏").chunked(4).forEach{group->
+            if(expandedReactions)listOf("👏","😁","🤝","🥰","😍","😢","😡","🎉","😎","🤔","💯","🙏").chunked(4).forEach{group->
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
                     group.forEach{emoji->TextButton(onClick={actionMessage=null;updateReaction(m.copy(reaction=if(m.reaction==emoji)null else emoji))}){Text(emoji)}}
                 }

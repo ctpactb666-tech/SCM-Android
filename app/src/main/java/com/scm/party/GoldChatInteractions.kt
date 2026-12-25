@@ -52,10 +52,14 @@ import org.json.JSONObject
     var drag by remember{mutableFloatStateOf(0f)}
     var dragging by remember{mutableStateOf(false)}
     var crossed by remember{mutableStateOf(false)}
-    val shift by animateFloatAsState(drag,tween(if(dragging)0 else 140),label="chatReplySwipe")
+    val motion=LocalScmMotion.current
+    val shift by animateFloatAsState(drag,tween(if(dragging||!motion)0 else 140),label="chatReplySwipe")
     val gestures=if(enabled)Modifier.semantics {
         onLongClick(label="Действия с сообщением"){menu();true}
-        customActions=listOf(CustomAccessibilityAction("Ответить"){respond();true})
+        customActions=buildList {
+            add(CustomAccessibilityAction("Ответить"){respond();true})
+            if(onQuickReaction!=null)add(CustomAccessibilityAction("Быстрая реакция"){quick?.invoke();true})
+        }
     }.pointerInput(threshold,maxDrag){
         detectHorizontalDragGestures(
             onDragStart={dragging=true;drag=0f;crossed=false},
@@ -90,7 +94,8 @@ import org.json.JSONObject
 
 @Composable internal fun GoldMessageMenu(message:JSONObject,own:Boolean,staff:Boolean,pinned:Boolean,busy:Boolean,dismiss:()->Unit,react:(String)->Unit,choose:(String)->Unit,serverNow:Double=System.currentTimeMillis()/1000.0){
     val c=MaterialTheme.colorScheme
-    val shape=RoundedCornerShape(16.dp)
+    val shape=RoundedCornerShape(20.dp)
+    val glass=LocalScmStyle.current==ScmStyle.LIQUID_GLASS
     var expandedReactions by remember(message.optLong("id")){mutableStateOf(false)}
     val actions=buildList{
         add(Triple("reply","Ответить",R.drawable.ic_scm_reply))
@@ -103,7 +108,7 @@ import org.json.JSONObject
     }
     Dialog(onDismissRequest=dismiss,properties=DialogProperties(usePlatformDefaultWidth=false)){
         Column(Modifier.padding(horizontal=16.dp).widthIn(max=340.dp).fillMaxWidth().heightIn(max=(LocalConfiguration.current.screenHeightDp*.84f).dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            Surface(shape=RoundedCornerShape(24.dp),color=c.surface,contentColor=c.onSurface){
+            Surface(modifier=if(glass)Modifier.clip(RoundedCornerShape(24.dp)).then(scmGlassSurface()).border(1.dp,Color.White.copy(alpha=.28f),RoundedCornerShape(24.dp)) else Modifier,shape=RoundedCornerShape(24.dp),color=if(glass)Color.Transparent else c.surface,contentColor=c.onSurface){
                 Column(Modifier.padding(4.dp)){
                 Row(Modifier.fillMaxWidth().background(c.surfaceVariant,RoundedCornerShape(24.dp)),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){
                     listOf("👍","❤️","😂","🔥","👑","👎").forEach{emoji->
@@ -118,7 +123,7 @@ import org.json.JSONObject
                 }
                 }
             }
-            Surface(shape=shape,color=c.surface,contentColor=c.onSurface){
+            Surface(modifier=if(glass)Modifier.clip(shape).then(scmGlassSurface()).border(1.dp,Color.White.copy(alpha=.28f),shape) else Modifier,shape=shape,color=if(glass)Color.Transparent else c.surface,contentColor=c.onSurface){
                 Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
                 Text(message.str("nickname").ifBlank{"Сообщение"},color=MaterialTheme.colorScheme.secondary,style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(horizontal=6.dp,vertical=2.dp))
                 Text(if(GoldVoiceApi.isVoice(message))"Голосовое сообщение" else message.str("body"),style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(horizontal=6.dp,vertical=2.dp))
