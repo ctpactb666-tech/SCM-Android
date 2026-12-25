@@ -42,7 +42,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable internal fun CinemaScreen(
     info:JSONObject,stamp:Long,foreground:Boolean,busy:Boolean,canEnd:Boolean,error:String,
-    draft:String,edit:(String)->Unit,post:()->Unit,control:(String,Int)->Unit,end:()->Unit,exit:()->Unit,settings:(()->Unit)?=null,onWatching:(Boolean)->Unit={}
+    draft:String,edit:(String)->Unit,post:()->Unit,control:(String,Int)->Unit,end:()->Unit,exit:()->Unit,settings:(()->Unit)?=null,onWatching:(Boolean)->Unit={},onEpisode:((JSONObject)->Unit)?=null
 ){
     val wide=LocalConfiguration.current.orientation==Configuration.ORIENTATION_LANDSCAPE
     val ctx=LocalContext.current
@@ -109,9 +109,9 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                 }
                 entries.filter{it.optInt("season")==season}.sortedBy{it.optInt("episode")}.forEach{entry->
                     val current=entry.optString("url")==info.optString("url")
-                    Text("Серия "+entry.optInt("episode")+(if(current)" · Сейчас идёт" else ""),Modifier.padding(vertical=8.dp),color=if(current)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                    TextButton(enabled=!current&&!busy&&onEpisode!=null&&info.optBoolean("can_replace"),onClick={episodesOpen=false;onEpisode?.invoke(JSONObject().put("url",entry.optString("url")).put("title",(entry.optString("title").ifBlank{"Кинотеатр SCM"}+" · Сезон "+entry.optInt("season")+", серия "+entry.optInt("episode")).take(120)).put("delay",0))}){Text("Серия "+entry.optInt("episode")+(if(current)" · Сейчас идёт" else ""),color=if(current)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)}
                 }
-                if(entries.isNotEmpty())Text("Для смены серии откройте настройки трансляции.")
+                if(entries.isNotEmpty())Text("Выберите серию для подтверждения смены показа.")
             }
         },confirmButton={TextButton(onClick={episodesOpen=false;settings?.invoke()}){Text("Настройки очереди")}},dismissButton={TextButton(onClick={episodesOpen=false}){Text("Закрыть")}})
     }
