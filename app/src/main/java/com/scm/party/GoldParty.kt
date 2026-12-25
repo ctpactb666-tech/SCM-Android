@@ -950,9 +950,12 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
 }
 
 @Composable internal fun GoldAuthContent(busy:Boolean,error:String,challengeCode:String?,onEnter:()->Unit,onReset:()->Unit){
-    val entrance=remember{androidx.compose.animation.core.Animatable(0f)}
-    LaunchedEffect(Unit){
-        entrance.animateTo(1f,androidx.compose.animation.core.tween(650))
+    val authMotion=LocalScmMotion.current&&androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState().value==androidx.lifecycle.Lifecycle.State.RESUMED
+    val entrance=remember{androidx.compose.animation.core.Animatable(if(authMotion)0f else 1f)}
+    var entranceConsumed by remember{mutableStateOf(false)}
+    LaunchedEffect(authMotion){
+        if(!authMotion||entranceConsumed){entranceConsumed=true;entrance.snapTo(1f)}
+        else{entranceConsumed=true;entrance.animateTo(1f,androidx.compose.animation.core.tween(650))}
     }
     Box(Modifier.fillMaxWidth().graphicsLayer{
         alpha=entrance.value
@@ -965,8 +968,12 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
         Column(Modifier.padding(horizontal=12.dp,vertical=9.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
             for((index,entry) in listOf(R.drawable.ic_scm_profile to "Авторизация через SCM Bot",R.drawable.ic_scm_coins to "Проверка регистрации",R.drawable.ic_scm_staff to "Определение вашей роли",R.drawable.ic_scm_refresh to "Загрузка профиля и данных").withIndex()){
                 val (icon,label)=entry
-                val rowProgress=remember{androidx.compose.animation.core.Animatable(0f)}
-                LaunchedEffect(Unit){kotlinx.coroutines.delay(100L+index*90L);rowProgress.animateTo(1f,androidx.compose.animation.core.tween(350))}
+                val rowProgress=remember{androidx.compose.animation.core.Animatable(if(authMotion)0f else 1f)}
+                var rowConsumed by remember{mutableStateOf(false)}
+                LaunchedEffect(authMotion){
+                    if(!authMotion||rowConsumed){rowConsumed=true;rowProgress.snapTo(1f)}
+                    else{rowConsumed=true;kotlinx.coroutines.delay(100L+index*90L);rowProgress.animateTo(1f,androidx.compose.animation.core.tween(350))}
+                }
                 Row(Modifier.graphicsLayer{alpha=rowProgress.value;translationY=(1f-rowProgress.value)*6.dp.toPx()},verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){ScmGlyph(icon);Text(scmTr(label),Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)}
             }
         }
