@@ -111,14 +111,14 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             if(epoch==refreshGeneration&&selectedSection==section&&selectedSlot==slot&&(!background||!busy))roundInfo=info
         }}
     suspend fun task(f:suspend ()->Unit){if(busy)return;refreshGeneration++;busy=true;try{f();error=""}catch(e:CancellationException){throw e}catch(e:Exception){if(e is ApiError&&e.status in listOf(401,403)){snapshots?.forgetStaff();data=null;receiptReady=false};error=goldError(e)}finally{busy=false}}
-    LaunchedEffect(token,slot,section,page,noRegistration,notice){
+    LaunchedEffect(token,role,slot,section,page,noRegistration,notice){
         data=if(section in listOf("inbox","current_receipts","receipts","topup"))snapshots?.staff else null;cardPreview=null
         receiptReady=false
         snapshotFlow{busy}.first{!it}
         task{load()}
     }
     val liveChanges=LocalScmCollectionChanges.current
-    LaunchedEffect(token,section,slot,notice,liveChanges){
+    LaunchedEffect(token,role,section,slot,notice,liveChanges){
         if(section in listOf("inbox","current_receipts","receipts","topup","roster")){
             var seen=liveChanges.value
             while(true){
