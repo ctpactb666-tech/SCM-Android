@@ -126,9 +126,9 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
             Text(scmTr(if(remove)"Удалить аватарку" else if(user?.str("avatar_version").isNullOrBlank())"Выбрать аватарку" else "Заменить аватарку"),style=MaterialTheme.typography.labelMedium,maxLines=2)
         }
     }
-    Column(Modifier.fillMaxWidth().padding(vertical=2.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
+    Column(Modifier.fillMaxWidth().padding(vertical=2.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
         if(editable||profileView){
-            Column(Modifier.fillMaxWidth().then(if(profileView&&!editable) Modifier.clip(RoundedCornerShape(24.dp)).background(Brush.verticalGradient(listOf(MaterialTheme.colorScheme.primary.copy(alpha=.12f),MaterialTheme.colorScheme.surface.copy(alpha=.65f)))).border(1.dp,MaterialTheme.colorScheme.primary.copy(alpha=.24f),RoundedCornerShape(24.dp)).padding(horizontal=12.dp,vertical=18.dp) else Modifier.padding(vertical=2.dp)),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(if(profileView&&!editable)8.dp else 3.dp)){
+            Column(Modifier.widthIn(max=640.dp).fillMaxWidth().then(if(profileView&&!editable) Modifier.clip(RoundedCornerShape(24.dp)).background(Brush.verticalGradient(listOf(MaterialTheme.colorScheme.primary.copy(alpha=.12f),MaterialTheme.colorScheme.surface.copy(alpha=.65f)))).border(1.dp,MaterialTheme.colorScheme.primary.copy(alpha=.24f),RoundedCornerShape(24.dp)).padding(horizontal=12.dp,vertical=18.dp) else Modifier.padding(vertical=2.dp)),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(if(profileView&&!editable)8.dp else 3.dp)){
                 Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
                     
                     Box(contentAlignment=Alignment.BottomEnd){
