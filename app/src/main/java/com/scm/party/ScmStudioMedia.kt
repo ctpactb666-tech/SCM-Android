@@ -77,6 +77,38 @@ internal fun studioBase(style:String)=when(style){
                 try{delay(item.optLong("interactive_duration_ms",3000L).coerceIn(500L,10000L))}finally{interactive=false}
             }
         }
+        var soundEnabled by remember(item.str("sku")){mutableStateOf(false)}
+        val audioRevision=item.str("audio_revision").takeIf{it.matches(Regex("[0-9a-f]{64}"))}
+        if(side>=120.dp&&token.isNotBlank()&&audioRevision!=null){
+            Row(verticalAlignment=Alignment.CenterVertically){
+                Checkbox(checked=soundEnabled,onCheckedChange={soundEnabled=it})
+                Text("Звук подарка",style=MaterialTheme.typography.labelSmall)
+            }
+            val context=LocalContext.current
+            LaunchedEffect(interaction,soundEnabled,motion,audioRevision,token){
+                if(interaction<=0||!soundEnabled||!motion)return@LaunchedEffect
+                var player:android.media.MediaPlayer?=null
+                var file:File?=null
+                try{
+                    val data=withContext(Dispatchers.IO){
+                        val encoded=goldAction(token,"chat","studio_media",json("sku" to item.str("sku"),"revision" to audioRevision)).str("content")
+                        check(encoded.length<=820000)
+                        android.util.Base64.decode(encoded,android.util.Base64.DEFAULT).also{
+                            check(it.size<=614400&&java.security.MessageDigest.getInstance("SHA-256").digest(it).joinToString(""){b->"%02x".format(b)}==audioRevision)
+                        }
+                    }
+                    val audio=File.createTempFile("gift-audio",".tmp",context.cacheDir)
+                    file=audio
+                    withContext(Dispatchers.IO){audio.writeBytes(data)}
+                    val p=android.media.MediaPlayer()
+                    player=p
+                    p.setDataSource(audio.path)
+                    p.setOnPreparedListener{it.start()}
+                    p.prepareAsync()
+                    delay(10000L)
+                }catch(e:CancellationException){throw e}catch(_:Exception){}finally{player?.release();file?.delete()}
+            }
+        }
         val pulse=remember{androidx.compose.animation.core.Animatable(1f)}
         LaunchedEffect(interaction,motion){
             pulse.snapTo(1f)
