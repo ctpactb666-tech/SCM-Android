@@ -96,7 +96,7 @@ internal fun verifyStudioOwner(data:JSONObject,item:JSONObject,owner:Long,challe
                 .clickable{if(manage==null)selected=gift else manage(gift)}.padding(7.dp),
                 horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)){
                 Box(Modifier.background(Brush.radialGradient(listOf(studioGold.copy(if(studioDays(gift)>=30).4f else .1f),Color.Transparent)))){
-                    StudioArt(gift,88.dp)
+                    StudioArt(gift,88.dp,token=token)
                 }
                 Text(gift.str("title"),style=MaterialTheme.typography.labelMedium,maxLines=2)
                 Text("№ "+gift.optInt("edition"),style=MaterialTheme.typography.labelSmall)
@@ -116,7 +116,7 @@ internal fun verifyStudioOwner(data:JSONObject,item:JSONObject,owner:Long,challe
             status="✓ Подпись SCM проверена"
         }catch(e:CancellationException){throw e}catch(_:Exception){status="Проверка владельца недоступна"}
     }
-    StudioArt(gift,154.dp)
+    StudioArt(gift,154.dp,token=token)
     val cap=gift.optInt("cap")
     Text("SCM  № "+gift.optInt("edition")+(if(cap>0)" из $cap" else ""),style=MaterialTheme.typography.titleLarge)
     Text(studioRank(gift)+" · "+studioDays(gift)+" дн. у владельца")
