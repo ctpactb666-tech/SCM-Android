@@ -89,6 +89,32 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
         onDispose{if(full)bars?.show(WindowInsetsCompat.Type.systemBars())}
     }
     var menu by remember(full){mutableStateOf(false)}
+    var episodesOpen by remember{mutableStateOf(false)}
+    if(episodesOpen&&host){
+        val sessionToken=goldVault(ctx.applicationContext).read()
+        val entries=remember(sessionToken){
+            runCatching{
+                val key=sessionToken?.let{value->java.security.MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)).joinToString(""){byte->"%02x".format(byte.toInt() and 255)}}
+                val rows=org.json.JSONArray(if(key==null)"[]" else ctx.getSharedPreferences("scm_cinema_episode_queue_"+key,android.content.Context.MODE_PRIVATE).getString("episodes","[]")?:"[]")
+                (0 until minOf(rows.length(),100)).mapNotNull{rows.optJSONObject(it)}.filter{it.optInt("season")>0&&it.optInt("episode")>0&&validMovie(it.optString("url"))}
+            }.getOrDefault(emptyList())
+        }
+        val seasons=entries.map{it.optInt("season")}.distinct().sorted()
+        var season by remember(entries){mutableIntStateOf(entries.firstOrNull{it.optString("url")==info.optString("url")}?.optInt("season")?:seasons.firstOrNull()?:1)}
+        AlertDialog(onDismissRequest={episodesOpen=false},title={Text("Сезоны и серии")},text={
+            Column(Modifier.heightIn(max=320.dp).verticalScroll(rememberScrollState())){
+                if(entries.isEmpty())Text("Очередь пока пуста. Добавьте серии в настройках источника.")
+                Row(Modifier.horizontalScroll(rememberScrollState())){
+                    seasons.forEach{s->FilterChip(selected=s==season,onClick={season=s},label={Text("Сезон $s")})}
+                }
+                entries.filter{it.optInt("season")==season}.sortedBy{it.optInt("episode")}.forEach{entry->
+                    val current=entry.optString("url")==info.optString("url")
+                    Text("Серия "+entry.optInt("episode")+(if(current)" · Сейчас идёт" else ""),Modifier.padding(vertical=8.dp),color=if(current)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                }
+                if(entries.isNotEmpty())Text("Для смены серии откройте настройки трансляции.")
+            }
+        },confirmButton={TextButton(onClick={episodesOpen=false;settings?.invoke()}){Text("Настройки очереди")}},dismissButton={TextButton(onClick={episodesOpen=false}){Text("Закрыть")}})
+    }
     var mini by remember(full){mutableStateOf(false)}
     val messages=info.optJSONArray("chat")
     val latest=if(messages==null)null else messages.optJSONObject(0)?.optLong("id")?:0L
@@ -230,7 +256,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                         HorizontalDivider(color=Color.White.copy(.16f))
                         if(settings!=null)DropdownMenuItem(text={Text("Настройки трансляции",color=Color.White)},onClick={menu=false;settings()})
                         if(host&&settings!=null&&info.optBoolean("can_replace"))DropdownMenuItem(text={Text("Сменить фильм",color=Color.White)},onClick={menu=false;settings()})
-                        if(host&&settings!=null&&info.optBoolean("can_replace"))DropdownMenuItem(text={Text("Сезоны и серии · очередь",color=Color.White)},onClick={menu=false;settings()})
+                        if(host&&settings!=null&&info.optBoolean("can_replace"))DropdownMenuItem(text={Text("Сезоны и серии · очередь",color=Color.White)},onClick={menu=false;episodesOpen=true})
                         if(pip)DropdownMenuItem(leadingIcon={CinemaGlyph("pip")},text={Text("Картинка в картинке",color=Color.White)},onClick={menu=false;inWindow()})
                         if(full&&!failed&&!ended)DropdownMenuItem(text={Text(if(crop)"Показать кадр целиком" else "Заполнить экран",color=Color.White)},onClick={menu=false;crop=!crop})
                         if(!failed&&!ended){
