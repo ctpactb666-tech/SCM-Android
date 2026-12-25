@@ -152,7 +152,7 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
     LaunchedEffect(token,refresh){
         try{
             devices=gold("/auth/device/enroll/list",token)
-            pending=runCatching{gold("/auth/security/pending",token)}.getOrNull()
+            pending=try{gold("/auth/security/pending",token)}catch(e:CancellationException){throw e}catch(e:Exception){null}
             error=""
         }catch(e:CancellationException){throw e}catch(e:Exception){error=passwordError(e)}
     }
