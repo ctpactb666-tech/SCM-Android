@@ -487,16 +487,17 @@ import org.json.JSONArray
     val motion=LocalScmMotion.current
     val configuration=LocalConfiguration.current
     val compactHeight=configuration.screenHeightDp<480
-    var highlightedReply by remember(id){mutableLongStateOf(0L)}
-    var quoteJump by remember(id){mutableLongStateOf(0L)}
+    var highlightedReply by remember(token,id,uid){mutableLongStateOf(0L)}
+    var quoteJump by remember(token,id,uid){mutableLongStateOf(0L)}
     val viewedPrefs=remember(ctx,uid){ctx.getSharedPreferences("scm_viewed_replies_$uid",android.content.Context.MODE_PRIVATE)}
     var viewedReplies by remember(id,uid){mutableStateOf(viewedPrefs.getStringSet(id,emptySet()).orEmpty().mapNotNull{it.toLongOrNull()}.toSet())}
     val ownMessageIds=messages.filter{it.optLong("uid")==uid&&uid>0}.map{it.optLong("id")}.toSet()
     val replyTargets=if(id=="scm"&&query.isBlank()&&before==0L)messages.filter{
         it.optLong("uid")!=uid&&!it.optBoolean("deleted")&&it.optLong("reply_to") in ownMessageIds&&it.optLong("id")>0
     }.map{it.optLong("id")}.filterNot{it in viewedReplies} else emptyList()
-    LaunchedEffect(id,uid,foreground,replyTargets){
-        if(!foreground||uid<=0||replyTargets.isEmpty())return@LaunchedEffect
+    val replyForeground=foreground&&androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState().value==androidx.lifecycle.Lifecycle.State.RESUMED
+    LaunchedEffect(token,id,uid,replyForeground,replyTargets){
+        if(!replyForeground||uid<=0||replyTargets.isEmpty())return@LaunchedEffect
         snapshotFlow{list.layoutInfo.visibleItemsInfo.mapNotNull{it.key as? Long}.toSet()}.collect{visible->
             val read=replyTargets.filter{it in visible}
             if(read.isNotEmpty()){
@@ -712,7 +713,7 @@ import org.json.JSONArray
         }
     }
     }
-    if(replyTargets.isNotEmpty()){
+    if(replyForeground&&!searchOpen&&selection.isEmpty()&&!recordingForJump&&replyTargets.isNotEmpty()){
         Surface(onClick={quoteJump=replyTargets.first()},modifier=Modifier.align(Alignment.BottomEnd).padding(end=8.dp,bottom=68.dp).size(48.dp),shape=androidx.compose.foundation.shape.CircleShape,color=MaterialTheme.colorScheme.surfaceVariant,contentColor=MaterialTheme.colorScheme.secondary,shadowElevation=4.dp){
             Box(contentAlignment=Alignment.Center){
                 Column(horizontalAlignment=Alignment.CenterHorizontally){
