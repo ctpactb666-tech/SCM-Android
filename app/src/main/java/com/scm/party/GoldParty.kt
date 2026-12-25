@@ -638,6 +638,11 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                         GoldIdentity(t,h,identityData,editable=false,onChanged=::updateIdentity,profileView=true,gameSwitch={GoldOwnProfileAccounts(t,h.optJSONObject("profile")?:JSONObject()){result->val selected=result.rows("profiles").firstOrNull{it.optInt("slot")==result.optInt("active")};if(selected!=null){home=JSONObject(h.toString()).apply{put("profile",JSONObject(h.optJSONObject("profile")!!.toString()).put("nickname",selected.str("nickname")).put("tag",selected.str("tag")))}};scope.launch{refresh()}}})
                         GoldHomeBalance(wallet,walletError)
                         StudioButton(t,actorId,h,identityData,galleryOnly=true)
+                        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha=.88f),RoundedCornerShape(topStart=32.dp,topEnd=22.dp,bottomEnd=32.dp,bottomStart=22.dp)).padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                            GoldProfileRow("Мои участия и история","Текущие заявки и статистика",R.drawable.scm_city_calendar){sub="participation"}
+                            GoldProfileRow("Мои чеки","Текущие заявки и суммы оплат",R.drawable.scm_city_receipt){sub="receipts"}
+                        }
+
                         invites.filter(::goldInviteActive).forEach{row->GoldInviteCard(row){selectedInvite=row.str("id")}}
                         if(availableVersion.isNotBlank())ScmActionTile("Доступно обновление $availableVersion","Открыть сведения о выпуске",R.drawable.ic_scm_download){updateSnoozedUntil=0L;forceUpdateCheck++}
 
@@ -658,12 +663,6 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                     "account"->{
                         GoldIdentity(t,h,identityData,editable=true,onChanged=::updateIdentity)
                         GoldGameProfiles(t){result->val selected=result.rows("profiles").firstOrNull{it.optInt("slot")==result.optInt("active")};if(selected!=null){home=JSONObject(h.toString()).apply{put("profile",JSONObject(h.optJSONObject("profile")!!.toString()).put("nickname",selected.str("nickname")).put("tag",selected.str("tag")))}};scope.launch{refresh()}}
-                        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha=.88f),RoundedCornerShape(topStart=32.dp,topEnd=22.dp,bottomEnd=32.dp,bottomStart=22.dp)).padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                            GoldProfileRow("Мои участия и история","Текущие заявки и статистика",R.drawable.scm_city_calendar){sub="participation"}
-                            GoldProfileRow("Мои чеки","Текущие заявки и суммы оплат",R.drawable.scm_city_receipt){sub="receipts"}
-                        }
-                        GoldHomeBalance(wallet,walletError)
-                        StudioButton(t,actorId,h,identityData)
                         var confirmLogout by remember(t){mutableStateOf(false)}
                         TextButton(onClick={confirmLogout=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=!busy,colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text(scmTr("Выйти из аккаунта"))}
                         if(confirmLogout)ScmDialog(onDismissRequest={confirmLogout=false},title={Text("Выйти из аккаунта?")},text={Text("Завершить текущий сеанс на этом устройстве?")},confirmButton={TextButton(onClick={confirmLogout=false;scope.launch{logout()}}){Text("Выйти")}},dismissButton={TextButton(onClick={confirmLogout=false}){Text("Отмена")}})
@@ -724,7 +723,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                         Column(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                             Text(scmTr("Настройки приложения"),style=MaterialTheme.typography.headlineSmall,color=MaterialTheme.colorScheme.onSurface)
                             Spacer(Modifier.height(12.dp))
-                            NoirSettingRow("Мой аккаунт","Профиль, игровые аккаунты, история и чеки",R.drawable.scm_city_profile){sub="account"}
+                            NoirSettingRow("Мой аккаунт","Аватар, о себе и игровые аккаунты",R.drawable.scm_city_profile){sub="account"}
 NoirSettingRow("Оформление","Темы, видеофоны и анимации",R.drawable.scm_city_appearance){sub="appearance"};
                             NoirSettingRow("Конфиденциальность","Личные сообщения и видимость профиля",R.drawable.scm_city_lock){sub="privacy"};
                             NoirSettingRow("Вход и безопасность","PIN, биометрия и доверенные устройства",R.drawable.scm_city_lock){sub="security"};
