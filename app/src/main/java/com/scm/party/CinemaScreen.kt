@@ -123,20 +123,20 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
     val autoNextPrefs=remember(ctx,sessionToken){ctx.getSharedPreferences("scm_cinema_playback_preferences_"+historyKey(sessionToken.orEmpty()),android.content.Context.MODE_PRIVATE)}
     var autoNext by remember(autoNextPrefs){mutableStateOf(autoNextPrefs.getBoolean("suggest_next",false))}
     var cancelledNext by remember(sessionToken,historyId){mutableStateOf(false)}
-    var countdown by remember(sessionToken,historyId){mutableIntStateOf(15)}
     val latestEpisodeAction by rememberUpdatedState(onEpisode)
-    val canCount=autoNext&&ended&&foreground&&host&&!busy&&!cancelledNext&&nextEpisode!=null&&onEpisode!=null&&info.optBoolean("can_replace")
-    LaunchedEffect(sessionToken,historyId,canCount,nextEpisode){
-        if(canCount){
-            countdown=15
-            while(countdown>0){delay(1000);countdown--}
-            nextEpisode?.let{entry->
-                cancelledNext=true
-                latestEpisodeAction?.invoke(JSONObject().put("url",entry.optString("url")).put("title",(entry.optString("title")+" · Сезон "+entry.optInt("season")+", серия "+entry.optInt("episode")).take(120)).put("delay",0))
-            }
-        }
+    val remaining=(duration-seconds).coerceAtLeast(0)
+    val canAdvance=autoNext&&foreground&&host&&!busy&&!cancelledNext&&nextEpisode!=null&&onEpisode!=null&&info.optBoolean("can_replace")
+    val canCount=canAdvance&&!ended&&!paused&&duration>15&&seconds>0&&remaining in 0..15
+    fun advanceEpisode(){
+        val entry=nextEpisode?:return
+        if(!canAdvance)return
+        cancelledNext=true
+        latestEpisodeAction?.invoke(JSONObject().put("url",entry.optString("url")).put("title",(entry.optString("title")+" · Сезон "+entry.optInt("season")+", серия "+entry.optInt("episode")).take(120)).put("delay",0))
     }
-    if(canCount)AlertDialog(onDismissRequest={cancelledNext=true},title={Text("Следующая серия")},text={Text("Через $countdown сек. — сезон "+nextEpisode?.optInt("season")+", серия "+nextEpisode?.optInt("episode"))},confirmButton={TextButton(onClick={cancelledNext=true}){Text("Отменить")}})
+    LaunchedEffect(sessionToken,historyId,canAdvance,ended,nextEpisode){
+        if(canAdvance&&ended)advanceEpisode()
+    }
+    if(canCount)AlertDialog(onDismissRequest={cancelledNext=true},title={Text("Следующая серия")},text={Text("Через $remaining сек. — сезон "+nextEpisode?.optInt("season")+", серия "+nextEpisode?.optInt("episode"))},confirmButton={TextButton(onClick={advanceEpisode()}){Text("Смотреть сейчас")}},dismissButton={TextButton(onClick={cancelledNext=true}){Text("Отменить")}})
     if(episodesOpen&&host){
         val seasons=entries.map{it.optInt("season")}.distinct().sorted()
         var season by remember(entries){mutableIntStateOf(entries.firstOrNull{it.optString("url")==info.optString("url")}?.optInt("season")?:seasons.firstOrNull()?:1)}
@@ -144,7 +144,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
             Column(Modifier.heightIn(max=320.dp).verticalScroll(rememberScrollState())){
                 Row(verticalAlignment=Alignment.CenterVertically){Text("Предлагать следующую серию",Modifier.weight(1f));Switch(checked=autoNext,onCheckedChange={autoNext=it;cancelledNext=false;autoNextPrefs.edit().putBoolean("suggest_next",it).apply()})}
                 if(host&&previousPosition>0&&duration>previousPosition&&!busy)TextButton(onClick={episodesOpen=false;resumePrompt=true}){Text("Продолжить с сохранённой позиции")}
-                if(entries.isEmpty())Text("Очередь пока пуста. Добавьте серии в настройках источника.")
+                if(entries.isEmpty())Text("Источник не передал список серий. Автопереход недоступен. Можно добавить серии вручную в настройках очереди.")
                 Row(Modifier.horizontalScroll(rememberScrollState())){
                     seasons.forEach{s->FilterChip(selected=s==season,onClick={season=s},label={Text("Сезон $s")})}
                 }
