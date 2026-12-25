@@ -113,6 +113,13 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
     var busy by remember{mutableStateOf(true)}
     var online by remember{mutableStateOf(false)}
     var note by remember{mutableStateOf("")}
+    var transferEvent by remember{mutableIntStateOf(0)}
+    val transferMotion=LocalScmMotion.current
+    val transferPulse=remember{androidx.compose.animation.core.Animatable(1f)}
+    LaunchedEffect(transferEvent,transferMotion){
+        if(transferEvent>0&&transferMotion){transferPulse.snapTo(0f);transferPulse.animateTo(1f,androidx.compose.animation.core.tween(650))}
+        else transferPulse.snapTo(1f)
+    }
     var failed by remember{mutableStateOf(false)}
     var chosen by remember(initialGiftSku){mutableStateOf(initialGiftSku)}
     var detail by remember{mutableStateOf<JSONObject?>(null)}
@@ -164,6 +171,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
         scope.launch{
             try{
                 val result=goldAction(token,"chat","studio_"+action,body)
+                if(!admin&&action in listOf("send","transfer"))transferEvent++
                 nonce=studioNonce()
                 note=success+(if(result.has("edition"))" № "+result.optInt("edition") else "")
                 detail=null
@@ -197,7 +205,16 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
         }
     }){
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
-        if(note.isNotEmpty())ScmBanner(note,failed)
+        if(note.isNotEmpty()){
+            ScmBanner(note,failed)
+            if(!failed&&transferMotion&&transferPulse.value<1f){
+                val energy=MaterialTheme.colorScheme.primary
+                Canvas(Modifier.fillMaxWidth().height(8.dp)){
+                    val p=transferPulse.value
+                    drawLine(energy.copy(alpha=1f-p),androidx.compose.ui.geometry.Offset(0f,size.height/2),androidx.compose.ui.geometry.Offset(size.width*p,size.height/2),strokeWidth=4.dp.toPx(),cap=androidx.compose.ui.graphics.StrokeCap.Round)
+                }
+            }
+        }
         if(!busy)TextButton(onClick={request++}){Text(if(online)"Обновить" else "Повторить подключение")}
         val result=data?:return@StudioFixedModal
         if(!online)Text("Копия на телефоне · изменения доступны после синхронизации")
