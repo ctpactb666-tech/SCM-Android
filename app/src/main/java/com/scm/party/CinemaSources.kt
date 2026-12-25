@@ -100,6 +100,19 @@ private suspend fun playable(url:String)=withContext(Dispatchers.IO){
     }
     if(mode=="Google Диск")DriveMovies(::select)
     if(mode=="Ссылка"){
+        var serial by remember{mutableStateOf(false)}
+        var season by remember{mutableStateOf("1")}
+        var episode by remember{mutableStateOf("1")}
+        Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+            Checkbox(checked=serial,onCheckedChange={serial=it},enabled=enabled)
+            Text("Серия сериала")
+        }
+        if(serial)Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            OutlinedTextField(season,{season=it.filter{c->c.isDigit()}.take(3)},Modifier.weight(1f),enabled=enabled,label={Text("Сезон")},singleLine=true)
+            OutlinedTextField(episode,{episode=it.filter{c->c.isDigit()}.take(4)},Modifier.weight(1f),enabled=enabled,label={Text("Серия")},singleLine=true)
+        }
+        val episodeValid=!serial||((season.toIntOrNull()?:0)>0&&(episode.toIntOrNull()?:0)>0)
+        val displayTitle=title.trim().ifBlank{"Кинотеатр SCM"}+(if(serial&&episodeValid)" · Сезон ${season.toInt()}, серия ${episode.toInt()}" else "")
         OutlinedTextField(url,{url=it.trim().take(2048);error=""},Modifier.fillMaxWidth(),enabled=enabled,label={Text("Ссылка на видео или Google Диск")},maxLines=3)
         OutlinedTextField(title,{title=it.take(120)},Modifier.fillMaxWidth(),enabled=enabled,label={Text("Название фильма")},singleLine=true)
         Text("Все зрители увидят ссылку. Выберите общедоступное видео без пароля и личных ключей.")
@@ -107,11 +120,11 @@ private suspend fun playable(url:String)=withContext(Dispatchers.IO){
         if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
         if(!canStart)Text("Показ уже идёт. Выбор доступен для предварительной настройки.")
         if(url.isNotBlank()&&!validMovie(url))Text("Нужна открытая HTTPS-ссылка без пароля и токенов.",color=MaterialTheme.colorScheme.error)
-        Button(modifier=Modifier.fillMaxWidth(),enabled=canStart&&enabled&&validMovie(url)&&(minutes.toIntOrNull()?:-1) in 0..10080,onClick={
+        Button(modifier=Modifier.fillMaxWidth(),enabled=canStart&&enabled&&episodeValid&&validMovie(url)&&(minutes.toIntOrNull()?:-1) in 0..10080,onClick={
             checking=true
             scope.launch{
                 try{
-                    if(playable(url))schedule(JSONObject().put("title",title.trim().ifBlank{"Кинотеатр SCM"}).put("url",url).put("delay",minutes.toInt()*60))
+                    if(playable(url))schedule(JSONObject().put("title",displayTitle.take(120)).put("url",url).put("delay",minutes.toInt()*60))
                     else error="Нет открытого видеопотока. Проверьте доступ по ссылке или выберите другое видео."
                 }catch(e:CancellationException){throw e}
                 catch(_:Exception){error="Не удалось открыть ссылку. Проверьте адрес и интернет."}
