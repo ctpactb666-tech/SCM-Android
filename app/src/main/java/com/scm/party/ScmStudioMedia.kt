@@ -52,11 +52,12 @@ internal fun studioBase(style:String)=when(style){
             "legendary"->Color(0xFFF06464)
             else->MaterialTheme.colorScheme.onSurfaceVariant
         }
-        val motion=animate&&runningStudio()
+        val running=runningStudio()
+        val motion=animate&&running
         var interaction by remember(item.str("sku"),item.str("revision")){mutableIntStateOf(0)}
         var interactive by remember(item.str("sku"),item.str("revision")){mutableStateOf(false)}
         val interactiveRevision=item.str("interactive_revision").takeIf{it.matches(Regex("[0-9a-f]{64}"))}
-        LaunchedEffect(interaction,motion,interactiveRevision){
+        LaunchedEffect(interaction,interactiveRevision){
             interactive=false
             if(interaction>0&&motion&&interactiveRevision!=null){
                 interactive=true
@@ -64,16 +65,17 @@ internal fun studioBase(style:String)=when(style){
             }
         }
         var soundEnabled by remember(item.str("sku")){mutableStateOf(false)}
+        var audioTap by remember(item.str("sku"),item.str("revision")){mutableIntStateOf(0)}
         val audioRevision=item.str("audio_revision").takeIf{it.matches(Regex("[0-9a-f]{64}"))}
         if(side>=120.dp&&token.isNotBlank()&&audioRevision!=null){
             Row(verticalAlignment=Alignment.CenterVertically){
-                Checkbox(checked=soundEnabled,onCheckedChange={soundEnabled=it})
+                Checkbox(checked=soundEnabled,onCheckedChange={audioTap=0;soundEnabled=it})
                 Text("Звук подарка",style=MaterialTheme.typography.labelSmall)
             }
             val context=LocalContext.current
-            LaunchedEffect(interaction,soundEnabled,motion,audioRevision,token){
-                if(interaction<=0||!soundEnabled||!motion)return@LaunchedEffect
-                var player:android.media.MediaPlayer?=null
+            LaunchedEffect(audioTap,soundEnabled,motion,audioRevision,token){
+                if(audioTap<=0||!soundEnabled||!motion)return@LaunchedEffect
+                                var player:android.media.MediaPlayer?=null
                 var file:File?=null
                 try{
                     val data=withContext(Dispatchers.IO){
@@ -103,7 +105,7 @@ internal fun studioBase(style:String)=when(style){
                 pulse.animateTo(1f,androidx.compose.animation.core.spring())
             }
         }
-        Box(Modifier.size(side).then(if(side>=120.dp&&motion)Modifier.clickable(onClickLabel="Анимация подарка"){interaction++} else Modifier).graphicsLayer{scaleX=pulse.value;scaleY=pulse.value}){
+        Box(Modifier.size(side).then(if(side>=120.dp&&motion)Modifier.clickable(onClickLabel="Анимация подарка"){interaction++;if(soundEnabled)audioTap++} else Modifier).graphicsLayer{scaleX=pulse.value;scaleY=pulse.value}){
         Canvas(Modifier.fillMaxSize()){
             val radius=size.minDimension*.38f
             drawCircle(tint.copy(alpha=.12f),radius)
@@ -117,7 +119,7 @@ internal fun studioBase(style:String)=when(style){
             }
             drawPath(gem,tint.copy(alpha=.65f))
         }
-        val media=if(interactive&&interactiveRevision!=null)JSONObject(item.toString()).put("revision",interactiveRevision).put("mime",item.str("interactive_mime")) else item
+        val media=if(interactive&&motion&&interactiveRevision!=null)JSONObject(item.toString()).put("revision",interactiveRevision).put("mime",item.str("interactive_mime")) else item
         if(token.isNotBlank()&&media.str("revision").matches(Regex("[0-9a-f]{64}")))key(media.str("revision")){StudioRemote(token,media,motion,ContentScale.Fit)}
         }
         return
