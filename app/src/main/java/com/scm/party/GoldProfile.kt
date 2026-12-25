@@ -135,6 +135,16 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
                     Box(Modifier.weight(1f),contentAlignment=Alignment.Center){ScmProfileIdentity(profile.str("nickname"),if(gameSwitch!=null)"" else profile.str("tag"),profile.str("role"),user!=null)}
                     if(onRating!=null)IconButton(onClick=onRating,modifier=Modifier.size(48.dp)){ScmCityIcon(R.drawable.scm_city_ranking,Modifier.size(32.dp))}
                 }
+                if(profileView&&!editable&&owner>0){
+                    var earned by remember(token,owner){mutableStateOf<List<ScmAchievement>>(emptyList())}
+                    LaunchedEffect(token,owner){
+                        try{
+                            val fresh=goldAction(token,"chat","studio_get")
+                            if(fresh.optLong("uid")==owner)earned=scmProfileAchievements(fresh.getJSONObject("profile"))
+                        }catch(e:CancellationException){throw e}catch(_:Exception){}
+                    }
+                    ScmAchievementShelf(earned)
+                }
                 if(gameSwitch!=null)gameSwitch()
             }
         }else identityDetails(Modifier.fillMaxWidth())
