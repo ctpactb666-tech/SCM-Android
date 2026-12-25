@@ -35,14 +35,13 @@ internal fun studioError(e:Exception):String=when((e as? ApiError)?.detail){
 
 @Composable internal fun StudioName(mark:JSONObject?,content:@Composable ()->Unit){
     if(mark==null || !mark.optBoolean("server_collectible",false)){content();return}
-    val sku=mark.str("sku").takeIf{it in worldsSCM}?:mark.str("style")
-    if(sku !in worldsSCM){content();return}
-    val color=studioColors[when(sku){
-        "robot","snow","owl"->"ice"
-        "dragon","ship"->"mint"
-        "time"->"rose"
-        else->"gold"
-    }]?:studioGold
+    val color=when(mark.str("rarity").lowercase(java.util.Locale.ROOT)){
+        "common"->Color(0xFF49C989)
+        "rare"->Color(0xFF579DFF)
+        "epic"->Color(0xFFAD75F4)
+        "legendary"->Color(0xFFF06464)
+        else->MaterialTheme.colorScheme.onSurfaceVariant
+    }
     Row(Modifier.background(Brush.horizontalGradient(listOf(color.copy(.32f),color.copy(.05f))),RoundedCornerShape(14.dp)).padding(horizontal=5.dp,vertical=1.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
         StudioArt(mark,28.dp,mark.optBoolean("motion",true))
