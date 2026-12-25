@@ -57,6 +57,29 @@ internal fun studioBase(style:String)=when(style){
 }
 
 @Composable internal fun StudioArt(item:JSONObject,side:Dp=72.dp,animate:Boolean=true){
+    if(item.optBoolean("server_collectible",false)){
+        val tint=when(item.str("rarity").lowercase(java.util.Locale.ROOT)){
+            "common"->Color(0xFF49C989)
+            "rare"->Color(0xFF579DFF)
+            "epic"->Color(0xFFAD75F4)
+            "legendary"->Color(0xFFF06464)
+            else->MaterialTheme.colorScheme.onSurfaceVariant
+        }
+        Canvas(Modifier.size(side)){
+            val radius=size.minDimension*.38f
+            drawCircle(tint.copy(alpha=.12f),radius)
+            drawCircle(tint,radius,style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+            val gem=androidx.compose.ui.graphics.Path().apply{
+                moveTo(center.x,center.y-radius*.72f)
+                lineTo(center.x+radius*.62f,center.y)
+                lineTo(center.x,center.y+radius*.72f)
+                lineTo(center.x-radius*.62f,center.y)
+                close()
+            }
+            drawPath(gem,tint.copy(alpha=.65f))
+        }
+        return
+    }
     val key=item.str("sku").takeIf{it in worldsSCM}?:item.str("style")
     val sheet=worldsSCM[key]?.second
     if(sheet==null){
