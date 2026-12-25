@@ -225,6 +225,12 @@ internal val LocalScmProfileViewerRole=staticCompositionLocalOf<String>{""}
                     }
                     ScmAchievementShelf(scmProfileAchievements(design))
                     if(design.str("status").isNotBlank())Text(design.str("status"),color=accent)
+                    if(canSeeGameAccounts&&peer>0&&!failed){
+                        Column(horizontalAlignment=Alignment.CenterHorizontally){
+                            Text("Telegram ID",style=MaterialTheme.typography.labelSmall)
+                            ScmCopyText(peer.toString(),"Telegram ID")
+                        }
+                    }
                     val gameAccounts=person.rows("profiles").filter{it.optInt("slot") in 1..2&&it.str("nickname").isNotBlank()}
                     if(canSeeGameAccounts&&gameAccounts.isNotEmpty())GoldProfileAccounts(gameAccounts)
                     else if(canSeeGameAccounts&&person.str("tag").isNotBlank()){
