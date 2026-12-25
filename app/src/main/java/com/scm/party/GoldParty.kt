@@ -982,7 +982,7 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
                 Text(title,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleSmall)
                 Text(subtitle,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Switch(checked,onChange,enabled=enabled,colors=SwitchDefaults.colors(checkedThumbColor=MaterialTheme.colorScheme.onSecondary,checkedTrackColor=MaterialTheme.colorScheme.secondary,checkedBorderColor=MaterialTheme.colorScheme.secondary))
+            ScmLivingSwitch(checked,onChange,enabled=enabled)
         }
     }
 }
