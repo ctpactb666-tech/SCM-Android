@@ -391,13 +391,13 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                     if(!mini){
                         Box(Modifier.align(Alignment.CenterEnd).safeDrawingPadding().padding(end=12.dp)){chatToggle()}
                     }else if(mini){
-                        BoxWithConstraints(Modifier.matchParentSize().safeDrawingPadding().padding(8.dp)){
+                        BoxWithConstraints(Modifier.matchParentSize().safeDrawingPadding().imePadding().padding(8.dp)){
                             val panelHeight=if(wide)minOf(maxHeight, (maxHeight*.82f).coerceAtLeast(160.dp)) else minOf(maxHeight,290.dp)
                             Surface(Modifier.align(Alignment.BottomEnd).width(if(wide)minOf(maxWidth,(maxWidth*.34f).coerceIn(260.dp,380.dp)) else maxWidth).height(panelHeight).testTag("cinema_mini_panel"),
                                 shape=androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
                                 color=MaterialTheme.colorScheme.surface,contentColor=MaterialTheme.colorScheme.onSurface,border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)){
                                 Box{
-                                    CinemaChat(info,draft,edit,post,busy,Modifier.fillMaxSize(),{foldChat()},panelHeight<180.dp,error)
+                                    CinemaChat(info,draft,edit,post,busy,Modifier.fillMaxSize(),{foldChat()},panelHeight<180.dp||imeVisible,error)
                                 }
                             }
                         }
@@ -424,7 +424,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                 Text("Чат кинозала",style=MaterialTheme.typography.titleMedium,color=palette.onSurface,maxLines=1)
                 if(info.has("viewers"))Text(viewerLabel(info.optInt("viewers")),color=palette.onSurfaceVariant,style=MaterialTheme.typography.labelMedium)
             }
-            if(collapse!=null)TextButton(onClick=collapse){Text("Скрыть")}
+            if(collapse!=null)TextButton(onClick=collapse,modifier=Modifier.semantics{contentDescription=if(inline)"Скрыть чат" else "Свернуть чат"}){Text("Скрыть")}
         }
         if(error.isNotBlank())Text(error,color=palette.error,maxLines=1)
         val scroll=androidx.compose.foundation.lazy.rememberLazyListState()
@@ -458,7 +458,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
                     if(draft.isBlank())Text("Сообщение",color=palette.onSurfaceVariant,maxLines=1)
                     field()
                 }})
-            if(compact&&collapse!=null)TextButton(onClick=collapse){Text("Скрыть")}
+            if(compact&&collapse!=null)TextButton(onClick=collapse,modifier=Modifier.semantics{contentDescription=if(inline)"Скрыть чат" else "Свернуть чат"}){Text("Скрыть")}
             Spacer(Modifier.width(6.dp))
             FilledIconButton(enabled=!busy&&draft.isNotBlank(),onClick=post,
                 colors=IconButtonDefaults.filledIconButtonColors(containerColor=palette.primary,disabledContainerColor=palette.surfaceVariant,disabledContentColor=palette.onSurfaceVariant),
