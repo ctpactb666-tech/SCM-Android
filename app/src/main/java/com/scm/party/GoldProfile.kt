@@ -133,8 +133,8 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
                     
                     Box(contentAlignment=Alignment.BottomEnd){
                     val design=ownDesign
-                    if(profileView&&!editable&&design?.optBoolean("server_collectible",false)==true){
-                        StudioHero(token,JSONObject().put("uid",owner).put("avatar_version",user?.str("avatar_version").orEmpty()),design,own=true)
+                    if(profileView&&!editable){
+                        StudioHero(token,JSONObject().put("uid",owner).put("nickname",profile.str("nickname")).put("avatar_version",user?.str("avatar_version").orEmpty()),design?:JSONObject(),own=true)
                     }else GoldAvatar(token,user?.str("avatar_version").orEmpty(),size=if(profileView&&!editable)112.dp else 96.dp)
                     if(editable)IconButton(onClick={photoMenu=true},enabled=!busy,modifier=Modifier.size(40.dp).background(MaterialTheme.colorScheme.surface,CircleShape)){Icon(painterResource(R.drawable.ic_scm_edit),"Изменить фото",Modifier.size(20.dp))}
                     if(editable)DropdownMenu(expanded=photoMenu,onDismissRequest={photoMenu=false}){
