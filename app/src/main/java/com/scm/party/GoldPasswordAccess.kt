@@ -157,7 +157,9 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
         }catch(e:CancellationException){throw e}catch(e:Exception){error=passwordError(e)}
     }
     ScmSection("Доверенные устройства","Для защищённого входа с нового телефона")
+    if(devices==null&&error.isBlank())LinearProgressIndicator(Modifier.fillMaxWidth())
     val rows=devices?.optJSONArray("devices")
+    if(rows!=null&&rows.length()==0)Text("Нет доверенных устройств",style=MaterialTheme.typography.bodyMedium)
     LaunchedEffect(devices,uid,fingerprint){
         if(uid>0 && fingerprint!=null && rows!=null && (0 until rows.length()).any{rows.optJSONObject(it)?.str("fingerprint")==fingerprint}){
             vault.rememberTrusted(uid)
