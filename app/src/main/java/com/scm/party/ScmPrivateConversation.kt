@@ -420,14 +420,15 @@ import kotlinx.coroutines.withContext
             }}
         }
     }
-    if(searchOpen&&selected.isEmpty()){
+    val privateSearchMotion=LocalScmMotion.current
+    androidx.compose.animation.AnimatedVisibility(visible=searchOpen&&selected.isEmpty(),enter=if(privateSearchMotion)androidx.compose.animation.expandVertically()+androidx.compose.animation.fadeIn() else androidx.compose.animation.EnterTransition.None,exit=if(privateSearchMotion)androidx.compose.animation.shrinkVertically()+androidx.compose.animation.fadeOut() else androidx.compose.animation.ExitTransition.None){
         val searchFocus=remember{androidx.compose.ui.focus.FocusRequester()}
         val searchMotion=LocalScmMotion.current
         val searchReveal=remember{androidx.compose.animation.core.Animatable(if(searchMotion).8f else 1f)}
-        LaunchedEffect(Unit){searchFocus.requestFocus()}
+        LaunchedEffect(searchOpen){if(searchOpen)searchFocus.requestFocus()}
         LaunchedEffect(searchMotion){if(searchMotion)searchReveal.animateTo(1f,androidx.compose.animation.core.tween(160))else searchReveal.snapTo(1f)}
         Row(Modifier.graphicsLayer{alpha=if(searchMotion)searchReveal.value else 1f;scaleX=alpha}.fillMaxWidth().padding(horizontal=8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
-            OutlinedTextField(value=query,onValueChange={query=it.take(200)},modifier=Modifier.weight(1f).focusRequester(searchFocus),singleLine=true,shape=RoundedCornerShape(24.dp),placeholder={Text("Поиск сообщений")},trailingIcon={
+            OutlinedTextField(value=query,onValueChange={query=it.take(200)},modifier=Modifier.weight(1f).focusRequester(searchFocus),enabled=searchOpen,singleLine=true,shape=RoundedCornerShape(24.dp),placeholder={Text("Поиск сообщений")},trailingIcon={
                 if(query.isNotEmpty())IconButton(onClick={query=""}){Text("×",Modifier.semantics{contentDescription="Очистить поиск"},fontSize=24.sp)}
             })
             TextButton(onClick={query="";searchOpen=false}){Text("Закрыть")}
