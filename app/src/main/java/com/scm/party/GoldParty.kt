@@ -9,6 +9,8 @@ import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -684,7 +686,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                     "notifications"->{GoldNoticeSettings(t,isStaffRole(role),settingsOnly=true,actorId=actorId,openNotice={target->openNotice(target)}){target->openApplication(target)}}
                     "privacy"->ScmPrivacySettings(actorId)
                     "direct_data"->ScmDirectSettingsContent()
-                    "appearance"->{ScmSection("Оформление","Выберите тему приложения");ScmThemeDrag(style,changeStyle);ScmStyleChoices(style,changeStyle);ScmSettingSwitch("Анимации интерфейса","Переходы, золотые блики и эффекты нажатия",motion,onMotion);FoldPreferences(motion);ScmCitySettings()}
+                    "appearance"->{ScmSection("Оформление","Выберите тему приложения");ScmThemeDrag(style,changeStyle);ScmSettingSwitch("Анимации интерфейса","Переходы, золотые блики и эффекты нажатия",motion,onMotion);FoldPreferences(motion);ScmCitySettings()}
                     "language"->{
                         val language=LocalScmLanguage.current
                         val changeLanguage=LocalScmLanguageChange.current
@@ -1238,11 +1240,16 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
     val styles=ScmStyle.values().toList()
     var preview by remember(style){mutableFloatStateOf(styles.indexOf(style).coerceAtLeast(0).toFloat())}
     val selected=styles[preview.toInt().coerceIn(0,styles.lastIndex)]
+    val haptic=androidx.compose.ui.platform.LocalHapticFeedback.current
+    val interaction=remember{androidx.compose.foundation.interaction.MutableInteractionSource()}
+    val dragging by interaction.collectIsDraggedAsState()
+    val pressed by interaction.collectIsPressedAsState()
     val motion=LocalScmMotion.current
     val color by androidx.compose.animation.animateColorAsState(selected.accent,androidx.compose.animation.core.tween(if(motion)160 else 0),label="themePreview")
+    val stretch by androidx.compose.animation.core.animateFloatAsState(if(motion&&(dragging||pressed))1.06f else 1f,androidx.compose.animation.core.spring(),label="themeLens")
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(selected.panel).border(1.dp,color.copy(alpha=.6f),RoundedCornerShape(24.dp)).padding(12.dp)){
-        Text("Выбор темы",color=selected.text)
-        Slider(value=preview,onValueChange={preview=kotlin.math.round(it)},onValueChangeFinished={onSelect(selected)},valueRange=0f..styles.lastIndex.toFloat(),steps=(styles.size-2).coerceAtLeast(0),colors=SliderDefaults.colors(thumbColor=color,activeTrackColor=color,inactiveTrackColor=selected.background))
+        Text("Выбор темы · "+selected.name,color=selected.text)
+        Slider(value=preview,onValueChange={val next=kotlin.math.round(it);if(next!=preview){preview=next;haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)}},onValueChangeFinished={onSelect(styles[preview.toInt().coerceIn(0,styles.lastIndex)])},interactionSource=interaction,modifier=Modifier.graphicsLayer{scaleY=stretch},valueRange=0f..styles.lastIndex.toFloat(),steps=(styles.size-2).coerceAtLeast(0),colors=SliderDefaults.colors(thumbColor=color,activeTrackColor=color,inactiveTrackColor=selected.background))
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){styles.forEach{item->Box(Modifier.size(24.dp).clip(RoundedCornerShape(12.dp)).background(item.accent).border(if(item==selected)2.dp else 0.dp,selected.text,RoundedCornerShape(12.dp)))}}
     }
 }
