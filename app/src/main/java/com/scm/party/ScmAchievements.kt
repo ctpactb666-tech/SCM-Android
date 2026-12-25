@@ -44,12 +44,14 @@ internal data class ScmAchievement(val kind:ScmAchievementKind,val title:String,
     selected?.let{a->
         AlertDialog(onDismissRequest={selected=null},title={Text(a.title)},text={
             Column(horizontalAlignment=Alignment.CenterHorizontally,modifier=Modifier.fillMaxWidth()){
-                val motion=LocalScmMotion.current
+                val motion=LocalScmMotion.current&&androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState().value==androidx.lifecycle.Lifecycle.State.RESUMED
                 val ringColor=MaterialTheme.colorScheme.primary
                 val reveal=remember(a){androidx.compose.animation.core.Animatable(if(motion)0f else 1f)}
+                var consumed by remember(a){mutableStateOf(false)}
                 LaunchedEffect(a,motion){
-                    if(!motion)reveal.snapTo(1f)
+                    if(!motion||consumed){consumed=true;reveal.snapTo(1f)}
                     else{
+                        consumed=true
                         reveal.snapTo(0f)
                         reveal.animateTo(1f,androidx.compose.animation.core.tween(480))
                     }
