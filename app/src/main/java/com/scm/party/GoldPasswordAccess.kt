@@ -218,6 +218,8 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
         },Modifier.fillMaxWidth(),!busy){Text("Сделать этот телефон доверенным")}
     }
     val requests=pending?.optJSONArray("requests")
+    if(devices!=null&&pending==null)ScmBanner("Не удалось получить запросы на вход. Повторная проверка выполняется автоматически.")
+    if(requests!=null&&requests.length()==0)Text("Нет ожидающих запросов на вход",style=MaterialTheme.typography.bodyMedium)
     if(requests!=null&&requests.length()>0){
         ScmSection("Запросы на вход","Новый телефон ожидает подтверждения")
         for(i in 0 until requests.length()){
