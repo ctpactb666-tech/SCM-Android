@@ -605,11 +605,10 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
         }
         when(page){
             ScmPage.HOME,ScmPage.PROFILE->{when(sub){
-                    "rating"->GoldRating(t)
                     "receipts"->GoldMyReceipts(t,rounds=h.rows("collections"),onOpen={selected,resume->openPage(ScmPage.COLLECTIONS);slot=selected;sub=if(resume)"receipt" else ""})
                     "participation"->{GoldOwnStats(t);GoldPersonalCollections(t,home=true,rounds=h.rows("collections"),onOpen={selected,resume->openPage(ScmPage.COLLECTIONS);slot=selected;sub=if(resume)"receipt" else ""})}
                     else->{
-                        GoldIdentity(t,h,identityData,editable=false,onChanged=::updateIdentity,onRating={sub="rating"},profileView=true,gameSwitch={GoldOwnProfileAccounts(t,h.optJSONObject("profile")?:JSONObject()){result->val selected=result.rows("profiles").firstOrNull{it.optInt("slot")==result.optInt("active")};if(selected!=null){home=JSONObject(h.toString()).apply{put("profile",JSONObject(h.optJSONObject("profile")!!.toString()).put("nickname",selected.str("nickname")).put("tag",selected.str("tag")))}};scope.launch{refresh()}}})
+                        GoldIdentity(t,h,identityData,editable=false,onChanged=::updateIdentity,profileView=true,gameSwitch={GoldOwnProfileAccounts(t,h.optJSONObject("profile")?:JSONObject()){result->val selected=result.rows("profiles").firstOrNull{it.optInt("slot")==result.optInt("active")};if(selected!=null){home=JSONObject(h.toString()).apply{put("profile",JSONObject(h.optJSONObject("profile")!!.toString()).put("nickname",selected.str("nickname")).put("tag",selected.str("tag")))}};scope.launch{refresh()}}})
                         GoldHomeBalance(wallet,walletError)
                         StudioButton(t,actorId,h,identityData,galleryOnly=true)
                         invites.filter(::goldInviteActive).forEach{row->GoldInviteCard(row){selectedInvite=row.str("id")}}
@@ -621,8 +620,8 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                 }
             }
             ScmPage.COLLECTIONS->{
-                if(sub=="events"){GoldEvents(t,h){scope.launch{refresh()}}}else if(slot==0){
-                    GoldRoundDashboard(h.rows("collections"),t,role,staffPending,{slot=it},{openCollectionStaff("create")},{openCollectionStaff("inbox")},{openCollectionStaff("rounds")},{openCollectionStaff("events_admin")},eventData=h.optJSONObject("events"),openEvents={sub="events"})
+                if(sub=="rating"){GoldRating(t)}else if(sub=="events"){GoldEvents(t,h){scope.launch{refresh()}}}else if(slot==0){
+                    GoldRoundDashboard(h.rows("collections"),t,role,staffPending,{slot=it},{openCollectionStaff("create")},{openCollectionStaff("inbox")},{openCollectionStaff("rounds")},{openCollectionStaff("events_admin")},eventData=h.optJSONObject("events"),openEvents={sub="events"},openRating={sub="rating"})
                 }else{h.rows("collections").firstOrNull{it.optInt("slot")==slot}?.let{GoldCollection(t,it,role,autoResume=sub=="receipt",onStaffReceipts={selected->openCollectionStaff("current_receipts");staffInitialSlot=selected}){receiptSnapshots.invalidate();collectionChanges.value++;scope.launch{refresh()}}}}
             }
             ScmPage.CHAT->key(sub,chatFocus?.sequence){GoldChats(t,role,foreground,supportOnly=sub=="support",actorId=actorId,onBack={goBack()},noticeRoom=chatFocus?.room.orEmpty(),noticeMessage=chatFocus?.messageId?:0L,onApplications={openCollectionStaff("inbox")},pendingApplications=staffPending?:0,openModeration=sub=="moderation",commonUnread=unreadChats,onCommonVisible={viewingScmChat=it})}
