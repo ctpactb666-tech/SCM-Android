@@ -97,6 +97,15 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
     }
     val profile=home.optJSONObject("profile")?:JSONObject()
     val owner=user?.optLong("uid")?.takeIf{it>0}?:profile.optLong("uid")
+    var ownDesign by remember(token,owner){mutableStateOf<JSONObject?>(null)}
+    LaunchedEffect(token,owner,profileView,editable){
+        if(profileView&&!editable&&owner>0){
+            try{
+                val fresh=goldAction(token,"chat","studio_get")
+                if(fresh.optLong("uid")==owner)ownDesign=fresh.getJSONObject("profile")
+            }catch(e:CancellationException){throw e}catch(_:Exception){}
+        }
+    }
     @Composable fun identityDetails(modifier:Modifier=Modifier){
         Row(modifier,verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
             GoldAvatar(token,user?.str("avatar_version").orEmpty(),size=68.dp)
@@ -122,7 +131,10 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
                 Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
                     
                     Box(contentAlignment=Alignment.BottomEnd){
-                    GoldAvatar(token,user?.str("avatar_version").orEmpty(),size=if(profileView&&!editable)112.dp else 96.dp)
+                    val design=ownDesign
+                    if(profileView&&!editable&&design?.optBoolean("server_collectible",false)==true){
+                        StudioHero(token,JSONObject().put("uid",owner).put("avatar_version",user?.str("avatar_version").orEmpty()),design,own=true)
+                    }else GoldAvatar(token,user?.str("avatar_version").orEmpty(),size=if(profileView&&!editable)112.dp else 96.dp)
                     if(editable)IconButton(onClick={photoMenu=true},enabled=!busy,modifier=Modifier.size(40.dp).background(MaterialTheme.colorScheme.surface,CircleShape)){Icon(painterResource(R.drawable.ic_scm_edit),"Изменить фото",Modifier.size(20.dp))}
                     if(editable)DropdownMenu(expanded=photoMenu,onDismissRequest={photoMenu=false}){
                         DropdownMenuItem(text={Text("Выбрать фото")},onClick={photoMenu=false;picker.launch("image/*")})
@@ -136,14 +148,7 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
                     if(onRating!=null)IconButton(onClick=onRating,modifier=Modifier.size(48.dp)){ScmCityIcon(R.drawable.scm_city_ranking,Modifier.size(32.dp))}
                 }
                 if(profileView&&!editable&&owner>0){
-                    var earned by remember(token,owner){mutableStateOf<List<ScmAchievement>>(emptyList())}
-                    LaunchedEffect(token,owner){
-                        try{
-                            val fresh=goldAction(token,"chat","studio_get")
-                            if(fresh.optLong("uid")==owner)earned=scmProfileAchievements(fresh.getJSONObject("profile"))
-                        }catch(e:CancellationException){throw e}catch(_:Exception){}
-                    }
-                    ScmAchievementShelf(earned)
+                    ScmAchievementShelf(ownDesign?.let{scmProfileAchievements(it)}.orEmpty())
                 }
                 if(gameSwitch!=null)gameSwitch()
             }
