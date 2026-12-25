@@ -999,7 +999,7 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
                 val motion=LocalScmMotion.current
                 val crystal by androidx.compose.animation.core.animateFloatAsState(if(filled)1f else 0f,androidx.compose.animation.core.tween(if(motion&&filled)180 else 0),label="pinCrystal")
                 Box(Modifier.weight(1f).aspectRatio(1.25f).clip(RoundedCornerShape(12.dp)).background(colors.surfaceVariant.copy(alpha=.65f)).border(if(i==value.length)2.dp else 1.dp,colors.secondary.copy(alpha=if(i<=value.length)1f else .38f),RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center){
-                    if(filled)Box(Modifier.size(11.dp).graphicsLayer{scaleX=.65f+.35f*crystal;scaleY=scaleX;rotationZ=45f}.clip(RoundedCornerShape(3.dp)).background(colors.secondary))
+                    if(filled)Box(Modifier.size(11.dp).graphicsLayer{val p=if(motion)crystal else 1f;scaleX=.65f+.35f*p;scaleY=scaleX;rotationZ=45f;alpha=.5f+.5f*p}.clip(RoundedCornerShape(3.dp)).background(colors.secondary))
                 }
             }
         }
