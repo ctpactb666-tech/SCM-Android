@@ -23,6 +23,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
 
 @Composable internal fun StudioButton(token:String,uid:Long,home:JSONObject,identity:JSONObject?,admin:Boolean=false,galleryOnly:Boolean=false){
     var open by remember(token,uid,admin){mutableStateOf(false)}
+    var initialGiftSku by remember(token,uid){mutableStateOf("")}
     var shelf by remember(token,uid){mutableStateOf<List<JSONObject>>(emptyList())}
     var selectedGift by remember(token,uid){mutableStateOf<JSONObject?>(null)}
     var shelfLoaded by remember(token,uid){mutableStateOf(false)}
@@ -66,14 +67,19 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
         else StudioShelf(token,uid,shelf){selectedGift=it}
     }
     selectedGift?.let{gift->
-        StudioModal(gift.str("title"),{selectedGift=null}){StudioProof(token,uid,gift)}
+        StudioModal(gift.str("title"),{selectedGift=null}){
+            StudioProof(token,uid,gift)
+            Button(onClick={selectedGift=null;initialGiftSku=gift.str("sku");open=true},modifier=Modifier.fillMaxWidth()){
+                Text("Открыть оформление подарка")
+            }
+        }
     }
     if(!galleryOnly)ScmActionTile(if(admin)"Управление коллекциями" else "Управление коллекцией",
         if(admin)"Каталог, обложки, выдача и история" else "Питомцы, подарки и публичный профиль",R.drawable.ic_scm_palette){open=true}
     if(open){
         val person=remember(uid,identity){JSONObject(home.optJSONObject("profile")?.toString()?:"{}")
             .put("uid",uid).put("avatar_version",identity?.str("avatar_version").orEmpty())}
-        StudioDialog(token,uid,person,admin=admin){open=false}
+        StudioDialog(token,uid,person,admin=admin,initialGiftSku=initialGiftSku){open=false;initialGiftSku=""}
     }
 }
 
@@ -99,7 +105,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
     }
 }
 
-@Composable internal fun StudioDialog(token:String,uid:Long,person:JSONObject,recipient:Long=0,admin:Boolean=false,close:()->Unit){
+@Composable internal fun StudioDialog(token:String,uid:Long,person:JSONObject,recipient:Long=0,admin:Boolean=false,initialGiftSku:String="",close:()->Unit){
     val ctx=LocalContext.current
     val scope=rememberCoroutineScope()
     val giving=recipient>0
@@ -108,12 +114,12 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
     var online by remember{mutableStateOf(false)}
     var note by remember{mutableStateOf("")}
     var failed by remember{mutableStateOf(false)}
-    var chosen by remember{mutableStateOf("")}
+    var chosen by remember(initialGiftSku){mutableStateOf(initialGiftSku)}
     var detail by remember{mutableStateOf<JSONObject?>(null)}
     var confirmation by remember{mutableStateOf<JSONObject?>(null)}
     var nonce by remember(chosen,detail){mutableStateOf(studioNonce())}
     var request by remember{mutableIntStateOf(0)}
-    var section by remember{mutableStateOf("owned")}
+    var section by remember(initialGiftSku){mutableStateOf(if(initialGiftSku.isBlank())"owned" else "catalog")}
     val self=!admin&&!giving
     suspend fun refresh(){
         val fresh=goldAction(token,"chat",if(admin)"studio_admin" else "studio_get")
