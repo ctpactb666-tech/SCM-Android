@@ -41,9 +41,21 @@ import java.util.Locale
     val balance=data?.takeIf{it.has("balance")&&!it.isNull("balance")}?.let{format.format(it.optLong("balance"))}?:if(failure.isBlank())"Загрузка…" else "Недоступно"
     val tickets=data?.takeIf{it.has("tickets")&&!it.isNull("tickets")}?.let{format.format(it.optLong("tickets"))}?:"—"
     val platinum=data?.takeIf{it.has("platinum_balance")&&!it.isNull("platinum_balance")}?.let{format.format(it.optLong("platinum_balance"))}?:"—"
+    var selected by remember { mutableStateOf<Int?>(null) }
+    val labels=listOf("Золотые Е","Платиновые Е","Билеты")
+    val values=listOf(balance,platinum,tickets)
+    selected?.let { kind ->
+        ScmDialog(onDismissRequest={selected=null},title={Text(labels[kind])},text={
+            Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Text(values[kind],style=MaterialTheme.typography.headlineMedium)
+                Text(if(kind==1&&platinum=="—")"Сервер пока не предоставил платиновый баланс." else "Последнее полученное значение баланса.")
+                Text("История операций и пополнение будут доступны после подключения соответствующих серверных функций.",style=MaterialTheme.typography.bodySmall)
+            }
+        },confirmButton={TextButton(onClick={selected=null}){Text("Закрыть")}})
+    }
     @Composable fun Metric(label:String,value:String,kind:Int,modifier:Modifier=Modifier) {
         val tint=when(kind){0->Color(0xFFEAC65A);1->Color(0xFFB7D9F4);else->MaterialTheme.colorScheme.secondary}
-        Column(modifier.padding(horizontal=4.dp,vertical=8.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)) {
+        Column(modifier.heightIn(min=48.dp).clickable(role=Role.Button){selected=kind}.padding(horizontal=4.dp,vertical=8.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)) {
             if(kind==2)ScmCityIcon(R.drawable.scm_city_ticket,Modifier.size(28.dp))
             else Box(Modifier.size(28.dp).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(tint.copy(alpha=.35f),tint.copy(alpha=.12f))),androidx.compose.foundation.shape.CircleShape).border(1.5.dp,tint,androidx.compose.foundation.shape.CircleShape),contentAlignment=Alignment.Center){
                 Text("E",color=tint,fontWeight=FontWeight.Bold)
