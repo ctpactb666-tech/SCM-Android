@@ -136,27 +136,8 @@ internal fun studioBase(style:String)=when(style){
         }
         return
     }
-    val key=item.str("sku").takeIf{it in worldsSCM}?:item.str("style")
-    val sheet=worldsSCM[key]?.second
-    if(sheet==null){
-        Image(painterResource(studioCover(item.str("style"))),item.str("title"),Modifier.size(side),contentScale=ContentScale.Crop)
-        return
-    }
-    val image=ImageBitmap.imageResource(sheet)
-    val running=runningStudio()
-    val motion=animate&&running
-    var frame by remember(key){mutableIntStateOf(0)}
-    LaunchedEffect(key,motion){
-        frame=0
-        if(motion)while(isActive){
-            delay(1100L)
-            for(i in 1..3){frame=i;delay(if(i==2)180L else 150L)}
-            frame=0
-        }
-    }
-    Canvas(Modifier.size(side)){
-        val w=image.width/4
-        drawImage(image,IntOffset(frame*w,0),IntSize(w,image.height),IntOffset.Zero,IntSize(size.width.toInt(),size.height.toInt()))
+    Box(Modifier.size(side),contentAlignment=Alignment.Center){
+        Text("—",color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
