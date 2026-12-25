@@ -484,7 +484,7 @@ import org.json.JSONArray
             }
         }finally{socket?.close();liveConnected=false}
     }
-    val motion=LocalScmMotion.current
+    val motion=LocalScmMotion.current&&foreground&&androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState().value==androidx.lifecycle.Lifecycle.State.RESUMED
     val configuration=LocalConfiguration.current
     val compactHeight=configuration.screenHeightDp<480
     var highlightedReply by remember(token,id,uid){mutableLongStateOf(0L)}
@@ -570,7 +570,7 @@ import org.json.JSONArray
     }
     val chatSearchFocus=remember(id){FocusRequester()}
     BackHandler(searchOpen&&selection.isEmpty()){search="";query="";before=0L;searchOpen=false;keyboard?.hide()}
-    val searchMotion=LocalScmMotion.current
+    val searchMotion=LocalScmMotion.current&&foreground&&androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState().value==androidx.lifecycle.Lifecycle.State.RESUMED
     androidx.compose.animation.AnimatedVisibility(visible=searchOpen||query.isNotBlank(),enter=if(searchMotion)androidx.compose.animation.expandVertically()+androidx.compose.animation.fadeIn() else androidx.compose.animation.EnterTransition.None,exit=if(searchMotion)androidx.compose.animation.shrinkVertically()+androidx.compose.animation.fadeOut() else androidx.compose.animation.ExitTransition.None){
         LaunchedEffect(searchOpen){if(searchOpen)chatSearchFocus.requestFocus()}
         Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant,RoundedCornerShape(24.dp)).padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){
