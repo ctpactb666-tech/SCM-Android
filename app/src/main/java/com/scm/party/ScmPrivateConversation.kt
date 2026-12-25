@@ -657,6 +657,7 @@ import kotlinx.coroutines.withContext
             catch(e:CancellationException){throw e}catch(_:Exception){textError=true}
         }finally{importing=false}
     },showSend=input.isNotBlank()||hasFiles,sendEnabled=!blocked&&selected.isEmpty()&&(input.isNotBlank()||hasFiles)&&!savingText&&!loading&&!clearing&&!importing,onSend={scope.launch{
+            if(blocked||selected.isNotEmpty()||savingText||loading||clearing||importing||(input.isBlank()&&!hasFiles))return@launch
             savingText=true;textError=false
             val value=input.trim()
             val targetId=reply?.id
