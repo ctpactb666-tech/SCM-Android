@@ -222,7 +222,7 @@ import org.json.JSONArray
     val composerFocus=remember{FocusRequester()}
     val keyboard=LocalSoftwareKeyboardController.current
     val imeVisible=WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)>0
-    fun startReply(m:JSONObject){if(busy||m.optLong("id")<=0)return;reply=m;edit=null;selected=null;composerFocus.requestFocus();keyboard?.show()}
+    fun startReply(m:JSONObject){if(busy||m.optBoolean("pending")||m.optLong("id")<=0)return;reply=m;edit=null;selected=null;composerFocus.requestFocus();keyboard?.show()}
     val chatPrefs=remember{ctx.getSharedPreferences("scm_chat_appearance",android.content.Context.MODE_PRIVATE)}
     val textSize=15f
     val contour=0
@@ -608,7 +608,7 @@ import org.json.JSONArray
             Row(Modifier.fillMaxWidth().then(scmReveal(m.optLong("id"),4f)).background(if(m.optLong("id")==highlightedReply)GoldLight.copy(alpha=.30f) else if(m.optLong("id") in selection)MaterialTheme.colorScheme.primary.copy(alpha=.14f) else Color.Transparent),horizontalArrangement=if(own)Arrangement.End else Arrangement.Start,verticalAlignment=Alignment.Top){
                 if(selection.isNotEmpty()&&m.optLong("id")>0)Checkbox(checked=m.optLong("id") in selection,onCheckedChange={toggleSelection(m.optLong("id"))},modifier=Modifier.size(36.dp))
                 if(!own){if(!joinedBottom)Box(Modifier.clickable(enabled=m.optLong("uid")>0){publicProfile=m}){GoldAvatar(token,m.str("avatar_version"),m.optLong("uid"),id,28.dp)} else Spacer(Modifier.width(28.dp));Spacer(Modifier.width(5.dp))}
-                GoldMessageGesture(enabled=selection.isEmpty()&&!busy&&!m.optBoolean("pending")&&m.optLong("id")>0,onMenu={selected=m},onReply={startReply(m)},modifier=Modifier.widthIn(max=bubbleMax),onQuickReaction={scope.launch{action("reaction",body("id" to m.optLong("id"),"emoji" to "👍","add" to true))}}){
+                GoldMessageGesture(enabled=selection.isEmpty()&&!busy&&!m.optBoolean("pending")&&m.optLong("id")>0,onMenu={if(!busy&&selection.isEmpty()&&!m.optBoolean("pending")&&m.optLong("id")>0)selected=m},onReply={startReply(m)},modifier=Modifier.widthIn(max=bubbleMax),onQuickReaction={scope.launch{action("reaction",body("id" to m.optLong("id"),"emoji" to "👍","add" to true))}}){
                 val collectible=m.optJSONObject("mark")?.takeIf{it.optBoolean("server_collectible",false)}
                 val collectibleContour=when(collectible?.str("rarity")?.lowercase(java.util.Locale.ROOT)){
                     "rare"->Color(0xFF579DFF)
@@ -771,7 +771,7 @@ import org.json.JSONArray
         val mid=m.optLong("id");val own=m.optLong("uid")==uid
         GoldMessageMenu(m,own,isStaffRole(role),pinned==mid,busy,serverNow=System.currentTimeMillis()/1000.0+serverOffset,
             dismiss={selected=null},
-            react={emoji->selected=null;scope.launch{action("reaction",body("id" to mid,"emoji" to emoji,"add" to true))}},
+            react={emoji->if(!busy&&mid>0&&!m.optBoolean("pending")){selected=null;scope.launch{action("reaction",body("id" to mid,"emoji" to emoji,"add" to true))}}},
             choose={choice->
                 selected=null
                 when(choice){
