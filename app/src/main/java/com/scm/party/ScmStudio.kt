@@ -188,15 +188,15 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
         val fallback=if(giving)"" else profile.str("sku")
         val item=catalog.find{it.str("sku")==chosen}?:catalog.find{it.str("sku")==fallback}?:catalog.firstOrNull()
         val sku=item?.str("sku").orEmpty()
-        var frame by remember(profile.str("frame")){mutableStateOf(profile.str("frame").ifBlank{"orbit"})}
+        var frame by remember(uid,sku,profile.str("frame")){mutableStateOf(profile.str("frame").ifBlank{"orbit"})}
         val accent=when(sku){
             "robot","snow","owl"->"ice";"dragon","ship"->"mint";"time","sakura"->"rose";else->"gold"
         }
-        var motion by remember(profile.optBoolean("motion",true),sku){mutableStateOf(profile.optBoolean("motion",true))}
+        var motion by remember(uid,profile.optBoolean("motion",true),sku){mutableStateOf(profile.optBoolean("motion",true))}
         val design=JSONObject(item?.toString()?:"{}").put("accent",accent).put("motion",motion).put("frame",frame)
     StudioFixedModal(title,close,footer={
         if(self&&section=="catalog"&&item!=null){
-            val owned=item.optBoolean("owned")
+            val owned=item.optBoolean("owned")&&item.str("kind")=="pet"&&item.optBoolean("server_collectible",false)
             if(!owned)Text("Для применения сначала получите подарок",style=MaterialTheme.typography.bodySmall)
             Button(modifier=Modifier.fillMaxWidth(),enabled=owned&&online&&!busy,onClick={
                 submit("save",json("sku" to sku,"accent" to accent,"motion" to motion,"frame" to frame,
@@ -262,7 +262,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
             }
         }else if(item.optBoolean("owned")){
             Text("Фирменное оформление питомца",Modifier.fillMaxWidth())
-            ScmSettingSwitch("Анимация оформления","Воспроизводить анимацию активного подарка и темы",motion){motion=it}
+            ScmSettingSwitch("Анимация оформления","Воспроизводить анимацию оформления активного питомца",motion){motion=it}
             StudioChoices(mapOf("orbit" to "Орбита","simple" to "Кольцо","none" to "Без рамки"),frame){frame=it}
         }else Text("Примерка · для применения получите этот подарок")
     }
