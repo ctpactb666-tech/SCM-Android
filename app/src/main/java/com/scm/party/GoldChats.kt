@@ -508,12 +508,12 @@ import org.json.JSONArray
     }
 
     LaunchedEffect(highlightedReply){if(highlightedReply>0L){delay(2400);highlightedReply=0L}}
-    LaunchedEffect(quoteJump,displayMessages,before,query){
-        if(quoteJump<=0L)return@LaunchedEffect
+    LaunchedEffect(quoteJump,displayMessages,before,query,foreground,motion){
+        if(quoteJump<=0L||!foreground)return@LaunchedEffect
         val index=displayMessages.indexOfFirst{it.optLong("id")==quoteJump}
         if(index>=0){
             val target=quoteJump
-            list.animateScrollToItem(index)
+            if(motion)list.animateScrollToItem(index)else list.scrollToItem(index)
             highlightedReply=target
             quoteJump=0L
         }
@@ -524,7 +524,8 @@ import org.json.JSONArray
     var previousLast by remember(token,id){mutableLongStateOf(0)}
     var initialBottomReached by remember(token,id){mutableStateOf(false)}
     var focusHandled by remember(token,id,focusMessage){mutableStateOf(false)}
-    LaunchedEffect(id,last,displayMessages.size,before,query,focusMessage,messagesLoaded){
+    LaunchedEffect(token,id,last,displayMessages.size,before,query,focusMessage,messagesLoaded,foreground,quoteJump){
+        if(!foreground||quoteJump>0L)return@LaunchedEffect
         if(displayMessages.isNotEmpty()&&before==0L&&query.isBlank()){
             if(!focusHandled&&focusMessage>0){val index=displayMessages.indexOfFirst{it.optLong("id")==focusMessage};if(index>=0){list.scrollToItem(index);focusHandled=true;previousLast=last;initialBottomReached=true;return@LaunchedEffect}}
             val visible=list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
