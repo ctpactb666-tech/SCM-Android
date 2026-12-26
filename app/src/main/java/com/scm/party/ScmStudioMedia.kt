@@ -243,7 +243,25 @@ internal fun studioBase(style:String)=when(style){
                     if(own)GoldAvatar(token,person.str("avatar_version"),size=avatarSize)
                     else ScmPersonAvatar(token,person,avatarSize,room)
                 }
-                if(gift)Box(Modifier.align(Alignment.CenterEnd).padding(end=8.dp).offset(y=(-56).dp)){StudioArt(design, minOf(78.dp,avatarSize),design.optBoolean("motion",true),token=token)}
+                if(gift){
+                    val moving=design.optBoolean("motion",true)&&runningStudio()
+                    val travel=remember(person.optLong("uid"),design.str("sku")){androidx.compose.animation.core.Animatable(0f)}
+                    LaunchedEffect(moving,travel){
+                        travel.snapTo(0f)
+                        if(moving)while(true){
+                            travel.animateTo(1f,androidx.compose.animation.core.tween(6500,easing=androidx.compose.animation.core.LinearEasing))
+                            travel.animateTo(0f,androidx.compose.animation.core.tween(6500,easing=androidx.compose.animation.core.LinearEasing))
+                        }
+                    }
+                    val petSize=minOf(78.dp,avatarSize)
+                    val distance=(maxWidth-petSize-16.dp).coerceAtLeast(0.dp)
+                    Box(Modifier.align(Alignment.CenterEnd).padding(end=8.dp).offset{
+                        val p=travel.value
+                        IntOffset((-distance.toPx()*p).toInt(),(-84.dp.toPx()-18.dp.toPx()*kotlin.math.sin(p*Math.PI).toFloat()).toInt())
+                    }){
+                        StudioArt(design,petSize,design.optBoolean("motion",true),token=token)
+                    }
+                }
             }
         }
     }
