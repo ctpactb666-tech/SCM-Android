@@ -233,12 +233,6 @@ internal fun studioBase(style:String)=when(style){
             }
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color.Transparent,studioBase(style)))))
         }
-        val border=when(if(collectible)design.str("frame") else "none"){
-            "none"->Modifier
-            "simple"->Modifier.border(2.dp,accent,CircleShape)
-            else->Modifier.border(3.dp,Brush.sweepGradient(listOf(accent,Color.White,accent.copy(.4f),accent,Color.White,accent)),CircleShape)
-                .padding(5.dp).border(1.dp,accent.copy(.75f),CircleShape)
-        }
         BoxWithConstraints(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
             val sceneWidth=maxWidth
             val gift=collectible
@@ -246,7 +240,7 @@ internal fun studioBase(style:String)=when(style){
             val avatarSize by animateDpAsState(targetAvatar,animationSpec=if(LocalScmMotion.current)androidx.compose.animation.core.tween(320) else androidx.compose.animation.core.snap(),label="profileAvatar")
             Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
                 Box(Modifier.clickable(enabled=person.str("avatar_version").isNotEmpty()){expanded=!expanded}
-                    .then(border).padding(3.dp).background(studioBase(style),CircleShape)){
+                    .background(studioBase(style),CircleShape)){
                     if(own)GoldAvatar(token,person.str("avatar_version"),size=avatarSize,showBorder=false)
                     else ScmPersonAvatar(token,person,avatarSize,room,false)
                 }
@@ -260,11 +254,11 @@ internal fun studioBase(style:String)=when(style){
                             travel.animateTo(0f,androidx.compose.animation.core.tween(6500,easing=androidx.compose.animation.core.LinearEasing))
                         }
                     }
-                    val petSize=minOf(78.dp,avatarSize)
+                    val petSize=minOf(avatarSize,(sceneWidth*.18f).coerceIn(50.dp,78.dp))
                     val distance=(sceneWidth-petSize-16.dp).coerceAtLeast(0.dp)
                     Box(Modifier.align(Alignment.CenterEnd).padding(end=8.dp).offset{
                         val p=travel.value
-                        IntOffset((-distance.toPx()*p).toInt(),(-48.dp.toPx()-18.dp.toPx()*kotlin.math.sin(p*Math.PI).toFloat()).toInt())
+                        IntOffset((-distance.toPx()*p).toInt(),(-((sceneHeight-petSize)/2f-5.dp).toPx()*(.65f+.35f*kotlin.math.sin(p*Math.PI).toFloat())).toInt())
                     }){
                         StudioArt(design,petSize,design.optBoolean("motion",true),token=token)
                     }

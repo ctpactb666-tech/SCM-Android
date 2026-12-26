@@ -659,6 +659,12 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                     "participation"->{GoldOwnStats(t);GoldPersonalCollections(t,home=true,rounds=h.rows("collections"),onOpen={selected,resume->openPage(ScmPage.COLLECTIONS);slot=selected;sub=if(resume)"receipt" else ""})}
                     "account"->{
                         GoldIdentity(t,h,identityData,editable=true,onChanged=::updateIdentity)
+                        var preview by remember(t){mutableStateOf(false)}
+                        if(preview)ScmPublicPerson(t,json("uid" to actorId,"public_preview" to true),viewer=0L,close={preview=false})
+                        GoldProfileRow("Предпросмотр профиля","Как меня видят участники",R.drawable.scm_city_profile,actorId>0){preview=true}
+                        GoldProfileRow("Конфиденциальность","Фото, описание, подарки и статус",R.drawable.scm_city_lock){sub="privacy"}
+                        GoldProfileRow("Вход и безопасность","Пароль и доверенные устройства",R.drawable.scm_city_lock){sub="security"}
+                        StudioButton(t,actorId,h,identityData)
                         GoldGameProfiles(t){result->val selected=result.rows("profiles").firstOrNull{it.optInt("slot")==result.optInt("active")};if(selected!=null){home=JSONObject(h.toString()).apply{put("profile",JSONObject(h.optJSONObject("profile")!!.toString()).put("nickname",selected.str("nickname")).put("tag",selected.str("tag")))}};scope.launch{refresh()}}
                         Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha=.88f),RoundedCornerShape(topStart=32.dp,topEnd=22.dp,bottomEnd=32.dp,bottomStart=22.dp)).padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                             GoldProfileRow("Мои участия и история","Текущие заявки и статистика",R.drawable.scm_city_calendar){sub="participation"}

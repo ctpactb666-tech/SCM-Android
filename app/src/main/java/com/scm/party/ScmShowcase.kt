@@ -159,6 +159,9 @@ private fun collectibleRarity(item:JSONObject)=when(item.str("rarity").lowercase
             StudioArt(gift,154.dp,token=token)
         }
     }
+    gift.optLong("sender").takeIf{it>0}?.let{sender->
+        Text(if(sender==owner)"Из своей коллекции" else "Отправитель · ID $sender",style=MaterialTheme.typography.bodyMedium)
+    }
     val cap=gift.optInt("cap")
     val (rarityLabel,rarityColor)=collectibleRarity(gift)
     Text(rarityLabel,color=rarityColor,style=MaterialTheme.typography.titleMedium)

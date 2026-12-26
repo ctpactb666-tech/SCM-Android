@@ -144,6 +144,10 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
         AlertDialog(onDismissRequest={episodesOpen=false},title={Text("Сезоны и серии")},text={
             Column(Modifier.heightIn(max=320.dp).verticalScroll(rememberScrollState())){
                 Row(verticalAlignment=Alignment.CenterVertically){Text("Автоматически включать следующую серию для всех. Чат предыдущего сеанса очистится.",Modifier.weight(1f));Switch(checked=autoNext,onCheckedChange={autoNext=it;cancelledNext=false;autoNextPrefs.edit().putBoolean("auto_play_next",it).apply()})}
+                if(autoNext&&nextEpisode==null)Text(
+                    if(currentEpisode<0)"Текущая серия не найдена. В настройках источника включите «Серия сериала» и укажите сезон и номер."
+                    else "Добавьте ссылку на следующую серию в очередь. За 15 секунд до конца появится обратный отсчёт.",
+                    style=MaterialTheme.typography.bodySmall)
                 if(host&&previousPosition>0&&duration>previousPosition&&!busy)TextButton(onClick={episodesOpen=false;resumePrompt=true}){Text("Продолжить с сохранённой позиции")}
                 if(currentEpisode>=0)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
                     listOf("Предыдущая" to previousEpisode,"Следующая" to nextEpisode).forEach{(label,entry)->

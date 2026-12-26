@@ -35,6 +35,7 @@ internal fun ScmPrivateDialog.person()=json("uid" to peer,"nickname" to nickname
 @Composable internal fun ScmPublicPerson(token:String,initial:JSONObject,room:String="scm",viewer:Long=0,close:()->Unit,
     write:((JSONObject)->Unit)?=null,options:(()->Unit)?=null){
     val peer=initial.optLong("uid")
+    val preview=initial.optBoolean("public_preview")&&viewer==0L
     var person by remember(token,peer,room){mutableStateOf(initial)}
     var failed by remember(token,peer,room){mutableStateOf(false)}
     var attempt by remember(token,peer,room){mutableIntStateOf(0)}
@@ -42,10 +43,11 @@ internal fun ScmPrivateDialog.person()=json("uid" to peer,"nickname" to nickname
         if(token.isBlank())return@LaunchedEffect
         failed=false
         try{
-            val p=goldAction(token,"chat","user_profile",json("room" to room,"uid" to peer))
+            val p=goldAction(token,"chat","user_profile",json("room" to room,"uid" to peer,"preview" to preview))
+            if(preview)check(!p.has("wallet")&&!p.has("profiles"))
             check(p.optLong("uid")==peer)
             if(p.str("nickname").isBlank())p.put("nickname",initial.str("nickname"))
-            if(!p.has("tag"))p.put("tag",initial.str("tag"))
+            if(!preview&&!p.has("tag"))p.put("tag",initial.str("tag"))
             person=p
         }catch(e:CancellationException){throw e}catch(_:Exception){failed=true}
     }
@@ -54,7 +56,7 @@ internal fun ScmPrivateDialog.person()=json("uid" to peer,"nickname" to nickname
             Column(Modifier.fillMaxSize().safeDrawingPadding()){
                 Row(Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically){
                     TextButton(onClick=close){Text(scmTr("Назад"))}
-                    Text(scmTr("Профиль участника"),style=MaterialTheme.typography.titleMedium)
+                    Text(if(preview)"Как видят участники" else scmTr("Профиль участника"),style=MaterialTheme.typography.titleMedium)
                 }
                 ShowcaseProfile(token,person,room,viewer,failed,{attempt++},write,options)
             }
@@ -75,9 +77,10 @@ internal fun ScmPrivateDialog.person()=json("uid" to peer,"nickname" to nickname
         if(token.isBlank())return@LaunchedEffect
         loading=true;failed=false
         try{
-            val result=goldAction(token,"chat","participants",json("room" to "scm","after" to after))
+            val result=goldAction(token,"chat","participants",json("room" to "scm","after" to after,"directory" to true,"limit" to 100))
             people=people+result.rows("users")
             more=result.optLong("next",0L)
+            if(more>after&&people.size<1000)after=more
         }catch(e:CancellationException){throw e}catch(_:Exception){failed=true}finally{loading=false}
     }
     Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
@@ -89,11 +92,11 @@ internal fun ScmPrivateDialog.person()=json("uid" to peer,"nickname" to nickname
         TextButton(onClick={alphabetical=!alphabetical}){Text(if(alphabetical)"А–Я" else "Онлайн")}
     }
     OutlinedTextField(query,{query=it.take(100)},Modifier.fillMaxWidth().padding(horizontal=12.dp),singleLine=true,
-        placeholder={Text(scmTr("Никнейм или тег"))})
-    val rows=remember(people,dialogs,query,alphabetical,viewer){
-        val tags=dialogs.associate{it.peer to it.tag}
-        (people+dialogs.map{it.person()}).distinctBy{it.optLong("uid")}.filter{it.optLong("uid")>0&&it.optLong("uid")!=viewer}.filter{
-            it.str("nickname").contains(query.trim(),true)||it.str("tag").contains(query.trim(),true)||tags[it.optLong("uid")].orEmpty().contains(query.trim(),true)
+        placeholder={Text(scmTr("Имя или ID"))})
+    val rows=remember(people,dialogs,query,alphabetical,viewer,failed,token){
+        val source=if(people.isEmpty()&&(failed||token.isBlank()))dialogs.map{it.person()} else people
+        source.distinctBy{it.optLong("uid")}.filter{it.optLong("uid")>0&&it.optLong("uid")!=viewer}.filter{
+            it.str("nickname").contains(query.trim(),true)||it.str("tag").contains(query.trim(),true)||it.optLong("uid").toString()==query.trim()
         }.sortedWith(if(alphabetical)compareBy<JSONObject>{it.str("nickname").lowercase()} else compareByDescending<JSONObject>{it.optBoolean("online")}.thenBy{it.str("nickname").lowercase()})
     }
     LazyColumn(Modifier.fillMaxWidth().weight(1f).imePadding(),contentPadding=PaddingValues(vertical=8.dp)){
@@ -103,7 +106,7 @@ internal fun ScmPrivateDialog.person()=json("uid" to peer,"nickname" to nickname
                 Box(Modifier.testTag("directory_avatar_${p.optLong("uid")}").clickable{openProfile(p)}){ScmPersonAvatar(token,p,48.dp)}
                 Column(Modifier.weight(1f)){
                     Text(p.str("nickname").ifBlank{"Участник SCM"},maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleMedium)
-                    val gameTag=p.str("tag").ifBlank{dialogs.firstOrNull{it.peer==p.optLong("uid")}?.tag.orEmpty()}
+                    val gameTag=p.str("tag")
                     if(gameTag.isNotBlank())Text(gameTag,maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(scmTr(when{p.optBoolean("online")->"В сети";p.has("online")->"Не в сети";else->"Статус неизвестен"}),
                         style=MaterialTheme.typography.bodyMedium,color=if(p.optBoolean("online"))MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)

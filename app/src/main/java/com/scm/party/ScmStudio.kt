@@ -208,7 +208,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
             if(!owned)Text("Для применения сначала получите подарок",style=MaterialTheme.typography.bodySmall)
             Button(modifier=Modifier.fillMaxWidth(),enabled=owned&&online&&!busy,onClick={
                 submit("save",json("sku" to sku,"accent" to accent,"motion" to motion,"frame" to frame,
-                    "status" to profile.str("status"),"bio" to profile.str("bio")),"Профиль обновлён")
+                    "preserve_bio" to true,"status" to profile.str("status"),"bio" to profile.str("bio")),"Профиль обновлён")
             }){Text(if(sku==profile.str("sku"))"Сохранить оформление" else "Активировать питомца")}
         }
     }){

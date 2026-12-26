@@ -165,7 +165,18 @@ private data class CinemaEpisode(val season:Int,val episode:Int,val title:String
             checking=true
             scope.launch{
                 try{
-                    if(playable(url))schedule(JSONObject().put("title",displayTitle.take(120)).put("url",url).put("delay",minutes.toInt()*60))
+                    if(playable(url)){
+                        if(serial){
+                            val entry=CinemaEpisode(season.toInt(),episode.toInt(),title.trim().take(80),url)
+                            val others=queue.filterNot{it.url==url||(it.season==entry.season&&it.episode==entry.episode)}
+                            if(others.size>=100){
+                                error="В очереди уже 100 серий. Удалите одну перед запуском."
+                                return@launch
+                            }
+                            saveQueue((others+entry).sortedWith(compareBy<CinemaEpisode>{it.season}.thenBy{it.episode}))
+                        }
+                        schedule(JSONObject().put("title",displayTitle.take(120)).put("url",url).put("delay",minutes.toInt()*60))
+                    }
                     else error="Нет открытого видеопотока. Проверьте доступ по ссылке или выберите другое видео."
                 }catch(e:CancellationException){throw e}
                 catch(_:Exception){error="Не удалось открыть ссылку. Проверьте адрес и интернет."}

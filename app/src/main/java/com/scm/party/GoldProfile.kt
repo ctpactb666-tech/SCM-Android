@@ -165,7 +165,10 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
                 if(gameSwitch!=null&&!profileView)gameSwitch()
             }
         }else identityDetails(Modifier.fillMaxWidth())
-        if((editable||profileView)&&owner>0)ScmOwnBio(owner,editable,token)
+        if(owner>0){
+            if(editable)ScmOwnBio(owner,token)
+            else if(profileView)ScmPublicBio(ownDesign?.str("bio").orEmpty())
+        }
         if(editable){
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(status.isNotBlank())ScmBanner(status)
@@ -661,34 +664,56 @@ internal fun ownPaymentState(row:JSONObject):String{
         if(role.isNotBlank())GoldRoleBadge(role)
     }
 }
-@Composable private fun ScmOwnBio(uid:Long,editable:Boolean,token:String){
+@Composable private fun ScmOwnBio(uid:Long,token:String){
     val ctx=LocalContext.current
     val prefs=remember(ctx,uid){ctx.getSharedPreferences("scm_profile_draft_$uid",Context.MODE_PRIVATE)}
-    var bio by remember(uid){mutableStateOf(prefs.getString("bio","").orEmpty())}
-    var hasDraft by remember(uid){mutableStateOf(prefs.contains("bio"))}
-    var edit by remember(uid){mutableStateOf(false)}
-    var draft by remember(uid){mutableStateOf("")}
-    var expanded by remember(uid){mutableStateOf(false)}
-    var confirmed by remember(uid,token){mutableStateOf<String?>(null)}
-    LaunchedEffect(uid,token){
-        try{val result=goldAction(token,"chat","studio_get");if(result.optLong("uid")==uid)confirmed=result.getJSONObject("profile").str("bio")}
-        catch(e:CancellationException){throw e}catch(_:Exception){}
+    val scope=rememberCoroutineScope()
+    var saved by remember(uid,token){mutableStateOf<String?>(null)}
+    var draft by remember(uid,token){mutableStateOf(prefs.getString("bio",null))}
+    var editing by remember(uid,token){mutableStateOf(false)}
+    var value by remember(uid,token){mutableStateOf("")}
+    var busy by remember(uid,token){mutableStateOf(false)}
+    var error by remember(uid,token){mutableStateOf("")}
+    var retry by remember(uid,token){mutableIntStateOf(0)}
+    LaunchedEffect(uid,token,retry){
+        try{
+            val result=goldAction(token,"chat","studio_get")
+            check(result.getLong("uid")==uid)
+            saved=result.getJSONObject("profile").str("bio")
+        }catch(e:CancellationException){throw e}
+        catch(_:Exception){error="Не удалось загрузить опубликованный текст"}
     }
-    if(!editable){ScmPublicBio(confirmed.orEmpty());return}
-    Row(Modifier.fillMaxWidth().clickable{expanded=!expanded}.padding(horizontal=12.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically){
-        Column(Modifier.weight(1f)){
-            Text("О себе",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.secondary)
-            Text((if(editable&&hasDraft)bio else confirmed.orEmpty()).ifBlank{if(editable)"Добавить информацию о себе" else "Не указано"},style=MaterialTheme.typography.bodyMedium,maxLines=if(expanded)Int.MAX_VALUE else 1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            if(editable&&hasDraft)Text("Локальный черновик · не опубликован",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Text(if(expanded)"⌃" else "⌄",color=MaterialTheme.colorScheme.secondary)
-        if(editable)IconButton(onClick={draft=if(hasDraft)bio else confirmed.orEmpty();edit=true}){Icon(painterResource(R.drawable.ic_scm_edit),"Редактировать",Modifier.size(20.dp))}
+    GoldProfileRow("О себе",draft?.let{"Черновик · "+it.take(60)}?:saved?.take(60)?.ifBlank{"Добавить описание"}?:"Загрузка…",R.drawable.ic_scm_edit,!busy){
+        value=draft?:saved.orEmpty()
+        editing=true
     }
-    if(edit&&editable)AlertDialog(onDismissRequest={edit=false},title={Text("О себе")},text={
+    if(error.isNotBlank())ScmBanner(error,true)
+    if(saved==null&&error.isNotBlank())TextButton(onClick={error="";retry++}){Text("Загрузить заново")}
+    if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+    if(editing)AlertDialog(onDismissRequest={editing=false},title={Text("О себе")},text={
         Column{
-            OutlinedTextField(value=draft,onValueChange={draft=it.take(500)},modifier=Modifier.fillMaxWidth(),minLines=3,maxLines=6,label={Text("Информация о себе")})
-            Text("${draft.length}/500 · Пока хранится только на устройстве",style=MaterialTheme.typography.bodySmall)
+            OutlinedTextField(value=value,onValueChange={if(it.length<=500)value=it},modifier=Modifier.fillMaxWidth(),minLines=3,maxLines=6)
+            Text("${value.length}/500 · Видимость задаётся в конфиденциальности",style=MaterialTheme.typography.bodySmall)
+            TextButton(onClick={draft=value;prefs.edit().putString("bio",value).apply();editing=false}){Text("Оставить черновик на телефоне")}
+            if(draft!=null)TextButton(onClick={draft=null;prefs.edit().remove("bio").apply();value=saved.orEmpty()}){Text("Удалить черновик")}
         }
-    },confirmButton={TextButton(onClick={bio=draft.trim();prefs.edit().putString("bio",bio).apply();hasDraft=true;edit=false}){Text("Сохранить")}},dismissButton={TextButton(onClick={edit=false}){Text("Отмена")}})
+    },confirmButton={TextButton(enabled=saved!=null&&!busy,onClick={
+        val previous=saved?:return@TextButton
+        val body=value.trim()
+        draft=body
+        prefs.edit().putString("bio",body).apply()
+        editing=false;busy=true;error=""
+        scope.launch{
+            try{
+                val result=goldAction(token,"chat","studio_bio",json("previous" to previous,"bio" to body))
+                check(result.getLong("uid")==uid&&result.getString("bio")==body)
+                saved=body;draft=null
+                prefs.edit().remove("bio").apply()
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){
+                error=if((e as? ApiError)?.detail=="bio_changed")"Профиль изменён на другом устройстве. Проверьте черновик перед публикацией." else "Не удалось опубликовать. Черновик сохранён на телефоне."
+                saved=null;retry++
+            }finally{busy=false}
+        }
+    }){Text(if(value.isBlank())"Очистить" else "Опубликовать")}},dismissButton={TextButton(onClick={editing=false}){Text("Отмена")}})
 }
-
