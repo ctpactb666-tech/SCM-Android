@@ -53,7 +53,7 @@ import java.util.Locale
         ScmDialog(onDismissRequest={selected=null},title={Text(labels[kind])},text={
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Text(values[kind],style=MaterialTheme.typography.headlineMedium)
-                Text(if(kind==1&&platinum=="—")"Сервер пока не предоставил платиновый баланс." else "Последнее полученное значение баланса.")
+                Text(if(kind==2)"Подтверждённые билеты обоих игровых профилей в открытых сборах" else if(kind==1&&platinum=="—")"Сервер пока не предоставил платиновый баланс." else "Последнее полученное значение баланса.")
                 if(kind==1&&data?.has("platinum_records")==true){
                     val records=data.rows("platinum_records")
                     if(records.isEmpty())Text("Операций пока нет")

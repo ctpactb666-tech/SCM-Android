@@ -461,7 +461,7 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     }
     cardPreview?.let{GoldCardReceiptViewer(ctx,it){cardPreview=null}}
     rosterProfile?.let{r->GoldRosterProfile(r,true,token){rosterProfile=null}}
-    chosenUser?.let{u->ScmDialog(onDismissRequest={chosenUser=null},title={Text(u.str("nick"))},text={Column(Modifier.verticalScroll(rememberScrollState())){Text(u.str("name").ifBlank{u.str("nick")});Text(scmTr("Игровой ник"));ScmCopyText(u.str("nick"),"Игровой ник");Text(scmTr("Игровой тег"));ScmCopyText(u.str("tag"),"Игровой тег");Text("Telegram ID");ScmCopyText(u.optLong("uid").toString(),"ID");if(!noRegistration&&u.optLong("uid")>0)ScmTelegramContact(u.str("username"),u.optLong("uid"));GoldStaffContact(token,u.optLong("uid"));if(role=="superadmin"&&section=="security"&&u.optBoolean("blocked")){Text(scmTr("Доступ ко всем сервисам SCM заблокирован"));Text(scmTr("Причина блокировки")+": "+u.str("block_reason").ifBlank{"Не указана"});if(u.optLong("block_actor")>0){Text(scmTr("Автор блокировки"));ScmCopyText(u.optLong("block_actor").toString(),"ID")};if(u.has("can_unblock")&&!u.optBoolean("can_unblock"))Text(scmTr("Снять блокировку может только её инициатор"))};if(role=="superadmin"&&section=="security")OutlinedTextField(reason,{reason=it.take(500)},label={Text(scmTr("Причина"))});if(role=="superadmin"&&section=="security"&&u.str("role")=="user"&&!u.optBoolean("blocked")&&u.optLong("uid")>0)TextButton(enabled=reason.isNotBlank(),onClick={chosenUser=null;command=StaffCommand("collections","block",json("uid" to u.optLong("uid"),"reason" to reason,"confirm" to true),"Заблокировать? Обе заявки и Е будут аннулированы без возврата.")}){Text(scmTr("Заблокировать"))};if(role=="superadmin"&&section=="security"&&u.optBoolean("blocked")&&u.optLong("uid")>0&&(!u.has("can_unblock")||u.optBoolean("can_unblock")))TextButton(enabled=reason.isNotBlank(),onClick={chosenUser=null;command=StaffCommand("collections","unblock",json("uid" to u.optLong("uid"),"reason" to reason,"confirm" to true),"Снять блокировку? Это доступно только тому, кто её установил. Заявки и баллы не восстанавливаются.")}){Text(scmTr("Разблокировать"))};if(role=="superadmin"&&section=="security"&&u.str("role")!="superadmin"&&u.optLong("uid")>0)TextButton(enabled=reason.isNotBlank(),onClick={chosenUser=null;val old=u.str("role")=="admin";command=StaffCommand("collections","staff_role",json("uid" to u.optLong("uid"),"reason" to reason,"previous" to old,"value" to !old,"confirm" to true),if(old)"Снять модератора?" else "Назначить модератора?")}){Text(scmTr(if(u.str("role")=="admin")"Снять модератора" else "Назначить модератором"))}}},confirmButton={TextButton(onClick={chosenUser=null}){Text(scmTr("Закрыть"))}})}
+    chosenUser?.let{u->ScmDialog(onDismissRequest={chosenUser=null},title={Text(u.str("nick"))},text={Column(Modifier.verticalScroll(rememberScrollState())){Text(u.str("name").ifBlank{u.str("nick")});Text(scmTr("Игровой ник"));ScmCopyText(u.str("nick"),"Игровой ник");Text(scmTr("Игровой тег"));ScmCopyText(u.str("tag"),"Игровой тег");Text("Telegram ID");ScmCopyText(u.optLong("uid").toString(),"ID");if(!noRegistration&&u.optLong("uid")>0)ScmTelegramContact(u.str("username"),u.optLong("uid"));GoldStaffContact(token,u.optLong("uid"));if(!noRegistration&&!u.optBoolean("blocked")&&u.optLong("uid")>0&&u.str("role")=="user")GoldIssueLogin(token,u.optLong("uid"));if(role=="superadmin"&&section=="security"&&u.optBoolean("blocked")){Text(scmTr("Доступ ко всем сервисам SCM заблокирован"));Text(scmTr("Причина блокировки")+": "+u.str("block_reason").ifBlank{"Не указана"});if(u.optLong("block_actor")>0){Text(scmTr("Автор блокировки"));ScmCopyText(u.optLong("block_actor").toString(),"ID")};if(u.has("can_unblock")&&!u.optBoolean("can_unblock"))Text(scmTr("Снять блокировку может только её инициатор"))};if(role=="superadmin"&&section=="security")OutlinedTextField(reason,{reason=it.take(500)},label={Text(scmTr("Причина"))});if(role=="superadmin"&&section=="security"&&u.str("role")=="user"&&!u.optBoolean("blocked")&&u.optLong("uid")>0)TextButton(enabled=reason.isNotBlank(),onClick={chosenUser=null;command=StaffCommand("collections","block",json("uid" to u.optLong("uid"),"reason" to reason,"confirm" to true),"Заблокировать? Обе заявки и Е будут аннулированы без возврата.")}){Text(scmTr("Заблокировать"))};if(role=="superadmin"&&section=="security"&&u.optBoolean("blocked")&&u.optLong("uid")>0&&(!u.has("can_unblock")||u.optBoolean("can_unblock")))TextButton(enabled=reason.isNotBlank(),onClick={chosenUser=null;command=StaffCommand("collections","unblock",json("uid" to u.optLong("uid"),"reason" to reason,"confirm" to true),"Снять блокировку? Это доступно только тому, кто её установил. Заявки и баллы не восстанавливаются.")}){Text(scmTr("Разблокировать"))};if(role=="superadmin"&&section=="security"&&u.str("role")!="superadmin"&&u.optLong("uid")>0)TextButton(enabled=reason.isNotBlank(),onClick={chosenUser=null;val old=u.str("role")=="admin";command=StaffCommand("collections","staff_role",json("uid" to u.optLong("uid"),"reason" to reason,"previous" to old,"value" to !old,"confirm" to true),if(old)"Снять модератора?" else "Назначить модератора?")}){Text(scmTr(if(u.str("role")=="admin")"Снять модератора" else "Назначить модератором"))}}},confirmButton={TextButton(onClick={chosenUser=null}){Text(scmTr("Закрыть"))}})}
     command?.let{c->val lifecycle=c.action in listOf("cancel_round","finish_round");ScmDialog(onDismissRequest={command=null},title={Text(c.title)},text={Column{if(lifecycle){OutlinedTextField(reason,{reason=it.take(500)},label={Text(scmTr("Причина"))});if(c.action=="cancel_round")Text(scmTr("Е и пропуска возвращаются автоматически. Денежные возвраты выполняются вручную."))}else Text(scmTr("Подтвердите операцию. Не повторяйте при неопределённом результате до проверки состояния."))}},confirmButton={ScmButton(enabled=!busy&&(c.action!="manual_add"||role=="superadmin")&&(!lifecycle||reason.isNotBlank()),onClick={command=null;scope.launch{task{if(lifecycle)c.body.put("reason",reason.trim());goldAction(token,c.group,c.action,c.body);if(c.action in listOf("activity_gate_set","telegram_binding_save"))settingsGeneration++;load();changed()}}}){Text(scmTr("Подтвердить"))}},dismissButton={TextButton(onClick={command=null}){Text(scmTr("Отмена"))}})}
     editor?.let{e->GoldStaffEditor(e,slot,{editor=null}){c->editor=null;command=c}}
     if(role=="superadmin")manualRound?.let{round->GoldManualAdd(token,slot,round,roundInfo,{manualRound=null}){manualRound=null;command=it}}
@@ -732,5 +732,41 @@ internal fun writeRosterWorkbook(out:java.io.OutputStream,rows:List<JSONObject>)
             text={Text("Проверьте владельца ID "+lock.optLong("uid")+". Будет снято только ограничение входа по паролю.")},
             confirmButton={TextButton(onClick={selected=null;scope.launch{refresh(lock)}}){Text("Снять блокировку")}},
             dismissButton={TextButton(onClick={selected=null}){Text("Отмена")}})
+    }
+}
+
+@Composable private fun GoldIssueLogin(token:String,uid:Long){
+    var confirm by remember(token,uid){mutableStateOf(false)}
+    var response by remember(token,uid){mutableStateOf<JSONObject?>(null)}
+    var busy by remember(token,uid){mutableStateOf(false)}
+    var error by remember(token,uid){mutableStateOf("")}
+    val scope=rememberCoroutineScope()
+    TextButton(enabled=!busy,onClick={confirm=true}){Text("Выдать доступ SCM")}
+    if(error.isNotBlank())ScmBanner(error,true)
+    if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+    if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text("Выдать доступ для ID $uid?")},
+        text={Text("Пользователь подтвердит Telegram и заменит временный пароль на своём телефоне. Действующий пароль изменить нельзя.")},
+        confirmButton={TextButton(onClick={
+            confirm=false;busy=true;error=""
+            scope.launch{
+                try{
+                    val data=gold("/auth/password/issue",token,json("uid" to uid,"confirm" to true))
+                    check(data.getLong("uid")==uid)
+                    response=data
+                }catch(e:CancellationException){throw e}
+                catch(e:Exception){error=passwordError(e)}
+                finally{busy=false}
+            }
+        }){Text("Выдать")}},dismissButton={TextButton(onClick={confirm=false}){Text("Отмена")}})
+    response?.let{result->
+        LaunchedEffect(result){kotlinx.coroutines.delay(60000);response=null}
+        AlertDialog(onDismissRequest={response=null},properties=androidx.compose.ui.window.DialogProperties(
+            securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn),
+            title={Text("Доступ SCM · ID $uid")},text={Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
+                Text("Логин · "+result.str("login"))
+                Text("Временный пароль")
+                Text(result.str("temporary_password"),fontFamily=androidx.compose.ui.text.font.FontFamily.Monospace)
+                Text("Передайте только владельцу. Пароль действует 24 часа. Окно закроется через минуту.")
+            }},confirmButton={TextButton(onClick={response=null}){Text("Закрыть")}})
     }
 }

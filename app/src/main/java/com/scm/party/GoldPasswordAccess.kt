@@ -18,6 +18,13 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail){
+    "activate_via_telegram"->"Временный пароль подтверждён. Войдите через Telegram, подтвердите телефон и смените пароль в разделе «Вход и безопасность»."
+    "activation_expired"->"Прошло 24 часа. Запросите новый временный пароль у администратора."
+    "device_confirmation_required"->"Сначала подтвердите доверенный телефон."
+    "new_password_required"->"Придумайте новый пароль, отличный от временного."
+    "already_configured"->"Постоянный логин уже есть. Заменить чужой пароль нельзя."
+    "already_issued"->"Временный пароль уже выдан. Он действует 24 часа."
+    "registration_required"->"Сначала подтвердите регистрацию пользователя."
     "invalid_credentials"->"Неверный логин или пароль."
     "invalid_code"->"Неверный код. Проверьте код на доверенном телефоне."
     "request_inactive"->"Запрос истёк. Начните вход заново."
@@ -66,7 +73,8 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
     var busy by remember(token){mutableStateOf(false)}
     var message by remember(token){mutableStateOf("")}
     var failed by remember(token){mutableStateOf(false)}
-    var editing by remember(token,configured){mutableStateOf(!configured)}
+    val temporary=status.optBoolean("temporary")
+    var editing by remember(token,configured,temporary){mutableStateOf(!configured||temporary)}
     var showPassword by remember(token){mutableStateOf(false)}
     ScmSection("Логин и пароль","Вход без Telegram")
     ScmCard(Modifier.fillMaxWidth()){
@@ -75,6 +83,10 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
             Text("Если вы потеряете доступ к Telegram, логин и пароль помогут вам войти в SCM Party и сохранить доступ к своему аккаунту.",style=MaterialTheme.typography.bodyMedium)
             Text("Сохраните их в надёжном месте и никому не сообщайте пароль.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+    if(temporary){
+        if(status.optBoolean("expired")){ScmBanner("Срок временного пароля истёк. Запросите новый у администратора.",true);return}
+        ScmBanner("Введите временный пароль и установите собственный. Логин можно изменить.")
     }
     if(configured && !editing){
         if(personalFormat.matches(savedLogin)) GoldPermanentLogin(savedLogin)
@@ -90,7 +102,7 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
     }else{
         Text("Персональные логины станут доступны после обновления сервера.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    if(configured)OutlinedTextField(current,{current=it.take(128)},label={Text("Текущий пароль")},singleLine=true,visualTransformation=if(showPassword) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),enabled=!busy,modifier=Modifier.fillMaxWidth())
+    if(configured)OutlinedTextField(current,{current=it.take(128)},label={Text(if(temporary)"Временный пароль" else "Текущий пароль")},singleLine=true,visualTransformation=if(showPassword) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),enabled=!busy,modifier=Modifier.fillMaxWidth())
     OutlinedTextField(password,{password=it.take(128)},label={Text("Новый пароль (от 12 символов)")},singleLine=true,visualTransformation=if(showPassword) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),enabled=!busy,modifier=Modifier.fillMaxWidth())
     OutlinedTextField(confirm,{confirm=it.take(128)},label={Text("Повторите пароль")},singleLine=true,visualTransformation=if(showPassword) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),enabled=!busy,modifier=Modifier.fillMaxWidth())
     ScmButton({
@@ -120,7 +132,7 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
         }
         if(hint.isNotBlank())Text(hint,style=MaterialTheme.typography.bodySmall)
     }
-    if(configured)ScmOutline({current="";password="";confirm="";showPassword=false;editing=false},Modifier.fillMaxWidth(),!busy){Text("Отмена")}
+    if(configured&&!temporary)ScmOutline({current="";password="";confirm="";showPassword=false;editing=false},Modifier.fillMaxWidth(),!busy){Text("Отмена")}
     if(message.isNotBlank())ScmBanner(message,failed)
 }
 

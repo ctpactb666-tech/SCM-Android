@@ -670,6 +670,22 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                             GoldProfileRow("Мои участия и история","Текущие заявки и статистика",R.drawable.scm_city_calendar){sub="participation"}
                             GoldProfileRow("Мои чеки","Текущие заявки и суммы оплат",R.drawable.scm_city_receipt){sub="receipts"}
                         }
+                        var confirmClose by remember(t){mutableStateOf(false)}
+                        TextButton(onClick={confirmClose=true},enabled=actorId>0&&!busy,modifier=Modifier.fillMaxWidth()){
+                            Text("Удалить аккаунт",color=MaterialTheme.colorScheme.error)
+                        }
+                        if(confirmClose)AlertDialog(onDismissRequest={confirmClose=false},
+                            title={Text("Удалить аккаунт SCM?")},
+                            text={Text("Профиль, коллекция и доступ на всех устройствах удалятся сразу после подтверждения в боте. Оплаченные места могут освободиться без автоматического возврата. Финансовая история сборов хранится отдельно три года. Восстановить профиль нельзя.")},
+                            confirmButton={TextButton(onClick={
+                                val bot=h.optJSONObject("events")?.str("bot_username").orEmpty()
+                                confirmClose=false
+                                if(!bot.matches(Regex("[A-Za-z0-9_]{5,32}")))error="Откройте личный чат с ботом SCM и отправьте /delete_me"
+                                else try{
+                                    ctx.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://t.me/$bot?start=scmdelete_$actorId")))
+                                }catch(_:Exception){error="Не удалось открыть Telegram. Отправьте /delete_me в личном чате с ботом."}
+                            }){Text("Продолжить в Telegram")}},
+                            dismissButton={TextButton(onClick={confirmClose=false}){Text("Отмена")}})
                         var confirmLogout by remember(t){mutableStateOf(false)}
                         TextButton(onClick={confirmLogout=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=!busy,colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text(scmTr("Выйти из аккаунта"))}
                         if(confirmLogout)ScmDialog(onDismissRequest={confirmLogout=false},title={Text("Выйти из аккаунта?")},text={Text("Завершить текущий сеанс на этом устройстве?")},confirmButton={TextButton(onClick={confirmLogout=false;scope.launch{logout()}}){Text("Выйти")}},dismissButton={TextButton(onClick={confirmLogout=false}){Text("Отмена")}})
