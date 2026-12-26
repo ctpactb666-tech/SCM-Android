@@ -219,7 +219,7 @@ internal fun studioBase(style:String)=when(style){
     }else MaterialTheme.colorScheme.primary
     var expanded by remember(token,person.optLong("uid"),person.str("avatar_version")){mutableStateOf(false)}
     Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.BottomCenter){
-        Box(Modifier.fillMaxWidth().padding(bottom=55.dp).aspectRatio(2.4f)){
+        Box(Modifier.fillMaxWidth().padding(bottom=38.dp).heightIn(min=160.dp,max=240.dp).aspectRatio(1.65f)){
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(accent.copy(alpha=.20f),MaterialTheme.colorScheme.surface))))
             val motion=token.isNotBlank()&&design.optBoolean("motion",true)&&runningStudio()
             if(collectible&&design.str("background_revision").length==64)key(design.str("background_revision")){
@@ -237,13 +237,13 @@ internal fun studioBase(style:String)=when(style){
         BoxWithConstraints(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
             val gift=collectible && !expanded
             val avatarSize=if(expanded)minOf(210.dp,(maxWidth-16.dp).coerceAtLeast(48.dp)) else if(gift)minOf(104.dp,(maxWidth-32.dp).coerceAtLeast(48.dp)/2) else minOf(104.dp,(maxWidth-16.dp).coerceAtLeast(48.dp))
-            Row(horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){
+            Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
                 Box(Modifier.clickable(enabled=person.str("avatar_version").isNotEmpty()){expanded=!expanded}
                     .then(border).padding(3.dp).background(studioBase(style),CircleShape)){
                     if(own)GoldAvatar(token,person.str("avatar_version"),size=avatarSize)
                     else ScmPersonAvatar(token,person,avatarSize,room)
                 }
-                if(gift)StudioArt(design, minOf(78.dp,avatarSize),design.optBoolean("motion",true),token=token)
+                if(gift)Box(Modifier.align(Alignment.CenterEnd).padding(end=8.dp).offset(y=(-56).dp)){StudioArt(design, minOf(78.dp,avatarSize),design.optBoolean("motion",true),token=token)}
             }
         }
     }
