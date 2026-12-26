@@ -4,6 +4,9 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.view.TextureView
 import androidx.compose.foundation.*
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -218,8 +221,10 @@ internal fun studioBase(style:String)=when(style){
         else->MaterialTheme.colorScheme.primary
     }else MaterialTheme.colorScheme.primary
     var expanded by remember(token,person.optLong("uid"),person.str("avatar_version")){mutableStateOf(false)}
+    val targetHeight=if(expanded)260.dp else if(collectible)165.dp else 112.dp
+    val sceneHeight by animateDpAsState(targetHeight,animationSpec=if(LocalScmMotion.current)androidx.compose.animation.core.tween(320) else androidx.compose.animation.core.snap(),label="profileScene")
     Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.BottomCenter){
-        Box(Modifier.fillMaxWidth().padding(bottom=38.dp).heightIn(min=160.dp,max=240.dp).aspectRatio(1.65f)){
+        Box(Modifier.fillMaxWidth().height(sceneHeight).clip(RoundedCornerShape(topStart=24.dp,topEnd=24.dp))){
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(accent.copy(alpha=.20f),MaterialTheme.colorScheme.surface))))
             val motion=token.isNotBlank()&&design.optBoolean("motion",true)&&runningStudio()
             if(collectible&&design.str("background_revision").length==64)key(design.str("background_revision")){
@@ -228,7 +233,7 @@ internal fun studioBase(style:String)=when(style){
             }
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color.Transparent,studioBase(style)))))
         }
-        val border=when(design.str("frame")){
+        val border=when(if(collectible)design.str("frame") else "none"){
             "none"->Modifier
             "simple"->Modifier.border(2.dp,accent,CircleShape)
             else->Modifier.border(3.dp,Brush.sweepGradient(listOf(accent,Color.White,accent.copy(.4f),accent,Color.White,accent)),CircleShape)
@@ -236,13 +241,14 @@ internal fun studioBase(style:String)=when(style){
         }
         BoxWithConstraints(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
             val sceneWidth=maxWidth
-            val gift=collectible && !expanded
-            val avatarSize=if(expanded)minOf(210.dp,(maxWidth-16.dp).coerceAtLeast(48.dp)) else if(gift)minOf(104.dp,(maxWidth-32.dp).coerceAtLeast(48.dp)/2) else minOf(104.dp,(maxWidth-16.dp).coerceAtLeast(48.dp))
+            val gift=collectible
+            val targetAvatar=if(expanded)minOf(210.dp,(maxWidth-16.dp).coerceAtLeast(48.dp)) else minOf(104.dp,(maxWidth-16.dp).coerceAtLeast(48.dp))
+            val avatarSize by animateDpAsState(targetAvatar,animationSpec=if(LocalScmMotion.current)androidx.compose.animation.core.tween(320) else androidx.compose.animation.core.snap(),label="profileAvatar")
             Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
                 Box(Modifier.clickable(enabled=person.str("avatar_version").isNotEmpty()){expanded=!expanded}
                     .then(border).padding(3.dp).background(studioBase(style),CircleShape)){
-                    if(own)GoldAvatar(token,person.str("avatar_version"),size=avatarSize)
-                    else ScmPersonAvatar(token,person,avatarSize,room)
+                    if(own)GoldAvatar(token,person.str("avatar_version"),size=avatarSize,showBorder=false)
+                    else ScmPersonAvatar(token,person,avatarSize,room,false)
                 }
                 if(gift){
                     val moving=design.optBoolean("motion",true)&&runningStudio()
@@ -258,7 +264,7 @@ internal fun studioBase(style:String)=when(style){
                     val distance=(sceneWidth-petSize-16.dp).coerceAtLeast(0.dp)
                     Box(Modifier.align(Alignment.CenterEnd).padding(end=8.dp).offset{
                         val p=travel.value
-                        IntOffset((-distance.toPx()*p).toInt(),(-84.dp.toPx()-18.dp.toPx()*kotlin.math.sin(p*Math.PI).toFloat()).toInt())
+                        IntOffset((-distance.toPx()*p).toInt(),(-48.dp.toPx()-18.dp.toPx()*kotlin.math.sin(p*Math.PI).toFloat()).toInt())
                     }){
                         StudioArt(design,petSize,design.optBoolean("motion",true),token=token)
                     }
