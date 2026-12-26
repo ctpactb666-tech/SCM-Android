@@ -121,7 +121,8 @@ internal fun studioBase(style:String)=when(style){
             }
             drawPath(gem,tint.copy(alpha=.65f))
         }
-        val media=if(interactive&&motion&&interactiveRevision!=null)JSONObject(item.toString()).put("revision",interactiveRevision).put("mime",item.str("interactive_mime")) else item
+        val art=item.str("art_revision").takeIf{it.length==64}
+        val media=if(interactive&&motion&&interactiveRevision!=null)JSONObject(item.toString()).put("revision",interactiveRevision).put("mime",item.str("interactive_mime")) else if(art!=null)JSONObject(item.toString()).put("revision",art) else item
         if(token.isNotBlank()&&media.str("revision").matches(Regex("[0-9a-f]{64}")))key(media.str("revision")){StudioRemote(token,media,motion,ContentScale.Fit)}
         }
         return
@@ -221,7 +222,10 @@ internal fun studioBase(style:String)=when(style){
         Box(Modifier.fillMaxWidth().padding(bottom=55.dp).aspectRatio(2.4f)){
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(accent.copy(alpha=.20f),MaterialTheme.colorScheme.surface))))
             val motion=token.isNotBlank()&&design.optBoolean("motion",true)&&runningStudio()
-            if(collectible&&design.str("revision").length==64)key(design.str("revision")){StudioRemote(token,design,motion)}
+            if(collectible&&design.str("background_revision").length==64)key(design.str("background_revision")){
+                val bg=JSONObject(design.toString()).put("revision",design.str("background_revision")).put("mime",design.str("background_mime"))
+                StudioRemote(token,bg,motion)
+            }
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color.Transparent,studioBase(style)))))
         }
         val border=when(design.str("frame")){

@@ -228,7 +228,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
         if(!admin&&result.has("balance"))Text("Платиновые Е · "+result.optLong("balance"),style=MaterialTheme.typography.titleMedium)
         if(!online)Text("Копия на телефоне · изменения доступны после синхронизации")
         if(admin){
-            StudioAdmin(result,busy||!online,::submit)
+            StudioAdmin(token,result,busy||!online,::submit)
             return@StudioFixedModal
         }
         if(item!=null)Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(22.dp),color=MaterialTheme.colorScheme.surface){
@@ -305,31 +305,42 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
     }
 }
 
-@Composable private fun StudioAdmin(data:JSONObject,busy:Boolean,submit:(String,JSONObject,String)->Unit){
-    val items=data.rows("items")
+@Composable private fun StudioAdmin(token:String,data:JSONObject,busy:Boolean,submit:(String,JSONObject,String)->Unit){
+    val items=data.rows("items").filter{it.optBoolean("server_collectible")}
     val ctx=LocalContext.current
     val scope=rememberCoroutineScope()
-    var selected by remember{mutableStateOf("dragon")}
+    var selected by remember(items.map{it.str("sku")}){mutableStateOf(items.firstOrNull()?.str("sku").orEmpty())}
     val item=items.find{it.str("sku")==selected}
-    var title by remember(selected,item?.str("title")){mutableStateOf(item?.str("title").orEmpty())}
-    var price by remember(selected,item?.optInt("price")){mutableStateOf((item?.optInt("price")?:0).toString())}
-    var discount by remember(selected,item?.optInt("discount")){mutableStateOf((item?.optInt("discount")?:0).toString())}
-    var enabled by remember(selected,item?.optBoolean("enabled")){mutableStateOf(item?.optBoolean("enabled")?:false)}
-    var style by remember(selected){mutableStateOf(item?.str("style")?:"aurora")}
     var owner by remember{mutableStateOf("")}
     var confirm by remember{mutableStateOf(false)}
     var uploadError by remember{mutableStateOf("")}
     var pending by remember{mutableStateOf("")}
+    var pet by remember{mutableStateOf("")}
+    var background by remember{mutableStateOf("")}
+    var reading by remember{mutableStateOf(false)}
+    var newTitle by remember{mutableStateOf("")}
+    var cap by remember{mutableStateOf("")}
+    var rarity by remember{mutableStateOf("common")}
+    var publish by remember{mutableStateOf(false)}
+    var newSku by remember{mutableStateOf("pet_"+studioNonce().take(12))}
+    LaunchedEffect(data){
+        if(items.any{it.str("sku")==newSku}){
+            selected=newSku
+            newSku="pet_"+studioNonce().take(12)
+            pet="";background="";cap="";newTitle=""
+        }
+    }
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         val target=pending
         if(uri!=null)scope.launch{
+            reading=true
             try{
                 val encoded=withContext(Dispatchers.IO){
                     val bytes=checkNotNull(ctx.contentResolver.openInputStream(uri)).use{it.goldRead(614400)}
                     android.util.Base64.encodeToString(bytes,android.util.Base64.NO_WRAP)
                 }
-                submit("upload",json("sku" to target,"content" to encoded),"Обложка загружена")
-            }catch(e:CancellationException){throw e}catch(_:Exception){uploadError="Не удалось прочитать файл. Лимит 600 КБ."}
+                if(target=="pet")pet=encoded else background=encoded
+            }catch(e:CancellationException){throw e}catch(_:Exception){uploadError="Не удалось прочитать файл. Лимит 600 КБ."}finally{reading=false}
         }
     }
     Text("СБП, TON и Stars отключены. Цены хранятся как черновики.")
@@ -347,24 +358,38 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
             submit("credit",json("owner" to creditTarget.toLong(),"amount" to creditAmount.toInt(),"nonce" to creditNonce),"Начисление подтверждено")
         }){Text("Начислить")}},dismissButton={TextButton(onClick={creditPrompt=false}){Text("Отмена")}})
 
-    StudioRail(items,selected){selected=it.str("sku")}
-    val freeSlot=(1..12).map{"studio$it"}.firstOrNull{k->items.none{it.str("sku")==k}}
-    if(freeSlot!=null)Text("Создание новых коллекционных моделей будет доступно после подключения серверного каталога.",style=MaterialTheme.typography.bodySmall)
-    Text("Выдано · "+(item?.optInt("issued")?:0),style=MaterialTheme.typography.titleMedium)
-    OutlinedTextField(title,{title=it.take(40)},label={Text("Название")})
-    if(selected.startsWith("studio")){
-        if(item!=null)TextButton(enabled=!busy,onClick={pending=selected;uploadError="";picker.launch(arrayOf("image/jpeg","image/png","video/mp4"))}){Text("Загрузить обложку · до 600 КБ")}
-        if(uploadError.isNotEmpty())Text(uploadError)
+    Text("Новая серия питомцев",style=MaterialTheme.typography.titleMedium)
+    OutlinedTextField(newTitle,{newTitle=it.take(40)},label={Text("Название")},singleLine=true)
+    OutlinedTextField(cap,{cap=it.filter(Char::isDigit).take(7)},label={Text("Тираж от 1 до 1 000 000")},singleLine=true)
+    Row(Modifier.horizontalScroll(rememberScrollState())){
+        listOf("common" to "Обычный","rare" to "Редкий","epic" to "Эпический","legendary" to "Легендарный").forEach{(key,label)->
+            FilterChip(selected=rarity==key,onClick={rarity=key},label={Text(label)})
+        }
     }
-    if(selected !in stylesSCM){
-        OutlinedTextField(price,{price=it.filter{c->c.isDigit()}.take(7)},label={Text("Цена в рублях · 0 бесплатно")})
-        OutlinedTextField(discount,{discount=it.filter{c->c.isDigit()}.take(2)},label={Text("Скидка, %")})
-        ScmSettingSwitch("В каталоге","Скрытие не отзывает ранее выданные экземпляры",enabled){enabled=it}
+    Text("Два разных файла, вместе до 600 КБ. После публикации тираж и файлы закрепляются за серией.")
+    TextButton(enabled=!busy&&!reading,onClick={pending="pet";uploadError="";picker.launch(arrayOf("image/jpeg","image/png","video/mp4"))}){
+        Text(if(pet.isBlank())"Выбрать питомца · PNG, JPEG, MP4" else "Питомец выбран · заменить")
     }
-    Button(enabled=!busy&&title.isNotBlank()&&(price.toIntOrNull()?:-1) in 0..1000000&&discount.isNotBlank(),onClick={
-        submit("edit",json("sku" to selected,"title" to title.trim(),"price" to price.toInt(),"discount" to discount.toInt(),"style" to style,"enabled" to enabled),"Каталог сохранён")
-    }){Text("Сохранить")}
+    TextButton(enabled=!busy&&!reading,onClick={pending="background";uploadError="";picker.launch(arrayOf("image/jpeg","image/png"))}){
+        Text(if(background.isBlank())"Выбрать фон · PNG, JPEG" else "Фон выбран · заменить")
+    }
+    if(uploadError.isNotEmpty())Text(uploadError)
+    fun bytesOf(encoded:String)=encoded.length/4*3-when{encoded.endsWith("==")->2;encoded.endsWith("=")->1;else->0}
+    val fits=bytesOf(pet)+bytesOf(background)<=614400
+    if(!fits)Text("Общий размер файлов превышает 600 КБ")
+    if(pet.isNotEmpty()&&pet==background)Text("Выберите отдельный фон")
+    Button(enabled=!busy&&!reading&&newTitle.isNotBlank()&&(cap.toIntOrNull()?:0) in 1..1000000&&
+        pet.isNotEmpty()&&background.isNotEmpty()&&pet!=background&&fits,onClick={publish=true}){Text("Опубликовать серию")}
+    if(publish)AlertDialog(onDismissRequest={publish=false},title={Text("Опубликовать «$newTitle»?")},
+        text={Text("Тираж · $cap. Серия появится в каталоге без автоматической выдачи.")},
+        confirmButton={TextButton(enabled=!busy,onClick={
+            publish=false
+            submit("upload",json("sku" to newSku,"content" to pet,"background" to background,"cap" to cap.toInt(),
+                "title" to newTitle.trim(),"rarity" to rarity),"Серия опубликована")
+        }){Text("Опубликовать")}},dismissButton={TextButton(onClick={publish=false}){Text("Отмена")}})
+    StudioRail(items,selected,token){selected=it.str("sku")}
     if(item!=null){
+        Text(item.str("title")+" · выдано "+item.optInt("issued")+" из "+item.optInt("cap"))
         if(item.optBoolean("server_collectible")&&item.has("percent")){
             var base by remember(item){mutableStateOf(item.optInt("base").toString())}
             var percent by remember(item){mutableStateOf(item.optInt("percent").toString())}
