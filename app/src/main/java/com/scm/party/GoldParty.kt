@@ -108,6 +108,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
     val invites=inviteFeed?.takeIf{it.token==token}?.rows.orEmpty()
     var selectedInvite by remember(token){mutableStateOf("")}
     val shownInvites=remember(token){mutableSetOf<String>()}
+    var activationBot by remember{mutableStateOf("")}
     var authHealth by remember { mutableStateOf<Boolean?>(null) }
     var deviceSecurityRequired by remember { mutableStateOf(false) }
     var deviceApproval by remember { mutableStateOf<JSONObject?>(null) }
@@ -269,7 +270,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
             if(token==current){staffTasks=result.rows("tasks");staffPending=result.optInt("count")}
         }catch(e:CancellationException){throw e}catch(_:Exception){if(token==current){/* retain last successful inbox on transient failure */}}
     }
-    LaunchedEffect(token,foreground,configured){if(token==null&&foreground&&configured){authHealth=null;try{val status=gold("/health");authHealth=status.optBoolean("enabled")&&status.optBoolean("auth_ready");deviceSecurityRequired=status.optBoolean("device_security_required")}catch(e:CancellationException){throw e}catch(e:ApiError){authHealth=if(e.status in listOf(404,405,503))false else null}catch(_:Exception){authHealth=null}}}
+    LaunchedEffect(token,foreground,configured){if(token==null&&foreground&&configured){authHealth=null;try{val status=gold("/health");activationBot=status.str("bot_username");authHealth=status.optBoolean("enabled")&&status.optBoolean("auth_ready");deviceSecurityRequired=status.optBoolean("device_security_required")}catch(e:CancellationException){throw e}catch(e:ApiError){authHealth=if(e.status in listOf(404,405,503))false else null}catch(_:Exception){authHealth=null}}}
     LaunchedEffect(token,foreground,configured){
         if(token!=null&&foreground&&configured){
             refresh()
@@ -506,6 +507,12 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
             }else{
                 var passwordExpanded by remember{mutableStateOf(false)}
                 ScmOutline({passwordExpanded=!passwordExpanded;error=""},Modifier.fillMaxWidth(),!busy&&challenge==null){Text(if(passwordExpanded)"Скрыть вход по паролю" else "Войти по логину и паролю SCM")}
+                if(challenge==null)TextButton(enabled=!busy,modifier=Modifier.fillMaxWidth(),onClick={
+                    if(activationBot.matches(Regex("[A-Za-z0-9_]{5,32}")))try{
+                        ctx.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://t.me/$activationBot?start=scmactivate")))
+                    }catch(_:Exception){error="Откройте личный чат бота и отправьте /scmid"}
+                    else error="Откройте личный чат бота и отправьте /scmid"
+                }){Text("Активировать SCM ID")}
                 if(passwordExpanded&&challenge==null)GoldPasswordLogin(busy){login,password->
                     scope.launch{
                         busy=true;error=""
@@ -663,7 +670,15 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                         if(preview)ScmPublicPerson(t,json("uid" to actorId,"public_preview" to true),viewer=0L,close={preview=false})
                         GoldProfileRow("Предпросмотр профиля","Как меня видят участники",R.drawable.scm_city_profile,actorId>0){preview=true}
                         GoldProfileRow("Конфиденциальность","Фото, описание, подарки и статус",R.drawable.scm_city_lock){sub="privacy"}
-                        GoldProfileRow("Вход и безопасность","Пароль и доверенные устройства",R.drawable.scm_city_lock){sub="security"}
+                        var credentials by remember(t){mutableStateOf(false)}
+                        GoldProfileRow("Мои данные для входа","Логин и пароль · Только для вас",R.drawable.scm_city_lock){credentials=true}
+                        if(credentials)AlertDialog(onDismissRequest={credentials=false},
+                            properties=androidx.compose.ui.window.DialogProperties(securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn),
+                            title={Text("Мои данные для входа")},
+                            text={Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                                GoldCredentialSettings(t)
+                            }},confirmButton={TextButton(onClick={credentials=false}){Text("Закрыть")}})
+                        GoldProfileRow("Вход и безопасность","PIN, биометрия и доверенные устройства",R.drawable.scm_city_lock){sub="security"}
                         StudioButton(t,actorId,h,identityData)
                         GoldGameProfiles(t){result->val selected=result.rows("profiles").firstOrNull{it.optInt("slot")==result.optInt("active")};if(selected!=null){home=JSONObject(h.toString()).apply{put("profile",JSONObject(h.optJSONObject("profile")!!.toString()).put("nickname",selected.str("nickname")).put("tag",selected.str("tag")))}};scope.launch{refresh()}}
                         Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha=.88f),RoundedCornerShape(topStart=32.dp,topEnd=22.dp,bottomEnd=32.dp,bottomStart=22.dp)).padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){

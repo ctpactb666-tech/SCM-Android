@@ -18,7 +18,9 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail){
-    "activate_via_telegram"->"Временный пароль подтверждён. Войдите через Telegram, подтвердите телефон и смените пароль в разделе «Вход и безопасность»."
+    "activate_via_telegram"->"Для первого входа нажмите «Активировать SCM ID». Подтвердите свой Telegram и замените временный пароль."
+    "forbidden"->"Недостаточно прав для этого действия."
+    "telegram_identity_unconfirmed"->"Telegram не подтвердил пользователя. Проверьте ID."
     "activation_expired"->"Прошло 24 часа. Запросите новый временный пароль у администратора."
     "device_confirmation_required"->"Сначала подтвердите доверенный телефон."
     "new_password_required"->"Придумайте новый пароль, отличный от временного."
@@ -40,6 +42,13 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
 } else goldError(e)
 
 @Composable internal fun GoldPasswordLogin(busy:Boolean,onLogin:(String,String)->Unit){
+    val window=(LocalContext.current as? android.app.Activity)?.window
+    DisposableEffect(window){
+        val flag=android.view.WindowManager.LayoutParams.FLAG_SECURE
+        val protectedBefore=((window?.attributes?.flags?:0) and flag)!=0
+        window?.addFlags(flag)
+        onDispose{if(!protectedBefore)window?.clearFlags(flag)}
+    }
     var login by remember{mutableStateOf("")}
     var password by remember{mutableStateOf("")}
     OutlinedTextField(login,{login=it.take(40)},label={Text("Логин")},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth())
@@ -51,8 +60,10 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
     val ctx=LocalContext.current
     ScmCard(Modifier.fillMaxWidth()){
         Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-            Text("Ваш текущий логин",style=MaterialTheme.typography.labelMedium)
+            Text("Логин для входа",style=MaterialTheme.typography.labelMedium)
             Text(login,style=MaterialTheme.typography.bodyMedium)
+            Text("Пароль · ••••••••",style=MaterialTheme.typography.bodyMedium)
+            Text("Сохранённый пароль нельзя посмотреть. Вы можете установить новый.",style=MaterialTheme.typography.bodySmall)
             ScmOutline({ctx.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("SCM login",login))},Modifier.fillMaxWidth()){Text("Копировать логин")}
         }
     }
@@ -76,27 +87,25 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
     val temporary=status.optBoolean("temporary")
     var editing by remember(token,configured,temporary){mutableStateOf(!configured||temporary)}
     var showPassword by remember(token){mutableStateOf(false)}
-    ScmSection("Логин и пароль","Вход без Telegram")
-    ScmCard(Modifier.fillMaxWidth()){
-        Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-            Text("Зачем создавать логин и пароль?",style=MaterialTheme.typography.titleSmall,color=MaterialTheme.colorScheme.secondary)
-            Text("Если вы потеряете доступ к Telegram, логин и пароль помогут вам войти в SCM Party и сохранить доступ к своему аккаунту.",style=MaterialTheme.typography.bodyMedium)
-            Text("Сохраните их в надёжном месте и никому не сообщайте пароль.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+    ScmSection("Логин и пароль SCM","Личные данные для входа")
+    ScmBanner("Это ваши данные для входа. Будьте осторожны. Не делайте скриншоты и никому не передавайте пароль, даже администраторам.")
+    if(!configured)Text("Ваш профиль уже зарегистрирован. Задайте логин и пароль для этого же аккаунта.",style=MaterialTheme.typography.bodyMedium)
+    LaunchedEffect(showPassword){
+        if(showPassword){delay(15000);showPassword=false}
     }
     if(temporary){
         if(status.optBoolean("expired")){ScmBanner("Срок временного пароля истёк. Запросите новый у администратора.",true);return}
         ScmBanner("Введите временный пароль и установите собственный. Логин можно изменить.")
     }
     if(configured && !editing){
-        if(personalFormat.matches(savedLogin)) GoldPermanentLogin(savedLogin)
+        if(savedLogin.isNotBlank()) GoldPermanentLogin(savedLogin)
         else ScmBanner("Используется технический логин. Создайте удобный персональный логин.")
         ScmOutline({editing=true},Modifier.fillMaxWidth()){Text("Изменить логин и пароль")}
         if(message.isNotBlank())ScmBanner(message,failed)
         return
     }
     ScmSection(if(configured)"Изменение данных" else "Создание данных","")
-    ScmSettingSwitch("Показать пароль","Показывать вводимые символы",showPassword,{showPassword=it})
+    ScmSettingSwitch("Показать пароль","Скрыть автоматически через 15 секунд",showPassword,{showPassword=it})
     if(personalReady){
         OutlinedTextField(login,{login=it.take(24)},label={Text("Ваш уникальный логин")},singleLine=true,enabled=!busy,isError=login.isNotEmpty()&&!loginValid,supportingText={Text("От 4 до 24 символов: латинские буквы, цифры и _")},modifier=Modifier.fillMaxWidth())
     }else{
