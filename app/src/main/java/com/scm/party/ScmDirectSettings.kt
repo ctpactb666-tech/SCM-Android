@@ -1,6 +1,7 @@
 package com.scm.party
 
 import android.content.Context
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
@@ -97,7 +98,7 @@ internal class ScmDirectPreferences(context:Context){
     }
 }
 
-@Composable internal fun ScmPrivacySettings(uid:Long){
+@Composable internal fun ScmPrivacySettings(uid:Long,token:String=""){
     val ctx=LocalContext.current
     val prefs=remember(ctx,uid){ctx.getSharedPreferences("scm_privacy_draft_$uid",Context.MODE_PRIVATE)}
     val labels=listOf("Кто может писать мне","Кто видит мою фотографию","Кто видит время посещения","Кто видит информацию обо мне","Кто может делиться моим профилем","Кто видит мой номер телефона","Кто видит дату рождения","Кто видит мою текущую активность","Кто видит мои подарки","Кто видит мои достижения","Кто видит мой рейтинг")
@@ -113,7 +114,7 @@ internal class ScmDirectPreferences(context:Context){
             HorizontalDivider(color=MaterialTheme.colorScheme.onSurface.copy(alpha=.12f))
         }
         Text("Заблокированные участники",style=MaterialTheme.typography.titleSmall)
-        Text("Список будет доступен после подключения сервера.",style=MaterialTheme.typography.bodySmall)
+        ScmBlockedParticipants(uid,token)
     }
     selected?.let{i->
         AlertDialog(onDismissRequest={selected=null},title={Text(labels[i])},text={
@@ -126,5 +127,69 @@ internal class ScmDirectPreferences(context:Context){
                 }
             }
         },confirmButton={TextButton(onClick={selected=null}){Text(scmTr("Закрыть"))}})
+    }
+}
+
+@Composable private fun ScmBlockedParticipants(uid:Long,token:String) {
+    val context=LocalContext.current
+    val scope=rememberCoroutineScope()
+    var peers by remember(uid,token){mutableStateOf<List<Long>?>(null)}
+    var names by remember(uid,token){mutableStateOf<Map<Long,String>>(emptyMap())}
+    var failed by remember(uid,token){mutableStateOf(false)}
+    var refresh by remember(uid,token){mutableIntStateOf(0)}
+    var confirm by remember(uid,token){mutableStateOf<Long?>(null)}
+    var saving by remember(uid,token){mutableStateOf(false)}
+    var page by remember(uid,token){mutableIntStateOf(0)}
+    LaunchedEffect(uid,token,refresh){
+        failed=false
+        try {
+            require(token.isNotBlank())
+            val rows=goldAction(token,"chat","direct_blocks").getJSONArray("peers")
+            peers=List(rows.length()){rows.getLong(it)}.distinct().sorted()
+            page=0
+            names=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){
+                try { ScmPrivateDirectory(context,uid).list().associate{it.peer to it.nickname} }
+                catch(e:kotlinx.coroutines.CancellationException){throw e}
+                catch(_:Exception){emptyMap<Long,String>()}
+            }
+        } catch(e:kotlinx.coroutines.CancellationException){throw e}
+        catch(_:Exception){failed=true}
+    }
+    fun label(peer:Long)=names[peer]?.takeIf{it.isNotBlank()}?.let{"$it · ID $peer"}?:"ID $peer"
+    if(failed){
+        Text("Не удалось обновить список блокировок",color=MaterialTheme.colorScheme.error)
+        TextButton(onClick={peers=null;refresh++}){Text("Повторить")}
+    } else if(peers==null || saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+    else {
+        val rows=peers.orEmpty()
+        if(rows.isEmpty())Text("Нет заблокированных участников")
+        rows.drop(page*15).take(15).forEach { peer ->
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                Text(label(peer),Modifier.weight(1f))
+                TextButton(onClick={confirm=peer}){Text("Разблокировать")}
+            }
+        }
+        if(rows.size>15)Row {
+            TextButton(enabled=page>0,onClick={page--}){Text("Назад")}
+            TextButton(enabled=(page+1)*15<rows.size,onClick={page++}){Text("Далее")}
+        }
+    }
+    confirm?.let { peer ->
+        AlertDialog(onDismissRequest={confirm=null},title={Text("Разблокировать участника?")},
+            text={Text(label(peer))},dismissButton={TextButton(onClick={confirm=null}){Text("Отмена")}},
+            confirmButton={TextButton(onClick={
+                confirm=null
+                saving=true
+                scope.launch {
+                    try {
+                        check(goldAction(token,"chat","direct_block",json("peer" to peer,"blocked" to false)).optBoolean("ok"))
+                        val remaining=peers.orEmpty()-peer
+                        peers=remaining
+                        page=minOf(page,remaining.lastIndex.coerceAtLeast(0)/15)
+                    } catch(e:kotlinx.coroutines.CancellationException){throw e}
+                    catch(_:Exception){failed=true}
+                    finally{saving=false}
+                }
+            }){Text("Разблокировать")}})
     }
 }
