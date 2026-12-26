@@ -103,7 +103,7 @@ internal class ScmDirectPreferences(context:Context){
     val prefs=remember(ctx,uid){ctx.getSharedPreferences("scm_privacy_draft_$uid",Context.MODE_PRIVATE)}
     val labels=listOf("Кто может писать мне","Кто видит мою фотографию","Кто видит время посещения","Кто видит информацию обо мне","Кто может делиться моим профилем","Кто видит мой номер телефона","Кто видит дату рождения","Кто видит мою текущую активность","Кто видит мои подарки","Кто видит мои достижения","Кто видит мой рейтинг")
     if(uid<=0){Text("Настройки конфиденциальности доступны после входа в аккаунт.");return}
-    val fields=mapOf(1 to "avatar",2 to "online",3 to "bio",8 to "gifts",9 to "badge")
+    val fields=mapOf(0 to "direct",1 to "avatar",2 to "online",3 to "bio",8 to "gifts",9 to "badge")
     var policy by remember(uid,token){mutableStateOf<Map<String,Boolean>?>(null)}
     var savingRule by remember(uid,token){mutableStateOf(false)}
     var visibilityError by remember(uid,token){mutableStateOf(false)}
@@ -111,7 +111,8 @@ internal class ScmDirectPreferences(context:Context){
     val scope=rememberCoroutineScope()
     fun applyPolicy(response:org.json.JSONObject){
         val row=response.getJSONObject("visibility")
-        val verified=fields.values.associateWith{row.getBoolean(it)}
+        val verified=fields.values.filter{it!="direct"}.associateWith{row.getBoolean(it)}.toMutableMap()
+        if(response.has("accept_direct"))verified["direct"]=response.getBoolean("accept_direct")
         policy=verified
         prefs.edit().putString("rule_2",if(verified["online"]==true)"all" else "none").apply()
     }
@@ -134,11 +135,12 @@ internal class ScmDirectPreferences(context:Context){
         }else if(policy==null||savingRule)LinearProgressIndicator(Modifier.fillMaxWidth())
         fields.forEach { (index,field) ->
             val shown=policy?.get(field)
-            val title=when(index){2->"Статус онлайн в общем чате";9->"Значок достижений в профиле";else->labels[index]}
+            val title=when(index){0->"Принимать новые личные сообщения";2->"Статус онлайн в общем чате";9->"Значок достижений в профиле";else->labels[index]}
+            if(index==0&&policy!=null&&shown==null)Text("Для управления входящими сообщениями требуется обновление сервера.")
             if(shown!=null)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                 Column(Modifier.weight(1f)){
                     Text(title)
-                    Text(if(shown)"Все участники SCM" else "Только я и администрация",style=MaterialTheme.typography.bodySmall)
+                    Text(if(index==0) (if(shown)"Все, кроме заблокированных" else "Никто. Уже отправленные сообщения могут дойти. Открытые соединения закроются после проверки сервера.") else if(shown)"Все участники SCM" else "Только я и администрация",style=MaterialTheme.typography.bodySmall)
                 }
                 Switch(checked=shown,enabled=!savingRule&&!visibilityError,onCheckedChange={next->
                     savingRule=true
