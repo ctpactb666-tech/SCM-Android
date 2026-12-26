@@ -214,7 +214,7 @@ internal val LocalScmProfileViewerRole=staticCompositionLocalOf<String>{""}
                     Box(Modifier.fillMaxWidth().graphicsLayer{
                         val p=if(profileMotion)profileReveal.value else 1f
                         scaleX=.94f+.06f*p;scaleY=scaleX;alpha=.65f+.35f*p;translationY=(1f-p)*8.dp.toPx()
-                    }){StudioHero(token,person,design,room)}
+                    }){StudioHero(token,person,design,room,own=viewer>0&&viewer==peer)}
                     Column(Modifier.align(Alignment.TopEnd).padding(8.dp)){
                     if(peer>0&&viewer>0&&peer!=viewer&&options!=null){
                         var menu by remember(peer){mutableStateOf(false)}
