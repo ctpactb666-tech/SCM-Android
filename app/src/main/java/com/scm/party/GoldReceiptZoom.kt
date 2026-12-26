@@ -28,6 +28,13 @@ internal fun receiptZoomScale(value:Float)=value.coerceIn(1f,6f)
     var scale by remember(bitmap){mutableFloatStateOf(1f)}
     var offset by remember(bitmap){mutableStateOf(Offset.Zero)}
     val image=remember(bitmap){bitmap.asImageBitmap()}
+    val motion=LocalScmMotion.current&&androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState().value==androidx.lifecycle.Lifecycle.State.RESUMED
+    val reveal=remember(bitmap){androidx.compose.animation.core.Animatable(if(motion).65f else 1f)}
+    var revealed by remember(bitmap){mutableStateOf(false)}
+    LaunchedEffect(bitmap,motion){
+        if(!motion||revealed){revealed=true;reveal.snapTo(1f)}
+        else{revealed=true;reveal.animateTo(1f,androidx.compose.animation.core.tween(180))}
+    }
     Column(modifier){
         Box(Modifier.weight(1f).fillMaxWidth().background(Color(0xFF060C08)).clipToBounds()
             .pointerInput(bitmap){detectTransformGestures { centroid,pan,zoom,_ ->
@@ -41,7 +48,7 @@ internal fun receiptZoomScale(value:Float)=value.coerceIn(1f,6f)
             }}
             .pointerInput(bitmap){detectTapGestures(onDoubleTap={scale=if(scale>1f)1f else 2.5f;offset=Offset.Zero})},
             contentAlignment=Alignment.Center){
-            Image(image,description,Modifier.fillMaxSize().graphicsLayer{scaleX=scale;scaleY=scale;translationX=offset.x;translationY=offset.y},contentScale=ContentScale.Fit)
+            Image(image,description,Modifier.fillMaxSize().graphicsLayer{alpha=if(motion)reveal.value else 1f;scaleX=scale;scaleY=scale;translationX=offset.x;translationY=offset.y},contentScale=ContentScale.Fit)
         }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){
             TextButton(onClick={scale=receiptZoomScale(scale/1.5f);offset=Offset.Zero},enabled=scale>1f){Text("−")}

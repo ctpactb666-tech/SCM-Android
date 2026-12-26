@@ -1,6 +1,7 @@
 package com.scm.party
 
 import android.content.Context
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
@@ -97,27 +98,76 @@ internal class ScmDirectPreferences(context:Context){
     }
 }
 
-@Composable internal fun ScmPrivacySettings(uid:Long){
+@Composable internal fun ScmPrivacySettings(uid:Long,token:String=""){
     val ctx=LocalContext.current
     val prefs=remember(ctx,uid){ctx.getSharedPreferences("scm_privacy_draft_$uid",Context.MODE_PRIVATE)}
-    val labels=listOf("Кто может писать мне","Кто видит мою фотографию","Кто видит время посещения","Кто видит информацию обо мне","Кто может делиться моим профилем","Кто видит мой номер телефона","Кто видит дату рождения","Кто видит мою текущую активность","Кто видит мои подарки","Кто видит мои достижения")
+    val labels=listOf("Кто может писать мне","Кто видит мою фотографию","Кто видит время посещения","Кто видит информацию обо мне","Кто может делиться моим профилем","Кто видит мой номер телефона","Кто видит дату рождения","Кто видит мою текущую активность","Кто видит мои подарки","Кто видит мои достижения","Кто видит мой рейтинг")
     if(uid<=0){Text("Настройки конфиденциальности доступны после входа в аккаунт.");return}
-    var selected by remember(uid){mutableStateOf<Int?>(null)}
-    var values by remember(uid){mutableStateOf(labels.indices.map{if(prefs.getString("rule_$it","none")=="all")"all" else "none"})}
+    val fields=mapOf(0 to "direct",1 to "avatar",2 to "online",3 to "bio",8 to "gifts",9 to "badge")
+    var policy by remember(uid,token){mutableStateOf<Map<String,Boolean>?>(null)}
+    var savingRule by remember(uid,token){mutableStateOf(false)}
+    var visibilityError by remember(uid,token){mutableStateOf(false)}
+    var attempt by remember(uid,token){mutableIntStateOf(0)}
+    val scope=rememberCoroutineScope()
+    fun applyPolicy(response:org.json.JSONObject){
+        val row=response.getJSONObject("visibility")
+        val verified=fields.values.filter{it!="direct"}.associateWith{row.getBoolean(it)}.toMutableMap()
+        if(response.has("accept_direct"))verified["direct"]=response.getBoolean("accept_direct")
+        policy=verified
+        prefs.edit().putString("rule_2",if(verified["online"]==true)"all" else "none").apply()
+    }
+    LaunchedEffect(uid,token,attempt){
+        visibilityError=false
+        try {
+            require(token.isNotBlank())
+            applyPolicy(goldAction(token,"chat","visibility_get"))
+        } catch(e:kotlinx.coroutines.CancellationException){throw e}
+        catch(_:Exception){visibilityError=true}
+    }
+    var selected by remember(uid,token){mutableStateOf<Int?>(null)}
+    var values by remember(ctx,uid){mutableStateOf(labels.indices.map{when(prefs.getString("rule_$it",null)){"all"->"all";"none"->"none";else->"unset"}})}
     Column(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Text("Личное общение и профиль",style=MaterialTheme.typography.titleMedium)
-        Text("Настройки не активированы. Выбранные правила сохраняются только на этом устройстве и пока не защищают данные от просмотра другими участниками.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Видимость в чатах SCM. При скрытии данные остаются доступны вам и администрации. Ранее загруженные копии могут остаться на других устройствах.",style=MaterialTheme.typography.bodySmall)
+        if(visibilityError){
+            Text("Не удалось подтвердить настройки на сервере.",color=MaterialTheme.colorScheme.error)
+            TextButton(onClick={attempt++}){Text("Повторить")}
+        }else if(policy==null||savingRule)LinearProgressIndicator(Modifier.fillMaxWidth())
+        fields.forEach { (index,field) ->
+            val shown=policy?.get(field)
+            val title=when(index){0->"Принимать новые личные сообщения";2->"Статус онлайн в общем чате";9->"Значок достижений в профиле";else->labels[index]}
+            if(index==0&&policy!=null&&shown==null)Text("Для управления входящими сообщениями требуется обновление сервера.")
+            if(shown!=null)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                Column(Modifier.weight(1f)){
+                    Text(title)
+                    Text(if(index==0) (if(shown)"Все, кроме заблокированных" else "Никто. Уже отправленные сообщения могут дойти. Открытые соединения закроются после проверки сервера.") else if(shown)"Все участники SCM" else "Только я и администрация",style=MaterialTheme.typography.bodySmall)
+                }
+                Switch(checked=shown,enabled=!savingRule&&!visibilityError,onCheckedChange={next->
+                    savingRule=true
+                    scope.launch{
+                        try { applyPolicy(goldAction(token,"chat","visibility_set",json("field" to field,"visible" to next))) }
+                        catch(e:kotlinx.coroutines.CancellationException){throw e}
+                        catch(_:Exception){policy=null;visibilityError=true}
+                        finally{savingRule=false}
+                    }
+                })
+            }
+        }
+        Text("Черновики на этом устройстве",style=MaterialTheme.typography.titleSmall)
+        Text("Следующие правила пока не ограничивают доступ других участников.",style=MaterialTheme.typography.bodySmall)
+        Text("Игровые аккаунты доступны владельцу и администрации. Балансы и билеты — владельцу, модераторам и суперадминистраторам. Эти правила не изменяются настройками профиля.",style=MaterialTheme.typography.bodySmall)
         labels.forEachIndexed{i,label->
-            GoldProfileRow(label,if(values[i]=="all")"Черновик: все участники SCM" else "Черновик: никто",R.drawable.scm_city_lock){selected=i}
+            if(i in fields)return@forEachIndexed
+            GoldProfileRow(label,when(values[i]){"all"->"Черновик: все участники SCM";"none"->if(i in listOf(0,4))"Черновик: никто" else "Черновик: только я и уполномоченная администрация";else->"Черновик не задан"},R.drawable.scm_city_lock){selected=i}
             HorizontalDivider(color=MaterialTheme.colorScheme.onSurface.copy(alpha=.12f))
         }
         Text("Заблокированные участники",style=MaterialTheme.typography.titleSmall)
-        Text("Список будет доступен после подключения сервера.",style=MaterialTheme.typography.bodySmall)
+        ScmBlockedParticipants(uid,token)
     }
     selected?.let{i->
         AlertDialog(onDismissRequest={selected=null},title={Text(labels[i])},text={
             Column{
-                listOf("all" to "Все участники SCM","none" to "Никто").forEach{(key,label)->
+                listOf("all" to "Все участники SCM","none" to (if(i in listOf(0,4))"Никто" else "Только я и уполномоченная администрация"),"unset" to "Не задано").forEach{(key,label)->
                     Row(verticalAlignment=Alignment.CenterVertically){
                         RadioButton(selected=values[i]==key,onClick={values=values.toMutableList().apply{set(i,key)};prefs.edit().putString("rule_$i",key).apply();selected=null})
                         Text(label)
@@ -125,5 +175,69 @@ internal class ScmDirectPreferences(context:Context){
                 }
             }
         },confirmButton={TextButton(onClick={selected=null}){Text(scmTr("Закрыть"))}})
+    }
+}
+
+@Composable private fun ScmBlockedParticipants(uid:Long,token:String) {
+    val context=LocalContext.current
+    val scope=rememberCoroutineScope()
+    var peers by remember(uid,token){mutableStateOf<List<Long>?>(null)}
+    var names by remember(uid,token){mutableStateOf<Map<Long,String>>(emptyMap())}
+    var failed by remember(uid,token){mutableStateOf(false)}
+    var refresh by remember(uid,token){mutableIntStateOf(0)}
+    var confirm by remember(uid,token){mutableStateOf<Long?>(null)}
+    var saving by remember(uid,token){mutableStateOf(false)}
+    var page by remember(uid,token){mutableIntStateOf(0)}
+    LaunchedEffect(uid,token,refresh){
+        failed=false
+        try {
+            require(token.isNotBlank())
+            val rows=goldAction(token,"chat","direct_blocks").getJSONArray("peers")
+            peers=List(rows.length()){rows.getLong(it)}.distinct().sorted()
+            page=0
+            names=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){
+                try { ScmPrivateDirectory(context,uid).list().associate{it.peer to it.nickname} }
+                catch(e:kotlinx.coroutines.CancellationException){throw e}
+                catch(_:Exception){emptyMap<Long,String>()}
+            }
+        } catch(e:kotlinx.coroutines.CancellationException){throw e}
+        catch(_:Exception){failed=true}
+    }
+    fun label(peer:Long)=names[peer]?.takeIf{it.isNotBlank()}?.let{"$it · ID $peer"}?:"ID $peer"
+    if(failed){
+        Text("Не удалось обновить список блокировок",color=MaterialTheme.colorScheme.error)
+        TextButton(onClick={peers=null;refresh++}){Text("Повторить")}
+    } else if(peers==null || saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+    else {
+        val rows=peers.orEmpty()
+        if(rows.isEmpty())Text("Нет заблокированных участников")
+        rows.drop(page*15).take(15).forEach { peer ->
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                Text(label(peer),Modifier.weight(1f))
+                TextButton(onClick={confirm=peer}){Text("Разблокировать")}
+            }
+        }
+        if(rows.size>15)Row {
+            TextButton(enabled=page>0,onClick={page--}){Text("Назад")}
+            TextButton(enabled=(page+1)*15<rows.size,onClick={page++}){Text("Далее")}
+        }
+    }
+    confirm?.let { peer ->
+        AlertDialog(onDismissRequest={confirm=null},title={Text("Разблокировать участника?")},
+            text={Text(label(peer))},dismissButton={TextButton(onClick={confirm=null}){Text("Отмена")}},
+            confirmButton={TextButton(onClick={
+                confirm=null
+                saving=true
+                scope.launch {
+                    try {
+                        check(goldAction(token,"chat","direct_block",json("peer" to peer,"blocked" to false)).optBoolean("ok"))
+                        val remaining=peers.orEmpty()-peer
+                        peers=remaining
+                        page=minOf(page,remaining.lastIndex.coerceAtLeast(0)/15)
+                    } catch(e:kotlinx.coroutines.CancellationException){throw e}
+                    catch(_:Exception){failed=true}
+                    finally{saving=false}
+                }
+            }){Text("Разблокировать")}})
     }
 }

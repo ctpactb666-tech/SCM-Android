@@ -142,7 +142,7 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
     var revoke by remember(token){mutableStateOf<JSONObject?>(null)}
     val fingerprint=remember{runCatching{ScmTrustedDeviceKey.fingerprint()}.getOrNull()}
     LaunchedEffect(token){while(true){delay(10000);refresh++}}
-    LaunchedEffect(codeUntil,codeRequestId){
+    LaunchedEffect(token,codeUntil,codeRequestId){
         if(codeUntil>0L){
             delay((codeUntil-System.currentTimeMillis()).coerceAtLeast(0L))
             securityCode="";codeRequestId="";codeUntil=0L
@@ -152,12 +152,14 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
     LaunchedEffect(token,refresh){
         try{
             devices=gold("/auth/device/enroll/list",token)
-            pending=runCatching{gold("/auth/security/pending",token)}.getOrNull()
+            pending=try{gold("/auth/security/pending",token)}catch(e:CancellationException){throw e}catch(e:Exception){null}
             error=""
         }catch(e:CancellationException){throw e}catch(e:Exception){error=passwordError(e)}
     }
     ScmSection("Доверенные устройства","Для защищённого входа с нового телефона")
+    if(devices==null&&error.isBlank())LinearProgressIndicator(Modifier.fillMaxWidth())
     val rows=devices?.optJSONArray("devices")
+    if(rows!=null&&rows.length()==0)Text("Нет доверенных устройств",style=MaterialTheme.typography.bodyMedium)
     LaunchedEffect(devices,uid,fingerprint){
         if(uid>0 && fingerprint!=null && rows!=null && (0 until rows.length()).any{rows.optJSONObject(it)?.str("fingerprint")==fingerprint}){
             vault.rememberTrusted(uid)
@@ -216,6 +218,8 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
         },Modifier.fillMaxWidth(),!busy){Text("Сделать этот телефон доверенным")}
     }
     val requests=pending?.optJSONArray("requests")
+    if(devices!=null&&pending==null)ScmBanner("Не удалось получить запросы на вход. Повторная проверка выполняется автоматически.")
+    if(requests!=null&&requests.length()==0)Text("Нет ожидающих запросов на вход",style=MaterialTheme.typography.bodyMedium)
     if(requests!=null&&requests.length()>0){
         ScmSection("Запросы на вход","Новый телефон ожидает подтверждения")
         for(i in 0 until requests.length()){

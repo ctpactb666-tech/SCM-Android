@@ -42,7 +42,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable internal fun CinemaScreen(
     info:JSONObject,stamp:Long,foreground:Boolean,busy:Boolean,canEnd:Boolean,error:String,
-    draft:String,edit:(String)->Unit,post:()->Unit,control:(String,Int)->Unit,end:()->Unit,exit:()->Unit,settings:(()->Unit)?=null,onWatching:(Boolean)->Unit={},onEpisode:((JSONObject)->Unit)?=null
+    draft:String,edit:(String)->Unit,post:()->Unit,control:(String,Int)->Unit,end:()->Unit,exit:()->Unit,settings:(()->Unit)?=null,onWatching:(Boolean)->Unit={},onEpisode:((JSONObject)->Unit)?=null,onAutoEpisode:((JSONObject)->Unit)?=null
 ){
     val wide=LocalConfiguration.current.orientation==Configuration.ORIENTATION_LANDSCAPE
     val ctx=LocalContext.current
@@ -58,9 +58,10 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
         if(!enable)requested=false
         full=enable
     }
-    DisposableEffect(activity,requested){
+    val multiWindow=activity?.isInMultiWindowMode==true
+    DisposableEffect(activity,requested,multiWindow,foreground){
         val original=activity?.requestedOrientation
-        val rotate=requested && activity is MainActivity && !activity.isInMultiWindowMode
+        val rotate=requested && foreground && activity is MainActivity && !multiWindow
         if(rotate)activity?.requestedOrientation=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         onDispose{if(rotate&&original!=null)activity?.requestedOrientation=original}
     }
@@ -91,15 +92,16 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
     var menu by remember(full){mutableStateOf(false)}
     var episodesOpen by remember{mutableStateOf(false)}
     val sessionToken=goldVault(ctx.applicationContext).read()
-        val entries=remember(sessionToken){
+        val entries=remember(sessionToken,episodesOpen,info.optString("url")){
             runCatching{
                 val key=sessionToken?.let{value->java.security.MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)).joinToString(""){byte->"%02x".format(byte.toInt() and 255)}}
                 val rows=org.json.JSONArray(if(key==null)"[]" else ctx.getSharedPreferences("scm_cinema_episode_queue_"+key,android.content.Context.MODE_PRIVATE).getString("episodes","[]")?:"[]")
                 (0 until minOf(rows.length(),100)).mapNotNull{rows.optJSONObject(it)}.filter{it.optInt("season")>0&&it.optInt("episode")>0&&validMovie(it.optString("url"))}
             }.getOrDefault(emptyList())
         }
-    val orderedEpisodes=entries.sortedWith(compareBy<JSONObject>{it.optInt("season")}.thenBy{it.optInt("episode")})
+    val orderedEpisodes=entries.distinctBy{it.optInt("season") to it.optInt("episode")}.sortedWith(compareBy<JSONObject>{it.optInt("season")}.thenBy{it.optInt("episode")})
     val currentEpisode=orderedEpisodes.indexOfFirst{it.optString("url")==info.optString("url")}
+    val previousEpisode=if(currentEpisode>0)orderedEpisodes.getOrNull(currentEpisode-1) else null
     val nextEpisode=if(currentEpisode>=0)orderedEpisodes.getOrNull(currentEpisode+1) else null
     fun historyKey(value:String)=java.security.MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)).joinToString(""){byte->"%02x".format(byte.toInt() and 255)}
     val historyPrefs=remember(sessionToken){sessionToken?.takeIf{it.isNotBlank()}?.let{ctx.getSharedPreferences("scm_cinema_history_"+historyKey(it),android.content.Context.MODE_PRIVATE)}}
@@ -119,31 +121,41 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
         }
     }
 
-    val autoNextPrefs=remember(ctx){ctx.getSharedPreferences("scm_cinema_playback_preferences",android.content.Context.MODE_PRIVATE)}
-    var autoNext by remember(autoNextPrefs){mutableStateOf(autoNextPrefs.getBoolean("suggest_next",false))}
-    var cancelledNext by remember{mutableStateOf(false)}
-    var countdown by remember{mutableIntStateOf(15)}
-    val latestEpisodeAction by rememberUpdatedState(onEpisode)
-    val canCount=autoNext&&ended&&foreground&&host&&!busy&&!cancelledNext&&nextEpisode!=null&&onEpisode!=null&&info.optBoolean("can_replace")
-    LaunchedEffect(canCount,nextEpisode){
-        if(canCount){
-            countdown=15
-            while(countdown>0){delay(1000);countdown--}
-            nextEpisode?.let{entry->
-                cancelledNext=true
-                latestEpisodeAction?.invoke(JSONObject().put("url",entry.optString("url")).put("title",(entry.optString("title")+" · Сезон "+entry.optInt("season")+", серия "+entry.optInt("episode")).take(120)).put("delay",0))
-            }
-        }
+    val autoNextPrefs=remember(ctx,sessionToken){ctx.getSharedPreferences("scm_cinema_playback_preferences_"+historyKey(sessionToken.orEmpty()),android.content.Context.MODE_PRIVATE)}
+    var autoNext by remember(autoNextPrefs){mutableStateOf(autoNextPrefs.getBoolean("auto_play_next",false))}
+    var cancelledNext by remember(sessionToken,historyId){mutableStateOf(false)}
+    val latestEpisodeAction by rememberUpdatedState(onAutoEpisode)
+    val remaining=(duration-seconds).coerceAtLeast(0)
+    val canAdvance=autoNext&&foreground&&host&&!busy&&!paused&&!failed&&!episodesOpen&&!resumePrompt&&!cancelledNext&&nextEpisode!=null&&onAutoEpisode!=null&&info.optBoolean("can_replace")
+    val canCount=canAdvance&&!ended&&duration>0&&seconds>0&&remaining in 1..15
+    fun advanceEpisode(){
+        val entry=nextEpisode?:return
+        if(!canAdvance)return
+        cancelledNext=true
+        latestEpisodeAction?.invoke(JSONObject().put("url",entry.optString("url")).put("title",(entry.optString("title")+" · Сезон "+entry.optInt("season")+", серия "+entry.optInt("episode")).take(120)).put("delay",0))
     }
-    if(canCount)AlertDialog(onDismissRequest={cancelledNext=true},title={Text("Следующая серия")},text={Text("Через $countdown сек. — сезон "+nextEpisode?.optInt("season")+", серия "+nextEpisode?.optInt("episode"))},confirmButton={TextButton(onClick={cancelledNext=true}){Text("Отменить")}})
+    LaunchedEffect(sessionToken,historyId,canAdvance,ended,nextEpisode,duration,seconds>=duration-2){
+        if(canAdvance&&ended&&duration>0&&seconds>=duration-2)advanceEpisode()
+    }
+    if(canCount)AlertDialog(onDismissRequest={cancelledNext=true},title={Text("Следующая серия")},text={Text("Показ сменится у всех, чат сеанса очистится. Через $remaining сек. — сезон "+nextEpisode?.optInt("season")+", серия "+nextEpisode?.optInt("episode"))},confirmButton={TextButton(onClick={advanceEpisode()}){Text("Смотреть сейчас")}},dismissButton={TextButton(onClick={cancelledNext=true}){Text("Отменить")}})
     if(episodesOpen&&host){
         val seasons=entries.map{it.optInt("season")}.distinct().sorted()
         var season by remember(entries){mutableIntStateOf(entries.firstOrNull{it.optString("url")==info.optString("url")}?.optInt("season")?:seasons.firstOrNull()?:1)}
         AlertDialog(onDismissRequest={episodesOpen=false},title={Text("Сезоны и серии")},text={
             Column(Modifier.heightIn(max=320.dp).verticalScroll(rememberScrollState())){
-                Row(verticalAlignment=Alignment.CenterVertically){Text("Предлагать следующую серию",Modifier.weight(1f));Switch(checked=autoNext,onCheckedChange={autoNext=it;cancelledNext=false;autoNextPrefs.edit().putBoolean("suggest_next",it).apply()})}
+                Row(verticalAlignment=Alignment.CenterVertically){Text("Автоматически включать следующую серию для всех. Чат предыдущего сеанса очистится.",Modifier.weight(1f));Switch(checked=autoNext,onCheckedChange={autoNext=it;cancelledNext=false;autoNextPrefs.edit().putBoolean("auto_play_next",it).apply()})}
                 if(host&&previousPosition>0&&duration>previousPosition&&!busy)TextButton(onClick={episodesOpen=false;resumePrompt=true}){Text("Продолжить с сохранённой позиции")}
-                if(entries.isEmpty())Text("Очередь пока пуста. Добавьте серии в настройках источника.")
+                if(currentEpisode>=0)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                    listOf("Предыдущая" to previousEpisode,"Следующая" to nextEpisode).forEach{(label,entry)->
+                        TextButton(enabled=entry!=null&&!busy&&onEpisode!=null&&info.optBoolean("can_replace"),onClick={
+                            if(entry!=null&&!busy&&host&&info.optBoolean("can_replace")){
+                                episodesOpen=false
+                                onEpisode?.invoke(JSONObject().put("url",entry.optString("url")).put("title",(entry.optString("title").ifBlank{"Кинотеатр SCM"}+" · Сезон "+entry.optInt("season")+", серия "+entry.optInt("episode")).take(120)).put("delay",0))
+                            }
+                        }){Text(label)}
+                    }
+                }
+                if(entries.isEmpty())Text("Источник не передал список серий. Автопереход недоступен. Можно добавить серии вручную в настройках очереди.")
                 Row(Modifier.horizontalScroll(rememberScrollState())){
                     seasons.forEach{s->FilterChip(selected=s==season,onClick={season=s},label={Text("Сезон $s")})}
                 }
@@ -258,8 +270,8 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
     }
     val split=wide&&!full&&chatVisible
     val showing=controls||menu||failed||paused||ended||error.isNotBlank()
-    val cinemaMotion=LocalScmMotion.current
-    val controlsReveal=remember{androidx.compose.animation.core.Animatable(if(cinemaMotion&&showing&&!mini).35f else 1f)}
+    val cinemaMotion=LocalScmMotion.current&&foreground&&androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState().value==androidx.lifecycle.Lifecycle.State.RESUMED
+    val controlsReveal=remember(sessionToken,historyId){androidx.compose.animation.core.Animatable(if(cinemaMotion&&showing&&!mini).35f else 1f)}
     LaunchedEffect(showing,mini,cinemaMotion){
         if(!cinemaMotion)controlsReveal.snapTo(1f)
         else if(showing&&!mini){controlsReveal.snapTo(.35f);controlsReveal.animateTo(1f,androidx.compose.animation.core.tween(180))}else controlsReveal.snapTo(1f)

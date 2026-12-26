@@ -560,7 +560,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
         if(!foreground||!ready||page!=ScmPage.COLLECTIONS||slot!=0||!isStaffRole(role))return@LaunchedEffect
         try{receiptSnapshots.staff{goldAction(current,"receipts","applications").also{require(it.optJSONArray("tasks")!=null)}}}catch(e:CancellationException){throw e}catch(_:Exception){}
     }
-    CompositionLocalProvider(LocalScmCollectionChanges provides collectionChanges,LocalReceiptSessionSnapshots provides receiptSnapshots){
+    CompositionLocalProvider(LocalScmCollectionChanges provides collectionChanges,LocalReceiptSessionSnapshots provides receiptSnapshots,LocalScmProfileViewerRole provides role.orEmpty()){
     ScmTheme(if(page==ScmPage.CHAT)LocalScmChatStyle.current?:style else style){
     if(overlayQuick&&actorId>0)ScmDynamicOverlayEntry(t){overlayQuick=false}
     if(foreground&&appUnlocked&&actorId>0&&!(page==ScmPage.SETTINGS&&sub=="security")){
@@ -638,6 +638,11 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                         GoldIdentity(t,h,identityData,editable=false,onChanged=::updateIdentity,profileView=true,gameSwitch={GoldOwnProfileAccounts(t,h.optJSONObject("profile")?:JSONObject()){result->val selected=result.rows("profiles").firstOrNull{it.optInt("slot")==result.optInt("active")};if(selected!=null){home=JSONObject(h.toString()).apply{put("profile",JSONObject(h.optJSONObject("profile")!!.toString()).put("nickname",selected.str("nickname")).put("tag",selected.str("tag")))}};scope.launch{refresh()}}})
                         GoldHomeBalance(wallet,walletError)
                         StudioButton(t,actorId,h,identityData,galleryOnly=true)
+                        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha=.88f),RoundedCornerShape(topStart=32.dp,topEnd=22.dp,bottomEnd=32.dp,bottomStart=22.dp)).padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                            GoldProfileRow("Мои участия и история","Текущие заявки и статистика",R.drawable.scm_city_calendar){sub="participation"}
+                            GoldProfileRow("Мои чеки","Текущие заявки и суммы оплат",R.drawable.scm_city_receipt){sub="receipts"}
+                        }
+
                         invites.filter(::goldInviteActive).forEach{row->GoldInviteCard(row){selectedInvite=row.str("id")}}
                         if(availableVersion.isNotBlank())ScmActionTile("Доступно обновление $availableVersion","Открыть сведения о выпуске",R.drawable.ic_scm_download){updateSnoozedUntil=0L;forceUpdateCheck++}
 
@@ -658,12 +663,6 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                     "account"->{
                         GoldIdentity(t,h,identityData,editable=true,onChanged=::updateIdentity)
                         GoldGameProfiles(t){result->val selected=result.rows("profiles").firstOrNull{it.optInt("slot")==result.optInt("active")};if(selected!=null){home=JSONObject(h.toString()).apply{put("profile",JSONObject(h.optJSONObject("profile")!!.toString()).put("nickname",selected.str("nickname")).put("tag",selected.str("tag")))}};scope.launch{refresh()}}
-                        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha=.88f),RoundedCornerShape(topStart=32.dp,topEnd=22.dp,bottomEnd=32.dp,bottomStart=22.dp)).padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                            GoldProfileRow("Мои участия и история","Текущие заявки и статистика",R.drawable.scm_city_calendar){sub="participation"}
-                            GoldProfileRow("Мои чеки","Текущие заявки и суммы оплат",R.drawable.scm_city_receipt){sub="receipts"}
-                        }
-                        GoldHomeBalance(wallet,walletError)
-                        StudioButton(t,actorId,h,identityData)
                         var confirmLogout by remember(t){mutableStateOf(false)}
                         TextButton(onClick={confirmLogout=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=!busy,colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text(scmTr("Выйти из аккаунта"))}
                         if(confirmLogout)ScmDialog(onDismissRequest={confirmLogout=false},title={Text("Выйти из аккаунта?")},text={Text("Завершить текущий сеанс на этом устройстве?")},confirmButton={TextButton(onClick={confirmLogout=false;scope.launch{logout()}}){Text("Выйти")}},dismissButton={TextButton(onClick={confirmLogout=false}){Text("Отмена")}})
@@ -698,7 +697,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                     }
                     "notice_inbox"->{GoldNoticeSettings(t,isStaffRole(role),actorId=actorId,openNotice={target->openNotice(target)}){target->openApplication(target)}}
                     "notifications"->{GoldNoticeSettings(t,isStaffRole(role),settingsOnly=true,actorId=actorId,openNotice={target->openNotice(target)}){target->openApplication(target)}}
-                    "privacy"->ScmPrivacySettings(actorId)
+                    "privacy"->ScmPrivacySettings(actorId,t)
                     "direct_data"->ScmDirectSettingsContent()
                     "appearance"->{ScmThemeDrag(style,changeStyle);ScmFontSettings();ScmSettingSwitch("Анимации интерфейса","Переходы, золотые блики и эффекты нажатия",motion,onMotion);FoldPreferences(motion);ScmCitySettings()}
                     "language"->{
@@ -724,7 +723,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                         Column(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                             Text(scmTr("Настройки приложения"),style=MaterialTheme.typography.headlineSmall,color=MaterialTheme.colorScheme.onSurface)
                             Spacer(Modifier.height(12.dp))
-                            NoirSettingRow("Мой аккаунт","Профиль, игровые аккаунты, история и чеки",R.drawable.scm_city_profile){sub="account"}
+                            NoirSettingRow("Мой аккаунт","Аватар, о себе и игровые аккаунты",R.drawable.scm_city_profile){sub="account"}
 NoirSettingRow("Оформление","Темы, видеофоны и анимации",R.drawable.scm_city_appearance){sub="appearance"};
                             NoirSettingRow("Конфиденциальность","Личные сообщения и видимость профиля",R.drawable.scm_city_lock){sub="privacy"};
                             NoirSettingRow("Вход и безопасность","PIN, биометрия и доверенные устройства",R.drawable.scm_city_lock){sub="security"};
@@ -951,9 +950,12 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
 }
 
 @Composable internal fun GoldAuthContent(busy:Boolean,error:String,challengeCode:String?,onEnter:()->Unit,onReset:()->Unit){
-    val entrance=remember{androidx.compose.animation.core.Animatable(0f)}
-    LaunchedEffect(Unit){
-        entrance.animateTo(1f,androidx.compose.animation.core.tween(650))
+    val authMotion=LocalScmMotion.current&&androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState().value==androidx.lifecycle.Lifecycle.State.RESUMED
+    val entrance=remember{androidx.compose.animation.core.Animatable(if(authMotion)0f else 1f)}
+    var entranceConsumed by remember{mutableStateOf(false)}
+    LaunchedEffect(authMotion){
+        if(!authMotion||entranceConsumed){entranceConsumed=true;entrance.snapTo(1f)}
+        else{entranceConsumed=true;entrance.animateTo(1f,androidx.compose.animation.core.tween(650))}
     }
     Box(Modifier.fillMaxWidth().graphicsLayer{
         alpha=entrance.value
@@ -966,8 +968,12 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
         Column(Modifier.padding(horizontal=12.dp,vertical=9.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
             for((index,entry) in listOf(R.drawable.ic_scm_profile to "Авторизация через SCM Bot",R.drawable.ic_scm_coins to "Проверка регистрации",R.drawable.ic_scm_staff to "Определение вашей роли",R.drawable.ic_scm_refresh to "Загрузка профиля и данных").withIndex()){
                 val (icon,label)=entry
-                val rowProgress=remember{androidx.compose.animation.core.Animatable(0f)}
-                LaunchedEffect(Unit){kotlinx.coroutines.delay(100L+index*90L);rowProgress.animateTo(1f,androidx.compose.animation.core.tween(350))}
+                val rowProgress=remember{androidx.compose.animation.core.Animatable(if(authMotion)0f else 1f)}
+                var rowConsumed by remember{mutableStateOf(false)}
+                LaunchedEffect(authMotion){
+                    if(!authMotion||rowConsumed){rowConsumed=true;rowProgress.snapTo(1f)}
+                    else{rowConsumed=true;kotlinx.coroutines.delay(100L+index*90L);rowProgress.animateTo(1f,androidx.compose.animation.core.tween(350))}
+                }
                 Row(Modifier.graphicsLayer{alpha=rowProgress.value;translationY=(1f-rowProgress.value)*6.dp.toPx()},verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){ScmGlyph(icon);Text(scmTr(label),Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)}
             }
         }
@@ -1010,7 +1016,7 @@ internal fun roundRecruitmentFull(row:JSONObject):Boolean {
         Row(Modifier.widthIn(max=232.dp).fillMaxWidth().testTag(tag).semantics{contentDescription=label},horizontalArrangement=Arrangement.spacedBy(8.dp)){
             repeat(4){i->
                 val filled=i<value.length
-                val motion=LocalScmMotion.current
+                val motion=LocalScmMotion.current&&androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState().value==androidx.lifecycle.Lifecycle.State.RESUMED
                 val crystal by androidx.compose.animation.core.animateFloatAsState(if(filled)1f else 0f,androidx.compose.animation.core.tween(if(motion&&filled)180 else 0),label="pinCrystal")
                 Box(Modifier.weight(1f).aspectRatio(1.25f).clip(RoundedCornerShape(12.dp)).background(colors.surfaceVariant.copy(alpha=.65f)).border(if(i==value.length)2.dp else 1.dp,colors.secondary.copy(alpha=if(i<=value.length)1f else .38f),RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center){
                     if(filled)Box(Modifier.size(11.dp).graphicsLayer{val p=if(motion)crystal else 1f;scaleX=.65f+.35f*p;scaleY=scaleX;rotationZ=45f;alpha=.5f+.5f*p}.clip(RoundedCornerShape(3.dp)).background(colors.secondary))

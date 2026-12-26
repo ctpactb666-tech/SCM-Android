@@ -256,7 +256,10 @@ internal object ScmDirectDelivery{
                 val row=requests.getJSONObject(i)
                 val peer=row.getLong("peer")
                 val nonce=row.getString("nonce")
-                if(peer<=0L||peer==uid||nonce in seenSignals)continue
+                val signalKey="$peer:${row.getString("source")}:$nonce"
+                val repeated=signalKey in seenSignals
+                // Pending ciphertext remains discoverable until the receiver acknowledges it.
+                if(peer<=0L||peer==uid||(repeated&&!row.optBoolean("pending")))continue
                 val d=dialogs[peer]?:kotlin.run{
                     if(!row.optBoolean("start"))return@run null
                     val profile=try{
@@ -269,9 +272,9 @@ internal object ScmDirectDelivery{
                 if(row.optBoolean("start"))r.inboxPending.set(true)
                 if(!r.connected.value){
                     r.source=row.getString("source")
-                    r.invited=true;r.nextPoll=0
+                    r.invited=true;if(!repeated)r.nextPoll=0
                 }
-                seenSignals.add(nonce)
+                seenSignals.add(signalKey)
                 if(seenSignals.size>256)seenSignals.remove(seenSignals.first())
             }
         }

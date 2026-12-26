@@ -504,7 +504,7 @@ internal class ScmDynamicOverlay:Service(){
         val root=ResizePanel().apply{orientation=LinearLayout.VERTICAL;background=panelBackground();setPadding(dp(9),dp(9),dp(9),dp(9));clipChildren=true;clipToPadding=true}
         panelRevision++;panel=root;expanded=true;dockOnly=false;removeBadge();handle?.invalidate();panelParams=layoutParams(dp(300),dp(350),false);positionPanel();render();add(root,panelParams!!)
         root.translationX=when(edge){"left"->-dp(40).toFloat();"right"->dp(40).toFloat();else->0f};root.translationY=when(edge){"top"->-dp(40).toFloat();"bottom"->dp(40).toFloat();else->0f}
-        root.alpha=0f;root.animate().alpha(1f).translationX(0f).translationY(0f).setDuration(180).start()
+        if(getSharedPreferences("scm_appearance",MODE_PRIVATE).getBoolean("motion",true)){root.alpha=0f;root.animate().alpha(1f).translationX(0f).translationY(0f).setDuration(180).start()}else{root.alpha=1f;root.translationX=0f;root.translationY=0f}
         if(!dockOnly)scope.launch{loadData(waitForLock=true)}
     }
     private fun positionPanel(){
@@ -529,7 +529,7 @@ internal class ScmDynamicOverlay:Service(){
         
         val old=panel?:return;panelRevision++;expanded=false;dockOnly=false;panel=null;panelParams=null;bodyScroll=null;speakerStatus=null;connectionLabel=null;renderedTab="";renderedRadioKey="";scrollPosition=0;mutedTarget="";roster=null;applications=null;
         handle?.invalidate();placePtt();updateBadge()
-        if(animate){closingPanel=old;old.animate().alpha(0f).translationX(if(edge=="left")-dp(35).toFloat() else if(edge=="right")dp(35).toFloat() else 0f).translationY(if(edge=="top")-dp(35).toFloat() else if(edge=="bottom")dp(35).toFloat() else 0f).setDuration(150).withEndAction{runCatching{wm.removeViewImmediate(old)};if(closingPanel===old)closingPanel=null}.start()}else runCatching{wm.removeViewImmediate(old)}
+        if(animate&&getSharedPreferences("scm_appearance",MODE_PRIVATE).getBoolean("motion",true)){closingPanel=old;old.animate().alpha(0f).translationX(if(edge=="left")-dp(35).toFloat() else if(edge=="right")dp(35).toFloat() else 0f).translationY(if(edge=="top")-dp(35).toFloat() else if(edge=="bottom")dp(35).toFloat() else 0f).setDuration(150).withEndAction{runCatching{wm.removeViewImmediate(old)};if(closingPanel===old)closingPanel=null}.start()}else runCatching{wm.removeViewImmediate(old)}
     }
     private fun select(name:String){if(name=="chat")return;if(name in listOf("roster","applications")&&!staff)return;panelRevision++;if(name!="radio")engine?.cancelTest();dockOnly=false;tab=name;error="";scrollPosition=0;mutedTarget="";positionPanel();render();scope.launch{loadData(waitForLock=true)}}
     private fun render(){

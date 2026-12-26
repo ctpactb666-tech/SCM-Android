@@ -2,13 +2,7 @@ package com.scm.party
 
 import android.content.Context
 import androidx.compose.animation.core.*
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -21,8 +15,6 @@ import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import kotlin.math.*
 
@@ -136,57 +128,11 @@ internal fun FoldPreferences(motion:Boolean){
     val style=LocalFoldStyle.current ?: return
     if(!style.supported)return
     val ctx=LocalContext.current
-    ScmSettingSwitch("Призма","Стеклянный переход при раскрытии и меню по дуге на главной",style.enabled){
+    ScmSettingSwitch("Призма","Стеклянный переход при раскрытии и складывании экрана",style.enabled){
         style.enabled=it
         ctx.getSharedPreferences("scm_appearance",Context.MODE_PRIVATE).edit().putBoolean("fold_prism",it).apply()
     }
     if(style.enabled && motion)ScmOutline({style.preview++},Modifier.fillMaxWidth()){
         Text("Посмотреть эффект раскрытия")
-    }
-}
-
-@Composable
-internal fun FoldArc(busy:Boolean,unread:Int,onPage:(ScmPage)->Unit,modifier:Modifier=Modifier){
-    val items=mainNavigation()
-    val gold=Color(0xFFFFDE94)
-    val entrance=remember{Animatable(0f)}
-    val animate=LocalScmMotion.current
-    LaunchedEffect(animate){
-        if(animate)entrance.animateTo(1f,tween(670,150)) else entrance.snapTo(1f)
-    }
-    Box(modifier.size(154.dp,330.dp).selectableGroup().testTag("scm_prism_arc")
-        .graphicsLayer{
-            alpha=entrance.value
-            translationX=(1-entrance.value)*size.width
-        }){
-        Canvas(Modifier.matchParentSize()){
-            val origin=Offset(size.width+18.dp.toPx(),center.y)
-            val radius=134.dp.toPx()
-            drawCircle(Brush.radialGradient(listOf(Color(0xF2001613),Color(0xCC0D4236),Color.Transparent),origin,radius*1.24f),radius*1.24f,origin)
-            for(k in listOf(.49f,.73f,1f,1.19f)){
-                val r=radius*k
-                drawArc(gold.copy(alpha=if(k==1f).85f else .39f),111f,138f,false,origin-Offset(r,r),Size(r*2,r*2),style=Stroke(1.dp.toPx()))
-            }
-        }
-        items.forEachIndexed{i,page->
-            val angle=Math.toRadians(51.0-102.0*i/(items.size-1).coerceAtLeast(1))
-            val selected=page==ScmPage.HOME
-            val label=scmTr(page.label)
-            Box(Modifier.align(Alignment.CenterEnd)
-                .offset((44-134*cos(angle)).dp,(-134*sin(angle)).dp)
-                .size(52.dp).background(if(selected)Color(0xFF156046) else Color(0xFF082620),CircleShape)
-                .border(if(selected)2.dp else 1.dp,gold.copy(alpha=if(selected)1f else .6f),CircleShape)
-                .semantics{contentDescription=label}
-                .selectable(selected=selected,enabled=!busy,role=Role.Tab,onClick={onPage(page)})
-                .testTag("scm_nav_"+page.name),contentAlignment=Alignment.Center){
-                ScmNavIcon(page,0,selected,34)
-                if(page==ScmPage.CHAT && unread>0){
-                    Badge(Modifier.align(Alignment.TopEnd).offset(4.dp,(-3).dp),
-                        containerColor=gold,contentColor=Color(0xFF092C23)){
-                        Text(if(unread>99)"99+" else unread.toString())
-                    }
-                }
-            }
-        }
     }
 }

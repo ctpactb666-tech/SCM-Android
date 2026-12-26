@@ -4,6 +4,23 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ScmOverlayNavPolicyTest {
+    @Test fun adaptiveLayoutBoundariesRemainStable(){
+        assertEquals(false,useSideNavigation(359,800))
+        assertEquals(false,useSideNavigation(559,320))
+        assertEquals(true,useSideNavigation(560,320))
+        assertEquals(false,useSideNavigation(719,480))
+        assertEquals(true,useSideNavigation(720,480))
+        assertEquals(false,useRoundColumns(599))
+        assertEquals(true,useRoundColumns(600))
+        assertEquals(1,dialogWidth(20,false))
+        assertEquals(336,dialogWidth(360,false))
+        assertEquals(552,dialogWidth(600,true))
+        assertEquals(780,dialogWidth(1200,true))
+        assertEquals(false,useCompactPlaces(275,1f))
+        assertEquals(true,useCompactPlaces(276,1.2f))
+        assertEquals(false,useCompactPlaces(390,1.3f))
+    }
+
     @Test fun restoredSessionNeverShowsPasswordSetupDuringStatusRefresh(){
         assertEquals(false,scmPasswordSetupRequired(null,false,false,false))
         assertEquals(false,scmPasswordSetupRequired(false,false,false,false))

@@ -124,6 +124,11 @@ import org.json.JSONArray
     }
 
 }
+private fun JSONObject.hasMyReaction(emoji: String): Boolean {
+    val mine = optJSONArray("my_reactions") ?: return false
+    return (0 until mine.length()).any { mine.optString(it) == emoji }
+}
+
 @Composable private fun ColumnScope.GoldRoom(token:String,room:JSONObject,uid:Long,role:String?,foreground:Boolean,back:()->Unit,changed:()->Unit,focusMessage:Long=0,onApplications:()->Unit={},pendingApplications:Int=0,openModeration:Boolean=false,onPrivate:((JSONObject)->Unit)?=null){
     val id=room.str("id");val scope=rememberCoroutineScope();var messages by remember{mutableStateOf<List<JSONObject>>(emptyList())};var pinned by remember{mutableLongStateOf(0)};var input by rememberSaveable(id){mutableStateOf("")};var reply by remember{mutableStateOf<JSONObject?>(null)};var edit by remember{mutableStateOf<JSONObject?>(null)};var selected by remember{mutableStateOf<JSONObject?>(null)};var search by remember{mutableStateOf("")};var searchOpen by rememberSaveable(id){mutableStateOf(false)};var query by remember{mutableStateOf("")};var before by remember{mutableLongStateOf(0)};var next by remember{mutableLongStateOf(0)};var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var confirm by remember{mutableStateOf<Pair<String,JSONObject>?>(null)};var manage by remember{mutableStateOf(false)};var audit by remember{mutableStateOf<List<JSONObject>?>(null)};var moderation by remember(id,openModeration){mutableStateOf(openModeration&&isStaffRole(role))};var moderationTab by remember{mutableIntStateOf(0)};val list=rememberLazyListState()
     var publicProfile by remember(id,uid){mutableStateOf<JSONObject?>(null)}
@@ -153,6 +158,7 @@ import org.json.JSONArray
         voiceLoadJob?.cancel();voiceLoadJob=null;voicePlayer.close();playingVoice=0
     }
     fun playVoice(mid:Long){
+        if(!foreground||mid<=0)return
         if(playingVoice==mid){try{voicePlayer.togglePause()?.let{playbackPaused=it}}catch(e:Exception){stopVoice();error="Не удалось продолжить воспроизведение"};return}
         stopVoice()
         if(!foreground||mid<=0)return
@@ -164,7 +170,7 @@ import org.json.JSONArray
                     ?:GoldVoiceApi.receive(token,id,mid).also{bytes->
                         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){runCatching{GoldVoiceStore.write(ctx,uid,id,mid,bytes,voiceGeneration)}}
                     }
-                if(playingVoice==mid)voicePlayer.play(audio,{
+                if(playingVoice==mid&&foreground&&!ScmMicLease.busy())voicePlayer.play(audio,{
                     if(playingVoice==mid){
                         val index=messages.indexOfFirst{it.optLong("id")==mid}
                         val following=if(index>=0)messages.drop(index+1).firstOrNull{GoldVoiceApi.isVoice(it)&&!it.optBoolean("deleted")&&!it.optBoolean("pending")&&it.optLong("id")>mid} else null
@@ -174,6 +180,7 @@ import org.json.JSONArray
                         }
                     }
                 },{if(playingVoice==mid){playingVoice=0;error="Не удалось воспроизвести запись"}})
+                else if(playingVoice==mid){playingVoice=0;playbackPaused=false}
                 if(mid !in voicePeaks){val peaks=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){scmVoicePeaks(audio)};if(peaks.isNotEmpty())voicePeaks=(voicePeaks+ (mid to peaks)).entries.toList().takeLast(64).associate{it.key to it.value}}
             }catch(e:CancellationException){throw e}
             catch(e:Exception){if(playingVoice==mid){playingVoice=0;error=goldError(e)}}
@@ -222,7 +229,7 @@ import org.json.JSONArray
     val composerFocus=remember{FocusRequester()}
     val keyboard=LocalSoftwareKeyboardController.current
     val imeVisible=WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)>0
-    fun startReply(m:JSONObject){if(busy||m.optLong("id")<=0)return;reply=m;edit=null;selected=null;composerFocus.requestFocus();keyboard?.show()}
+    fun startReply(m:JSONObject){if(busy||m.optBoolean("pending")||m.optLong("id")<=0)return;reply=m;edit=null;selected=null;composerFocus.requestFocus();keyboard?.show()}
     val chatPrefs=remember{ctx.getSharedPreferences("scm_chat_appearance",android.content.Context.MODE_PRIVATE)}
     val textSize=15f
     val contour=0
@@ -484,19 +491,20 @@ import org.json.JSONArray
             }
         }finally{socket?.close();liveConnected=false}
     }
-    val motion=LocalScmMotion.current
+    val motion=LocalScmMotion.current&&foreground&&androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState().value==androidx.lifecycle.Lifecycle.State.RESUMED
     val configuration=LocalConfiguration.current
     val compactHeight=configuration.screenHeightDp<480
-    var highlightedReply by remember(id){mutableLongStateOf(0L)}
-    var quoteJump by remember(id){mutableLongStateOf(0L)}
+    var highlightedReply by remember(token,id,uid){mutableLongStateOf(0L)}
+    var quoteJump by remember(token,id,uid){mutableLongStateOf(0L)}
     val viewedPrefs=remember(ctx,uid){ctx.getSharedPreferences("scm_viewed_replies_$uid",android.content.Context.MODE_PRIVATE)}
     var viewedReplies by remember(id,uid){mutableStateOf(viewedPrefs.getStringSet(id,emptySet()).orEmpty().mapNotNull{it.toLongOrNull()}.toSet())}
     val ownMessageIds=messages.filter{it.optLong("uid")==uid&&uid>0}.map{it.optLong("id")}.toSet()
     val replyTargets=if(id=="scm"&&query.isBlank()&&before==0L)messages.filter{
-        it.optLong("uid")!=uid&&!it.optBoolean("deleted")&&it.optLong("reply_to") in ownMessageIds&&it.optLong("id")>0
+        it.optLong("uid")!=uid&&!it.optBoolean("deleted")&&it.optBoolean("reply_to_me", it.optLong("reply_to") in ownMessageIds)&&it.optLong("id")>0
     }.map{it.optLong("id")}.filterNot{it in viewedReplies} else emptyList()
-    LaunchedEffect(id,uid,foreground,replyTargets){
-        if(!foreground||uid<=0||replyTargets.isEmpty())return@LaunchedEffect
+    val replyForeground=foreground&&androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState().value==androidx.lifecycle.Lifecycle.State.RESUMED
+    LaunchedEffect(token,id,uid,replyForeground,replyTargets){
+        if(!replyForeground||uid<=0||replyTargets.isEmpty())return@LaunchedEffect
         snapshotFlow{list.layoutInfo.visibleItemsInfo.mapNotNull{it.key as? Long}.toSet()}.collect{visible->
             val read=replyTargets.filter{it in visible}
             if(read.isNotEmpty()){
@@ -507,12 +515,12 @@ import org.json.JSONArray
     }
 
     LaunchedEffect(highlightedReply){if(highlightedReply>0L){delay(2400);highlightedReply=0L}}
-    LaunchedEffect(quoteJump,displayMessages,before,query){
-        if(quoteJump<=0L)return@LaunchedEffect
+    LaunchedEffect(quoteJump,displayMessages,before,query,foreground,motion){
+        if(quoteJump<=0L||!foreground)return@LaunchedEffect
         val index=displayMessages.indexOfFirst{it.optLong("id")==quoteJump}
         if(index>=0){
             val target=quoteJump
-            list.animateScrollToItem(index)
+            if(motion)list.animateScrollToItem(index)else list.scrollToItem(index)
             highlightedReply=target
             quoteJump=0L
         }
@@ -522,13 +530,14 @@ import org.json.JSONArray
     val last=displayMessages.lastOrNull()?.optLong("id")?:0
     var previousLast by remember(token,id){mutableLongStateOf(0)}
     var initialBottomReached by remember(token,id){mutableStateOf(false)}
-    var focusHandled by remember(focusMessage){mutableStateOf(false)}
-    LaunchedEffect(id,last,displayMessages.size,before,query,focusMessage,messagesLoaded){
+    var focusHandled by remember(token,id,focusMessage){mutableStateOf(false)}
+    LaunchedEffect(token,id,last,displayMessages.size,before,query,focusMessage,messagesLoaded,foreground,quoteJump){
+        if(!foreground||quoteJump>0L)return@LaunchedEffect
         if(displayMessages.isNotEmpty()&&before==0L&&query.isBlank()){
-            if(!focusHandled&&focusMessage>0){focusHandled=true;val index=displayMessages.indexOfFirst{it.optLong("id")==focusMessage};if(index>=0){list.scrollToItem(index);previousLast=last;initialBottomReached=true;return@LaunchedEffect}}
+            if(!focusHandled&&focusMessage>0){val index=displayMessages.indexOfFirst{it.optLong("id")==focusMessage};if(index>=0){list.scrollToItem(index);focusHandled=true;previousLast=last;initialBottomReached=true;return@LaunchedEffect}}
             val visible=list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-            if(!initialBottomReached||previousLast==0L||last<0){list.scrollToItem(displayMessages.lastIndex);initialBottomReached=true}
-            else if(visible>=displayMessages.lastIndex-2 && last!=previousLast){if(motion)list.animateScrollToItem(displayMessages.lastIndex)else list.scrollToItem(displayMessages.lastIndex)}
+            if(!initialBottomReached||previousLast==0L){list.scrollToItem(displayMessages.lastIndex);initialBottomReached=true}
+            else if(!list.isScrollInProgress&&visible>=displayMessages.lastIndex-2 && last!=previousLast){if(motion)list.animateScrollToItem(displayMessages.lastIndex)else list.scrollToItem(displayMessages.lastIndex)}
             previousLast=last
         } else {previousLast=0;initialBottomReached=false}
     }
@@ -569,7 +578,7 @@ import org.json.JSONArray
     }
     val chatSearchFocus=remember(id){FocusRequester()}
     BackHandler(searchOpen&&selection.isEmpty()){search="";query="";before=0L;searchOpen=false;keyboard?.hide()}
-    val searchMotion=LocalScmMotion.current
+    val searchMotion=LocalScmMotion.current&&foreground&&androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState().value==androidx.lifecycle.Lifecycle.State.RESUMED
     androidx.compose.animation.AnimatedVisibility(visible=searchOpen||query.isNotBlank(),enter=if(searchMotion)androidx.compose.animation.expandVertically()+androidx.compose.animation.fadeIn() else androidx.compose.animation.EnterTransition.None,exit=if(searchMotion)androidx.compose.animation.shrinkVertically()+androidx.compose.animation.fadeOut() else androidx.compose.animation.ExitTransition.None){
         LaunchedEffect(searchOpen){if(searchOpen)chatSearchFocus.requestFocus()}
         Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant,RoundedCornerShape(24.dp)).padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){
@@ -608,7 +617,7 @@ import org.json.JSONArray
             Row(Modifier.fillMaxWidth().then(scmReveal(m.optLong("id"),4f)).background(if(m.optLong("id")==highlightedReply)GoldLight.copy(alpha=.30f) else if(m.optLong("id") in selection)MaterialTheme.colorScheme.primary.copy(alpha=.14f) else Color.Transparent),horizontalArrangement=if(own)Arrangement.End else Arrangement.Start,verticalAlignment=Alignment.Top){
                 if(selection.isNotEmpty()&&m.optLong("id")>0)Checkbox(checked=m.optLong("id") in selection,onCheckedChange={toggleSelection(m.optLong("id"))},modifier=Modifier.size(36.dp))
                 if(!own){if(!joinedBottom)Box(Modifier.clickable(enabled=m.optLong("uid")>0){publicProfile=m}){GoldAvatar(token,m.str("avatar_version"),m.optLong("uid"),id,28.dp)} else Spacer(Modifier.width(28.dp));Spacer(Modifier.width(5.dp))}
-                GoldMessageGesture(enabled=selection.isEmpty()&&!busy&&!m.optBoolean("pending")&&m.optLong("id")>0,onMenu={selected=m},onReply={startReply(m)},modifier=Modifier.widthIn(max=bubbleMax),onQuickReaction={scope.launch{action("reaction",body("id" to m.optLong("id"),"emoji" to "👍","add" to true))}}){
+                GoldMessageGesture(enabled=selection.isEmpty()&&!busy&&!m.optBoolean("pending")&&m.optLong("id")>0,onMenu={if(!busy&&selection.isEmpty()&&!m.optBoolean("pending")&&m.optLong("id")>0)selected=m},onReply={startReply(m)},modifier=Modifier.widthIn(max=bubbleMax),onQuickReaction={if(foreground&&!busy&&selection.isEmpty()&&!m.optBoolean("pending")&&m.optLong("id")>0)scope.launch{if(foreground&&!busy&&selection.isEmpty())action("reaction",body("id" to m.optLong("id"),"emoji" to "👍","add" to true))}}){
                 val collectible=m.optJSONObject("mark")?.takeIf{it.optBoolean("server_collectible",false)}
                 val collectibleContour=when(collectible?.str("rarity")?.lowercase(java.util.Locale.ROOT)){
                     "rare"->Color(0xFF579DFF)
@@ -697,7 +706,29 @@ import org.json.JSONArray
                             val marked=buildAnnotatedString{var cursor=0;val needle=query.trim();if(needle.isNotEmpty()){while(cursor<bodyText.length){val hit=bodyText.indexOf(needle,cursor,ignoreCase=true);if(hit<0)break;append(bodyText.substring(cursor,hit));withStyle(SpanStyle(background=matchColor)){append(bodyText.substring(hit,hit+needle.length))};cursor=hit+needle.length}};append(bodyText.substring(cursor))}
                             Text(marked,style=MaterialTheme.typography.bodyMedium,fontSize=textSize.sp,lineHeight=(textSize*1.24f).sp)
                         }
-                        m.optJSONObject("reactions")?.takeIf{it.length()>0}?.let{r->r.keys().asSequence().toList().chunked(3).forEach{group->Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){group.forEach{emoji->Surface(shape=RoundedCornerShape(8.dp),color=MaterialTheme.colorScheme.surface,contentColor=MaterialTheme.colorScheme.secondary){Text("$emoji ${r.optInt(emoji)}",Modifier.padding(horizontal=6.dp,vertical=3.dp),style=MaterialTheme.typography.labelSmall)}}}}}
+                        m.optJSONObject("reactions")?.let { reactions ->
+                            reactions.keys().asSequence().sorted().toList().chunked(3).forEach { group ->
+                                Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                                    group.forEach { emoji ->
+                                        val mine = m.hasMyReaction(emoji)
+                                        val mid = m.optLong("id")
+                                        val colors = MaterialTheme.colorScheme
+                                        Surface(
+                                            onClick = {
+                                                scope.launch { action("reaction",body("id" to mid,"emoji" to emoji,"add" to !mine)) }
+                                            },
+                                            enabled = !busy && mid > 0 && selection.isEmpty() && !m.optBoolean("pending"),
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = if(mine) colors.primaryContainer else colors.surface,
+                                            contentColor = if(mine) colors.onPrimaryContainer else colors.secondary
+                                        ) {
+                                            Text("$emoji ${reactions.optInt(emoji)}",Modifier.padding(horizontal=8.dp,vertical=5.dp),
+                                                style=MaterialTheme.typography.labelSmall)
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         if(!GoldVoiceApi.isVoice(m)||m.optBoolean("failed")||m.optBoolean("pending")){if(timeLabel.isNotEmpty())Text(timeLabel,Modifier.align(Alignment.End),style=MaterialTheme.typography.labelSmall,color=customInk?:MaterialTheme.colorScheme.onSurfaceVariant,fontSize=(textSize*.75f).coerceIn(10f,16f).sp)}
                         if(m.optBoolean("failed")){
                             Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
@@ -712,7 +743,7 @@ import org.json.JSONArray
         }
     }
     }
-    if(replyTargets.isNotEmpty()){
+    if(replyForeground&&!searchOpen&&selection.isEmpty()&&!recordingForJump&&replyTargets.isNotEmpty()){
         Surface(onClick={quoteJump=replyTargets.first()},modifier=Modifier.align(Alignment.BottomEnd).padding(end=8.dp,bottom=68.dp).size(48.dp),shape=androidx.compose.foundation.shape.CircleShape,color=MaterialTheme.colorScheme.surfaceVariant,contentColor=MaterialTheme.colorScheme.secondary,shadowElevation=4.dp){
             Box(contentAlignment=Alignment.Center){
                 Column(horizontalAlignment=Alignment.CenterHorizontally){
@@ -736,12 +767,13 @@ import org.json.JSONArray
     if(outbox.size>=GoldChatOutbox.LIMIT)Text(scmTr("Очередь заполнена. Дождитесь отправки или удалите неотправленные сообщения."),style=MaterialTheme.typography.bodySmall)
     val canSend=uid>0&&input.isNotBlank()&&(if(edit!=null)!busy else outbox.size<GoldChatOutbox.LIMIT)
     key(id,uid){
-        ScmPrivateVoice(ctx,enabled=foreground&&uid>0&&edit==null,privateRoom=false,foreground=foreground,recordState={recordingForJump=it},
+        ScmPrivateVoice(ctx,enabled=foreground&&uid>0&&edit==null&&!busy&&selection.isEmpty(),privateRoom=false,foreground=foreground,recordState={recordingForJump=it},
             onStartRecording={
                 stopVoice()
                 voiceKey=java.util.UUID.randomUUID().toString().replace("-","")
                 voiceReply=reply?.optLong("id")
             },onTranscript={input=it.take(2000)},onSave={draft->
+                check(foreground&&uid>0&&edit==null&&!busy&&selection.isEmpty()){"Отправка голосового сообщения сейчас недоступна"}
                 stopVoice()
                 val result=GoldVoiceApi.send(token,id,draft.audio,draft.durationMs,voiceKey,voiceReply)
                 require(result.optLong("id")>0)
@@ -771,7 +803,7 @@ import org.json.JSONArray
         val mid=m.optLong("id");val own=m.optLong("uid")==uid
         GoldMessageMenu(m,own,isStaffRole(role),pinned==mid,busy,serverNow=System.currentTimeMillis()/1000.0+serverOffset,
             dismiss={selected=null},
-            react={emoji->selected=null;scope.launch{action("reaction",body("id" to mid,"emoji" to emoji,"add" to true))}},
+            react={emoji->if(!busy&&mid>0&&!m.optBoolean("pending")){selected=null;scope.launch{action("reaction",body("id" to mid,"emoji" to emoji,"add" to !m.hasMyReaction(emoji)))}}},
             choose={choice->
                 selected=null
                 when(choice){

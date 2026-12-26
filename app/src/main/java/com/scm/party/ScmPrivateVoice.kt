@@ -90,7 +90,7 @@ import androidx.compose.ui.platform.LocalConfiguration
     val cancel by rememberUpdatedState(newValue={recorder.close();recording=false;locked=false;recordPaused=false})
     val complete by rememberUpdatedState(newValue={finish()})
     fun enqueue(audio:GoldVoiceRecorder.Recording){
-        if(saving)return
+        if(saving||!foreground||!enabled)return
         saving=true;error="";player.close();playing=false;paused=false
         scope.launch{try{onSave(audio);draft=null}catch(e:CancellationException){throw e}catch(_:Exception){error="Не удалось отправить. Запись сохранена для повтора."}finally{saving=false}}
     }
@@ -140,7 +140,7 @@ import androidx.compose.ui.platform.LocalConfiguration
         else->Unit
     }
     // Keep the gesture surface composed while recording, so state changes do not cancel the pointer.
-    val voiceMotion=LocalScmMotion.current
+    val voiceMotion=LocalScmMotion.current&&foreground
     val voicePulse by androidx.compose.animation.core.animateFloatAsState(if(recording&&!recordPaused)wave.lastOrNull()?:0f else 0f,androidx.compose.animation.core.tween(if(voiceMotion)100 else 0),label="voicePulse")
     val width=LocalConfiguration.current.screenWidthDp
     val threshold=with(androidx.compose.ui.platform.LocalDensity.current){minOf(140f,width*.35f).dp.toPx()}

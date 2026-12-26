@@ -411,6 +411,39 @@ class GoldEmeraldUiTest {
         rule.onNodeWithText("Оформление").performScrollTo().performClick()
         rule.runOnIdle{assertEquals("appearance",target)}
     }
+    @Test fun unfoldedNavigationStaysAtBottomAndSwipesBetweenTabs(){
+        var selected by mutableStateOf(ScmPage.HOME)
+        var sub by mutableStateOf("")
+        rule.setContent { ScmTheme(false) {
+            val configuration = android.content.res.Configuration(androidx.compose.ui.platform.LocalConfiguration.current).apply {
+                screenWidthDp = 744; screenHeightDp = 820
+            }
+            val fold = remember { FoldStyle(true).apply { expanded = true } }
+            CompositionLocalProvider(LocalScmMotion provides false, LocalFoldStyle provides fold,
+                androidx.compose.ui.platform.LocalConfiguration provides configuration) {
+                ScmShell(selected,"user",true,false,true,true,{selected=it},{},{},routeKey=Triple(selected,sub,0)) { Text("SCM test content") }
+            }
+        } }
+        rule.onNodeWithTag("scm_prism_arc").assertDoesNotExist()
+        val nav = rule.onNodeWithTag("scm_floating_navigation").assertIsDisplayed()
+        val content = rule.onNodeWithTag("scm_tab_content")
+        check(nav.fetchSemanticsNode().boundsInRoot.top >= content.fetchSemanticsNode().boundsInRoot.bottom)
+        content.performTouchInput { swipeLeft() }
+        rule.onNodeWithTag("scm_nav_COLLECTIONS").assertIsSelected()
+        content.performTouchInput { swipeLeft() }
+        rule.onNodeWithTag("scm_nav_CHAT").assertIsSelected()
+        content.performTouchInput { swipeLeft() }
+        rule.onNodeWithTag("scm_nav_CHAT").assertIsSelected()
+        nav.performTouchInput { swipeLeft() }
+        rule.onNodeWithTag("scm_nav_SETTINGS").assertIsSelected()
+        nav.performTouchInput { swipeRight() }
+        rule.onNodeWithTag("scm_nav_CHAT").assertIsSelected()
+        nav.performTouchInput { swipeRight() }
+        rule.onNodeWithTag("scm_nav_COLLECTIONS").assertIsSelected()
+        rule.runOnIdle { sub = "detail" }
+        content.performTouchInput { swipeRight() }
+        rule.onNodeWithTag("scm_nav_COLLECTIONS").assertIsSelected()
+    }
     @Test fun floatingNavigationAndBurger(){
         check(collectionWorkAllowed("admin","create")&&collectionWorkAllowed("superadmin","inbox"))
         check(collectionWorkAllowed("admin","receipts")&&collectionWorkAllowed("superadmin","topup"))

@@ -1,5 +1,9 @@
 package com.scm.party
 
+import androidx.compose.foundation.rememberScrollState
+
+import androidx.compose.foundation.verticalScroll
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -50,7 +54,18 @@ import java.util.Locale
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Text(values[kind],style=MaterialTheme.typography.headlineMedium)
                 Text(if(kind==1&&platinum=="—")"Сервер пока не предоставил платиновый баланс." else "Последнее полученное значение баланса.")
-                Text("История операций и пополнение будут доступны после подключения соответствующих серверных функций.",style=MaterialTheme.typography.bodySmall)
+                if(kind==1&&data?.has("platinum_records")==true){
+                    val records=data.rows("platinum_records")
+                    if(records.isEmpty())Text("Операций пока нет")
+                    else Column(Modifier.heightIn(max=280.dp).verticalScroll(rememberScrollState())){
+                        records.forEach{row->
+                            val name=when(row.str("kind")){"credit"->"Начисление";"buy"->"Сделка";"transfer"->"Передача";"send"->"Подарок";else->"Операция"}
+                            val delta=row.optLong("delta")
+                            val date=java.text.SimpleDateFormat("dd.MM.yyyy HH:mm",java.util.Locale.getDefault()).format(java.util.Date((row.optDouble("created")*1000).toLong()))
+                            Text("$date · $name · "+(if(delta>0)"+" else "")+format.format(delta),style=MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
             }
         },confirmButton={TextButton(onClick={selected=null}){Text("Закрыть")}})
     }

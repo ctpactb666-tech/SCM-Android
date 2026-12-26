@@ -22,6 +22,9 @@ import java.util.UUID
 
 internal fun studioNonce()=UUID.randomUUID().toString().replace("-","")
 internal fun studioError(e:Exception):String=when((e as? ApiError)?.detail){
+    "quote_changed" -> "Комиссия изменилась. Обновите коллекцию и проверьте сумму."
+    "low_platinum" -> "Недостаточно платиновых Е"
+    "balance_limit" -> "Превышен лимит баланса"
     "gift_limit" -> "Лимит подарков — 5 за 24 часа"
     "shelf_full" -> "На витрине уже 12 подарков. Сначала скройте один."
     "theme_duplicate" -> "Эта тема уже есть у получателя"
@@ -163,9 +166,14 @@ private fun collectibleRarity(item:JSONObject)=when(item.str("rarity").lowercase
     Text(status)
 }
 
+internal val LocalScmProfileViewerRole=staticCompositionLocalOf<String>{""}
+
 @Composable internal fun ShowcaseProfile(token:String,person:JSONObject,room:String,viewer:Long,failed:Boolean,
     retry:()->Unit,write:((JSONObject)->Unit)?,options:(()->Unit)?){
     val peer=person.optLong("uid")
+    val viewerRole=LocalScmProfileViewerRole.current
+    val canSeeGameAccounts=(viewer>0&&viewer==peer)||viewerRole in setOf("superadmin","admin","moderator")
+    val canSeeBalances=canSeeGameAccounts
     val design=remember(person){person.optJSONObject("showcase")?:JSONObject()}
     val name=person.str("nickname").ifBlank{"Участник SCM"}
     val accent=if(design.optBoolean("server_collectible",false))when(design.str("rarity").lowercase(java.util.Locale.ROOT)){
@@ -221,13 +229,26 @@ private fun collectibleRarity(item:JSONObject)=when(item.str("rarity").lowercase
                     }
                     ScmAchievementShelf(scmProfileAchievements(design))
                     if(design.str("status").isNotBlank())Text(design.str("status"),color=accent)
+                    if(canSeeGameAccounts&&peer>0&&!failed){
+                        Column(horizontalAlignment=Alignment.CenterHorizontally){
+                            Text("Telegram ID",style=MaterialTheme.typography.labelSmall)
+                            ScmCopyText(peer.toString(),"Telegram ID")
+                        }
+                    }
                     val gameAccounts=person.rows("profiles").filter{it.optInt("slot") in 1..2&&it.str("nickname").isNotBlank()}
-                    if(gameAccounts.isNotEmpty())GoldProfileAccounts(gameAccounts)
-                    else if(person.str("tag").isNotBlank()){
+                    if(canSeeGameAccounts&&gameAccounts.isNotEmpty())GoldProfileAccounts(gameAccounts)
+                    else if(canSeeGameAccounts&&person.str("tag").isNotBlank()){
                         Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally){
                             Text("Игровой аккаунт",style=MaterialTheme.typography.labelSmall)
                             Text(name,style=MaterialTheme.typography.titleMedium)
                             ScmCopyText(person.str("tag"),"Игровой тег")
+                        }
+                    }
+                    if(canSeeBalances&&!failed){
+                        // Render only explicitly supplied profile wallet fields; never query the viewer's wallet for another user.
+                        val profileWallet=person.optJSONObject("wallet")
+                        if(profileWallet!=null&&listOf("balance","platinum_balance","tickets").any{profileWallet.has(it)&&!profileWallet.isNull(it)}){
+                            GoldHomeBalance(profileWallet,"")
                         }
                     }
                     if(peer>0&&peer!=viewer)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){

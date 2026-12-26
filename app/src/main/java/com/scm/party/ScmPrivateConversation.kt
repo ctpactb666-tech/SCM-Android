@@ -1,5 +1,7 @@
 package com.scm.party
 
+import androidx.compose.animation.core.animateFloat
+
 import android.content.Context
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -68,6 +70,7 @@ import kotlinx.coroutines.withContext
     var blocked by remember(session){mutableStateOf(false)}
     val linked by live.connected.collectAsState()
     val progress=remember(session){mutableStateMapOf<java.util.UUID,Long>()}
+    val cancellingTransfers=remember(session){mutableStateMapOf<java.util.UUID,Boolean>()}
     var directReady by remember(session){mutableStateOf(false)}
     val voicePlayer=remember(context,uid,dialog.room){GoldVoicePlayer(context)}
     var activeVoice by remember(uid,dialog.room){mutableStateOf<java.util.UUID?>(null)}
@@ -117,7 +120,7 @@ import kotlinx.coroutines.withContext
             importing=true;importError=false;tooLarge=false;progressBytes=0L
             try{withContext(Dispatchers.IO){uris.forEach{uri->drafts.add(uri){bytes->scope.launch(Dispatchers.Main.immediate){progressBytes=bytes}}}}}
             catch(e:CancellationException){throw e}catch(_:ScmFileTooLarge){tooLarge=true}catch(_:Exception){importError=true}
-            finally{importing=false;scope.launch{refreshDrafts()}}
+            finally{try{refreshDrafts()}finally{importing=false}}
         }
     }
     var capturePath by androidx.compose.runtime.saveable.rememberSaveable(uid,dialog.room){mutableStateOf<String?>(null)}
@@ -132,8 +135,8 @@ import kotlinx.coroutines.withContext
                     try{withContext(Dispatchers.IO){
                         val uri=androidx.core.content.FileProvider.getUriForFile(context,context.packageName+".files",file)
                         drafts.add(uri){bytes->scope.launch(Dispatchers.Main.immediate){progressBytes=bytes}}
-                    };refreshDrafts()}catch(e:CancellationException){throw e}catch(_:ScmFileTooLarge){tooLarge=true}catch(_:Exception){importError=true}
-                    finally{file.delete();importing=false}
+                    }}catch(e:CancellationException){throw e}catch(_:ScmFileTooLarge){tooLarge=true}catch(_:Exception){importError=true}
+                    finally{try{refreshDrafts()}finally{file.delete();importing=false}}
                 }
             }else file.delete()
         }
@@ -152,6 +155,7 @@ import kotlinx.coroutines.withContext
     val cameraPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->if(granted)launchCamera()else importError=true}
     var generation by remember(uid,dialog.room){mutableLongStateOf(0L)}
     suspend fun load(older:Boolean){
+        if(older&&loading)return
         val request=++generation
         loading=true;error=false
         try{
@@ -210,8 +214,16 @@ import kotlinx.coroutines.withContext
         }catch(e:CancellationException){throw e}catch(_:Exception){directStatus="Нет связи"}
     }
     val transferState by live.transfers.collectAsState()
+    var observedTransfers by remember(session){mutableStateOf(emptySet<java.util.UUID>())}
     LaunchedEffect(transferState,linked){
-        if(!linked)progress.clear() else progress.putAll(transferState)
+        if(!linked){
+            progress.clear()
+            observedTransfers=emptySet()
+        }else{
+            (observedTransfers-transferState.keys).forEach{progress.remove(it)}
+            progress.putAll(transferState)
+            observedTransfers=transferState.keys.toSet()
+        }
     }
     // A single owner for initial history, incoming revisions and search.
     // Avoid competing first-page loads and remeasure only after the list is committed.
@@ -223,10 +235,10 @@ import kotlinx.coroutines.withContext
             selected=emptySet()
             if(query.isNotBlank())kotlinx.coroutines.delay(300)
         }
-        val bottom=!chatListState.canScrollBackward
+        val bottom=!chatListState.canScrollBackward&&!chatListState.isScrollInProgress
         load(false)
         lastQuery=query
-        if((changed||bottom)&&messages.isNotEmpty()){
+        if(!error&&(changed||bottom&&!chatListState.isScrollInProgress)&&messages.isNotEmpty()){
             chatListState.requestScrollToItem(0)
         }
     }
@@ -255,7 +267,7 @@ import kotlinx.coroutines.withContext
                 if(!clearing&&!savingText&&!importing){
                     run{
                         val snapshot=messages.filter{it.sender!=uid||states[it.id.toString().replace("-","")]!="read"}
-                        val visible=if(!chatWindow.isWindowFocused||!live.visible||menu||attachmentMenu||destinations!=null||searchOpen||directPanel||showProfile||actionMessage!=null||confirmClear||deletePrompt)emptySet()
+                        val visible=if(!chatWindow.isWindowFocused||!live.visible||loading||error||selected.isNotEmpty()||menu||attachmentMenu||destinations!=null||searchOpen||directPanel||showProfile||actionMessage!=null||confirmClear||deletePrompt)emptySet()
                             else chatListState.layoutInfo.visibleItemsInfo.map{it.key.toString()}.toSet()
                         withContext(Dispatchers.IO){session.receipts(verified,snapshot,visible)}
                     }
@@ -299,7 +311,7 @@ import kotlinx.coroutines.withContext
     }
     fun updateReaction(message:ScmPrivateMessage){
         val verified=remote
-        if(verified==null||!directReady)return
+        if(verified==null||!directReady||blocked||!foreground){notice="Реакции пока недоступны";return}
         if(savingText||clearing||importing)return
         savingText=true
         scope.launch{
@@ -312,7 +324,7 @@ import kotlinx.coroutines.withContext
     androidx.activity.compose.BackHandler(enabled=selected.isNotEmpty()||searchOpen||editing!=null||reply!=null){
         when{selected.isNotEmpty()->selected=emptySet();searchOpen->{query="";searchOpen=false};editing!=null->cancelEdit();else->reply=null}
     }
-    val dissolveMotion=LocalScmMotion.current
+    val dissolveMotion=LocalScmMotion.current&&foreground&&androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState().value==androidx.lifecycle.Lifecycle.State.RESUMED
     var dissolvedIds by remember(uid,dialog.room){mutableStateOf<Set<java.util.UUID>>(emptySet())}
     if(deletePrompt)AlertDialog(onDismissRequest={deletePrompt=false},
         title={Text("Удалить выбранные сообщения?")},
@@ -326,7 +338,8 @@ import kotlinx.coroutines.withContext
                 if(deleteBoth)Text("Запрос будет передан при прямом соединении. Нужна версия 303 или новее.",style=MaterialTheme.typography.bodySmall)
             }
         }},
-        confirmButton={TextButton(onClick={
+        confirmButton={TextButton(enabled=!savingText&&!clearing&&!importing&&selected.isNotEmpty(),onClick={
+            if(savingText||clearing||importing||selected.isEmpty())return@TextButton
             deletePrompt=false
             val ids=selected
             savingText=true
@@ -349,7 +362,8 @@ import kotlinx.coroutines.withContext
             if(choices.isEmpty())Text("Других личных диалогов пока нет",Modifier.padding(16.dp))
             LazyColumn(Modifier.fillMaxWidth().heightIn(max=400.dp)){
                 items(choices){target->
-                    TextButton(modifier=Modifier.fillMaxWidth(),onClick={
+                    TextButton(modifier=Modifier.fillMaxWidth(),enabled=!savingText&&selected.isNotEmpty(),onClick={
+                        if(savingText||selected.isEmpty())return@TextButton
                         val ids=selected
                         destinations=null;savingText=true
                         scope.launch{
@@ -420,10 +434,10 @@ import kotlinx.coroutines.withContext
             }}
         }
     }
-    val privateSearchMotion=LocalScmMotion.current
+    val privateSearchMotion=LocalScmMotion.current&&foreground&&androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState().value==androidx.lifecycle.Lifecycle.State.RESUMED
     androidx.compose.animation.AnimatedVisibility(visible=searchOpen&&selected.isEmpty(),enter=if(privateSearchMotion)androidx.compose.animation.expandVertically()+androidx.compose.animation.fadeIn() else androidx.compose.animation.EnterTransition.None,exit=if(privateSearchMotion)androidx.compose.animation.shrinkVertically()+androidx.compose.animation.fadeOut() else androidx.compose.animation.ExitTransition.None){
         val searchFocus=remember{androidx.compose.ui.focus.FocusRequester()}
-        val searchMotion=LocalScmMotion.current
+        val searchMotion=LocalScmMotion.current&&foreground&&androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState().value==androidx.lifecycle.Lifecycle.State.RESUMED
         val searchReveal=remember{androidx.compose.animation.core.Animatable(if(searchMotion).8f else 1f)}
         LaunchedEffect(searchOpen){if(searchOpen)searchFocus.requestFocus()}
         LaunchedEffect(searchMotion){if(searchMotion)searchReveal.animateTo(1f,androidx.compose.animation.core.tween(160))else searchReveal.snapTo(1f)}
@@ -434,7 +448,7 @@ import kotlinx.coroutines.withContext
             TextButton(onClick={query="";searchOpen=false}){Text("Закрыть")}
         }
     }
-    if(confirmClear)AlertDialog(onDismissRequest={confirmClear=false},title={Text("Очистить историю?")},text={Column{Text("Сообщения и локальные записи этой переписки будут удалены только на этом устройстве. Подготовленные вложения сохранятся.");Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=clearBoth,onCheckedChange={clearBoth=it});Text("Также очистить у собеседника")};if(clearBoth)Text("Защищённая доставка команд ещё не подключена.",color=MaterialTheme.colorScheme.error)}},confirmButton={TextButton(enabled=!clearBoth,onClick={confirmClear=false;scope.launch{clearing=true;try{scmStopPrivateVoice(voicePlayer);activeVoice=null;withContext(Dispatchers.IO){live.job?.cancel();live.job?.join();session.clear()};remote=null;directReady=false;directStatus="не в сети";states=emptyMap();cancelEdit();reply=null;load(false)}catch(e:CancellationException){throw e}catch(_:Exception){error=true}finally{clearing=false}}}){Text("Очистить")}},dismissButton={TextButton(onClick={confirmClear=false}){Text("Отмена")}})
+    if(confirmClear)AlertDialog(onDismissRequest={confirmClear=false},title={Text("Очистить историю?")},text={Column{Text("Сообщения и локальные записи этой переписки будут удалены только на этом устройстве. Подготовленные вложения сохранятся.");Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=clearBoth,onCheckedChange={clearBoth=it});Text("Также очистить у собеседника")};if(clearBoth)Text("Защищённая доставка команд ещё не подключена.",color=MaterialTheme.colorScheme.error)}},confirmButton={TextButton(enabled=!clearBoth&&!clearing&&!savingText&&!importing,onClick={if(clearing||savingText||importing)return@TextButton;confirmClear=false;clearing=true;scope.launch{try{scmStopPrivateVoice(voicePlayer);activeVoice=null;withContext(Dispatchers.IO){live.job?.cancel();live.job?.join();session.clear()};remote=null;directReady=false;directStatus="не в сети";states=emptyMap();cancelEdit();reply=null;load(false)}catch(e:CancellationException){throw e}catch(_:Exception){error=true}finally{clearing=false}}}){Text("Очистить")}},dismissButton={TextButton(onClick={confirmClear=false}){Text("Отмена")}})
     val dateFormat=remember{java.text.SimpleDateFormat("yyyyMMdd",java.util.Locale.getDefault())}
     val dateLabel=remember{java.text.SimpleDateFormat("d MMMM yyyy",java.util.Locale.forLanguageTag("ru"))}
     val displayedMessages=messages
@@ -459,7 +473,15 @@ import kotlinx.coroutines.withContext
                     "legendary"->Color(0xFFF06464)
                     else->null
                 }
-                Surface(modifier=(if(glass)Modifier.clip(shape).then(scmGlassSurface()).background(if(message.sender==uid)Color(0x334CA98A)else Color(0x223C657A)).border(.75.dp,Color.White.copy(alpha=.28f),shape)else Modifier).then(if(giftContour!=null)Modifier.border(when(mark?.str("rarity")?.lowercase(java.util.Locale.ROOT)){"legendary"->2.5.dp;"epic"->2.dp;else->1.5.dp},giftContour.copy(alpha=.85f),shape) else Modifier),shape=shape,color=if(glass)Color.Transparent else if(message.sender==uid)MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant){
+                val giftBorder=if(giftContour!=null){
+                    val stroke=when(mark?.str("rarity")?.lowercase(java.util.Locale.ROOT)){"legendary"->2.5.dp;"epic"->2.dp;else->1.5.dp}
+                    if(foreground&&LocalScmMotion.current&&mark?.optBoolean("motion",true)==true&&androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState().value==androidx.lifecycle.Lifecycle.State.RESUMED){
+                        val transition=androidx.compose.animation.core.rememberInfiniteTransition(label="privateCollectible")
+                        val phase=transition.animateFloat(initialValue=0f,targetValue=1f,animationSpec=androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1600),androidx.compose.animation.core.RepeatMode.Reverse),label="privateCollectiblePhase")
+                        Modifier.border(stroke,androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(giftContour.copy(alpha=.65f),giftContour.copy(alpha=.65f+.35f*phase.value),Color.White.copy(alpha=.15f+.55f*phase.value),giftContour)),shape)
+                    }else Modifier.border(stroke,giftContour.copy(alpha=.85f),shape)
+                }else Modifier
+                Surface(modifier=(if(glass)Modifier.clip(shape).then(scmGlassSurface()).background(if(message.sender==uid)Color(0x334CA98A)else Color(0x223C657A)).border(.75.dp,Color.White.copy(alpha=.28f),shape)else Modifier).then(giftBorder),shape=shape,color=if(glass)Color.Transparent else if(message.sender==uid)MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant){
                     Column(Modifier.widthIn(max=if(message.attachment!=null)420.dp else 300.dp).combinedClickable(onClick={if(selected.isNotEmpty()&&!savingText&&!clearing&&!importing)toggle(message)},onDoubleClick={if(selected.isEmpty()&&!savingText&&!clearing&&!importing)updateReaction(message.copy(reaction=if(message.reaction=="👍")null else "👍"))},onLongClick={if(!savingText&&!clearing&&!importing){if(selected.isEmpty())actionMessage=message else toggle(message)}}).pointerInput(message,savingText,clearing,importing,swipeThreshold){
                         var distance=0f
                         detectHorizontalDragGestures(onDragStart={distance=0f},onDragEnd={if(kotlin.math.abs(distance)>swipeThreshold&&selected.isEmpty()&&!savingText&&!clearing&&!importing){cancelEdit();reply=message};distance=0f},onDragCancel={distance=0f}){change,amount->distance+=amount;change.consume()}
@@ -495,17 +517,28 @@ import kotlinx.coroutines.withContext
                                     else->{Text(file.name,maxLines=2);ScmFileExport(drafts,file)}
                                 }
                                 if(message.sender==uid&&transferred!=null&&transferred<file.size){
-                                    LinearProgressIndicator(progress={transferred.toFloat()/file.size},modifier=Modifier.widthIn(max=220.dp).fillMaxWidth())
-                                    Text("Отправка · "+(transferred*100/file.size)+"%",style=MaterialTheme.typography.labelSmall)
+                                    LinearProgressIndicator(progress={(transferred.toFloat()/file.size.coerceAtLeast(1L)).coerceIn(0f,1f)},modifier=Modifier.widthIn(max=220.dp).fillMaxWidth())
+                                    Text("Отправка · "+((transferred.toDouble()/file.size.coerceAtLeast(1L)*100).coerceIn(0.0,100.0).toInt())+"%",style=MaterialTheme.typography.labelSmall)
                                 }
                             }else{
                                 Text(file.name,maxLines=2,overflow=TextOverflow.Ellipsis)
                                 if(progress[message.id]==-1L)Text("Вложение недоступно. Попробуйте ещё раз",style=MaterialTheme.typography.labelSmall)
                                 val size=android.text.format.Formatter.formatFileSize(context,file.size)
                                 if(transferred!=null){
-                                    LinearProgressIndicator(progress={transferred.toFloat()/file.size},modifier=Modifier.width(220.dp))
-                                    TextButton(onClick={scope.launch(Dispatchers.IO){session.cancel(message.id)};live.transfers.value=live.transfers.value-message.id;progress.remove(message.id)}){Text("Отмена · $size")}
-                                }else TextButton(enabled=remote!=null&&!blocked,onClick={
+                                    LinearProgressIndicator(progress={(transferred.toFloat()/file.size.coerceAtLeast(1L)).coerceIn(0f,1f)},modifier=Modifier.width(220.dp))
+                                    TextButton(enabled=cancellingTransfers[message.id]!=true,onClick={
+                                        if(cancellingTransfers[message.id]==true)return@TextButton
+                                        cancellingTransfers[message.id]=true
+                                        scope.launch{
+                                            try{
+                                                withContext(Dispatchers.IO){session.cancel(message.id)}
+                                                live.transfers.value=live.transfers.value-message.id
+                                                progress.remove(message.id)
+                                            }catch(e:CancellationException){throw e}catch(_:Exception){notice="Не удалось отменить передачу"}finally{cancellingTransfers.remove(message.id)}
+                                        }
+                                    }){Text(if(cancellingTransfers[message.id]==true)"Отмена…" else "Отмена · $size")}
+                                }else TextButton(enabled=foreground&&remote!=null&&!blocked&&cancellingTransfers[message.id]!=true,onClick={
+                                    if(!foreground||blocked||cancellingTransfers[message.id]==true||progress[message.id]?.let{it>=0L}==true)return@TextButton
                                     val verified=remote?:return@TextButton
                                     progress[message.id]=0L
                                     scope.launch{
@@ -595,9 +628,9 @@ import kotlinx.coroutines.withContext
         }
     }
     actionMessage?.let{m->
-        val reactionEnabled=!savingText&&!clearing&&!importing
+        val reactionEnabled=foreground&&remote!=null&&directReady&&!blocked&&!savingText&&!clearing&&!importing
         var expandedReactions by remember(m.id){mutableStateOf(false)}
-        val menuMotion=LocalScmMotion.current
+        val menuMotion=LocalScmMotion.current&&foreground&&androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState().value==androidx.lifecycle.Lifecycle.State.RESUMED
         val menuReveal=remember(m.id){androidx.compose.animation.core.Animatable(if(menuMotion).85f else 1f)}
         LaunchedEffect(m.id,menuMotion){if(menuMotion)menuReveal.animateTo(1f,androidx.compose.animation.core.tween(180))else menuReveal.snapTo(1f)}
         androidx.compose.ui.window.Dialog(onDismissRequest={actionMessage=null}){
@@ -643,8 +676,9 @@ import kotlinx.coroutines.withContext
     }
     val hasFiles=draftEntries.isNotEmpty()&&editing==null
     key(uid,dialog.room){
-    ScmPrivateVoice(context,foreground=foreground,enabled=!blocked&&!importing&&!clearing&&!savingText&&editing==null&&selected.isEmpty(),recordState={live.recording=it;recordingVoice=it},onStartRecording={scmStopPrivateVoice(voicePlayer);activeVoice=null},onTranscript={input=it.take(16000)},onSave={recording->
-        importing=true
+    ScmPrivateVoice(context,foreground=foreground,enabled=!blocked&&!importing&&!clearing&&!savingText&&!loading&&editing==null&&selected.isEmpty(),recordState={live.recording=it;recordingVoice=it},onStartRecording={scmStopPrivateVoice(voicePlayer);activeVoice=null},onTranscript={input=it.take(16000)},onSave={recording->
+        if(blocked||savingText||clearing||importing||loading||editing!=null||selected.isNotEmpty())throw IllegalStateException("Отправка голосового сообщения сейчас недоступна")
+        importing=true;textError=false
         try{
             val quote=reply?.id
             val created=withContext(Dispatchers.IO){history.saveRecording(dialog.room,uid,recording,quote)}
@@ -655,6 +689,7 @@ import kotlinx.coroutines.withContext
             catch(e:CancellationException){throw e}catch(_:Exception){textError=true}
         }finally{importing=false}
     },showSend=input.isNotBlank()||hasFiles,sendEnabled=!blocked&&selected.isEmpty()&&(input.isNotBlank()||hasFiles)&&!savingText&&!loading&&!clearing&&!importing,onSend={scope.launch{
+            if(blocked||selected.isNotEmpty()||savingText||loading||clearing||importing||(input.isBlank()&&!hasFiles))return@launch
             savingText=true;textError=false
             val value=input.trim()
             val targetId=reply?.id

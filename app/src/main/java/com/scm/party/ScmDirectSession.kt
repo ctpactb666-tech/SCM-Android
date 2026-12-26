@@ -390,7 +390,9 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
             else (channel?:continue).send(JSONObject().put("action","read").put("nonce",idOf(m.id)))
             vault.put(room,marker,byteArrayOf(2))
         }
-        val ids=messages.filter{it.sender==uid}.take(100).map{idOf(it.id)}
+        // Give visible outgoing messages priority when older history is open.
+        val ids=messages.filter{it.sender==uid}.sortedByDescending{it.id.toString() in visible}
+            .take(100).map{idOf(it.id)}
         if(ids.isEmpty())return emptyMap()
         val states=call("status",request().put("target",remote.id).put("nonces",JSONArray(ids))).getJSONObject("states")
         val result=mutableMapOf<String,String>()

@@ -35,9 +35,10 @@ internal fun staffWizardFieldEnabled(mode:String,category:String,guest:String,ke
 
 private data class StaffCommand(val group:String,val action:String,val body:JSONObject,val title:String)
 @Composable internal fun GoldStaff(token:String,role:String,actorId:Long=0,notice:StaffNoticeTarget?=null,initialSection:String="",initialSlot:Int=1,collectionOnly:Boolean=false,onReceiptTask:(StaffNoticeTarget)->Unit={},onSectionChanged:(String)->Unit={},artworkSelection:Pair<Int,android.net.Uri>?=null,onArtworkConsumed:()->Unit={},pickArtwork:(Int)->Unit={},back:()->Unit,moderation:()->Unit,notifications:()->Unit,onReviewed:()->Unit={},changed:()->Unit){
+    if(!isStaffRole(role)){ScmBanner("Доступ запрещён",true);return}
     if(collectionOnly&&!collectionWorkAllowed(role,initialSection)){ScmBanner("Доступ запрещён",true);return}
     val snapshots=LocalReceiptSessionSnapshots.current
-    val ctx=LocalContext.current;val scope=rememberCoroutineScope();var slot by remember(token,role,notice,initialSlot){mutableIntStateOf(notice?.slot?:initialSlot)};var section by remember(token,role,initialSection,notice){mutableStateOf(if(initialSection.isNotBlank()||notice==null)initialSection else "inbox")};var data by remember(token,role){mutableStateOf(if(initialSection in listOf("inbox","current_receipts","receipts","topup"))snapshots?.staff else null)};var error by remember(token,role){mutableStateOf("")};var busy by remember(token,role){mutableStateOf(false)};var command by remember(token,slot,section){mutableStateOf<StaffCommand?>(null)};var editor by remember(token,slot,section){mutableStateOf<JSONObject?>(null)};var query by remember(token,role){mutableStateOf("")};var noRegistration by remember(token,role){mutableStateOf(false)};var page by remember(token,role){mutableIntStateOf(0)};var reason by remember(token,slot,section){mutableStateOf("")};var chosenUser by remember(token,slot,section){mutableStateOf<JSONObject?>(null)};var createRound by remember(token,initialSection){mutableStateOf(initialSection=="create")};var manualRound by remember(token,slot,section){mutableStateOf<String?>(null)};var report by remember(token,slot,section){mutableStateOf<Pair<String,GoldResponse>?>(null)}
+    val ctx=LocalContext.current;val scope=rememberCoroutineScope();var slot by remember(token,role,notice,initialSlot){mutableIntStateOf(notice?.slot?:initialSlot)};var section by remember(token,role,initialSection,notice){mutableStateOf(if(initialSection.isNotBlank()||notice==null)initialSection else "inbox")};var data by remember(token,role){mutableStateOf(if(initialSection in listOf("inbox","current_receipts","receipts","topup"))snapshots?.staff else null)};var error by remember(token,role){mutableStateOf("")};var busy by remember(token,role){mutableStateOf(false)};var command by remember(token,role,slot,section){mutableStateOf<StaffCommand?>(null)};var editor by remember(token,role,slot,section){mutableStateOf<JSONObject?>(null)};var query by remember(token,role){mutableStateOf("")};var noRegistration by remember(token,role){mutableStateOf(false)};var page by remember(token,role){mutableIntStateOf(0)};var reason by remember(token,role,slot,section){mutableStateOf("")};var chosenUser by remember(token,role,slot,section){mutableStateOf<JSONObject?>(null)};var createRound by remember(token,initialSection){mutableStateOf(initialSection=="create")};var manualRound by remember(token,role,slot,section){mutableStateOf<String?>(null)};var report by remember(token,role,slot,section){mutableStateOf<Pair<String,GoldResponse>?>(null)}
     var exportSlot by remember(token){mutableStateOf<Pair<Int,String>?>(null)}
     fun saveRoster(uri:android.net.Uri?,excel:Boolean){
         val selected=exportSlot
@@ -61,8 +62,8 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     }
     val exportRoster=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){saveRoster(it,false)}
     val exportExcel=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")){saveRoster(it,true)}
-    var roundInfo by remember(token,slot){mutableStateOf<JSONObject?>(null)}
-    var rosterProfile by remember(token,slot){mutableStateOf<JSONObject?>(null)}
+    var roundInfo by remember(token,role,slot,section){mutableStateOf<JSONObject?>(null)}
+    var rosterProfile by remember(token,role,slot,section){mutableStateOf<JSONObject?>(null)}
     fun base()=json("slot" to slot)
     var legacyApplications by remember(token){mutableStateOf(false)}
     var receiptReady by remember(token,section,slot,notice){mutableStateOf(false)}
@@ -110,14 +111,14 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
             if(epoch==refreshGeneration&&selectedSection==section&&selectedSlot==slot&&(!background||!busy))roundInfo=info
         }}
     suspend fun task(f:suspend ()->Unit){if(busy)return;refreshGeneration++;busy=true;try{f();error=""}catch(e:CancellationException){throw e}catch(e:Exception){if(e is ApiError&&e.status in listOf(401,403)){snapshots?.forgetStaff();data=null;receiptReady=false};error=goldError(e)}finally{busy=false}}
-    LaunchedEffect(token,slot,section,page,noRegistration,notice){
+    LaunchedEffect(token,role,slot,section,page,noRegistration,notice){
         data=if(section in listOf("inbox","current_receipts","receipts","topup"))snapshots?.staff else null;cardPreview=null
         receiptReady=false
         snapshotFlow{busy}.first{!it}
         task{load()}
     }
     val liveChanges=LocalScmCollectionChanges.current
-    LaunchedEffect(token,section,slot,notice,liveChanges){
+    LaunchedEffect(token,role,section,slot,notice,liveChanges){
         if(section in listOf("inbox","current_receipts","receipts","topup","roster")){
             var seen=liveChanges.value
             while(true){
@@ -438,7 +439,14 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
                 ScmOutline({editor=JSONObject(d.toString()).put("type","payment")},Modifier.fillMaxWidth(),!busy&&d.optBoolean("can_edit_payment",true)){Text(scmTr("Изменить реквизиты"))}
             }}
         }}
-        "users","security"->{OutlinedTextField(query,{query=it.take(80)},label={Text(scmTr("Ник / тег / ID"))},modifier=Modifier.fillMaxWidth());ScmSettingSwitch("Без регистрации","Внешние профили",noRegistration){noRegistration=it;page=0};ScmButton({page=0;scope.launch{task{load()}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Найти"))};data?.rows("rows")?.forEach{u->ScmActionTile(u.str("nick").ifBlank{u.str("name")},"${u.str("tag")} · ${staffRoleLabel(u.str("role"))}${if(u.optBoolean("blocked"))" · Заблокирован" else ""}",R.drawable.ic_scm_profile){chosenUser=u;reason=""}};Row{TextButton(enabled=page>0&&!busy,onClick={page--}){Text(scmTr("Назад"))};TextButton(enabled=page+1<(data?.optInt("pages")?:0)&&!busy,onClick={page++}){Text(scmTr("Далее"))}}}
+        "users","security"->{
+            if(role=="superadmin")GoldManualRegistration(token,busy){registeredId->
+                query=registeredId.toString()
+                noRegistration=false
+                page=0
+                scope.launch{task{load()}}
+            }
+            OutlinedTextField(query,{query=it.take(80)},label={Text(scmTr("Ник / тег / ID"))},modifier=Modifier.fillMaxWidth());ScmSettingSwitch("Без регистрации","Внешние профили",noRegistration){noRegistration=it;page=0};ScmButton({page=0;scope.launch{task{load()}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Найти"))};data?.rows("rows")?.forEach{u->ScmActionTile(u.str("nick").ifBlank{u.str("name")},"${u.str("tag")} · ${staffRoleLabel(u.str("role"))}${if(u.optBoolean("blocked"))" · Заблокирован" else ""}",R.drawable.ic_scm_profile){chosenUser=u;reason=""}};Row{TextButton(enabled=page>0&&!busy,onClick={page--}){Text(scmTr("Назад"))};TextButton(enabled=page+1<(data?.optInt("pages")?:0)&&!busy,onClick={page++}){Text(scmTr("Далее"))}}}
         "staff_directory"->{if(role=="superadmin"){ScmSection("Состав администрации");data?.let{d->Text("Суперадминистраторов: ${d.optJSONArray("superadmins")?.length()?:0} · Администраторов: ${d.optJSONArray("moderators")?.length()?:0}");for(key in listOf("superadmins","moderators")){ScmSection(if(key=="superadmins")"Суперадминистраторы" else "Администраторы");val ids=d.optJSONArray(key);for(i in 0 until (ids?.length()?:0)){val uid=ids!!.optLong(i);ScmCopyText(uid.toString(),"Telegram ID");ScmOutline({query=uid.toString();noRegistration=false;open("security")},Modifier.fillMaxWidth(),!busy){Text(scmTr("Открыть профиль")+" · "+uid)}}}};ScmOutline({open("security")},Modifier.fillMaxWidth()){Text(scmTr("Назначения и блокировки"))}}}
         "points"->{if(isStaffRole(role))GoldPointsList(token)}
         "recovery_admin"->{if(role=="superadmin")GoldRecoveryAdmin(token)}
@@ -521,8 +529,8 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
 }
 @Composable private fun GoldManualAdd(token:String,slot:Int,round:String,roundInfo:JSONObject?,close:()->Unit,submit:(StaffCommand)->Unit){
     val roles=listOf("guest" to "Гость","donat" to "Дилер","ruby" to "Спонсор").filter{(key,_)->roundInfo!=null&&roundRoleEnabled(roundInfo,when(key){"donat"->"dealer";"ruby"->"sponsor";else->"guest"})}
-    var tag by remember{mutableStateOf("")};var nick by remember{mutableStateOf("")};var user by remember{mutableStateOf<JSONObject?>(null)};var matches by remember{mutableStateOf<List<JSONObject>>(emptyList())};var external by remember{mutableStateOf(false)};var role by remember(round,roles){mutableStateOf(roles.firstOrNull()?.first.orEmpty())};var amount by remember{mutableStateOf("1")};var reason by remember{mutableStateOf("")};var checked by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};val scope=rememberCoroutineScope()
-    ScmDialog(onDismissRequest=close,title={Text(scmTr("Добавить участника в сбор №")+"$slot")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){if(error.isNotBlank())ScmBanner(error,true);OutlinedTextField(tag,{tag=it.take(50);user=null;matches=emptyList()},label={Text(scmTr("Игровой тег"))});if(external)OutlinedTextField(nick,{nick=it.take(64)},label={Text(scmTr("Игровой ник"))})else{ScmOutline({scope.launch{try{matches=goldAction(token,"collections","find_participant",json("slot" to slot,"tag" to tag.trim())).rows("rows");error=""}catch(e:Exception){error=goldError(e)}}},enabled=tag.isNotBlank()){Text(scmTr("Найти профиль"))};matches.forEach{r->TextButton(onClick={user=r}){Text("${if(user==r)"✓ " else ""}${r.str("nick")} · ${r.str("tag")}")}}};roles.forEach{(k,label)->Row{RadioButton(role==k,{role=k;checked=false});Text(label)}};if(role!="guest"){OutlinedTextField(amount,{amount=it.filter(Char::isDigit)},label={Text(scmTr("Количество"))});ScmSettingSwitch("Оплата / подтверждение проверены","Проверка выполнена отдельно",checked){checked=it}};OutlinedTextField(reason,{reason=it.take(500)},label={Text(scmTr("Причина ручного добавления"))})}},confirmButton={ScmButton(enabled=roles.any{it.first==role}&&tag.isNotBlank()&&reason.isNotBlank()&&(if(external)nick.isNotBlank()else (user?.optLong("uid")?:0L)>0L)&&(role=="guest"||(checked&&amount.toIntOrNull()?.let{it>0}==true)),onClick={val p=json("slot" to slot,"round" to round,"role" to role,"amount" to if(role=="guest")1 else amount.toInt(),"tag" to tag.trim(),"reason" to reason.trim(),"confirm" to true,"external_payment_confirmed" to checked,"new_unregistered" to external);if(external)p.put("nick",nick.trim())else p.put("uid",user!!.optLong("uid"));submit(StaffCommand("collections","manual_add",p,"Подтвердить ручное добавление?"))}){Text(scmTr("Добавить"))}},dismissButton={TextButton(onClick=close){Text(scmTr("Отмена"))}})
+    var tag by remember{mutableStateOf("")};var user by remember{mutableStateOf<JSONObject?>(null)};var matches by remember{mutableStateOf<List<JSONObject>>(emptyList())};var searching by remember{mutableStateOf(false)};var role by remember(round,roles){mutableStateOf(roles.firstOrNull()?.first.orEmpty())};var amount by remember{mutableStateOf("1")};var reason by remember{mutableStateOf("")};var checked by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};val scope=rememberCoroutineScope()
+    ScmDialog(onDismissRequest=close,title={Text(scmTr("Добавить участника в сбор №")+"$slot")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){if(error.isNotBlank())ScmBanner(error,true);OutlinedTextField(tag,{tag=it.take(50);user=null;matches=emptyList();error=""},label={Text(scmTr("Игровой тег"))});ScmOutline({scope.launch{if(searching)return@launch;searching=true;user=null;matches=emptyList();error="";try{val requestedTag=tag.trim();val found=goldAction(token,"collections","find_participant",json("slot" to slot,"tag" to requestedTag)).rows("rows");if(tag.trim()==requestedTag){user=null;matches=found;error=""}}catch(e:CancellationException){throw e}catch(e:Exception){error=goldError(e)}finally{searching=false}}},enabled=tag.isNotBlank()&&!searching){Text(scmTr("Найти профиль"))};matches.forEach{r->TextButton(onClick={user=r}){Text("${if(user==r)"✓ " else ""}${r.str("nick")} · ${r.str("tag")} · ID ${r.optLong("uid")}")}};roles.forEach{(k,label)->Row{RadioButton(role==k,{role=k;checked=false});Text(label)}};if(role!="guest"){OutlinedTextField(amount,{amount=it.filter(Char::isDigit)},label={Text(scmTr("Количество"))});ScmSettingSwitch("Оплата / подтверждение проверены","Проверка выполнена отдельно",checked){checked=it}};OutlinedTextField(reason,{reason=it.take(500)},label={Text(scmTr("Причина ручного добавления"))})}},confirmButton={ScmButton(enabled=!searching&&roles.any{it.first==role}&&tag.isNotBlank()&&reason.isNotBlank()&&((user?.optLong("uid")?:0L)>0L)&&(role=="guest"||(checked&&amount.toIntOrNull()?.let{it>0}==true)),onClick={val p=json("slot" to slot,"round" to round,"role" to role,"amount" to if(role=="guest")1 else amount.toInt(),"tag" to tag.trim(),"reason" to reason.trim(),"confirm" to true,"external_payment_confirmed" to checked,"uid" to user!!.optLong("uid"));submit(StaffCommand("collections","manual_add",p,"Подтвердить ручное добавление?"))}){Text(scmTr("Добавить"))}},dismissButton={TextButton(onClick=close){Text(scmTr("Отмена"))}})
 }
 
 @Composable internal fun GoldRosterActions(enabled:Boolean,canMove:Boolean,remove:()->Unit,move:()->Unit){
@@ -627,4 +635,62 @@ internal fun writeRosterWorkbook(out:java.io.OutputStream,rows:List<JSONObject>)
         }
         part("xl/worksheets/sheet1.xml",sheet)
     }
+}
+
+@Composable private fun GoldManualRegistration(token:String,parentBusy:Boolean,onRegistered:(Long)->Unit){
+    val scope=rememberCoroutineScope()
+    var opened by remember(token){mutableStateOf(false)}
+    var saving by remember(token){mutableStateOf(false)}
+    var saved by remember(token){mutableLongStateOf(0L)}
+    ScmOutline({opened=true;saved=0L},Modifier.fillMaxWidth(),!parentBusy&&!saving){Text("Зарегистрировать основной профиль")}
+    if(saved>0L)Text("Профиль зарегистрирован · ID $saved")
+    if(!opened)return
+    var identity by remember(token){mutableStateOf("")}
+    var nickname by remember(token){mutableStateOf("")}
+    var tag by remember(token){mutableStateOf("")}
+    var failure by remember(token){mutableStateOf("")}
+    var reviewing by remember(token){mutableStateOf(false)}
+    ScmDialog(onDismissRequest={if(!saving)opened=false},title={Text("Регистрация участника")},text={
+        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            if(reviewing){
+                Text("Telegram · "+identity.trim())
+                Text(nickname.trim()+" · "+tag.trim())
+                Text("Будет создан основной профиль без записи на сбор.")
+            }else{
+                OutlinedTextField(identity,{identity=it.take(64)},singleLine=true,label={Text("Telegram ID или @username")})
+                OutlinedTextField(nickname,{nickname=it.take(30)},singleLine=true,label={Text("Игровой ник")})
+                OutlinedTextField(tag,{tag=it.take(20)},singleLine=true,label={Text("Игровой тег")})
+            }
+            if(saving)LinearProgressIndicator(Modifier.fillMaxWidth())
+            if(failure.isNotBlank())ScmBanner(failure,true)
+        }
+    },confirmButton={
+        TextButton(enabled=!saving&&!parentBusy&&identity.isNotBlank()&&nickname.isNotBlank()&&tag.isNotBlank(),onClick={
+            if(!reviewing)reviewing=true
+            else {
+                saving=true
+                failure=""
+                scope.launch{
+                    try{
+                        val result=goldAction(token,"collections","manual_register",json(
+                            "identity" to identity.trim(),"nickname" to nickname.trim(),"tag" to tag.trim(),"confirm" to true))
+                        val registeredId=result.getLong("uid")
+                        check(registeredId>0&&result.optBoolean("ok"))
+                        saved=registeredId
+                        opened=false
+                        onRegistered(registeredId)
+                    }catch(e:CancellationException){throw e}
+                    catch(e:Exception){
+                        failure=when((e as? ApiError)?.detail){
+                            "invalid_telegram_identity"->"Введите положительный ID или @username."
+                            "telegram_identity_unconfirmed"->"Telegram не подтвердил аккаунт. Проверьте ID или попросите участника написать боту."
+                            "tag_taken"->"Этот тег уже занят."
+                            "profile_conflict"->"Профиль уже существует. Проверьте список участников."
+                            else->goldError(e)
+                        }
+                    }finally{saving=false}
+                }
+            }
+        }){Text(if(reviewing)"Зарегистрировать" else "Далее")}
+    },dismissButton={TextButton(enabled=!saving,onClick={if(reviewing){reviewing=false;failure=""}else opened=false}){Text(if(reviewing)"Назад" else "Отмена")}})
 }

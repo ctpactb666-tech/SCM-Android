@@ -91,8 +91,9 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
         }catch(e:CancellationException){throw e}catch(e:Exception){error=if(e is ApiError)goldError(e) else e.message?.take(160) ?: "Не удалось сохранить аватар"}finally{busy=false}
     }
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->
-        if(uri!=null)scope.launch{
-            try{val bytes=goldAvatarBytes(ctx,uri);save(bytes)}catch(e:CancellationException){throw e}catch(e:Exception){error=e.message?.take(160)?:"Не удалось открыть фотографию"}
+        if(uri!=null&&editable&&!busy)scope.launch{
+            busy=true
+            try{val bytes=goldAvatarBytes(ctx,uri);save(bytes)}catch(e:CancellationException){throw e}catch(e:Exception){error=e.message?.take(160)?:"Не удалось открыть фотографию"}finally{busy=false}
         }
     }
     val profile=home.optJSONObject("profile")?:JSONObject()
@@ -125,15 +126,15 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
             Text(scmTr(if(remove)"Удалить аватарку" else if(user?.str("avatar_version").isNullOrBlank())"Выбрать аватарку" else "Заменить аватарку"),style=MaterialTheme.typography.labelMedium,maxLines=2)
         }
     }
-    Column(Modifier.fillMaxWidth().padding(vertical=2.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
+    Column(Modifier.fillMaxWidth().padding(vertical=2.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
         if(editable||profileView){
-            Column(Modifier.fillMaxWidth().then(if(profileView&&!editable) Modifier.clip(RoundedCornerShape(24.dp)).background(Brush.verticalGradient(listOf(MaterialTheme.colorScheme.primary.copy(alpha=.12f),MaterialTheme.colorScheme.surface.copy(alpha=.65f)))).border(1.dp,MaterialTheme.colorScheme.primary.copy(alpha=.24f),RoundedCornerShape(24.dp)).padding(horizontal=12.dp,vertical=18.dp) else Modifier.padding(vertical=2.dp)),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(if(profileView&&!editable)8.dp else 3.dp)){
+            Column(Modifier.widthIn(max=640.dp).fillMaxWidth().then(if(profileView&&!editable) Modifier.clip(RoundedCornerShape(24.dp)).background(Brush.verticalGradient(listOf(MaterialTheme.colorScheme.primary.copy(alpha=.12f),MaterialTheme.colorScheme.surface.copy(alpha=.65f)))).border(1.dp,MaterialTheme.colorScheme.primary.copy(alpha=.24f),RoundedCornerShape(24.dp)).padding(horizontal=12.dp,vertical=18.dp) else Modifier.padding(vertical=2.dp)),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(if(profileView&&!editable)8.dp else 3.dp)){
                 Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
                     
                     Box(contentAlignment=Alignment.BottomEnd){
                     val design=ownDesign
-                    if(profileView&&!editable&&design?.optBoolean("server_collectible",false)==true){
-                        StudioHero(token,JSONObject().put("uid",owner).put("avatar_version",user?.str("avatar_version").orEmpty()),design,own=true)
+                    if(profileView&&!editable){
+                        StudioHero(token,JSONObject().put("uid",owner).put("nickname",profile.str("nickname")).put("avatar_version",user?.str("avatar_version").orEmpty()),design?:JSONObject(),own=true)
                     }else GoldAvatar(token,user?.str("avatar_version").orEmpty(),size=if(profileView&&!editable)112.dp else 96.dp)
                     if(editable)IconButton(onClick={photoMenu=true},enabled=!busy,modifier=Modifier.size(40.dp).background(MaterialTheme.colorScheme.surface,CircleShape)){Icon(painterResource(R.drawable.ic_scm_edit),"Изменить фото",Modifier.size(20.dp))}
                     if(editable)DropdownMenu(expanded=photoMenu,onDismissRequest={photoMenu=false}){
@@ -160,7 +161,7 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
         }
         if(error.isNotBlank())ScmBanner(error,true)
     }
-    if(confirmRemove)ScmDialog(onDismissRequest={confirmRemove=false},title={Text(scmTr("Удалить аватарку?"))},text={Text(scmTr("Вместо фотографии будет показан стандартный значок SCM."))},confirmButton={TextButton(onClick={confirmRemove=false;scope.launch{save(null)}}){Text(scmTr("Удалить"))}},dismissButton={TextButton(onClick={confirmRemove=false}){Text(scmTr("Отмена"))}})
+    if(confirmRemove&&editable)ScmDialog(onDismissRequest={confirmRemove=false},title={Text(scmTr("Удалить аватарку?"))},text={Text(scmTr("Вместо фотографии будет показан стандартный значок SCM."))},confirmButton={TextButton(enabled=!busy,onClick={confirmRemove=false;scope.launch{save(null)}}){Text(scmTr("Удалить"))}},dismissButton={TextButton(onClick={confirmRemove=false}){Text(scmTr("Отмена"))}})
 }
 internal fun scmRatingMilestones(category:String,item:JSONObject):Int {
     val (value,thresholds)=when(category){
@@ -653,6 +654,7 @@ internal fun ownPaymentState(row:JSONObject):String{
     val ctx=LocalContext.current
     val prefs=remember(ctx,uid){ctx.getSharedPreferences("scm_profile_draft_$uid",Context.MODE_PRIVATE)}
     var bio by remember(uid){mutableStateOf(prefs.getString("bio","").orEmpty())}
+    var hasDraft by remember(uid){mutableStateOf(prefs.contains("bio"))}
     var edit by remember(uid){mutableStateOf(false)}
     var draft by remember(uid){mutableStateOf("")}
     var expanded by remember(uid){mutableStateOf(false)}
@@ -665,17 +667,17 @@ internal fun ownPaymentState(row:JSONObject):String{
     Row(Modifier.fillMaxWidth().clickable{expanded=!expanded}.padding(horizontal=12.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically){
         Column(Modifier.weight(1f)){
             Text("О себе",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.secondary)
-            Text((if(editable)bio.ifBlank{confirmed.orEmpty()} else confirmed.orEmpty()).ifBlank{if(editable)"Добавить информацию о себе" else "Не указано"},style=MaterialTheme.typography.bodyMedium,maxLines=if(expanded)Int.MAX_VALUE else 1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            if(editable&&prefs.contains("bio"))Text("Локальный черновик · не опубликован",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text((if(editable&&hasDraft)bio else confirmed.orEmpty()).ifBlank{if(editable)"Добавить информацию о себе" else "Не указано"},style=MaterialTheme.typography.bodyMedium,maxLines=if(expanded)Int.MAX_VALUE else 1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if(editable&&hasDraft)Text("Локальный черновик · не опубликован",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Text(if(expanded)"⌃" else "⌄",color=MaterialTheme.colorScheme.secondary)
-        if(editable)IconButton(onClick={draft=bio.ifBlank{confirmed.orEmpty()};edit=true}){Icon(painterResource(R.drawable.ic_scm_edit),"Редактировать",Modifier.size(20.dp))}
+        if(editable)IconButton(onClick={draft=if(hasDraft)bio else confirmed.orEmpty();edit=true}){Icon(painterResource(R.drawable.ic_scm_edit),"Редактировать",Modifier.size(20.dp))}
     }
-    if(edit)AlertDialog(onDismissRequest={edit=false},title={Text("О себе")},text={
+    if(edit&&editable)AlertDialog(onDismissRequest={edit=false},title={Text("О себе")},text={
         Column{
             OutlinedTextField(value=draft,onValueChange={draft=it.take(500)},modifier=Modifier.fillMaxWidth(),minLines=3,maxLines=6,label={Text("Информация о себе")})
             Text("${draft.length}/500 · Пока хранится только на устройстве",style=MaterialTheme.typography.bodySmall)
         }
-    },confirmButton={TextButton(onClick={bio=draft.trim();prefs.edit().putString("bio",bio).apply();edit=false}){Text("Сохранить")}},dismissButton={TextButton(onClick={edit=false}){Text("Отмена")}})
+    },confirmButton={TextButton(onClick={bio=draft.trim();prefs.edit().putString("bio",bio).apply();hasDraft=true;edit=false}){Text("Сохранить")}},dismissButton={TextButton(onClick={edit=false}){Text("Отмена")}})
 }
 
