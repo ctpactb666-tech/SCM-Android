@@ -22,9 +22,9 @@ import org.json.JSONObject
 
 internal fun ScmPrivateDialog.person()=json("uid" to peer,"nickname" to nickname,"tag" to tag,"avatar_version" to avatarVersion)
 
-@Composable internal fun ScmPersonAvatar(token:String,p:JSONObject,size:Dp,room:String="scm"){
+@Composable internal fun ScmPersonAvatar(token:String,p:JSONObject,size:Dp,room:String="scm",showBorder:Boolean=true){
     if(p.optLong("uid")>0&&p.str("avatar_version").matches(Regex("[0-9a-f]{32}"))&&token.isNotBlank()){
-        GoldAvatar(token,p.str("avatar_version"),p.optLong("uid"),room,size)
+        GoldAvatar(token,p.str("avatar_version"),p.optLong("uid"),room,size,showBorder)
     }else Surface(Modifier.size(size),shape=CircleShape,color=MaterialTheme.colorScheme.primaryContainer){
         Box(contentAlignment=Alignment.Center){
             Text(p.str("nickname").trim().take(1).uppercase().ifEmpty{"?"},style=MaterialTheme.typography.titleLarge)
