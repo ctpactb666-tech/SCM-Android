@@ -291,6 +291,8 @@ private fun ScmBurgerMenu(page:ScmPage,role:String?,busy:Boolean,canRefresh:Bool
 
 // Child gestures (sliders, galleries, scrolling lists) keep priority. A drag changes
 // the section only after release and only if it crosses the navigation threshold.
+internal val LocalChatListSwipe = compositionLocalOf<Modifier> { Modifier }
+
 private fun Modifier.scmTabSwipe(page: ScmPage, enabled: Boolean, onPage: (ScmPage) -> Unit): Modifier =
     if (!enabled) this else pointerInput(page, onPage) {
         var distance = 0f
@@ -373,6 +375,7 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
     val homeScroll = rememberScrollState()
     val collectionsScroll = rememberScrollState()
     val settingsScroll = rememberScrollState()
+    val listSwipe = Modifier.scmTabSwipe(page,swipeEnabled && page==ScmPage.CHAT,stableOnPage)
     val compactChat = connected && page==ScmPage.CHAT && (chatKeyboard || (wide && configuration.screenHeightDp<480))
     Box(Modifier.fillMaxSize()) {
     // Chat has its own existing colour theme, never a city image or video.
@@ -424,9 +427,11 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
                     ScmPage.SETTINGS -> settingsScroll
                     else -> rememberScrollState()
                 } else rememberScrollState()
+                CompositionLocalProvider(LocalChatListSwipe provides listSwipe) {
                 Column(Modifier.widthIn(max = 960.dp).fillMaxWidth().then(scmReveal(routeKey)).then(if(page==ScmPage.CHAT && connected) Modifier.fillMaxHeight() else Modifier.verticalScroll(scroll))
                     .padding(horizontal = if(compactChat)8.dp else if (wide) 24.dp else 12.dp, vertical = if(compactChat)4.dp else 7.dp),
                     verticalArrangement = Arrangement.spacedBy(if(page==ScmPage.CHAT)4.dp else 7.dp), content = content)
+                }
             }
         }
         if (connected && !chatKeyboard) ScmFloatingNavigation(page,busy,unreadChats,onPage,swipeEnabled)

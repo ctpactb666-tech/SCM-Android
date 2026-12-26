@@ -78,12 +78,16 @@ class ScmDirectUiTest{
         rule.onNodeWithTag("scm_prism_arc").assertDoesNotExist()
         val instance=rule.runOnIdle{checkNotNull(remembered)}
         rule.runOnIdle{width.intValue=720}
-        rule.onNodeWithTag("scm_prism_arc").assertIsDisplayed()
+        rule.onNodeWithTag("scm_prism_arc").assertDoesNotExist()
+        val bar = rule.onNodeWithTag("scm_floating_navigation").assertIsDisplayed()
+        val body = rule.onNodeWithTag("scm_tab_content").fetchSemanticsNode().boundsInRoot
+        check(bar.fetchSemanticsNode().boundsInRoot.top >= body.bottom)
         rule.onNodeWithTag("scm_nav_CHAT").assertIsDisplayed().performClick()
         rule.runOnIdle{check(page==ScmPage.CHAT && instance===remembered)}
         captureCinema("prism-open")
         rule.runOnIdle{width.intValue=360}
         rule.onNodeWithTag("scm_prism_arc").assertDoesNotExist()
+        rule.onNodeWithTag("scm_floating_navigation").assertIsDisplayed()
         rule.runOnIdle{check(instance===remembered)}
     }
     @Test fun ordinaryDeviceHidesPrism(){

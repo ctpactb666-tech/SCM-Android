@@ -147,7 +147,7 @@ import kotlinx.coroutines.launch
     LaunchedEffect(chatQuery,archive){if(chatQuery.isNotBlank())searchList.scrollToItem(0)}
     if(searchOpen)OutlinedTextField(chatQuery,{chatQuery=it.take(100)},Modifier.fillMaxWidth().padding(horizontal=12.dp),singleLine=true,placeholder={Text(scmTr("Поиск чатов"))})
     Box(Modifier.weight(1f).fillMaxWidth()){
-        LazyColumn(Modifier.fillMaxSize(),state=when{chatQuery.isNotBlank()->searchList;archive->archiveList;else->mainList},contentPadding=PaddingValues(bottom=84.dp)){
+        LazyColumn(Modifier.fillMaxSize().then(if(!archive&&!searchOpen&&menu==null&&person==null)LocalChatListSwipe.current else Modifier),state=when{chatQuery.isNotBlank()->searchList;archive->archiveList;else->mainList},contentPadding=PaddingValues(bottom=84.dp)){
             val archived=dialogs.filter{it.room !in removed&&flag(it,"archive")}
             if(!archive&&chatQuery.isBlank())item{
                 ScmCompactDialogRow(scmTr("Архив чатов"),if(archived.isEmpty())scmTr("Нет архивированных чатов") else archived.joinToString(", "){it.nickname.ifBlank{"Участник SCM"}},null,"↓",false,false,archived.sumOf{ScmDirectDelivery.unread(context,uid,it.room)},null,{archive=true;chatQuery=""},{archive=true;chatQuery=""})
