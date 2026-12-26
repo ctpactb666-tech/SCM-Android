@@ -663,7 +663,7 @@ internal fun ownPaymentState(row:JSONObject):String{
         try{val result=goldAction(token,"chat","studio_get");if(result.optLong("uid")==uid)confirmed=result.getJSONObject("profile").str("bio")}
         catch(e:CancellationException){throw e}catch(_:Exception){}
     }
-    if(!editable&&confirmed.isNullOrBlank())return
+    if(!editable){ScmPublicBio(confirmed.orEmpty());return}
     Row(Modifier.fillMaxWidth().clickable{expanded=!expanded}.padding(horizontal=12.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically){
         Column(Modifier.weight(1f)){
             Text("О себе",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.secondary)
