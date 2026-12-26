@@ -22,6 +22,9 @@ import java.util.UUID
 
 internal fun studioNonce()=UUID.randomUUID().toString().replace("-","")
 internal fun studioError(e:Exception):String=when((e as? ApiError)?.detail){
+    "quote_changed" -> "Комиссия изменилась. Обновите коллекцию и проверьте сумму."
+    "low_platinum" -> "Недостаточно платиновых Е"
+    "balance_limit" -> "Превышен лимит баланса"
     "gift_limit" -> "Лимит подарков — 5 за 24 часа"
     "shelf_full" -> "На витрине уже 12 подарков. Сначала скройте один."
     "theme_duplicate" -> "Эта тема уже есть у получателя"
@@ -170,7 +173,7 @@ internal val LocalScmProfileViewerRole=staticCompositionLocalOf<String>{""}
     val peer=person.optLong("uid")
     val viewerRole=LocalScmProfileViewerRole.current
     val canSeeGameAccounts=(viewer>0&&viewer==peer)||viewerRole in setOf("superadmin","admin","moderator")
-    val canSeeBalances=(viewer>0&&viewer==peer)||viewerRole in setOf("superadmin","moderator")
+    val canSeeBalances=canSeeGameAccounts
     val design=remember(person){person.optJSONObject("showcase")?:JSONObject()}
     val name=person.str("nickname").ifBlank{"Участник SCM"}
     val accent=if(design.optBoolean("server_collectible",false))when(design.str("rarity").lowercase(java.util.Locale.ROOT)){

@@ -225,6 +225,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
         }
         if(!busy)TextButton(onClick={request++}){Text(if(online)"Обновить" else "Повторить подключение")}
         val result=data?:return@StudioFixedModal
+        if(!admin&&result.has("balance"))Text("Платиновые Е · "+result.optLong("balance"),style=MaterialTheme.typography.titleMedium)
         if(!online)Text("Копия на телефоне · изменения доступны после синхронизации")
         if(admin){
             StudioAdmin(result,busy||!online,::submit)
@@ -260,9 +261,9 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
         if(giving){
             val root=result.optBoolean("root")
             val free=item.optBoolean("free")
-            Text(if(item.optInt("cap")>0)"Лимитированная серия · выдаёт суперадмин" else if(free)"Бесплатно · до 5 подарков за 24 часа" else "Продажи пока отключены")
+            Text(if(item.optInt("cap")>0)"Лимитированная серия · выдаёт суперадмин" else if(free)"До 5 подарков за 24 часа" else "Продажи пока отключены")
             if(free||root)Button(enabled=online&&!busy,onClick={
-                confirmation=json("owner" to recipient,"sku" to sku,"nonce" to nonce,"grant" to (root&&!free))
+                confirmation=json("owner" to recipient,"sku" to sku,"nonce" to nonce,"grant" to (root&&!free),"fee" to if(root&&!free)0 else item.optInt("fee"))
             }){Text("Подарить · "+item.str("title"))}
             if(gifts.isNotEmpty()){
                 Text("Передать свой экземпляр",style=MaterialTheme.typography.titleMedium)
@@ -280,7 +281,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
             if(giving){
                 Text("После передачи этот экземпляр перейдёт к "+person.str("nickname")+" и исчезнет из вашей коллекции.")
                 Button(enabled=online&&!busy,onClick={
-                    confirmation=json("id" to gift.getInt("id"),"owner" to recipient,"revision" to gift.getInt("revision"),"nonce" to nonce)
+                    confirmation=json("id" to gift.getInt("id"),"owner" to recipient,"revision" to gift.getInt("revision"),"nonce" to nonce,"fee" to (catalog.firstOrNull{it.str("sku")==gift.str("sku")}?.optInt("fee")?:0))
                 }){Text("Передать свой экземпляр")}
             }else{
                 if(catalog.any{it.str("sku")==gift.str("sku")})Button(onClick={chosen=gift.str("sku");section="catalog";detail=null},modifier=Modifier.fillMaxWidth()){Text("Выбрать для профиля")}
@@ -298,8 +299,8 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
     confirmation?.let{body->
         val moving=body.has("id")
         AlertDialog(onDismissRequest={confirmation=null},title={Text(if(moving)"Передать свой подарок?" else "Отправить подарок?")},
-            text={Text(person.str("nickname")+" · "+person.str("tag")+(if(moving)"\nВернуть предмет самостоятельно будет нельзя." else ""))},
-            confirmButton={TextButton(enabled=!busy,onClick={confirmation=null;detail=null;submit(if(moving)"transfer" else "send",body,"Подарок отправлен")}){Text("Подтвердить")}},
+            text={Text(person.str("nickname")+" · "+person.str("tag")+"\nКомиссия · "+body.optInt("fee")+" платиновых Е"+(if(body.optLong("fee")>(data?.optLong("balance")?:0L))"\nНедостаточно платиновых Е" else "")+(if(moving)"\nВернуть предмет самостоятельно будет нельзя." else ""))},
+            confirmButton={TextButton(enabled=!busy&&online&&body.optLong("fee")<=(data?.optLong("balance")?:0L),onClick={confirmation=null;detail=null;submit(if(moving)"transfer" else "send",body,"Подарок отправлен")}){Text("Подтвердить")}},
             dismissButton={TextButton(onClick={confirmation=null}){Text("Отмена")}})
     }
 }
@@ -332,6 +333,20 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
         }
     }
     Text("СБП, TON и Stars отключены. Цены хранятся как черновики.")
+    var creditAmount by remember { mutableStateOf("") }
+    var creditTarget by remember { mutableStateOf("") }
+    var creditPrompt by remember { mutableStateOf(false) }
+    val creditNonce=remember(creditAmount,creditTarget,data){studioNonce()}
+    Text("Начисление платиновых Е",style=MaterialTheme.typography.titleMedium)
+    OutlinedTextField(creditTarget,{creditTarget=it.filter(Char::isDigit).take(19)},label={Text("Telegram ID получателя")},singleLine=true)
+    OutlinedTextField(creditAmount,{creditAmount=it.filter(Char::isDigit).take(7)},label={Text("Платиновые Е")},singleLine=true)
+    ScmOutline({creditPrompt=true},Modifier.fillMaxWidth(),!busy&&(creditTarget.toLongOrNull()?:0L)>0L&&(creditAmount.toIntOrNull()?:0) in 1..1000000){Text("Проверить начисление")}
+    if(creditPrompt)AlertDialog(onDismissRequest={creditPrompt=false},title={Text("Начислить $creditAmount платиновых Е?")},
+        text={Text("Получатель · ID $creditTarget")},confirmButton={TextButton(enabled=!busy,onClick={
+            creditPrompt=false
+            submit("credit",json("owner" to creditTarget.toLong(),"amount" to creditAmount.toInt(),"nonce" to creditNonce),"Начисление подтверждено")
+        }){Text("Начислить")}},dismissButton={TextButton(onClick={creditPrompt=false}){Text("Отмена")}})
+
     StudioRail(items,selected){selected=it.str("sku")}
     val freeSlot=(1..12).map{"studio$it"}.firstOrNull{k->items.none{it.str("sku")==k}}
     if(freeSlot!=null)Text("Создание новых коллекционных моделей будет доступно после подключения серверного каталога.",style=MaterialTheme.typography.bodySmall)
@@ -350,6 +365,20 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
         submit("edit",json("sku" to selected,"title" to title.trim(),"price" to price.toInt(),"discount" to discount.toInt(),"style" to style,"enabled" to enabled),"Каталог сохранён")
     }){Text("Сохранить")}
     if(item!=null){
+        if(item.optBoolean("server_collectible")&&item.has("percent")){
+            var base by remember(item){mutableStateOf(item.optInt("base").toString())}
+            var percent by remember(item){mutableStateOf(item.optInt("percent").toString())}
+            val amount=base.toIntOrNull()?:-1
+            val rate=percent.toIntOrNull()?:-1
+            Text("Комиссия за передачу · "+item.str("title"))
+            OutlinedTextField(base,{base=it.filter(Char::isDigit).take(7)},label={Text("База в платиновых Е")})
+            OutlinedTextField(percent,{percent=it.filter(Char::isDigit).take(3)},label={Text("Процент комиссии")})
+            if(amount in 0..1000000&&rate in 0..100){
+                val fee=(amount*rate+99)/100
+                Text("Получатель комиссии — ваш аккаунт. За передачу · $fee платиновых Е.")
+                TextButton(enabled=!busy,onClick={submit("rate",json("sku" to selected,"base" to amount,"percent" to rate),"Комиссия сохранена")}){Text("Сохранить комиссию")}
+            }
+        }
         OutlinedTextField(owner,{owner=it.filter{c->c.isDigit()}.take(19)},label={Text("ID участника")})
         OutlinedButton(enabled=!busy&&(owner.toLongOrNull()?:0L)>0L,onClick={confirm=true}){Text("Выдать бесплатно")}
         val nonce=remember(owner,selected,data){studioNonce()}
