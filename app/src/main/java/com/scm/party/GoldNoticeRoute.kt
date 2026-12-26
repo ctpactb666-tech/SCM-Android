@@ -18,7 +18,7 @@ internal fun goldNoticeRoute(kind:String,slot:Int,room:String,event:String,uid:L
         "update"->GoldNoticeRoute(kind,sequence=sequence)
         "invite","receipt"->GoldNoticeRoute(kind,s,sequence=sequence)
         "reminder","reminder_15","reminder_10","reminder_5","collection","collection_opened"->if(s!=0)GoldNoticeRoute("collection",s,sequence=sequence)else null
-        "notifications"->GoldNoticeRoute(kind,sequence=sequence)
+        "broadcast","notifications"->GoldNoticeRoute(kind,sequence=sequence)
         else->if(s!=0)GoldNoticeRoute("collection",s,sequence=sequence)else null
     })?.copy(eventId=event)
 }

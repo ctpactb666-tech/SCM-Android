@@ -389,7 +389,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
     }
     fun openNotice(target:GoldNoticeRoute){
         val current=token
-        if(target.kind !in listOf("staff_receipt","invite","direct")&&current!=null&&target.eventId.isNotBlank()&&!target.eventId.startsWith("test:"))scope.launch{try{GoldPush.acknowledge(ctx,current,target.eventId)}catch(e:CancellationException){throw e}catch(_:Exception){}}
+        if(target.kind !in listOf("staff_receipt","invite","direct","broadcast")&&current!=null&&target.eventId.isNotBlank()&&!target.eventId.startsWith("test:"))scope.launch{try{GoldPush.acknowledge(ctx,current,target.eventId)}catch(e:CancellationException){throw e}catch(_:Exception){}}
         if(target.kind=="update"&&target.eventId.removePrefix("update:").toLongOrNull()?.let{it<=BuildConfig.VERSION_CODE}==true)return
         when(target.kind){
             "invite"->{selectedInvite=target.eventId;GoldPush.enqueue(ctx,target.eventId)}

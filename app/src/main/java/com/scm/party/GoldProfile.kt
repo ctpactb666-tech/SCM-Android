@@ -576,7 +576,7 @@ internal fun ownPaymentState(row:JSONObject):String{
         }}
         if(visibleRows.any{!it.optBoolean("read")&&it.str("kind")!="staff_receipt"})ScmOutline({scope.launch{task{visibleRows.filter{!it.optBoolean("read")&&it.str("kind")!="staff_receipt"}.forEach{GoldPush.acknowledge(ctx,token,it.str("id"))};load()}}},Modifier.fillMaxWidth()){Text("Прочитать все")}
         val pending=visibleRows.filter{staff&&it.str("kind")=="staff_receipt"}
-        val rest=visibleRows.filterNot{staff&&it.str("kind")=="staff_receipt"}
+        val rest=visibleRows.filterNot{staff&&it.str("kind")=="staff_receipt"}.sortedBy{if(it.str("kind")=="broadcast")0 else 1}
         if(pending.isNotEmpty()){
             ScmSection("Требуют проверки","Заявки и чеки")
             pending.forEach{n->GoldNoticeCard(n,true,openTask){}}
@@ -613,14 +613,24 @@ internal fun ownPaymentState(row:JSONObject):String{
             ScmGoldMedallion(icon,diameter=40)
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
                 Text(if(kind=="receipt"&&n.optInt("slot") in 1..2)scmFormat("Заявка · Сбор №%1\$d",n.optInt("slot")) else scmTr(n.str("title").ifBlank{"SCM Party"}),color=GoldLight,style=MaterialTheme.typography.titleMedium)
-                Text(if(kind in listOf("chat","support"))n.str("body") else scmTr(n.str("body")),style=MaterialTheme.typography.bodyMedium)
+                if(kind=="broadcast"){
+                    val body=n.str("body")
+                    val ctx=LocalContext.current
+                    androidx.compose.foundation.text.selection.SelectionContainer{
+                        Text(body,style=MaterialTheme.typography.bodyMedium)
+                    }
+                    TextButton(onClick={
+                        ctx.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
+                            android.content.ClipData.newPlainText("SCM Party",body))
+                    }){Text("Скопировать объявление")}
+                }else Text(if(kind in listOf("chat","support"))n.str("body") else scmTr(n.str("body")),style=MaterialTheme.typography.bodyMedium)
             }
             if(unread)Box(Modifier.size(9.dp).clip(CircleShape).background(Color(0xFF70E6A2)))
         }
         if(kind=="invite")GoldInviteDetails(n)
         if(staffTask)ScmButton({openTask(staffApplicationTarget(n))},Modifier.fillMaxWidth()){Text(scmTr("Перейти к проверке"))}
         else {
-            if(openDestination!=null)ScmOutline(openDestination,Modifier.fillMaxWidth()){Text(scmTr("Открыть"))}
+            if(openDestination!=null&&kind!="broadcast")ScmOutline(openDestination,Modifier.fillMaxWidth()){Text(scmTr("Открыть"))}
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
                 if(unread)TextButton(onClick=ack){Text(scmTr("Прочитано"))}
                 if(remove!=null)TextButton(onClick=remove){Text("Удалить")}
