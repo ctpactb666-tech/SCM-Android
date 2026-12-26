@@ -740,7 +740,7 @@ internal fun writeRosterWorkbook(out:java.io.OutputStream,rows:List<JSONObject>)
 @Composable private fun GoldInviteAccess(token:String){
     var open by remember(token){mutableStateOf(false)}
     var raw by remember(token){mutableStateOf("")}
-    GoldProfileRow("Выдать доступ SCM","Новый или зарегистрированный участник",R.drawable.scm_city_lock){open=!open}
+    GoldProfileRow("Регистрация пользователя","Выдать доступ SCM новому или существующему участнику",R.drawable.scm_city_lock){open=!open}
     if(open){
         OutlinedTextField(raw,{raw=it.filter{c->c in '0'..'9'}.take(18)},Modifier.fillMaxWidth(),singleLine=true,label={Text("Telegram ID участника")})
         Text("Для нового участника будет создано приглашение. Ник и тег он укажет сам. Если профиль уже есть, история и балансы сохранятся.",style=MaterialTheme.typography.bodySmall)
@@ -772,13 +772,28 @@ internal fun writeRosterWorkbook(out:java.io.OutputStream,rows:List<JSONObject>)
             }
         }){Text("Выдать")}},dismissButton={TextButton(onClick={confirm=false}){Text("Отмена")}})
     response?.let{result->
+        val context=LocalContext.current
+        var copyStatus by remember(result){mutableStateOf("")}
         LaunchedEffect(result){kotlinx.coroutines.delay(60000);response=null}
         AlertDialog(onDismissRequest={response=null},properties=androidx.compose.ui.window.DialogProperties(
             securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn),
-            title={Text("Доступ SCM · ID $uid")},text={Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
+            title={Text("Доступ SCM · ID $uid")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){
                 Text("Логин · "+result.str("login"))
                 Text("Временный пароль")
                 Text(result.str("temporary_password"),fontFamily=androidx.compose.ui.text.font.FontFamily.Monospace)
+                ScmOutline({
+                    val activation=if(result.optBoolean("new_user"))"Отметьте первую регистрацию." else "Оставьте первую регистрацию выключенной."
+                    val message="SCM ID · Telegram ID $uid\nЛогин: ${result.getString("login")}\nВременный пароль: ${result.getString("temporary_password")}\nВ течение 24 часов откройте /scmid в боте SCM и выберите активацию. $activation Задайте свой пароль. Никому его не сообщайте."
+                    copyStatus=try{
+                        val clip=android.content.ClipData.newPlainText("SCM ID",message)
+                        clip.description.extras=android.os.PersistableBundle().apply{
+                            putBoolean("android.content.extra.IS_SENSITIVE",true)
+                        }
+                        checkNotNull(context.getSystemService(android.content.ClipboardManager::class.java)).setPrimaryClip(clip)
+                        "Скопировано. Проверьте ID получателя, отправьте в личные сообщения и очистите буфер обмена."
+                    }catch(_:Exception){"Не удалось скопировать. Проверьте разрешения устройства."}
+                },Modifier.fillMaxWidth()){Text("Скопировать логин и пароль")}
+                if(copyStatus.isNotEmpty())Text(copyStatus,style=MaterialTheme.typography.bodySmall)
                 Text(if(result.optBoolean("new_user"))"Новый участник сам укажет ник и тег." else "Существующий аккаунт сохранён.")
                 Text("Передайте только владельцу. Для активации откройте /scmid в боте. Пароль действует 24 часа. Окно закроется через минуту.")
             }},confirmButton={TextButton(onClick={response=null}){Text("Закрыть")}})
