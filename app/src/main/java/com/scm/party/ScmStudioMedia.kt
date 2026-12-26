@@ -235,6 +235,7 @@ internal fun studioBase(style:String)=when(style){
                 .padding(5.dp).border(1.dp,accent.copy(.75f),CircleShape)
         }
         BoxWithConstraints(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
+            val sceneWidth=maxWidth
             val gift=collectible && !expanded
             val avatarSize=if(expanded)minOf(210.dp,(maxWidth-16.dp).coerceAtLeast(48.dp)) else if(gift)minOf(104.dp,(maxWidth-32.dp).coerceAtLeast(48.dp)/2) else minOf(104.dp,(maxWidth-16.dp).coerceAtLeast(48.dp))
             Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
@@ -254,7 +255,7 @@ internal fun studioBase(style:String)=when(style){
                         }
                     }
                     val petSize=minOf(78.dp,avatarSize)
-                    val distance=(maxWidth-petSize-16.dp).coerceAtLeast(0.dp)
+                    val distance=(sceneWidth-petSize-16.dp).coerceAtLeast(0.dp)
                     Box(Modifier.align(Alignment.CenterEnd).padding(end=8.dp).offset{
                         val p=travel.value
                         IntOffset((-distance.toPx()*p).toInt(),(-84.dp.toPx()-18.dp.toPx()*kotlin.math.sin(p*Math.PI).toFloat()).toInt())
