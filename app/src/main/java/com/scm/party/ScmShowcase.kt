@@ -1,6 +1,7 @@
 package com.scm.party
 
 import androidx.compose.foundation.*
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -166,6 +167,21 @@ private fun collectibleRarity(item:JSONObject)=when(item.str("rarity").lowercase
     Text(status)
 }
 
+@Composable internal fun ScmPublicBio(bio:String){
+    if(bio.isBlank())return
+    var expanded by remember(bio){mutableStateOf(false)}
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha=.78f),RoundedCornerShape(20.dp))
+        .border(1.dp,MaterialTheme.colorScheme.outline.copy(alpha=.24f),RoundedCornerShape(20.dp))
+        .clickable{expanded=!expanded}.then(if(LocalScmMotion.current)Modifier.animateContentSize() else Modifier).padding(14.dp),
+        verticalArrangement=Arrangement.spacedBy(6.dp)){
+        Row(verticalAlignment=Alignment.CenterVertically){
+            Text("О себе",Modifier.weight(1f),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.secondary)
+            Text(if(expanded)"⌃" else "⌄",color=MaterialTheme.colorScheme.secondary)
+        }
+        Text(bio,maxLines=if(expanded)Int.MAX_VALUE else 1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    }
+}
+
 internal val LocalScmProfileViewerRole=staticCompositionLocalOf<String>{""}
 
 @Composable internal fun ShowcaseProfile(token:String,person:JSONObject,room:String,viewer:Long,failed:Boolean,
@@ -244,6 +260,7 @@ internal val LocalScmProfileViewerRole=staticCompositionLocalOf<String>{""}
                             ScmCopyText(person.str("tag"),"Игровой тег")
                         }
                     }
+                    ScmPublicBio(design.str("bio"))
                     if(canSeeBalances&&!failed){
                         // Render only explicitly supplied profile wallet fields; never query the viewer's wallet for another user.
                         val profileWallet=person.optJSONObject("wallet")
@@ -262,9 +279,8 @@ internal val LocalScmProfileViewerRole=staticCompositionLocalOf<String>{""}
                     val visibleDetails=person.optJSONObject("visible_details")
                     val birthday=visibleDetails?.str("birthday").orEmpty()
                     val phone=visibleDetails?.str("phone").orEmpty()
-                    if(design.str("bio").isNotBlank()||birthday.isNotBlank()||phone.isNotBlank()||(design.optBoolean("server_collectible",false)&&design.str("title").isNotBlank()))Column(Modifier.fillMaxWidth().background(Color.White.copy(.065f),RoundedCornerShape(22.dp)).padding(16.dp),
+                    if(birthday.isNotBlank()||phone.isNotBlank()||(design.optBoolean("server_collectible",false)&&design.str("title").isNotBlank()))Column(Modifier.fillMaxWidth().background(Color.White.copy(.065f),RoundedCornerShape(22.dp)).padding(16.dp),
                         verticalArrangement=Arrangement.spacedBy(8.dp)){
-                        if(design.str("bio").isNotBlank()){Text("О себе",color=accent);Text(design.str("bio"))}
                         if(birthday.isNotBlank()){Text("День рождения",color=accent);Text(birthday)}
                         if(phone.isNotBlank()){Text("Телефон",color=accent);ScmCopyText(phone,"Телефон")}
 
