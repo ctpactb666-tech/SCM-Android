@@ -146,7 +146,8 @@ internal fun viewerLabel(count:Int):String=when{
                 CinemaScreen(info,stamp,foreground,busy,host,error,draft,{draft=it.take(500)},
                     {change("post",JSONObject().put("starts",info.getDouble("starts")).put("nonce",nonce).put("body",draft.trim()))},
                     {cmd,pos->control(cmd,pos)},{confirm=true},{show=false},
-                    if(staff)({settings=true;error=""}) else null,onWatching={watching=it},onEpisode=if(host&&info.optBoolean("can_replace"))({movie->pending=movie}) else null)
+                    if(staff)({settings=true;error=""}) else null,onWatching={watching=it},onEpisode=if(host&&info.optBoolean("can_replace"))({movie->pending=movie}) else null,
+                    onAutoEpisode=if(host&&info.optBoolean("can_replace")&&pending==null&&!confirm)({movie->change("schedule",movie)}) else null)
             }else Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                 Row(verticalAlignment=Alignment.CenterVertically){
                     Text(if(settings||(!occupied&&staff))"Настройки трансляции" else "Кинотеатр",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)

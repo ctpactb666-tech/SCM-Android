@@ -42,7 +42,7 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable internal fun CinemaScreen(
     info:JSONObject,stamp:Long,foreground:Boolean,busy:Boolean,canEnd:Boolean,error:String,
-    draft:String,edit:(String)->Unit,post:()->Unit,control:(String,Int)->Unit,end:()->Unit,exit:()->Unit,settings:(()->Unit)?=null,onWatching:(Boolean)->Unit={},onEpisode:((JSONObject)->Unit)?=null
+    draft:String,edit:(String)->Unit,post:()->Unit,control:(String,Int)->Unit,end:()->Unit,exit:()->Unit,settings:(()->Unit)?=null,onWatching:(Boolean)->Unit={},onEpisode:((JSONObject)->Unit)?=null,onAutoEpisode:((JSONObject)->Unit)?=null
 ){
     val wide=LocalConfiguration.current.orientation==Configuration.ORIENTATION_LANDSCAPE
     val ctx=LocalContext.current
@@ -122,28 +122,28 @@ private fun cinemaClock(seconds:Int)="%d:%02d:%02d".format(seconds/3600,seconds/
     }
 
     val autoNextPrefs=remember(ctx,sessionToken){ctx.getSharedPreferences("scm_cinema_playback_preferences_"+historyKey(sessionToken.orEmpty()),android.content.Context.MODE_PRIVATE)}
-    var autoNext by remember(autoNextPrefs){mutableStateOf(autoNextPrefs.getBoolean("suggest_next",false))}
+    var autoNext by remember(autoNextPrefs){mutableStateOf(autoNextPrefs.getBoolean("auto_play_next",false))}
     var cancelledNext by remember(sessionToken,historyId){mutableStateOf(false)}
-    val latestEpisodeAction by rememberUpdatedState(onEpisode)
+    val latestEpisodeAction by rememberUpdatedState(onAutoEpisode)
     val remaining=(duration-seconds).coerceAtLeast(0)
-    val canAdvance=autoNext&&foreground&&host&&!busy&&!cancelledNext&&nextEpisode!=null&&onEpisode!=null&&info.optBoolean("can_replace")
-    val canCount=canAdvance&&!episodesOpen&&!ended&&!paused&&duration>15&&seconds>0&&remaining in 0..15
+    val canAdvance=autoNext&&foreground&&host&&!busy&&!paused&&!failed&&!episodesOpen&&!resumePrompt&&!cancelledNext&&nextEpisode!=null&&onAutoEpisode!=null&&info.optBoolean("can_replace")
+    val canCount=canAdvance&&!ended&&duration>0&&seconds>0&&remaining in 1..15
     fun advanceEpisode(){
         val entry=nextEpisode?:return
         if(!canAdvance)return
         cancelledNext=true
         latestEpisodeAction?.invoke(JSONObject().put("url",entry.optString("url")).put("title",(entry.optString("title")+" · Сезон "+entry.optInt("season")+", серия "+entry.optInt("episode")).take(120)).put("delay",0))
     }
-    LaunchedEffect(sessionToken,historyId,canAdvance,ended,nextEpisode){
-        if(canAdvance&&ended)advanceEpisode()
+    LaunchedEffect(sessionToken,historyId,canAdvance,ended,nextEpisode,duration,seconds>=duration-2){
+        if(canAdvance&&ended&&duration>0&&seconds>=duration-2)advanceEpisode()
     }
-    if(canCount)AlertDialog(onDismissRequest={cancelledNext=true},title={Text("Следующая серия")},text={Text("Через $remaining сек. — сезон "+nextEpisode?.optInt("season")+", серия "+nextEpisode?.optInt("episode"))},confirmButton={TextButton(onClick={advanceEpisode()}){Text("Смотреть сейчас")}},dismissButton={TextButton(onClick={cancelledNext=true}){Text("Отменить")}})
+    if(canCount)AlertDialog(onDismissRequest={cancelledNext=true},title={Text("Следующая серия")},text={Text("Показ сменится у всех, чат сеанса очистится. Через $remaining сек. — сезон "+nextEpisode?.optInt("season")+", серия "+nextEpisode?.optInt("episode"))},confirmButton={TextButton(onClick={advanceEpisode()}){Text("Смотреть сейчас")}},dismissButton={TextButton(onClick={cancelledNext=true}){Text("Отменить")}})
     if(episodesOpen&&host){
         val seasons=entries.map{it.optInt("season")}.distinct().sorted()
         var season by remember(entries){mutableIntStateOf(entries.firstOrNull{it.optString("url")==info.optString("url")}?.optInt("season")?:seasons.firstOrNull()?:1)}
         AlertDialog(onDismissRequest={episodesOpen=false},title={Text("Сезоны и серии")},text={
             Column(Modifier.heightIn(max=320.dp).verticalScroll(rememberScrollState())){
-                Row(verticalAlignment=Alignment.CenterVertically){Text("Предлагать следующую серию",Modifier.weight(1f));Switch(checked=autoNext,onCheckedChange={autoNext=it;cancelledNext=false;autoNextPrefs.edit().putBoolean("suggest_next",it).apply()})}
+                Row(verticalAlignment=Alignment.CenterVertically){Text("Автоматически включать следующую серию для всех. Чат предыдущего сеанса очистится.",Modifier.weight(1f));Switch(checked=autoNext,onCheckedChange={autoNext=it;cancelledNext=false;autoNextPrefs.edit().putBoolean("auto_play_next",it).apply()})}
                 if(host&&previousPosition>0&&duration>previousPosition&&!busy)TextButton(onClick={episodesOpen=false;resumePrompt=true}){Text("Продолжить с сохранённой позиции")}
                 if(currentEpisode>=0)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
                     listOf("Предыдущая" to previousEpisode,"Следующая" to nextEpisode).forEach{(label,entry)->
