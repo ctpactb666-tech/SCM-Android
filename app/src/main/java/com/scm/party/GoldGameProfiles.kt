@@ -30,7 +30,7 @@ import org.json.JSONObject
     var data by remember(token){mutableStateOf<JSONObject?>(null)}
     var error by remember(token){mutableStateOf("")}
     var busy by remember(token){mutableStateOf(false)}
-    var editMain by remember(token){mutableStateOf(false)}
+    var editSlot by remember(token){mutableIntStateOf(0)}
     var create by remember(token){mutableStateOf(false)}
     var nickname by remember(token){mutableStateOf("")}
     var tag by remember(token){mutableStateOf("")}
@@ -58,19 +58,19 @@ import org.json.JSONObject
                         scope.launch{action("game_profile_switch",json("slot" to slot))}
                     }
                 }
-                if(slot==1)IconButton(enabled=!busy,onClick={editMain=true;nickname=r.str("nickname");tag=r.str("tag");error="";create=true}){
-                    Icon(painterResource(R.drawable.ic_scm_edit),"Изменить основной игровой профиль",Modifier.size(20.dp))
+                if(slot in 1..2)IconButton(enabled=!busy,onClick={editSlot=slot;nickname=r.str("nickname");tag=r.str("tag");error="";create=true}){
+                    Icon(painterResource(R.drawable.ic_scm_edit),if(slot==1)"Изменить основной игровой профиль" else "Изменить второй игровой профиль",Modifier.size(20.dp))
                 }
             }
         }
-        if(d.rows("profiles").none{it.optInt("slot")==2})TextButton(onClick={editMain=false;nickname="";tag="";error="";create=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=!busy){Text(scmTr("+ Добавить второй профиль"))}
+        if(d.rows("profiles").none{it.optInt("slot")==2})TextButton(onClick={editSlot=0;nickname="";tag="";error="";create=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=!busy){Text(scmTr("+ Добавить второй профиль"))}
     }?:ScmOutline({scope.launch{action("game_profiles")}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Загрузить игровые профили"))}
-    if(create)ScmDialog(onDismissRequest={if(!busy)create=false},title={Text(scmTr(if(editMain)"Основной игровой профиль" else "Второй игровой профиль"))},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-        if(editMain)Text("Ник и тег изменятся также в боте и в текущих сборах.") else Text(scmTr("Отдельный игровой ник и тег. Аккаунт Telegram и баланс остаются общими."))
+    if(create)ScmDialog(onDismissRequest={if(!busy)create=false},title={Text(scmTr(if(editSlot==1)"Основной игровой профиль" else "Второй игровой профиль"))},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+        if(editSlot!=0)Text("Ник и тег изменятся также в боте и в текущих сборах.") else Text(scmTr("Отдельный игровой ник и тег. Аккаунт Telegram и баланс остаются общими."))
         OutlinedTextField(nickname,{nickname=it.take(30)},label={Text(scmTr("Игровой ник"))},singleLine=true)
         OutlinedTextField(tag,{tag=it.take(20)},label={Text(scmTr("Игровой тег"))},singleLine=true)
         if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
-    }},confirmButton={ScmButton({scope.launch{action(if(editMain)"game_profile_edit" else "game_profile_create",json("slot" to (if(editMain)1 else 2),"nickname" to nickname.trim(),"tag" to tag.trim()))}},enabled=!busy&&nickname.isNotBlank()&&tag.isNotBlank()){Text(scmTr(if(editMain)"Сохранить" else "Создать"))}},dismissButton={TextButton(onClick={create=false},enabled=!busy){Text(scmTr("Отмена"))}})
+    }},confirmButton={ScmButton({scope.launch{action(if(editSlot!=0)"game_profile_edit" else "game_profile_create",json("slot" to (if(editSlot==1)1 else 2),"nickname" to nickname.trim(),"tag" to tag.trim()))}},enabled=!busy&&nickname.isNotBlank()&&tag.isNotBlank()){Text(scmTr(if(editSlot!=0)"Сохранить" else "Создать"))}},dismissButton={TextButton(onClick={create=false},enabled=!busy){Text(scmTr("Отмена"))}})
 }
 
 @Composable internal fun GoldQuickGameSwitch(token:String,changed:(JSONObject)->Unit){

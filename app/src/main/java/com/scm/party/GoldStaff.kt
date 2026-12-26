@@ -439,7 +439,14 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
                 ScmOutline({editor=JSONObject(d.toString()).put("type","payment")},Modifier.fillMaxWidth(),!busy&&d.optBoolean("can_edit_payment",true)){Text(scmTr("Изменить реквизиты"))}
             }}
         }}
-        "users","security"->{OutlinedTextField(query,{query=it.take(80)},label={Text(scmTr("Ник / тег / ID"))},modifier=Modifier.fillMaxWidth());ScmSettingSwitch("Без регистрации","Внешние профили",noRegistration){noRegistration=it;page=0};ScmButton({page=0;scope.launch{task{load()}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Найти"))};data?.rows("rows")?.forEach{u->ScmActionTile(u.str("nick").ifBlank{u.str("name")},"${u.str("tag")} · ${staffRoleLabel(u.str("role"))}${if(u.optBoolean("blocked"))" · Заблокирован" else ""}",R.drawable.ic_scm_profile){chosenUser=u;reason=""}};Row{TextButton(enabled=page>0&&!busy,onClick={page--}){Text(scmTr("Назад"))};TextButton(enabled=page+1<(data?.optInt("pages")?:0)&&!busy,onClick={page++}){Text(scmTr("Далее"))}}}
+        "users","security"->{
+            if(role=="superadmin")GoldManualRegistration(token,busy){registeredId->
+                query=registeredId.toString()
+                noRegistration=false
+                page=0
+                scope.launch{task{load()}}
+            }
+            OutlinedTextField(query,{query=it.take(80)},label={Text(scmTr("Ник / тег / ID"))},modifier=Modifier.fillMaxWidth());ScmSettingSwitch("Без регистрации","Внешние профили",noRegistration){noRegistration=it;page=0};ScmButton({page=0;scope.launch{task{load()}}},Modifier.fillMaxWidth(),!busy){Text(scmTr("Найти"))};data?.rows("rows")?.forEach{u->ScmActionTile(u.str("nick").ifBlank{u.str("name")},"${u.str("tag")} · ${staffRoleLabel(u.str("role"))}${if(u.optBoolean("blocked"))" · Заблокирован" else ""}",R.drawable.ic_scm_profile){chosenUser=u;reason=""}};Row{TextButton(enabled=page>0&&!busy,onClick={page--}){Text(scmTr("Назад"))};TextButton(enabled=page+1<(data?.optInt("pages")?:0)&&!busy,onClick={page++}){Text(scmTr("Далее"))}}}
         "staff_directory"->{if(role=="superadmin"){ScmSection("Состав администрации");data?.let{d->Text("Суперадминистраторов: ${d.optJSONArray("superadmins")?.length()?:0} · Администраторов: ${d.optJSONArray("moderators")?.length()?:0}");for(key in listOf("superadmins","moderators")){ScmSection(if(key=="superadmins")"Суперадминистраторы" else "Администраторы");val ids=d.optJSONArray(key);for(i in 0 until (ids?.length()?:0)){val uid=ids!!.optLong(i);ScmCopyText(uid.toString(),"Telegram ID");ScmOutline({query=uid.toString();noRegistration=false;open("security")},Modifier.fillMaxWidth(),!busy){Text(scmTr("Открыть профиль")+" · "+uid)}}}};ScmOutline({open("security")},Modifier.fillMaxWidth()){Text(scmTr("Назначения и блокировки"))}}}
         "points"->{if(isStaffRole(role))GoldPointsList(token)}
         "recovery_admin"->{if(role=="superadmin")GoldRecoveryAdmin(token)}
@@ -628,4 +635,62 @@ internal fun writeRosterWorkbook(out:java.io.OutputStream,rows:List<JSONObject>)
         }
         part("xl/worksheets/sheet1.xml",sheet)
     }
+}
+
+@Composable private fun GoldManualRegistration(token:String,parentBusy:Boolean,onRegistered:(Long)->Unit){
+    val scope=rememberCoroutineScope()
+    var opened by remember(token){mutableStateOf(false)}
+    var saving by remember(token){mutableStateOf(false)}
+    var saved by remember(token){mutableLongStateOf(0L)}
+    ScmOutline({opened=true;saved=0L},Modifier.fillMaxWidth(),!parentBusy&&!saving){Text("Зарегистрировать основной профиль")}
+    if(saved>0L)Text("Профиль зарегистрирован · ID $saved")
+    if(!opened)return
+    var identity by remember(token){mutableStateOf("")}
+    var nickname by remember(token){mutableStateOf("")}
+    var tag by remember(token){mutableStateOf("")}
+    var failure by remember(token){mutableStateOf("")}
+    var reviewing by remember(token){mutableStateOf(false)}
+    ScmDialog(onDismissRequest={if(!saving)opened=false},title={Text("Регистрация участника")},text={
+        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            if(reviewing){
+                Text("Telegram · "+identity.trim())
+                Text(nickname.trim()+" · "+tag.trim())
+                Text("Будет создан основной профиль без записи на сбор.")
+            }else{
+                OutlinedTextField(identity,{identity=it.take(64)},singleLine=true,label={Text("Telegram ID или @username")})
+                OutlinedTextField(nickname,{nickname=it.take(30)},singleLine=true,label={Text("Игровой ник")})
+                OutlinedTextField(tag,{tag=it.take(20)},singleLine=true,label={Text("Игровой тег")})
+            }
+            if(saving)LinearProgressIndicator(Modifier.fillMaxWidth())
+            if(failure.isNotBlank())ScmBanner(failure,true)
+        }
+    },confirmButton={
+        TextButton(enabled=!saving&&!parentBusy&&identity.isNotBlank()&&nickname.isNotBlank()&&tag.isNotBlank(),onClick={
+            if(!reviewing)reviewing=true
+            else {
+                saving=true
+                failure=""
+                scope.launch{
+                    try{
+                        val result=goldAction(token,"collections","manual_register",json(
+                            "identity" to identity.trim(),"nickname" to nickname.trim(),"tag" to tag.trim(),"confirm" to true))
+                        val registeredId=result.getLong("uid")
+                        check(registeredId>0&&result.optBoolean("ok"))
+                        saved=registeredId
+                        opened=false
+                        onRegistered(registeredId)
+                    }catch(e:CancellationException){throw e}
+                    catch(e:Exception){
+                        failure=when((e as? ApiError)?.detail){
+                            "invalid_telegram_identity"->"Введите положительный ID или @username."
+                            "telegram_identity_unconfirmed"->"Telegram не подтвердил аккаунт. Проверьте ID или попросите участника написать боту."
+                            "tag_taken"->"Этот тег уже занят."
+                            "profile_conflict"->"Профиль уже существует. Проверьте список участников."
+                            else->goldError(e)
+                        }
+                    }finally{saving=false}
+                }
+            }
+        }){Text(if(reviewing)"Зарегистрировать" else "Далее")}
+    },dismissButton={TextButton(enabled=!saving,onClick={if(reviewing){reviewing=false;failure=""}else opened=false}){Text(if(reviewing)"Назад" else "Отмена")}})
 }
