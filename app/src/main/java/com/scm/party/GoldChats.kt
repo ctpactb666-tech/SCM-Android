@@ -124,6 +124,11 @@ import org.json.JSONArray
     }
 
 }
+private fun JSONObject.hasMyReaction(emoji: String): Boolean {
+    val mine = optJSONArray("my_reactions") ?: return false
+    return (0 until mine.length()).any { mine.optString(it) == emoji }
+}
+
 @Composable private fun ColumnScope.GoldRoom(token:String,room:JSONObject,uid:Long,role:String?,foreground:Boolean,back:()->Unit,changed:()->Unit,focusMessage:Long=0,onApplications:()->Unit={},pendingApplications:Int=0,openModeration:Boolean=false,onPrivate:((JSONObject)->Unit)?=null){
     val id=room.str("id");val scope=rememberCoroutineScope();var messages by remember{mutableStateOf<List<JSONObject>>(emptyList())};var pinned by remember{mutableLongStateOf(0)};var input by rememberSaveable(id){mutableStateOf("")};var reply by remember{mutableStateOf<JSONObject?>(null)};var edit by remember{mutableStateOf<JSONObject?>(null)};var selected by remember{mutableStateOf<JSONObject?>(null)};var search by remember{mutableStateOf("")};var searchOpen by rememberSaveable(id){mutableStateOf(false)};var query by remember{mutableStateOf("")};var before by remember{mutableLongStateOf(0)};var next by remember{mutableLongStateOf(0)};var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var confirm by remember{mutableStateOf<Pair<String,JSONObject>?>(null)};var manage by remember{mutableStateOf(false)};var audit by remember{mutableStateOf<List<JSONObject>?>(null)};var moderation by remember(id,openModeration){mutableStateOf(openModeration&&isStaffRole(role))};var moderationTab by remember{mutableIntStateOf(0)};val list=rememberLazyListState()
     var publicProfile by remember(id,uid){mutableStateOf<JSONObject?>(null)}
@@ -495,7 +500,7 @@ import org.json.JSONArray
     var viewedReplies by remember(id,uid){mutableStateOf(viewedPrefs.getStringSet(id,emptySet()).orEmpty().mapNotNull{it.toLongOrNull()}.toSet())}
     val ownMessageIds=messages.filter{it.optLong("uid")==uid&&uid>0}.map{it.optLong("id")}.toSet()
     val replyTargets=if(id=="scm"&&query.isBlank()&&before==0L)messages.filter{
-        it.optLong("uid")!=uid&&!it.optBoolean("deleted")&&it.optLong("reply_to") in ownMessageIds&&it.optLong("id")>0
+        it.optLong("uid")!=uid&&!it.optBoolean("deleted")&&it.optBoolean("reply_to_me", it.optLong("reply_to") in ownMessageIds)&&it.optLong("id")>0
     }.map{it.optLong("id")}.filterNot{it in viewedReplies} else emptyList()
     val replyForeground=foreground&&androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState().value==androidx.lifecycle.Lifecycle.State.RESUMED
     LaunchedEffect(token,id,uid,replyForeground,replyTargets){
@@ -701,7 +706,29 @@ import org.json.JSONArray
                             val marked=buildAnnotatedString{var cursor=0;val needle=query.trim();if(needle.isNotEmpty()){while(cursor<bodyText.length){val hit=bodyText.indexOf(needle,cursor,ignoreCase=true);if(hit<0)break;append(bodyText.substring(cursor,hit));withStyle(SpanStyle(background=matchColor)){append(bodyText.substring(hit,hit+needle.length))};cursor=hit+needle.length}};append(bodyText.substring(cursor))}
                             Text(marked,style=MaterialTheme.typography.bodyMedium,fontSize=textSize.sp,lineHeight=(textSize*1.24f).sp)
                         }
-                        m.optJSONObject("reactions")?.takeIf{it.length()>0}?.let{r->r.keys().asSequence().toList().chunked(3).forEach{group->Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){group.forEach{emoji->Surface(shape=RoundedCornerShape(8.dp),color=MaterialTheme.colorScheme.surface,contentColor=MaterialTheme.colorScheme.secondary){Text("$emoji ${r.optInt(emoji)}",Modifier.padding(horizontal=6.dp,vertical=3.dp),style=MaterialTheme.typography.labelSmall)}}}}}
+                        m.optJSONObject("reactions")?.let { reactions ->
+                            reactions.keys().asSequence().sorted().toList().chunked(3).forEach { group ->
+                                Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                                    group.forEach { emoji ->
+                                        val mine = m.hasMyReaction(emoji)
+                                        val mid = m.optLong("id")
+                                        val colors = MaterialTheme.colorScheme
+                                        Surface(
+                                            onClick = {
+                                                scope.launch { action("reaction",body("id" to mid,"emoji" to emoji,"add" to !mine)) }
+                                            },
+                                            enabled = !busy && mid > 0 && selection.isEmpty() && !m.optBoolean("pending"),
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = if(mine) colors.primaryContainer else colors.surface,
+                                            contentColor = if(mine) colors.onPrimaryContainer else colors.secondary
+                                        ) {
+                                            Text("$emoji ${reactions.optInt(emoji)}",Modifier.padding(horizontal=8.dp,vertical=5.dp),
+                                                style=MaterialTheme.typography.labelSmall)
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         if(!GoldVoiceApi.isVoice(m)||m.optBoolean("failed")||m.optBoolean("pending")){if(timeLabel.isNotEmpty())Text(timeLabel,Modifier.align(Alignment.End),style=MaterialTheme.typography.labelSmall,color=customInk?:MaterialTheme.colorScheme.onSurfaceVariant,fontSize=(textSize*.75f).coerceIn(10f,16f).sp)}
                         if(m.optBoolean("failed")){
                             Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
@@ -776,7 +803,7 @@ import org.json.JSONArray
         val mid=m.optLong("id");val own=m.optLong("uid")==uid
         GoldMessageMenu(m,own,isStaffRole(role),pinned==mid,busy,serverNow=System.currentTimeMillis()/1000.0+serverOffset,
             dismiss={selected=null},
-            react={emoji->if(!busy&&mid>0&&!m.optBoolean("pending")){selected=null;scope.launch{action("reaction",body("id" to mid,"emoji" to emoji,"add" to true))}}},
+            react={emoji->if(!busy&&mid>0&&!m.optBoolean("pending")){selected=null;scope.launch{action("reaction",body("id" to mid,"emoji" to emoji,"add" to !m.hasMyReaction(emoji)))}}},
             choose={choice->
                 selected=null
                 when(choice){
