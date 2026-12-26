@@ -104,16 +104,16 @@ private fun collectibleRarity(item:JSONObject)=when(item.str("rarity").lowercase
     else LazyRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
         items(gifts,key={it.optInt("id")}){gift->
             val (rarityLabel,rarityColor)=collectibleRarity(gift)
-            Column(Modifier.width(112.dp).background(Color.White.copy(.07f),RoundedCornerShape(20.dp)).border(1.dp,rarityColor.copy(alpha=.45f),RoundedCornerShape(20.dp))
+            Column(Modifier.width(140.dp).background(Brush.verticalGradient(listOf(rarityColor.copy(.16f),MaterialTheme.colorScheme.surface.copy(.85f))),RoundedCornerShape(20.dp)).border(1.dp,rarityColor.copy(alpha=.45f),RoundedCornerShape(20.dp))
                 .clickable{if(manage==null)selected=gift else manage(gift)}.padding(7.dp),
                 horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)){
                 Box(Modifier.background(Brush.radialGradient(listOf(rarityColor.copy(.24f),Color.Transparent)))){
-                    StudioArt(gift,88.dp,token=token)
+                    StudioArt(gift,108.dp,token=token)
                 }
-                Text(gift.str("title"),style=MaterialTheme.typography.labelMedium,maxLines=2)
+                Text(gift.str("title"),style=MaterialTheme.typography.labelMedium,maxLines=2,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                 Text(rarityLabel,color=rarityColor,style=MaterialTheme.typography.labelSmall)
                 if(gift.optInt("edition")>0)Text("№ "+gift.optInt("edition"),style=MaterialTheme.typography.labelSmall)
-                if(manage!=null)Text(if(gift.optBoolean("visible"))"На витрине" else "Скрыто",style=MaterialTheme.typography.labelSmall)
+                if(manage!=null)Text(if(gift.optBoolean("visible"))"На витрине" else "Скрыто",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
