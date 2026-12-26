@@ -23,7 +23,7 @@ import org.json.JSONObject
 internal fun ScmPrivateDialog.person()=json("uid" to peer,"nickname" to nickname,"tag" to tag,"avatar_version" to avatarVersion)
 
 @Composable internal fun ScmPersonAvatar(token:String,p:JSONObject,size:Dp,room:String="scm"){
-    if(p.str("avatar_version").isNotBlank()&&token.isNotBlank()){
+    if(p.optLong("uid")>0&&p.str("avatar_version").matches(Regex("[0-9a-f]{32}"))&&token.isNotBlank()){
         GoldAvatar(token,p.str("avatar_version"),p.optLong("uid"),room,size)
     }else Surface(Modifier.size(size),shape=CircleShape,color=MaterialTheme.colorScheme.primaryContainer){
         Box(contentAlignment=Alignment.Center){
@@ -35,10 +35,10 @@ internal fun ScmPrivateDialog.person()=json("uid" to peer,"nickname" to nickname
 @Composable internal fun ScmPublicPerson(token:String,initial:JSONObject,room:String="scm",viewer:Long=0,close:()->Unit,
     write:((JSONObject)->Unit)?=null,options:(()->Unit)?=null){
     val peer=initial.optLong("uid")
-    var person by remember(token,peer){mutableStateOf(initial)}
-    var failed by remember(peer){mutableStateOf(false)}
-    var attempt by remember(peer){mutableIntStateOf(0)}
-    LaunchedEffect(token,peer,attempt){
+    var person by remember(token,peer,room){mutableStateOf(initial)}
+    var failed by remember(token,peer,room){mutableStateOf(false)}
+    var attempt by remember(token,peer,room){mutableIntStateOf(0)}
+    LaunchedEffect(token,peer,room,attempt){
         if(token.isBlank())return@LaunchedEffect
         failed=false
         try{
