@@ -54,7 +54,7 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
     val side=minOf(src.width,src.height);val cropped=Bitmap.createBitmap(src,(src.width-side)/2,(src.height-side)/2,side,side);val scaled=Bitmap.createScaledBitmap(cropped,256,256,true)
     val out=ByteArrayOutputStream();scaled.compress(Bitmap.CompressFormat.JPEG,85,out);val bytes=out.toByteArray();require(bytes.size<=256*1024);Base64.encodeToString(bytes,Base64.NO_WRAP)
 }
-@Composable internal fun GoldAvatar(token:String,version:String,uid:Long?=null,room:String?=null,size:Dp=44.dp){
+@Composable internal fun GoldAvatar(token:String,version:String,uid:Long?=null,room:String?=null,size:Dp=44.dp,showBorder:Boolean=true){
     val ctx=LocalContext.current
     var bitmap by remember(token,version,uid,room){mutableStateOf<Bitmap?>(null)}
     LaunchedEffect(token,version,uid,room){
@@ -71,7 +71,7 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
             kotlinx.coroutines.delay(1500)
         }
     }
-    Box(Modifier.size(size).clip(CircleShape).border(2.dp,metalEdge(),CircleShape),contentAlignment=Alignment.Center){val b=bitmap;if(b!=null)Image(b.asImageBitmap(),"Аватар",Modifier.fillMaxSize().then(scmReveal(version,0f)),contentScale=ContentScale.Crop)else Image(painterResource(R.drawable.scm_avatar_default),"Аватар по умолчанию",Modifier.fillMaxSize(),contentScale=ContentScale.Crop)}
+    Box(Modifier.size(size).clip(CircleShape).then(if(showBorder)Modifier.border(2.dp,metalEdge(),CircleShape) else Modifier),contentAlignment=Alignment.Center){val b=bitmap;if(b!=null)Image(b.asImageBitmap(),"Аватар",Modifier.fillMaxSize().then(scmReveal(version,0f)),contentScale=ContentScale.Crop)else Image(painterResource(R.drawable.scm_avatar_default),"Аватар по умолчанию",Modifier.fillMaxSize(),contentScale=ContentScale.Crop)}
 }
 @Composable internal fun GoldIdentity(token:String,home:JSONObject,user:JSONObject?,editable:Boolean=false,onChanged:(JSONObject)->Unit={},onRating:(()->Unit)?=null,profileView:Boolean=false,gameSwitch:(@Composable ()->Unit)?=null){
     val ctx=LocalContext.current;val scope=rememberCoroutineScope()
@@ -139,7 +139,7 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
     }
     Column(Modifier.fillMaxWidth().padding(vertical=2.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
         if(editable||profileView){
-            Column(Modifier.widthIn(max=640.dp).fillMaxWidth().then(if(profileView&&!editable) Modifier.clip(RoundedCornerShape(24.dp)).background(Brush.verticalGradient(listOf(MaterialTheme.colorScheme.primary.copy(alpha=.12f),MaterialTheme.colorScheme.surface.copy(alpha=.65f)))).border(1.dp,MaterialTheme.colorScheme.primary.copy(alpha=.24f),RoundedCornerShape(24.dp)).padding(horizontal=12.dp,vertical=18.dp) else Modifier.padding(vertical=2.dp)),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(if(profileView&&!editable)8.dp else 3.dp)){
+            Column(Modifier.widthIn(max=640.dp).fillMaxWidth().then(if(profileView&&!editable) Modifier.padding(vertical=4.dp) else Modifier.padding(vertical=2.dp)),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(if(profileView&&!editable)4.dp else 3.dp)){
                 Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
                     
                     Box(contentAlignment=Alignment.BottomEnd){
@@ -156,13 +156,13 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
                 }
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     if(onRating!=null)Spacer(Modifier.width(48.dp))
-                    Box(Modifier.weight(1f),contentAlignment=Alignment.Center){ScmProfileIdentity(profile.str("nickname"),if(gameSwitch!=null)"" else profile.str("tag"),profile.str("role"),user!=null)}
+                    Box(Modifier.weight(1f),contentAlignment=Alignment.Center){ScmProfileIdentity(profile.str("nickname"),profile.str("tag"),profile.str("role"),user!=null)}
                     if(onRating!=null)IconButton(onClick=onRating,modifier=Modifier.size(48.dp)){ScmCityIcon(R.drawable.scm_city_ranking,Modifier.size(32.dp))}
                 }
                 if(profileView&&!editable&&owner>0){
                     ScmAchievementShelf(ownDesign?.let{scmProfileAchievements(it)}.orEmpty())
                 }
-                if(gameSwitch!=null)gameSwitch()
+                if(gameSwitch!=null&&!profileView)gameSwitch()
             }
         }else identityDetails(Modifier.fillMaxWidth())
         if((editable||profileView)&&owner>0)ScmOwnBio(owner,editable,token)
