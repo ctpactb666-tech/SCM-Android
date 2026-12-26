@@ -36,3 +36,12 @@ internal fun staffSections(role: String?, reports: Boolean): List<StaffSection> 
 }
 
 internal fun mainNavigation() = listOf(ScmPage.HOME, ScmPage.COLLECTIONS, ScmPage.CHAT, ScmPage.SETTINGS)
+
+// A complete horizontal swipe moves exactly one tab and never wraps at the ends.
+internal fun adjacentMainPage(page: ScmPage, distanceDp: Float): ScmPage? {
+    if (!distanceDp.isFinite() || kotlin.math.abs(distanceDp) < 72f) return null
+    val pages = mainNavigation()
+    val index = pages.indexOf(page)
+    if (index < 0) return null
+    return pages.getOrNull(index + if (distanceDp < 0) 1 else -1)
+}

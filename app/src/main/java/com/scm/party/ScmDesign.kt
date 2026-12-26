@@ -11,6 +11,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
@@ -287,8 +289,25 @@ private fun ScmBurgerMenu(page:ScmPage,role:String?,busy:Boolean,canRefresh:Bool
     }
 }
 
+// Child gestures (sliders, galleries, scrolling lists) keep priority. A drag changes
+// the section only after release and only if it crosses the navigation threshold.
+private fun Modifier.scmTabSwipe(page: ScmPage, enabled: Boolean, onPage: (ScmPage) -> Unit): Modifier =
+    if (!enabled) this else pointerInput(page, onPage) {
+        var distance = 0f
+        detectHorizontalDragGestures(
+            onDragStart = { distance = 0f },
+            onDragCancel = { distance = 0f },
+            onDragEnd = { adjacentMainPage(page, distance / density)?.let(onPage) }
+        ) { change, amount ->
+            change.consume()
+            distance += amount
+        }
+    }
+
 @Composable
-internal fun ScmFloatingNavigation(page:ScmPage,busy:Boolean,unreadChats:Int,onPage:(ScmPage)->Unit){
+internal fun ScmFloatingNavigation(page:ScmPage,busy:Boolean,unreadChats:Int,onPage:(ScmPage)->Unit,swipeEnabled:Boolean=true){
+    val latestOnPage = rememberUpdatedState(onPage)
+    val stableOnPage = remember { { target: ScmPage -> latestOnPage.value(target) } }
     val colors=MaterialTheme.colorScheme
     val light=LocalScmLight.current
     val glass=LocalScmStyle.current==ScmStyle.LIQUID_GLASS
@@ -298,7 +317,8 @@ internal fun ScmFloatingNavigation(page:ScmPage,busy:Boolean,unreadChats:Int,onP
     val position by androidx.compose.animation.core.animateFloatAsState(selectedIndex.coerceAtLeast(0).toFloat(),
         if(glass&&LocalScmMotion.current)androidx.compose.animation.core.spring(dampingRatio=.82f,stiffness=380f) else androidx.compose.animation.core.snap(),label="glassLensPosition")
     Box(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=2.dp),contentAlignment=Alignment.Center){
-        Box(Modifier.widthIn(max=480.dp).fillMaxWidth().testTag("scm_floating_navigation")
+        Box(Modifier.fillMaxWidth().testTag("scm_floating_navigation")
+            .scmTabSwipe(page,swipeEnabled&&!busy,stableOnPage)
             .clip(shape).then(if(glass)scmGlassSurface().border(1.dp,Color.White.copy(alpha=.32f),shape) else Modifier.background(Brush.verticalGradient(if(light)listOf(colors.surface.copy(alpha=.88f),colors.surfaceVariant.copy(alpha=.78f)) else listOf(Color(0xE0123021),Color(0xD0081B11)))))
             .padding(horizontal=4.dp,vertical=1.dp)){
             if(glass&&selectedIndex>=0&&pages.isNotEmpty()){
@@ -342,10 +362,17 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
     val chatKeyboard = page==ScmPage.CHAT && WindowInsets.ime.getBottom(LocalDensity.current)>0
     val cinema=remember(cinemaToken){CinemaState()}
     val showActions=connected && page!=ScmPage.CHAT && page!=ScmPage.SETTINGS && page!=ScmPage.NOTIFICATIONS
-    val prism=LocalFoldStyle.current
-    val arc=connected && page==ScmPage.HOME && onBack==null && prism?.enabled==true &&
-        prism.expanded && configuration.screenWidthDp>=600 && configuration.screenHeightDp>=560 &&
-        WindowInsets.ime.getBottom(LocalDensity.current)==0
+    val route = routeKey as? Triple<*,*,*>
+    val rootTab = page in mainNavigation() && (route == null ||
+        (route.first == page && route.second == "" && route.third == 0))
+    val swipeEnabled = connected && !busy && rootTab && !cinema.show &&
+        WindowInsets.ime.getBottom(LocalDensity.current) == 0
+    val latestOnPage = rememberUpdatedState(onPage)
+    val stableOnPage = remember { { target: ScmPage -> latestOnPage.value(target) } }
+    // Keep independent scroll positions across root-tab changes and viewport reflows.
+    val homeScroll = rememberScrollState()
+    val collectionsScroll = rememberScrollState()
+    val settingsScroll = rememberScrollState()
     val compactChat = connected && page==ScmPage.CHAT && (chatKeyboard || (wide && configuration.screenHeightDp<480))
     Box(Modifier.fillMaxSize()) {
     // Chat has its own existing colour theme, never a city image or video.
@@ -387,18 +414,22 @@ internal fun ScmShell(page: ScmPage, role: String?, connected: Boolean, busy: Bo
             }
         }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.secondary)
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            if(arc)FoldArc(busy,unreadChats,onPage,Modifier.align(Alignment.CenterEnd))
-            Row(Modifier.fillMaxSize().padding(end=if(arc)154.dp else 0.dp)) {
-                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
-                    key(page,routeKey) {
-                        Column(Modifier.widthIn(max = 960.dp).fillMaxWidth().then(scmReveal(routeKey)).then(if(page==ScmPage.CHAT && connected) Modifier.fillMaxHeight() else Modifier.verticalScroll(rememberScrollState()))
-                        .padding(horizontal = if(compactChat)8.dp else if (wide) 24.dp else 12.dp, vertical = if(compactChat)4.dp else 7.dp),
-                        verticalArrangement = Arrangement.spacedBy(if(page==ScmPage.CHAT)4.dp else 7.dp), content = content) }
-                }
+        Box(Modifier.weight(1f).fillMaxWidth().testTag("scm_tab_content")
+            // Chat conversations own horizontal gestures; use the bottom menu there.
+            .scmTabSwipe(page,swipeEnabled && page!=ScmPage.CHAT,stableOnPage), contentAlignment = Alignment.TopCenter) {
+            key(page,routeKey) {
+                val scroll = if (rootTab) when(page) {
+                    ScmPage.HOME -> homeScroll
+                    ScmPage.COLLECTIONS -> collectionsScroll
+                    ScmPage.SETTINGS -> settingsScroll
+                    else -> rememberScrollState()
+                } else rememberScrollState()
+                Column(Modifier.widthIn(max = 960.dp).fillMaxWidth().then(scmReveal(routeKey)).then(if(page==ScmPage.CHAT && connected) Modifier.fillMaxHeight() else Modifier.verticalScroll(scroll))
+                    .padding(horizontal = if(compactChat)8.dp else if (wide) 24.dp else 12.dp, vertical = if(compactChat)4.dp else 7.dp),
+                    verticalArrangement = Arrangement.spacedBy(if(page==ScmPage.CHAT)4.dp else 7.dp), content = content)
             }
         }
-        if (connected && !chatKeyboard && !arc) ScmFloatingNavigation(page,busy,unreadChats,onPage)
+        if (connected && !chatKeyboard) ScmFloatingNavigation(page,busy,unreadChats,onPage,swipeEnabled)
     }
     if(cinemaToken!=null && showActions)ScmCinema(cinemaToken,role,cinema,cinemaForeground)
     }
