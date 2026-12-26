@@ -99,6 +99,17 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
     val profile=home.optJSONObject("profile")?:JSONObject()
     val owner=user?.optLong("uid")?.takeIf{it>0}?:profile.optLong("uid")
     var ownDesign by remember(token,owner){mutableStateOf<JSONObject?>(null)}
+    var verifiedAvatarVersion by remember(token,owner,user?.str("avatar_version")){mutableStateOf<String?>(null)}
+    LaunchedEffect(token,owner,user?.str("avatar_version"),profileView){
+        if(profileView&&!editable){
+            try{
+                val stored=goldAction(token,"chat","avatar_get")
+                verifiedAvatarVersion=stored.str("avatar_version").takeIf{it.matches(Regex("[0-9a-f]{32}"))}.orEmpty()
+            }catch(e:CancellationException){throw e}catch(_:Exception){}
+        }
+    }
+    val displayAvatarVersion=verifiedAvatarVersion?:user?.str("avatar_version").orEmpty().ifBlank{profile.str("avatar_version")}
+
     LaunchedEffect(token,owner,profileView,editable){
         if(profileView&&!editable&&owner>0){
             try{
@@ -134,7 +145,7 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
                     Box(contentAlignment=Alignment.BottomEnd){
                     val design=ownDesign
                     if(profileView&&!editable){
-                        StudioHero(token,JSONObject().put("uid",owner).put("nickname",profile.str("nickname")).put("avatar_version",user?.str("avatar_version").orEmpty()),design?:JSONObject(),own=true)
+                        StudioHero(token,JSONObject().put("uid",owner).put("nickname",profile.str("nickname")).put("avatar_version",displayAvatarVersion),design?:JSONObject(),own=true)
                     }else GoldAvatar(token,user?.str("avatar_version").orEmpty(),size=if(profileView&&!editable)112.dp else 96.dp)
                     if(editable)IconButton(onClick={photoMenu=true},enabled=!busy,modifier=Modifier.size(40.dp).background(MaterialTheme.colorScheme.surface,CircleShape)){Icon(painterResource(R.drawable.ic_scm_edit),"Изменить фото",Modifier.size(20.dp))}
                     if(editable)DropdownMenu(expanded=photoMenu,onDismissRequest={photoMenu=false}){
