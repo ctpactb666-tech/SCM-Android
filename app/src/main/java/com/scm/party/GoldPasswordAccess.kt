@@ -22,6 +22,7 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
     "forbidden"->"Недостаточно прав для этого действия."
     "telegram_identity_unconfirmed"->"Telegram не подтвердил пользователя. Проверьте ID."
     "activation_expired"->"Прошло 24 часа. Запросите новый временный пароль у администратора."
+    "no_trusted_device"->"Первый вход на телефоне. Нажмите «Войти через Telegram», затем «Сделать устройство доверенным». Код с другого телефона не нужен."
     "device_confirmation_required"->"Сначала подтвердите доверенный телефон."
     "new_password_required"->"Придумайте новый пароль, отличный от временного."
     "already_configured"->"Постоянный логин уже есть. Заменить чужой пароль нельзя."

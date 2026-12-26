@@ -68,6 +68,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
     var needsSecuritySetup by remember { mutableStateOf(prefs.getBoolean("security_setup_pending",false)) }
     var token by remember { mutableStateOf(vault.read()) }
     var challenge by remember { mutableStateOf<JSONObject?>(null) }
+    var restoringDevice by remember(token){mutableStateOf(token==null && vault.trustedAuto() && vault.trustedUid()>0)}
     var trustedAttempt by remember { mutableIntStateOf(0) }
     var home by remember { mutableStateOf<JSONObject?>(null) }
     var identityData by remember(token){mutableStateOf<JSONObject?>(null)}
@@ -108,6 +109,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
     val invites=inviteFeed?.takeIf{it.token==token}?.rows.orEmpty()
     var selectedInvite by remember(token){mutableStateOf("")}
     val shownInvites=remember(token){mutableSetOf<String>()}
+    var trustedLoginReady by remember{mutableStateOf(false)}
     var activationBot by remember{mutableStateOf("")}
     var authHealth by remember { mutableStateOf<Boolean?>(null) }
     var deviceSecurityRequired by remember { mutableStateOf(false) }
@@ -173,11 +175,11 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
     }
     suspend fun logout(){val current=token;busy=true;logoutNotice="";vault.stopTrustedAuto();trustedAttempt=0;clear();try{if(current!=null)gold("/auth/logout",current,JSONObject())}catch(e:CancellationException){throw e}catch(e:Exception){logoutNotice="Вы вышли на этом устройстве. Сервер не подтвердил завершение сеанса."}finally{busy=false}}
     LaunchedEffect(token,foreground,trustedAttempt){
-        if(token!=null || !foreground || (!vault.trustedAuto() && trustedAttempt==0))return@LaunchedEffect
+        if(token!=null || !foreground || challenge!=null || deviceApproval!=null || showTelegramRecovery || (!vault.trustedAuto() && trustedAttempt==0))return@LaunchedEffect
         val uid=vault.trustedUid()
         if(uid<=0)return@LaunchedEffect
         val manual=trustedAttempt>0
-        if(manual){busy=true;error=""}
+        if(manual){busy=true;error=""}else restoringDevice=true
         try{
             val key=ScmTrustedDeviceKey.publicKey()
             val proof=gold("/auth/device/trusted_start",data=json("uid" to uid,"public_key" to key))
@@ -186,8 +188,12 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
             val result=gold("/auth/device/complete",data=json("request_id" to proof.str("request_id"),"public_key" to key,"signature" to signature))
             require(result.str("status")=="approved")
             val next=result.getString("access_token")
-            if(token==null && challenge==null){vault.rememberTrusted(uid);vault.save(next);token=next;verified=true;error=""}
-        }catch(e:CancellationException){throw e}catch(_:Exception){if(manual)error="Не удалось войти с доверенного устройства. Войдите через Telegram."}finally{if(manual)busy=false}
+            if(token==null && challenge==null){
+                vault.rememberTrusted(uid);vault.save(next);token=next
+                verified=manual
+                error="";logoutNotice=""
+            }
+        }catch(e:CancellationException){throw e}catch(_:Exception){if(manual)error="Не удалось войти с доверенного устройства. Войдите через Telegram."}finally{restoringDevice=false;if(manual)busy=false}
     }
     suspend fun refresh(collectionOnly:Boolean=false,periodic:Boolean=false){
         val current=token?:return
@@ -270,7 +276,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
             if(token==current){staffTasks=result.rows("tasks");staffPending=result.optInt("count")}
         }catch(e:CancellationException){throw e}catch(_:Exception){if(token==current){/* retain last successful inbox on transient failure */}}
     }
-    LaunchedEffect(token,foreground,configured){if(token==null&&foreground&&configured){authHealth=null;try{val status=gold("/health");activationBot=status.str("bot_username");authHealth=status.optBoolean("enabled")&&status.optBoolean("auth_ready");deviceSecurityRequired=status.optBoolean("device_security_required")}catch(e:CancellationException){throw e}catch(e:ApiError){authHealth=if(e.status in listOf(404,405,503))false else null}catch(_:Exception){authHealth=null}}}
+    LaunchedEffect(token,foreground,configured){if(token==null&&foreground&&configured){authHealth=null;try{val status=gold("/health");activationBot=status.str("bot_username");trustedLoginReady=status.optBoolean("trusted_device_login_ready");authHealth=status.optBoolean("enabled")&&status.optBoolean("auth_ready");deviceSecurityRequired=status.optBoolean("device_security_required")}catch(e:CancellationException){throw e}catch(e:ApiError){authHealth=if(e.status in listOf(404,405,503))false else null}catch(_:Exception){authHealth=null}}}
     LaunchedEffect(token,foreground,configured){
         if(token!=null&&foreground&&configured){
             refresh()
@@ -367,7 +373,13 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                     }
                     challenge=null;error="";break
                 }else if(r.str("status")=="approved"){
-                    val next=r.getString("access_token");vault.save(next);token=next;challenge=null;verified=true;error="";break
+                    val next=r.getString("access_token")
+                    if(authHealth==true && trustedLoginReady){
+                        // Strict pairing returns a full Telegram session only for first enrollment.
+                        prefs.edit().putBoolean("security_setup_pending",true).apply()
+                        needsSecuritySetup=true
+                    }
+                    vault.save(next);token=next;challenge=null;verified=true;error="";break
                 }else if(r.str("status")=="pending")error=""
             }catch(e:CancellationException){throw e}catch(e:ApiError){
                 if(e.status in listOf(401,403,409)){challenge=null;error=when{e.status==401->"Код входа истёк. Нажмите «Войти через Telegram» ещё раз.";e.detail=="device_confirmation_unavailable"->"Подтверждение устройства сейчас недоступно. Попробуйте позже.";else->goldError(e)};break}else error=goldError(e)
@@ -470,6 +482,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
         }
         return
     }
+    if(token==null && restoringDevice && challenge==null){ScmStartup(foreground,connecting=true);return}
     if(configured&&token!=null&&!ready&&error.isBlank()&&!connectionLost){ScmStartup(foreground,connecting=true);return}
     if(!ready || verified){GoldEntryFrame(if(verified && home!=null) "verified" else if(token!=null) "connecting" else "auth") {
         ScmBrandHeader(if(verified && home!=null) "Авторизация" else if(token!=null) "Подключение" else "Авторизация")
@@ -513,6 +526,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                     }catch(_:Exception){error="Откройте личный чат бота и отправьте /scmid"}
                     else error="Откройте личный чат бота и отправьте /scmid"
                 }){Text("Активировать SCM ID")}
+                if(passwordExpanded&&challenge==null)Text("Первый телефон? После активации войдите через Telegram и нажмите «Сделать устройство доверенным». В дальнейшем логин и пароль вводить не нужно.",style=MaterialTheme.typography.bodySmall)
                 if(passwordExpanded&&challenge==null)GoldPasswordLogin(busy){login,password->
                     scope.launch{
                         busy=true;error=""
