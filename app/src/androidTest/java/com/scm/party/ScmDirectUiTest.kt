@@ -126,7 +126,17 @@ class ScmDirectUiTest{
         rule.setContent{ScmTheme(false){ShowcaseProfile("",person,"scm",803L,false,{},{},null)}}
         rule.onNodeWithText("Тест SCM").assertExists()
         rule.onNodeWithText("Написать").assertExists()
-        rule.onNodeWithText("Витрина подарков").assertExists()
+        rule.onNodeWithText("Витрина подарков").assertDoesNotExist()
+        rule.onNodeWithText("Отправить подарок").assertDoesNotExist()
+    }
+    @Test fun retiredCurrencyIsNotShownEvenFromOldCache(){
+        rule.setContent{ScmTheme(false){
+            GoldHomeBalance(json("balance" to 123,"platinum_balance" to 456,"tickets" to 2),"")
+        }}
+        rule.onNodeWithText("Золотые Е").assertExists()
+        rule.onNodeWithText("Билеты").assertExists()
+        rule.onNodeWithText("Платиновые Е").assertDoesNotExist()
+        rule.onNodeWithText("456").assertDoesNotExist()
     }
     @Test fun unifiedChats(){
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext

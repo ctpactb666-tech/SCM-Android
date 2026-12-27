@@ -143,10 +143,7 @@ internal suspend fun goldAvatarBytes(ctx:Context,uri:Uri):String=withContext(Dis
                 Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
                     
                     Box(contentAlignment=Alignment.BottomEnd){
-                    val design=ownDesign
-                    if(profileView&&!editable){
-                        StudioHero(token,JSONObject().put("uid",owner).put("nickname",profile.str("nickname")).put("avatar_version",displayAvatarVersion),design?:JSONObject(),own=true)
-                    }else GoldAvatar(token,user?.str("avatar_version").orEmpty(),size=if(profileView&&!editable)112.dp else 96.dp)
+                    GoldAvatar(token,if(profileView&&!editable)displayAvatarVersion else user?.str("avatar_version").orEmpty(),size=if(profileView&&!editable)112.dp else 96.dp,showBorder=false)
                     if(editable)IconButton(onClick={photoMenu=true},enabled=!busy,modifier=Modifier.size(40.dp).background(MaterialTheme.colorScheme.surface,CircleShape)){Icon(painterResource(R.drawable.ic_scm_edit),"Изменить фото",Modifier.size(20.dp))}
                     if(editable)DropdownMenu(expanded=photoMenu,onDismissRequest={photoMenu=false}){
                         DropdownMenuItem(text={Text("Выбрать фото")},onClick={photoMenu=false;picker.launch("image/*")})

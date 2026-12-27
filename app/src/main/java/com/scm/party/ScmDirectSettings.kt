@@ -101,9 +101,9 @@ internal class ScmDirectPreferences(context:Context){
 @Composable internal fun ScmPrivacySettings(uid:Long,token:String=""){
     val ctx=LocalContext.current
     val prefs=remember(ctx,uid){ctx.getSharedPreferences("scm_privacy_draft_$uid",Context.MODE_PRIVATE)}
-    val labels=listOf("Кто может писать мне","Кто видит мою фотографию","Кто видит время посещения","Кто видит информацию обо мне","Кто может делиться моим профилем","Кто видит мой номер телефона","Кто видит дату рождения","Кто видит мою текущую активность","Кто видит мои подарки","Кто видит мои достижения","Кто видит мой рейтинг")
+    val labels=listOf("Кто может писать мне","Кто видит мою фотографию","Кто видит время посещения","Кто видит информацию обо мне","Кто может делиться моим профилем","Кто видит мой номер телефона","Кто видит дату рождения","Кто видит мою текущую активность","","Кто видит мои достижения","Кто видит мой рейтинг")
     if(uid<=0){Text("Настройки конфиденциальности доступны после входа в аккаунт.");return}
-    val fields=mapOf(0 to "direct",1 to "avatar",2 to "online",3 to "bio",8 to "gifts",9 to "badge")
+    val fields=mapOf(0 to "direct",1 to "avatar",2 to "online",3 to "bio",9 to "badge")
     var policy by remember(uid,token){mutableStateOf<Map<String,Boolean>?>(null)}
     var savingRule by remember(uid,token){mutableStateOf(false)}
     var visibilityError by remember(uid,token){mutableStateOf(false)}
@@ -157,7 +157,7 @@ internal class ScmDirectPreferences(context:Context){
         Text("Следующие правила пока не ограничивают доступ других участников.",style=MaterialTheme.typography.bodySmall)
         Text("Игровые аккаунты доступны владельцу и администрации. Балансы и билеты — владельцу, модераторам и суперадминистраторам. Эти правила не изменяются настройками профиля.",style=MaterialTheme.typography.bodySmall)
         labels.forEachIndexed{i,label->
-            if(i in fields)return@forEachIndexed
+            if(i in fields||i==8)return@forEachIndexed
             GoldProfileRow(label,when(values[i]){"all"->"Черновик: все участники SCM";"none"->if(i in listOf(0,4))"Черновик: никто" else "Черновик: только я и уполномоченная администрация";else->"Черновик не задан"},R.drawable.scm_city_lock){selected=i}
             HorizontalDivider(color=MaterialTheme.colorScheme.onSurface.copy(alpha=.12f))
         }

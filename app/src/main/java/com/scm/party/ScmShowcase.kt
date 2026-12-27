@@ -39,19 +39,8 @@ internal fun studioError(e:Exception):String=when((e as? ApiError)?.detail){
 }
 
 @Composable internal fun StudioName(mark:JSONObject?,token:String="",content:@Composable ()->Unit){
-    if(mark==null || !mark.optBoolean("server_collectible",false)){content();return}
-    val color=when(mark.str("rarity").lowercase(java.util.Locale.ROOT)){
-        "common"->Color(0xFF49C989)
-        "rare"->Color(0xFF579DFF)
-        "epic"->Color(0xFFAD75F4)
-        "legendary"->Color(0xFFF06464)
-        else->MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    Row(Modifier.background(Brush.horizontalGradient(listOf(color.copy(.32f),color.copy(.05f))),RoundedCornerShape(14.dp)).padding(horizontal=5.dp,vertical=1.dp),
-        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
-        StudioArt(mark,28.dp,mark.optBoolean("motion",true),token=token)
-        Box(Modifier.weight(1f,fill=false)){content()}
-    }
+    // Historical chat cache decorations must not be rendered.
+    content()
 }
 
 @Composable internal fun StudioModal(title:String,close:()->Unit,content:@Composable ColumnScope.()->Unit){
@@ -195,21 +184,13 @@ internal val LocalScmProfileViewerRole=staticCompositionLocalOf<String>{""}
     val canSeeBalances=canSeeGameAccounts
     val design=remember(person){person.optJSONObject("showcase")?:JSONObject()}
     val name=person.str("nickname").ifBlank{"Участник SCM"}
-    val accent=if(design.optBoolean("server_collectible",false))when(design.str("rarity").lowercase(java.util.Locale.ROOT)){
-        "common"->Color(0xFF49C989)
-        "rare"->Color(0xFF579DFF)
-        "epic"->Color(0xFFAD75F4)
-        "legendary"->Color(0xFFF06464)
-        else->MaterialTheme.colorScheme.primary
-    }else MaterialTheme.colorScheme.primary
+    val accent=MaterialTheme.colorScheme.primary
     val profileMotion=LocalScmMotion.current
     val profileReveal=remember(peer){androidx.compose.animation.core.Animatable(if(profileMotion)0f else 1f)}
     LaunchedEffect(peer,profileMotion){
         if(!profileMotion)profileReveal.snapTo(1f)
         else{profileReveal.snapTo(0f);profileReveal.animateTo(1f,androidx.compose.animation.core.tween(320))}
     }
-    var give by remember(peer){mutableStateOf(false)}
-    if(give)StudioDialog(token,viewer,person,recipient=peer){give=false}
     Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.surface,contentColor=MaterialTheme.colorScheme.onSurface){
         Column(Modifier.verticalScroll(rememberScrollState()),horizontalAlignment=Alignment.CenterHorizontally){
             Column(Modifier.widthIn(max=640.dp).fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally){
@@ -217,7 +198,12 @@ internal val LocalScmProfileViewerRole=staticCompositionLocalOf<String>{""}
                     Box(Modifier.fillMaxWidth().graphicsLayer{
                         val p=if(profileMotion)profileReveal.value else 1f
                         scaleX=.94f+.06f*p;scaleY=scaleX;alpha=.65f+.35f*p;translationY=(1f-p)*8.dp.toPx()
-                    }){StudioHero(token,person,design,room,own=viewer>0&&viewer==peer)}
+                    }){
+                        Box(Modifier.fillMaxWidth().padding(vertical=12.dp),contentAlignment=Alignment.Center){
+                            if(viewer>0&&viewer==peer)GoldAvatar(token,person.str("avatar_version"),size=112.dp,showBorder=false)
+                            else ScmPersonAvatar(token,person,112.dp,room,false)
+                        }
+                    }
                     Column(Modifier.align(Alignment.TopEnd).padding(8.dp)){
                     if(peer>0&&viewer>0&&peer!=viewer&&options!=null){
                         var menu by remember(peer){mutableStateOf(false)}
@@ -267,30 +253,26 @@ internal val LocalScmProfileViewerRole=staticCompositionLocalOf<String>{""}
                     if(canSeeBalances&&!failed){
                         // Render only explicitly supplied profile wallet fields; never query the viewer's wallet for another user.
                         val profileWallet=person.optJSONObject("wallet")
-                        if(profileWallet!=null&&listOf("balance","platinum_balance","tickets").any{profileWallet.has(it)&&!profileWallet.isNull(it)}){
+                        if(profileWallet!=null&&listOf("balance","tickets").any{profileWallet.has(it)&&!profileWallet.isNull(it)}){
                             GoldHomeBalance(profileWallet,"")
                         }
                     }
                     if(peer>0&&peer!=viewer)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
                         if(write!=null)Button(onClick={write(person)},modifier=Modifier.weight(1f).heightIn(min=48.dp),
                             colors=ButtonDefaults.buttonColors(containerColor=accent,contentColor=Color(0xFF10241F))){Text("Написать")}
-                        if(token.isNotBlank()&&peer>0&&peer!=viewer)OutlinedButton(onClick={give=true},
-                            modifier=Modifier.weight(1f).heightIn(min=48.dp),border=BorderStroke(1.dp,accent)){Text("Отправить подарок",color=accent)}
                     }
                     if(failed)TextButton(onClick=retry){Text("Не удалось обновить профиль · Повторить",color=accent)}
                     // Only display additional personal fields explicitly released by the server.
                     val visibleDetails=person.optJSONObject("visible_details")
                     val birthday=visibleDetails?.str("birthday").orEmpty()
                     val phone=visibleDetails?.str("phone").orEmpty()
-                    if(birthday.isNotBlank()||phone.isNotBlank()||(design.optBoolean("server_collectible",false)&&design.str("title").isNotBlank()))Column(Modifier.fillMaxWidth().background(Color.White.copy(.065f),RoundedCornerShape(22.dp)).padding(16.dp),
+                    if(birthday.isNotBlank()||phone.isNotBlank())Column(Modifier.fillMaxWidth().background(Color.White.copy(.065f),RoundedCornerShape(22.dp)).padding(16.dp),
                         verticalArrangement=Arrangement.spacedBy(8.dp)){
                         if(birthday.isNotBlank()){Text("День рождения",color=accent);Text(birthday)}
                         if(phone.isNotBlank()){Text("Телефон",color=accent);ScmCopyText(phone,"Телефон")}
 
-                        if(design.optBoolean("server_collectible",false)&&design.str("title").isNotBlank())Text("Оформление  ·  "+design.str("title"))
 
                     }
-                    StudioShelf(token,peer,design.rows("gifts").filter{it.optBoolean("server_collectible",false)})
                     if(viewer>0 && peer>0 && viewer!=peer && token.isNotBlank())StudioShared(viewer,peer,accent)
 
                 }

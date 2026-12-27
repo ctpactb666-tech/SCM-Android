@@ -670,7 +670,6 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                     else->{
                         GoldIdentity(t,h,identityData,editable=false,onChanged=::updateIdentity,profileView=true,gameSwitch={GoldOwnProfileAccounts(t,h.optJSONObject("profile")?:JSONObject()){result->val selected=result.rows("profiles").firstOrNull{it.optInt("slot")==result.optInt("active")};if(selected!=null){home=JSONObject(h.toString()).apply{put("profile",JSONObject(h.optJSONObject("profile")!!.toString()).put("nickname",selected.str("nickname")).put("tag",selected.str("tag")))}};scope.launch{refresh()}}})
                         GoldHomeBalance(wallet,walletError)
-                        StudioButton(t,actorId,h,identityData,galleryOnly=true)
 
 
                         invites.filter(::goldInviteActive).forEach{row->GoldInviteCard(row){selectedInvite=row.str("id")}}
@@ -695,7 +694,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                         var preview by remember(t){mutableStateOf(false)}
                         if(preview)ScmPublicPerson(t,json("uid" to actorId,"public_preview" to true),viewer=0L,close={preview=false})
                         GoldProfileRow("Предпросмотр профиля","Как меня видят участники",R.drawable.scm_city_profile,actorId>0){preview=true}
-                        GoldProfileRow("Конфиденциальность","Фото, описание, подарки и статус",R.drawable.scm_city_lock){sub="privacy"}
+                        GoldProfileRow("Конфиденциальность","Фото, описание и статус",R.drawable.scm_city_lock){sub="privacy"}
                         var credentials by remember(t){mutableStateOf(false)}
                         GoldProfileRow("Мои данные для входа","Логин и пароль · Только для вас",R.drawable.scm_city_lock){credentials=true}
                         if(credentials)AlertDialog(onDismissRequest={credentials=false},
@@ -705,7 +704,6 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
                                 GoldCredentialSettings(t)
                             }},confirmButton={TextButton(onClick={credentials=false}){Text("Закрыть")}})
                         GoldProfileRow("Вход и безопасность","PIN, биометрия и доверенные устройства",R.drawable.scm_city_lock){sub="security"}
-                        StudioButton(t,actorId,h,identityData)
                         GoldGameProfiles(t){result->val selected=result.rows("profiles").firstOrNull{it.optInt("slot")==result.optInt("active")};if(selected!=null){home=JSONObject(h.toString()).apply{put("profile",JSONObject(h.optJSONObject("profile")!!.toString()).put("nickname",selected.str("nickname")).put("tag",selected.str("tag")))}};scope.launch{refresh()}}
                         Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha=.88f),RoundedCornerShape(topStart=32.dp,topEnd=22.dp,bottomEnd=32.dp,bottomStart=22.dp)).padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                             GoldProfileRow("Мои участия и история","Текущие заявки и статистика",R.drawable.scm_city_calendar){sub="participation"}

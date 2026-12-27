@@ -47,35 +47,23 @@ import java.util.Locale
     val balance=value("balance")?.let{format.format(it)}?:if(data==null&&failure.isBlank())"Загрузка…" else "Недоступно"
     val tickets=value("tickets")?.let{format.format(it)}?:"—"
     val testTickets=value("test_tickets")?:0L
-    val platinum=value("platinum_balance")?.let{format.format(it)}?:"—"
     var selected by remember { mutableStateOf<Int?>(null) }
-    val labels=listOf("Золотые Е","Платиновые Е","Билеты")
-    val values=listOf(balance,platinum,tickets)
+    val labels=listOf("Золотые Е","Билеты")
+    val values=listOf(balance,tickets)
     selected?.let { kind ->
         ScmDialog(onDismissRequest={selected=null},title={Text(labels[kind])},text={
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Text(values[kind],style=MaterialTheme.typography.headlineMedium)
-                Text(if(kind==2)"Подтверждённые билеты обоих игровых профилей в открытых реальных сборах" else if(kind==1&&platinum=="—")"Сервер пока не предоставил платиновый баланс." else "Последнее полученное значение баланса.")
-                if(kind==2&&testTickets>0L)Text("Тестовые билеты · "+format.format(testTickets))
-                if(kind==1&&data?.has("platinum_records")==true){
-                    val records=data.rows("platinum_records")
-                    if(records.isEmpty())Text("Операций пока нет")
-                    else Column(Modifier.heightIn(max=280.dp).verticalScroll(rememberScrollState())){
-                        records.forEach{row->
-                            val name=when(row.str("kind")){"credit"->"Начисление";"buy"->"Сделка";"transfer"->"Передача";"send"->"Подарок";else->"Операция"}
-                            val delta=row.optLong("delta")
-                            val date=java.text.SimpleDateFormat("dd.MM.yyyy HH:mm",java.util.Locale.getDefault()).format(java.util.Date((row.optDouble("created")*1000).toLong()))
-                            Text("$date · $name · "+(if(delta>0)"+" else "")+format.format(delta),style=MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
+                Text(if(kind==1)"Подтверждённые билеты обоих игровых профилей в открытых реальных сборах" else "Последнее полученное значение баланса.")
+                if(kind==1&&testTickets>0L)Text("Тестовые билеты · "+format.format(testTickets))
+
             }
         },confirmButton={TextButton(onClick={selected=null}){Text("Закрыть")}})
     }
     @Composable fun Metric(label:String,value:String,kind:Int,modifier:Modifier=Modifier) {
-        val tint=when(kind){0->Color(0xFFEAC65A);1->Color(0xFFB7D9F4);else->MaterialTheme.colorScheme.secondary}
+        val tint=if(kind==0)Color(0xFFEAC65A) else MaterialTheme.colorScheme.secondary
         Column(modifier.heightIn(min=48.dp).clickable(role=Role.Button){selected=kind}.padding(horizontal=4.dp,vertical=8.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)) {
-            if(kind==2)ScmCityIcon(R.drawable.scm_city_ticket,Modifier.size(28.dp))
+            if(kind==1)ScmCityIcon(R.drawable.scm_city_ticket,Modifier.size(28.dp))
             else Box(Modifier.size(28.dp).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(tint.copy(alpha=.35f),tint.copy(alpha=.12f))),androidx.compose.foundation.shape.CircleShape).border(1.5.dp,tint,androidx.compose.foundation.shape.CircleShape),contentAlignment=Alignment.Center){
                 Text("E",color=tint,fontWeight=FontWeight.Bold)
             }
@@ -86,11 +74,10 @@ import java.util.Locale
     val shape=RoundedCornerShape(14.dp)
     BoxWithConstraints(Modifier.fillMaxWidth().clip(shape).then(if(LocalScmStyle.current==ScmStyle.LIQUID_GLASS)Modifier.then(scmGlassSurface()).border(.75.dp,Color.White.copy(alpha=.28f),shape)else Modifier.background(MaterialTheme.colorScheme.surface.copy(alpha=.68f))).padding(horizontal=4.dp)){
         if(maxWidth<260.dp||LocalDensity.current.fontScale>1.3f){
-            Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally){Metric("Золотые Е",balance,0);Metric("Платиновые Е",platinum,1);Metric("Билеты",tickets,2)}
+            Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally){Metric("Золотые Е",balance,0);Metric("Билеты",tickets,1)}
         }else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top){
             Metric("Золотые Е",balance,0,Modifier.weight(1f))
-            Metric("Платиновые Е",platinum,1,Modifier.weight(1f))
-            Metric("Билеты",tickets,2,Modifier.weight(1f))
+            Metric("Билеты",tickets,1,Modifier.weight(1f))
         }
     }
     if(testTickets>0L)Text("Тестовые билеты · "+format.format(testTickets),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)

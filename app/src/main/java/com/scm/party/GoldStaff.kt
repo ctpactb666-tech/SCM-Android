@@ -148,7 +148,6 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
         ScmOutline({slot=2;open("roster")},Modifier.fillMaxWidth()){Text("Сбор №2 · состав и запуск черновика")}
         GoldProfileRow("Блокировки входа","Участники и администраторы",R.drawable.scm_city_lock){open("member_locks")}
         GoldProfileRow("Сброс логина и пароля","Заявки владельцев SCM ID",R.drawable.scm_city_lock){open("credential_review")}
-        StudioButton(token,0L,JSONObject(),null,true)
         GoldStaffMenu(role,true,{open(it)},{open("")})
     }else if(section=="events_admin"&&isStaffRole(role)){
         GoldEventAdmin(token){if(role=="superadmin"){section="artwork";onSectionChanged("artwork")}}
