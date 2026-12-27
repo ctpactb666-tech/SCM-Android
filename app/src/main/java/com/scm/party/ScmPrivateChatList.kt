@@ -46,6 +46,7 @@ import kotlinx.coroutines.launch
     var deleteBusy by remember(uid){mutableStateOf(false)}
     var deleteError by remember(uid){mutableStateOf(false)}
     var directory by remember(uid){mutableStateOf(false)}
+    var directorySearch by remember(uid){mutableStateOf(false)}
     var person by remember(uid,token){mutableStateOf<org.json.JSONObject?>(null)}
     var opening by remember(uid){mutableStateOf(false)}
     var openFailed by remember(uid){mutableStateOf(false)}
@@ -75,7 +76,7 @@ import kotlinx.coroutines.launch
     val visible=remember(dialogs,archive,revision,removed,chatQuery,badges){dialogs.filter{it.room !in removed&&flag(it,"archive")==archive&&(it.nickname.contains(chatQuery.trim(),true)||it.tag.contains(chatQuery.trim(),true))}.sortedWith(compareByDescending<ScmPrivateDialog>{flag(it,"pin")}.thenByDescending{it.updatedMillis})}
     BackHandler(archive||directory||searchOpen){
         when{
-            directory->directory=false
+            directory->{directory=false;directorySearch=false}
             searchOpen->{searchOpen=false;chatQuery=""}
             else->{archive=false;chatQuery=""}
         }
@@ -132,13 +133,13 @@ import kotlinx.coroutines.launch
                     finally{opening=false}
                 }
             }
-        },viewer=uid,openProfile={person=it})
+        },viewer=uid,openProfile={person=it},heading=if(directorySearch)"Поиск пользователей" else "Новое сообщение")
         return
     }
     Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
         Text(scmTr(if(archive)"Архив чатов" else "Чаты"),Modifier.weight(1f),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
         if(archive)TextButton(onClick={archive=false;chatQuery=""}){Text(scmTr("Назад"))}
-        IconButton(onClick={searchOpen=!searchOpen;if(!searchOpen)chatQuery=""}){Text("⌕",style=MaterialTheme.typography.headlineMedium)}
+        IconButton(onClick={if(archive){searchOpen=!searchOpen;if(!searchOpen)chatQuery=""}else{openFailed=false;directorySearch=true;directory=true}},modifier=Modifier.testTag("scm_people_search")){Text("⌕",style=MaterialTheme.typography.headlineMedium)}
     }
     val commonTitle=scmTr("Общий чат SCM")
     val mainList=androidx.compose.foundation.lazy.rememberLazyListState()
@@ -167,7 +168,7 @@ import kotlinx.coroutines.launch
             if(archive&&visible.isEmpty())item{Text(scmTr("Архив пуст"),Modifier.padding(16.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)}
         }
         if(!archive)FloatingActionButton(
-            onClick={openFailed=false;directory=true},
+            onClick={openFailed=false;directorySearch=false;directory=true},
             modifier=Modifier.align(Alignment.BottomEnd).padding(end=12.dp,bottom=12.dp),
             shape=CircleShape,containerColor=Color(0xFF0A503F),contentColor=Color(0xFFFFDF93)
         ){
