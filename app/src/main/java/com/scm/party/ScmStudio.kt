@@ -27,44 +27,49 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
     var shelf by remember(token,uid){mutableStateOf<List<JSONObject>>(emptyList())}
     var selectedGift by remember(token,uid){mutableStateOf<JSONObject?>(null)}
     var shelfLoaded by remember(token,uid){mutableStateOf(false)}
-    LaunchedEffect(token,uid,open,admin,galleryOnly){
-        if(!admin&&!open&&uid>0){
+    var shelfCursor by remember(token,uid){mutableIntStateOf(0)}
+    var shelfLoading by remember(token,uid){mutableStateOf(false)}
+    var shelfError by remember(token,uid){mutableStateOf(false)}
+    var shelfRequest by remember(token,uid){mutableIntStateOf(0)}
+    var appendShelf by remember(token,uid){mutableStateOf(false)}
+    LaunchedEffect(token,uid,open,admin,galleryOnly,shelfRequest){
+        if(!admin&&galleryOnly&&!open&&uid>0){
+            val before=if(appendShelf&&shelfLoaded)shelfCursor else 0
+            shelfLoading=true
+            shelfError=false
             try{
-                val fresh=goldAction(token,"chat","studio_get")
+                val body=if(before>0)json("before" to before) else JSONObject()
+                val fresh=goldAction(token,"chat","studio_get",body)
                 check(fresh.optLong("uid")==uid)
                 val profile=fresh.getJSONObject("profile")
+                val cursor=profile.optInt("before")
+                check(cursor>=0&&(before==0||cursor<before))
                 val visible=linkedMapOf<Int,JSONObject>()
-                fun collect(page:JSONObject){
-                    page.rows("gifts").filter{it.optBoolean("server_collectible",false)&&(galleryOnly||it.optBoolean("visible"))}.forEach{
-                        val id=it.optInt("id")
-                        if(id>0)visible[id]=it
-                    }
-                }
-                collect(profile)
-                var cursor=profile.optInt("before")
-                var pages=1
-                while(cursor>0&&pages<100){
-                    val next=goldAction(token,"chat","studio_get",json("before" to cursor))
-                    check(next.optLong("uid")==uid)
-                    val page=next.getJSONObject("profile")
-                    val last=page.optInt("before")
-                    check(last>=0&&last<cursor)
-                    collect(page)
-                    cursor=last
-                    pages++
+                if(before>0)shelf.forEach{visible[it.optInt("id")]=it}
+                profile.rows("gifts").filter{it.optBoolean("server_collectible",false)}.forEach{
+                    val id=it.optInt("id")
+                    if(id>0)visible[id]=it
                 }
                 shelf=visible.values.toList()
+                shelfCursor=cursor
                 shelfLoaded=true
-            }catch(e:CancellationException){throw e}catch(_:Exception){/* Preserve the last confirmed shelf on transient network failure. */}
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){shelfError=true}
+            finally{shelfLoading=false;appendShelf=false}
         }
     }
     if(!admin&&galleryOnly&&shelfLoaded){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            Text("Подарки · "+shelf.size,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
+            Text("Подарки · "+shelf.size+(if(shelfCursor>0)"+" else ""),Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
             TextButton(onClick={open=true}){Text("Мои питомцы и подарки")}
         }
-        if(shelf.isEmpty())Text("У вас пока нет коллекционных подарков",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        else StudioShelf(token,uid,shelf){selectedGift=it}
+        if(shelf.isEmpty()&&shelfCursor==0)Text("У вас пока нет коллекционных подарков",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        else if(shelf.isNotEmpty())StudioShelf(token,uid,shelf){selectedGift=it}
+        if(shelfCursor>0)ScmOutline({appendShelf=true;shelfRequest++},Modifier.fillMaxWidth(),!shelfLoading){Text("Ещё подарки")}
+    }
+    if(!admin&&galleryOnly&&shelfError){
+        Text("Не удалось обновить коллекцию",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        TextButton(onClick={appendShelf=false;shelfRequest++},enabled=!shelfLoading){Text("Повторить обновление")}
     }
     selectedGift?.let{gift->
         StudioModal(gift.str("title"),{selectedGift=null}){
@@ -179,6 +184,7 @@ private val studioRecord=UUID.nameUUIDFromBytes("studio.inventory.v1".toByteArra
         scope.launch{
             try{
                 val result=goldAction(token,"chat","studio_"+action,body)
+                if(action in listOf("credit","send","transfer","buy"))scmWalletChanges.tryEmit(token)
                 if(!admin&&action in listOf("send","transfer"))transferEvent++
                 nonce=studioNonce()
                 note=success+(if(result.has("edition"))" № "+result.optInt("edition") else "")

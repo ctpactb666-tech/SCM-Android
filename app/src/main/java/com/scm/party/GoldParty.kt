@@ -213,7 +213,7 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
             if(home?.toString()!=h.toString())home=h
             error="";connectionLost=false;homeFailures=0
             android.util.Log.i("SCM_STARTUP","home_ms="+(android.os.SystemClock.elapsedRealtime()-started))
-            if(collectionOnly&&actorId>0)return
+            if(collectionOnly&&actorId>0){walletRevision++;return}
             // Legacy servers omit the authenticated UID. Only that case needs
             // an extra profile request on the critical startup path.
             if(actorId<=0){
@@ -258,6 +258,14 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
             }
             if(token==current){wallet=result;walletError=""}
         }catch(e:CancellationException){throw e}catch(e:Exception){if(token==current)walletError=goldError(e)}
+    }
+    LaunchedEffect(token,foreground,ready){
+        val current=token?:return@LaunchedEffect
+        if(!foreground||!ready)return@LaunchedEffect
+        scmWalletChanges.collect{changed->if(changed==current&&token==current)walletRevision++}
+    }
+    LaunchedEffect(token,foreground,ready,page,sub){
+        if(token!=null&&foreground&&ready&&(page==ScmPage.HOME||page==ScmPage.PROFILE)&&sub.isBlank())walletRevision++
     }
     fun updateIdentity(value:JSONObject){identityRevision++;identityData=value}
     fun openPage(p:ScmPage){chatFocus=null;staffFromCollections=false;if(p==ScmPage.STAFF&&!isStaffRole(role))return;if(p!=ScmPage.STAFF){pendingStaffNotice=null};page=p;sub="";slot=0;error="";staffSection="";staffInitialSlot=1}

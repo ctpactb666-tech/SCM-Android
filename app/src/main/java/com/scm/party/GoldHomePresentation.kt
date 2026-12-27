@@ -43,9 +43,11 @@ import java.util.Locale
 
 @Composable internal fun GoldHomeBalance(data:JSONObject?,failure:String) {
     val format=NumberFormat.getIntegerInstance(Locale("ru","RU"))
-    val balance=data?.takeIf{it.has("balance")&&!it.isNull("balance")}?.let{format.format(it.optLong("balance"))}?:if(failure.isBlank())"Загрузка…" else "Недоступно"
-    val tickets=data?.takeIf{it.has("tickets")&&!it.isNull("tickets")}?.let{format.format(it.optLong("tickets"))}?:"—"
-    val platinum=data?.takeIf{it.has("platinum_balance")&&!it.isNull("platinum_balance")}?.let{format.format(it.optLong("platinum_balance"))}?:"—"
+    fun value(key:String):Long?=(data?.opt(key) as? Number)?.toString()?.toLongOrNull()
+    val balance=value("balance")?.let{format.format(it)}?:if(data==null&&failure.isBlank())"Загрузка…" else "Недоступно"
+    val tickets=value("tickets")?.let{format.format(it)}?:"—"
+    val testTickets=value("test_tickets")?:0L
+    val platinum=value("platinum_balance")?.let{format.format(it)}?:"—"
     var selected by remember { mutableStateOf<Int?>(null) }
     val labels=listOf("Золотые Е","Платиновые Е","Билеты")
     val values=listOf(balance,platinum,tickets)
@@ -53,7 +55,8 @@ import java.util.Locale
         ScmDialog(onDismissRequest={selected=null},title={Text(labels[kind])},text={
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Text(values[kind],style=MaterialTheme.typography.headlineMedium)
-                Text(if(kind==2)"Подтверждённые билеты обоих игровых профилей в открытых сборах" else if(kind==1&&platinum=="—")"Сервер пока не предоставил платиновый баланс." else "Последнее полученное значение баланса.")
+                Text(if(kind==2)"Подтверждённые билеты обоих игровых профилей в открытых реальных сборах" else if(kind==1&&platinum=="—")"Сервер пока не предоставил платиновый баланс." else "Последнее полученное значение баланса.")
+                if(kind==2&&testTickets>0L)Text("Тестовые билеты · "+format.format(testTickets))
                 if(kind==1&&data?.has("platinum_records")==true){
                     val records=data.rows("platinum_records")
                     if(records.isEmpty())Text("Операций пока нет")
@@ -90,6 +93,7 @@ import java.util.Locale
             Metric("Билеты",tickets,2,Modifier.weight(1f))
         }
     }
+    if(testTickets>0L)Text("Тестовые билеты · "+format.format(testTickets),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     if(failure.isNotBlank())ScmBanner(if(data!=null)"Последние полученные данные. Обновление временно недоступно." else failure,true)
 }
 

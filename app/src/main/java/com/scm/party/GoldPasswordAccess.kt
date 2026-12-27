@@ -47,6 +47,19 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
     else->goldError(e)
 } else goldError(e)
 
+/** Forget typed credentials when the application is no longer visible. */
+@Composable private fun ForgetSecretsOnStop(forget:()->Unit){
+    val lifecycle=androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val current=rememberUpdatedState(forget)
+    DisposableEffect(lifecycle){
+        val observer=androidx.lifecycle.LifecycleEventObserver{_,event->
+            if(event==androidx.lifecycle.Lifecycle.Event.ON_STOP)current.value()
+        }
+        lifecycle.addObserver(observer)
+        onDispose{lifecycle.removeObserver(observer)}
+    }
+}
+
 @Composable internal fun GoldPasswordLogin(busy:Boolean,onLogin:(String,String)->Unit){
     val window=(LocalContext.current as? android.app.Activity)?.window
     DisposableEffect(window){
@@ -57,6 +70,7 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
     }
     var login by remember{mutableStateOf("")}
     var password by remember{mutableStateOf("")}
+    ForgetSecretsOnStop{password=""}
     OutlinedTextField(login,{login=it.take(40)},label={Text("Логин")},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth())
     OutlinedTextField(password,{password=it.take(128)},label={Text("Пароль")},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),enabled=!busy,modifier=Modifier.fillMaxWidth())
     ScmButton({val secret=password;password="";onLogin(login.trim().lowercase(java.util.Locale.ROOT),secret)},Modifier.fillMaxWidth(),!busy&&login.isNotBlank()&&password.isNotEmpty()){Text("Войти")}
@@ -70,7 +84,7 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
             Text(login,style=MaterialTheme.typography.bodyMedium)
             Text("Пароль · ••••••••",style=MaterialTheme.typography.bodyMedium)
             Text("Сохранённый пароль нельзя посмотреть. Вы можете установить новый.",style=MaterialTheme.typography.bodySmall)
-            ScmOutline({ctx.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("SCM login",login))},Modifier.fillMaxWidth()){Text("Копировать логин")}
+            ScmOutline({val clip=ClipData.newPlainText("SCM login",login);clip.description.extras=android.os.PersistableBundle().apply{putBoolean("android.content.extra.IS_SENSITIVE",true)};ctx.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)},Modifier.fillMaxWidth()){Text("Копировать логин")}
         }
     }
 }
@@ -94,6 +108,7 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
     val temporary=status.optBoolean("temporary")
     var editing by remember(token,configured,temporary){mutableStateOf(!configured||temporary||reset)}
     var showPassword by remember(token){mutableStateOf(false)}
+    ForgetSecretsOnStop{current="";password="";confirm="";showPassword=false}
     ScmSection("Логин и пароль SCM","Личные данные для входа")
     ScmBanner("Это ваши данные для входа. Будьте осторожны. Не делайте скриншоты и никому не передавайте пароль, даже администраторам.")
     if(!configured)Text("Ваш профиль уже зарегистрирован. Задайте логин и пароль для этого же аккаунта.",style=MaterialTheme.typography.bodyMedium)

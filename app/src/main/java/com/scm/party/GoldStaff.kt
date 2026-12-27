@@ -139,14 +139,14 @@ private data class StaffCommand(val group:String,val action:String,val body:JSON
     };if(error.isNotBlank())ScmBanner(error,true)
     if(section.isBlank()){
         if(isStaffRole(role))GoldInviteAccess(token)
-        if(role!="superadmin")GoldProfileRow("Блокировки входа","Ограничения на час",R.drawable.scm_city_lock){open("member_locks")}
+        GoldProfileRow("Блокировки входа","Ограничения на час",R.drawable.scm_city_lock){open("member_locks")}
         ScmOutline({slot=2;open("roster")},Modifier.fillMaxWidth()){Text("Сбор №2 · состав и запуск черновика")}
         GoldStaffMenu(role, false, {open(it)}, back)
     }else if(section=="super"&&role=="superadmin"){
         GoldInviteAccess(token)
         ScmActionTile("Создать сбор","Режим, состав и публикация",R.drawable.ic_scm_calendar){open("create")}
         ScmOutline({slot=2;open("roster")},Modifier.fillMaxWidth()){Text("Сбор №2 · состав и запуск черновика")}
-        GoldLoginLocks(token)
+        GoldProfileRow("Блокировки входа","Участники и администраторы",R.drawable.scm_city_lock){open("member_locks")}
         GoldProfileRow("Сброс логина и пароля","Заявки владельцев SCM ID",R.drawable.scm_city_lock){open("credential_review")}
         StudioButton(token,0L,JSONObject(),null,true)
         GoldStaffMenu(role,true,{open(it)},{open("")})
@@ -703,45 +703,6 @@ internal fun writeRosterWorkbook(out:java.io.OutputStream,rows:List<JSONObject>)
             }
         }){Text(if(reviewing)"Зарегистрировать" else "Далее")}
     },dismissButton={TextButton(enabled=!saving,onClick={if(reviewing){reviewing=false;failure=""}else opened=false}){Text(if(reviewing)"Назад" else "Отмена")}})
-}
-
-@Composable private fun GoldLoginLocks(token:String){
-    var open by remember(token){mutableStateOf(false)}
-    var rows by remember(token){mutableStateOf<List<JSONObject>>(emptyList())}
-    var selected by remember(token){mutableStateOf<JSONObject?>(null)}
-    var loading by remember(token){mutableStateOf(false)}
-    var error by remember(token){mutableStateOf("")}
-    val scope=rememberCoroutineScope()
-    suspend fun refresh(lock:JSONObject?=null){
-        if(loading)return
-        loading=true
-        error=""
-        try{
-            val data=if(lock==null)goldAction(token,"chat","login_locks")
-                else goldAction(token,"chat","login_unlock",json("uid" to lock.getLong("uid"),"until" to lock.getDouble("until")))
-            rows=data.rows("locks")
-        }catch(e:CancellationException){throw e}
-        catch(e:Exception){error=if((e as? ApiError)?.detail=="lock_changed")"Ограничение изменилось. Обновите список." else goldError(e)}
-        finally{loading=false}
-    }
-    GoldProfileRow("Блокировки входа","Три ошибки подряд · один час",R.drawable.scm_city_lock){open=!open}
-    if(!open)return
-    LaunchedEffect(token){refresh()}
-    if(error.isNotBlank())ScmBanner(error,true)
-    if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())
-    else{
-        if(rows.isEmpty()&&error.isBlank())Text("Активных блокировок входа нет")
-        rows.forEach{item->
-            GoldProfileRow("ID "+item.optLong("uid"),"Осталось до "+((item.optInt("seconds")+59)/60)+" мин · Снять блокировку",R.drawable.scm_city_lock){selected=item}
-        }
-        TextButton(onClick={scope.launch{refresh()}}){Text("Обновить список")}
-    }
-    selected?.let{lock->
-        AlertDialog(onDismissRequest={selected=null},title={Text("Разрешить повторный вход?")},
-            text={Text("Проверьте владельца ID "+lock.optLong("uid")+". Будет снято только ограничение входа по паролю.")},
-            confirmButton={TextButton(onClick={selected=null;scope.launch{refresh(lock)}}){Text("Снять блокировку")}},
-            dismissButton={TextButton(onClick={selected=null}){Text("Отмена")}})
-    }
 }
 
 @Composable private fun GoldInviteAccess(token:String){

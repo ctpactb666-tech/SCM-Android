@@ -11,6 +11,7 @@ import java.io.ByteArrayOutputStream
 
 internal val GOLD_SERVER = BuildConfig.PARTY_API_BASE.trimEnd('/')
 internal data class GoldRejectedSession(val token:String,val notice:String)
+internal val scmWalletChanges = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity=8)
 internal val goldRejectedSessions = kotlinx.coroutines.flow.MutableSharedFlow<GoldRejectedSession>(extraBufferCapacity=8)
 internal fun goldRejectionNotice(message:String):String = when(message){
     "⛔ Доступ к SCM Party заблокирован администратором." -> "Доступ ко всем сервисам SCM заблокирован администратором. Обратитесь к администрации SCM."
