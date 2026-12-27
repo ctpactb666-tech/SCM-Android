@@ -4,7 +4,12 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -62,13 +67,12 @@ private fun eventTelegram(ctx:android.content.Context,username:String,arg:String
                 eventTelegram(ctx,username,"giveaway"+giveaway.optLong("id"))
             },Modifier.fillMaxWidth()){Text(scmTr("Участвовать через SCM Bot"))}
         }else if(events==null)Text(scmTr("Требуется совместимое обновление сервера SCM Bot."),style=MaterialTheme.typography.bodySmall)
-        else Text(scmTr("Анонс появится здесь после публикации в боте."),style=MaterialTheme.typography.bodySmall)
+        else Text("Анонс появится здесь после публикации мероприятия.",style=MaterialTheme.typography.bodySmall)
     }}
     ScmOutline(refresh,Modifier.fillMaxWidth()){Text(scmTr("Обновить мероприятия"))}
 }
 
 @Composable internal fun GoldEventAdmin(token:String,openArtwork:()->Unit={}){
-    val ctx=LocalContext.current
     var events by remember(token){mutableStateOf<JSONObject?>(null)}
     var error by remember(token){mutableStateOf("")}
     var reload by remember{mutableIntStateOf(0)}
@@ -86,13 +90,127 @@ private fun eventTelegram(ctx:android.content.Context,username:String,arg:String
         }
         Text(scmTr("Активное мероприятие"))
     }}}
-    val username=events?.str("bot_username").orEmpty()
-    ScmButton({eventTelegram(ctx,username,"scm_event_admin")},Modifier.fillMaxWidth(),username.matches(Regex("[A-Za-z0-9_]{5,32}"))){Text(scmTr("Создать мероприятие в SCM Bot"))}
+    var creating by rememberSaveable(token){mutableStateOf(false)}
+    if(current==null){
+        if(!creating)ScmButton({creating=true},Modifier.fillMaxWidth()){Text("Создать мероприятие")}
+        else GoldEventWizard(token,onCancel={creating=false},onPublished={creating=false;reload++})
+    }else Text("Чтобы создать новое мероприятие, сначала завершите текущее.",style=MaterialTheme.typography.bodySmall)
     if(current!=null)ScmOutline(openArtwork,Modifier.fillMaxWidth()){Text(scmTr("Оформление мероприятия · фото или видео"))}
     if(current!=null)GoldEventDirectory(token,current.optLong("id")){reload++}
-    Text("Первая строка анонса — название мероприятия. Фото и видео настраиваются отдельно в Android и не отправляются в Telegram.",style=MaterialTheme.typography.bodySmall)
+    if(current!=null)Text("Фото и видео можно настроить отдельно в Android.",style=MaterialTheme.typography.bodySmall)
     ScmOutline({reload++},Modifier.fillMaxWidth()){Text(scmTr("Обновить"))}
     if(error.isNotBlank())ScmBanner(error,true)
+}
+
+private fun eventCreationError(e:Exception):String=when((e as? ApiError)?.detail){
+    "event_already_active"->"Уже есть активное мероприятие. Сначала завершите его."
+    "event_topic_missing"->"Сначала привяжите тему мероприятий в настройках суперадминистратора."
+    "event_publication_pending"->"Предыдущая публикация не подтверждена. Проверьте её состояние перед повтором."
+    "event_publish_failed"->"Сервер не подтвердил публикацию. Проверьте состояние мероприятия и тему Telegram."
+    "invalid_event_date"->"Проверьте дату и время."
+    "invalid_event_tickets"->"Проверьте количество билетов и порог розыгрыша."
+    "invalid_event_fields"->"Проверьте заполнение полей."
+    "stale_selection"->"Настройки изменились. Повторите предпросмотр."
+    else->if((e as? ApiError)?.status==404)"Для создания мероприятий требуется обновление сервера SCM." else goldError(e)
+}
+
+@Composable internal fun GoldEventWizard(token:String,onCancel:()->Unit,onPublished:()->Unit){
+    val scope=rememberCoroutineScope()
+    var step by rememberSaveable(token){mutableIntStateOf(0)}
+    var title by rememberSaveable(token){mutableStateOf("")}
+    var description by rememberSaveable(token){mutableStateOf("")}
+    var date by rememberSaveable(token){mutableStateOf(java.time.LocalDate.now(java.time.ZoneId.of("Europe/Moscow")).toString())}
+    var time by rememberSaveable(token){mutableStateOf("19:00")}
+    var method by rememberSaveable(token){mutableStateOf("sbp")}
+    var phone by rememberSaveable(token){mutableStateOf("")}
+    var bank by rememberSaveable(token){mutableStateOf("")}
+    var comment by rememberSaveable(token){mutableStateOf("")}
+    var total by rememberSaveable(token){mutableStateOf("")}
+    var minimum by rememberSaveable(token){mutableStateOf("1")}
+    var threshold by rememberSaveable(token){mutableStateOf("1")}
+    var busy by remember(token){mutableStateOf(false)}
+    var error by remember(token){mutableStateOf("")}
+    var preview by remember(token){mutableStateOf<JSONObject?>(null)}
+    fun draft()=json("title" to title.trim(),"description" to description.trim(),"date" to date.trim(),"time" to time.trim(),
+        "payment_method" to method,"payment_phone" to phone.trim(),"payment_bank" to bank.trim(),"payment_comment" to comment.trim(),
+        "total_tickets" to (total.toIntOrNull()?:0),"min_tickets" to (minimum.toIntOrNull()?:0),"raffle_threshold" to (threshold.toIntOrNull()?:0))
+    val validDate=runCatching{java.time.LocalDate.parse(date).year in 2020..2100}.getOrDefault(false)
+    val timeValid=time.matches(Regex("(?:[01][0-9]|2[0-3]):[0-5][0-9]"))
+    val count=total.toIntOrNull()?:0
+    val valid=when(step){
+        0->title.isNotBlank()&&validDate&&timeValid
+        1->phone.isNotBlank()&&bank.isNotBlank()
+        else->count in 1..1000000&&(minimum.toIntOrNull()?:0) in 1..count&&(threshold.toIntOrNull()?:0) in 1..count
+    }
+    ScmSection("Создать мероприятие","Шаг ${step+1} из 3")
+    LinearProgressIndicator(progress={(step+1)/3f},modifier=Modifier.fillMaxWidth())
+    when(step){
+        0->{
+            OutlinedTextField(title,{title=it.take(100).replace("\n"," ")},Modifier.fillMaxWidth(),label={Text("Название мероприятия")},singleLine=true,enabled=!busy)
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                TextButton(onClick={title="Мегапати"},enabled=!busy){Text("Мегапати")}
+                TextButton(onClick={title="Розыгрыш"},enabled=!busy){Text("Розыгрыш")}
+            }
+            OutlinedTextField(description,{description=it.take(350)},Modifier.fillMaxWidth(),label={Text("Описание")},minLines=3,enabled=!busy)
+            OutlinedTextField(date,{date=it.take(10)},Modifier.fillMaxWidth(),label={Text("Дата · ГГГГ-ММ-ДД")},singleLine=true,enabled=!busy)
+            OutlinedTextField(time,{time=it.take(5)},Modifier.fillMaxWidth(),label={Text("Время · ЧЧ:ММ (МСК)")},singleLine=true,enabled=!busy)
+        }
+        1->{
+            Text("Способ оплаты")
+            listOf("sbp" to "СБП","self_employed" to "Самозанятый","ip" to "ИП").forEach{(key,label)->
+                Row(verticalAlignment=Alignment.CenterVertically){RadioButton(method==key,{method=key},enabled=!busy);Text(label)}
+            }
+            OutlinedTextField(phone,{phone=it.take(100)},Modifier.fillMaxWidth(),label={Text("Реквизиты / телефон")},singleLine=true,enabled=!busy)
+            OutlinedTextField(bank,{bank=it.take(100)},Modifier.fillMaxWidth(),label={Text("Банк")},singleLine=true,enabled=!busy)
+            OutlinedTextField(comment,{comment=it.take(300)},Modifier.fillMaxWidth(),label={Text("Комментарий к оплате (необязательно)")},enabled=!busy)
+        }
+        else->{
+            @Composable fun Quantity(value:String,change:(String)->Unit,label:String){
+                OutlinedTextField(value,{change(it.filter{c->c in '0'..'9'}.take(7))},Modifier.fillMaxWidth(),label={Text(label)},singleLine=true,
+                    enabled=!busy,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
+            }
+            Quantity(total,{total=it},"Всего вечеринок")
+            Quantity(minimum,{minimum=it},"Минимум для покупки")
+            Quantity(threshold,{threshold=it},"Порог участия в розыгрыше")
+        }
+    }
+    if(error.isNotBlank())ScmBanner(error,true)
+    ScmButton({
+        error=""
+        if(step<2)step++ else {busy=true;scope.launch{
+            try{
+                val body=draft()
+                val response=goldAction(token,"collections","event_preview",body)
+                preview=body.put("revision",response.getString("revision")).put("confirm",true)
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){error=eventCreationError(e)}
+            finally{busy=false}
+        }}
+    },Modifier.fillMaxWidth(),!busy&&valid){Text(if(step<2)"Далее" else "Предпросмотр")}
+    if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+    ScmOutline({if(step>0)step-- else onCancel()},Modifier.fillMaxWidth(),!busy){Text(if(step>0)"Назад" else "Отмена")}
+    preview?.let{data->
+        ScmDialog(onDismissRequest={if(!busy)preview=null},title={Text("Проверить и опубликовать")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
+            Text(data.str("title"),style=MaterialTheme.typography.titleLarge)
+            Text(data.str("description"))
+            Text(data.str("date")+" · "+data.str("time")+" МСК")
+            Text("Оплата: "+when(data.str("payment_method")){"sbp"->"СБП";"self_employed"->"Самозанятый";else->"ИП"})
+            Text(data.str("payment_phone")+" · "+data.str("payment_bank"))
+            if(data.str("payment_comment").isNotBlank())Text(data.str("payment_comment"))
+            Text("Всего: "+data.optInt("total_tickets")+" · Минимум: "+data.optInt("min_tickets")+" · Розыгрыш от: "+data.optInt("raffle_threshold"))
+            Text("Анонс и список участников будут опубликованы в настроенной теме Telegram. Вы останетесь в Android.")
+        }},confirmButton={TextButton(enabled=!busy,onClick={
+            busy=true;scope.launch{
+                try{
+                    val result=goldAction(token,"collections","event_create",data)
+                    check(result.optBoolean("ok")&&result.optLong("event_id")>0)
+                    preview=null;onPublished()
+                }catch(e:CancellationException){throw e}
+                catch(e:Exception){preview=null;error=eventCreationError(e)}
+                finally{busy=false}
+            }
+        }){Text("Опубликовать")}},dismissButton={TextButton(enabled=!busy,onClick={preview=null}){Text("Редактировать")}})
+    }
 }
 
 @Composable private fun GoldEventDirectory(token:String,eventId:Long,onFinished:()->Unit){

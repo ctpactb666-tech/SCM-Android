@@ -12,6 +12,7 @@ case "$2" in
   staffUnlockSeparateChoices) screenshot=05-staff-unlock.png ;;
   verifiedProfileFourRows) screenshot=06-verified-profile.png ;;
   profileScreenRowsStayUsable) screenshot=profile-screen.png ;;
+  eventWizardUsesNativeSteps) screenshot=event-wizard.png ;;
   rosterActionsUseAvailableWidth) screenshot=07-roster-actions.png ;;
   notificationCardOpensExactReceipt) screenshot=08-notifications.png ;;
   applicationHistoryCard) screenshot=18-application-history.png ;;

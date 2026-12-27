@@ -584,6 +584,31 @@ class GoldEmeraldUiTest {
 
     }
 
+    @Test fun eventWizardUsesNativeSteps(){
+        var cancelled=false
+        rule.setContent{ScmTheme(false){CompositionLocalProvider(LocalScmMotion provides false){
+            GoldEntryFrame("event-wizard"){
+                GoldEventWizard("local-test",onCancel={cancelled=true},onPublished={error("Unexpected publication")})
+            }
+        }}}
+        rule.onNodeWithText("Шаг 1 из 3").assertExists()
+        rule.onNodeWithText("Мегапати",useUnmergedTree=false).performScrollTo().performClick()
+        rule.onNodeWithText("Далее").performScrollTo().performClick()
+        rule.onNodeWithText("Шаг 2 из 3").assertExists()
+        rule.onNode(hasText("Реквизиты / телефон") and hasSetTextAction()).performScrollTo().performTextInput("Test")
+        rule.onNode(hasText("Банк") and hasSetTextAction()).performScrollTo().performTextInput("Test bank")
+        rule.onNodeWithText("Далее").performScrollTo().performClick()
+        rule.onNodeWithText("Шаг 3 из 3").assertExists()
+        rule.onNode(hasText("Всего вечеринок") and hasSetTextAction()).performScrollTo().performTextInput("30")
+        rule.onNodeWithText("Предпросмотр").performScrollTo().assertIsEnabled()
+        shot("event-wizard")
+        rule.onNodeWithText("Назад").performScrollTo().performClick()
+        rule.onNodeWithText("Шаг 2 из 3").assertExists()
+        rule.onNodeWithText("Назад").performScrollTo().performClick()
+        rule.onNodeWithText("Отмена").performScrollTo().performClick()
+        rule.runOnIdle{assertTrue(cancelled)}
+    }
+
     @Test fun profileScreenRowsStayUsable(){
         var selected=""
         val home=json("profile" to json("uid" to 123,"nickname" to "Игрок","tag" to "ABC","role" to "user"))
