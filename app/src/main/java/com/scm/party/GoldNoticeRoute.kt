@@ -8,6 +8,8 @@ internal data class GoldNoticeRoute(val kind:String,val slot:Int=0,val room:Stri
 
 internal fun goldNoticeRoute(kind:String,slot:Int,room:String,event:String,uid:Long,topup:Long,sequence:Int):GoldNoticeRoute?{
     if(event.startsWith("test:"))return GoldNoticeRoute("notifications",sequence=sequence)
+    if(kind=="broadcast"&&event.startsWith("broadcast:reset_staff_"))return GoldNoticeRoute("credential_review",sequence=sequence,eventId=event)
+    if(kind=="broadcast"&&event.startsWith("broadcast:reset_owner_"))return GoldNoticeRoute("credential_owner",sequence=sequence,eventId=event)
     val s=validCollectionSlot(slot)
     val message=event.removePrefix("chat:").takeIf{event.startsWith("chat:")}?.toLongOrNull()?.takeIf{it>0}?:0
     return (when(kind){
@@ -18,7 +20,7 @@ internal fun goldNoticeRoute(kind:String,slot:Int,room:String,event:String,uid:L
         "update"->GoldNoticeRoute(kind,sequence=sequence)
         "invite","receipt"->GoldNoticeRoute(kind,s,sequence=sequence)
         "reminder","reminder_15","reminder_10","reminder_5","collection","collection_opened"->if(s!=0)GoldNoticeRoute("collection",s,sequence=sequence)else null
-        "broadcast","notifications"->GoldNoticeRoute(kind,sequence=sequence)
+        "login_lock","broadcast","notifications"->GoldNoticeRoute(kind,sequence=sequence)
         else->if(s!=0)GoldNoticeRoute("collection",s,sequence=sequence)else null
     })?.copy(eventId=event)
 }

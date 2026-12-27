@@ -101,6 +101,9 @@ internal fun viewerLabel(count:Int):String=when{
     val occupied=state!="empty"
     fun applyState(value:JSONObject){
         if(value.optLong("revision")>=info.optLong("revision")&&value.optDouble("server_time",0.0)>=info.optDouble("server_time",0.0)){
+            if(value.optBoolean("chat_unchanged")&&value.optDouble("starts")==info.optDouble("starts")){
+                info.optJSONArray("chat")?.let{value.put("chat",it)}
+            }
             info=value;stamp=android.os.SystemClock.elapsedRealtime();refreshed=true
         }
     }
@@ -126,7 +129,15 @@ internal fun viewerLabel(count:Int):String=when{
         if(!foreground)return@LaunchedEffect
         while(true){
             try{
-                applyState(goldHttp("/chat/cinema_state",token,JSONObject().put("chat",show).apply{if(show&&active&&!settings&&watching)put("watching",info.optDouble("starts",0.0))}).json())
+                val request=JSONObject().put("chat",show)
+                if(show&&active){
+                    val starts=info.optDouble("starts",0.0)
+                    if(!settings&&watching)request.put("watching",starts)
+                    info.optJSONArray("chat")?.let{messages->
+                        request.put("chat_starts",starts).put("chat_cursor",messages.optJSONObject(0)?.optLong("id")?:0L)
+                    }
+                }
+                applyState(goldHttp("/chat/cinema_state",token,request).json())
                 if(error=="Нет связи с кинозалом")error=""
             }catch(e:CancellationException){throw e}catch(_:Exception){error="Нет связи с кинозалом"}
             delay(if(show)2000L else if(active||info.optString("state")=="planned")10000L else 30000L)

@@ -18,6 +18,11 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail){
+    "reset_stale"->"Запрос изменился или истёк. Обновите статус."
+    "reset_exists"->"Заявка уже подана. Обновите статус."
+    "try_later_reset"->"Повторный запрос возможен через 15 минут."
+    "reset_unavailable"->"Сначала завершите активацию SCM ID."
+    "superadmin_required"->"Для этого действия нужен суперадминистратор."
     "activate_via_telegram"->"Для первого входа нажмите «Активировать SCM ID». Подтвердите свой Telegram и замените временный пароль."
     "forbidden"->"Недостаточно прав для этого действия."
     "telegram_identity_unconfirmed"->"Telegram не подтвердил пользователя. Проверьте ID."
@@ -73,6 +78,7 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
 @Composable internal fun GoldPasswordSettings(token:String,status:JSONObject,onChanged:(JSONObject)->Unit){
     val scope=rememberCoroutineScope()
     val configured=status.optBoolean("configured")
+    val reset=status.str("reset_id").isNotBlank()
     val savedLogin=status.str("login")
     val personalReady=status.optBoolean("personal_login_ready")
     val personalFormat=remember{Regex("[a-zA-Z0-9_]{4,24}")}
@@ -86,7 +92,7 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
     var message by remember(token){mutableStateOf("")}
     var failed by remember(token){mutableStateOf(false)}
     val temporary=status.optBoolean("temporary")
-    var editing by remember(token,configured,temporary){mutableStateOf(!configured||temporary)}
+    var editing by remember(token,configured,temporary){mutableStateOf(!configured||temporary||reset)}
     var showPassword by remember(token){mutableStateOf(false)}
     ScmSection("Логин и пароль SCM","Личные данные для входа")
     ScmBanner("Это ваши данные для входа. Будьте осторожны. Не делайте скриншоты и никому не передавайте пароль, даже администраторам.")
@@ -112,7 +118,7 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
     }else{
         Text("Персональные логины станут доступны после обновления сервера.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    if(configured)OutlinedTextField(current,{current=it.take(128)},label={Text(if(temporary)"Временный пароль" else "Текущий пароль")},singleLine=true,visualTransformation=if(showPassword) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),enabled=!busy,modifier=Modifier.fillMaxWidth())
+    if(configured&&!reset)OutlinedTextField(current,{current=it.take(128)},label={Text(if(temporary)"Временный пароль" else "Текущий пароль")},singleLine=true,visualTransformation=if(showPassword) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),enabled=!busy,modifier=Modifier.fillMaxWidth())
     OutlinedTextField(password,{password=it.take(128)},label={Text("Новый пароль (от 12 символов)")},singleLine=true,visualTransformation=if(showPassword) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),enabled=!busy,modifier=Modifier.fillMaxWidth())
     OutlinedTextField(confirm,{confirm=it.take(128)},label={Text("Повторите пароль")},singleLine=true,visualTransformation=if(showPassword) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),enabled=!busy,modifier=Modifier.fillMaxWidth())
     ScmButton({
@@ -121,6 +127,7 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
         scope.launch{
             try{
                 val body=json("password" to secret,"current_password" to old)
+                if(reset)body.put("reset_id",status.str("reset_id"))
                 if(personalReady)body.put("login",requested)
                 val result=gold("/auth/password/configure",token,body)
                 require(result.optBoolean("configured")&&result.str("login").isNotBlank())
@@ -131,18 +138,18 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
                 message=if(failed)"Пароль сохранён, но сервер не изменил логин. Проверьте обновление сервера." else "Данные для входа сохранены. Другие сеансы завершены."
             }catch(e:CancellationException){throw e}catch(e:Exception){failed=true;message=passwordError(e)}finally{busy=false}
         }
-    },Modifier.fillMaxWidth(),!busy&&password.length>=12&&password==confirm&&(!configured||current.isNotEmpty())&&(!personalReady||loginValid)){Text(if(personalReady)"Сохранить логин и пароль" else if(configured)"Сменить пароль" else "Создать пароль")}
+    },Modifier.fillMaxWidth(),!busy&&password.length>=12&&password==confirm&&(!configured||reset||current.isNotEmpty())&&(!personalReady||loginValid)){Text(if(personalReady)"Сохранить логин и пароль" else if(configured)"Сменить пароль" else "Создать пароль")}
     if(!busy){
         val hint=when{
             personalReady&&!loginValid->"Введите логин от 4 до 24 символов."
-            configured&&current.isEmpty()->"Введите действующий пароль."
+            configured&&!reset&&current.isEmpty()->"Введите действующий пароль."
             password.length<12->"Пароль должен содержать минимум 12 символов."
             password!=confirm->"Пароли должны совпадать."
             else->""
         }
         if(hint.isNotBlank())Text(hint,style=MaterialTheme.typography.bodySmall)
     }
-    if(configured&&!temporary)ScmOutline({current="";password="";confirm="";showPassword=false;editing=false},Modifier.fillMaxWidth(),!busy){Text("Отмена")}
+    if(configured&&!temporary&&!reset)ScmOutline({current="";password="";confirm="";showPassword=false;editing=false},Modifier.fillMaxWidth(),!busy){Text("Отмена")}
     if(message.isNotBlank())ScmBanner(message,failed)
 }
 
@@ -316,9 +323,9 @@ internal fun passwordError(e:Exception):String = if(e is ApiError) when(e.detail
     val current=status
     if(current!=null){
         GoldPasswordSettings(token,current){status=it}
-        var recoveryInfo by remember(token){mutableStateOf(false)}
-        TextButton(onClick={recoveryInfo=true}){Text("Сбросить логин и пароль")}
-        if(recoveryInfo)AlertDialog(onDismissRequest={recoveryInfo=false},title={Text("Восстановление доступа")},text={Text("Подача заявки пока недоступна. После подключения сервиса восстановления потребуется подтверждение личности и одобрение суперадминистратора. Срок ожидания составит 24 часа после одобрения. Сейчас данные входа не изменяются.")},confirmButton={TextButton(onClick={recoveryInfo=false}){Text("Закрыть")}})
+        if(current.optBoolean("configured")&&!current.optBoolean("temporary")){
+            GoldResetRequest(token){status=it}
+        }
     }
     else{
         ScmSection("Логин и пароль SCM")

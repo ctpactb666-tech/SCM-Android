@@ -392,6 +392,10 @@ internal fun scmShowOfflineHome(ready:Boolean,hasCache:Boolean,failed:Boolean,gr
         if(target.kind !in listOf("staff_receipt","invite","direct","broadcast")&&current!=null&&target.eventId.isNotBlank()&&!target.eventId.startsWith("test:"))scope.launch{try{GoldPush.acknowledge(ctx,current,target.eventId)}catch(e:CancellationException){throw e}catch(_:Exception){}}
         if(target.kind=="update"&&target.eventId.removePrefix("update:").toLongOrNull()?.let{it<=BuildConfig.VERSION_CODE}==true)return
         when(target.kind){
+            "credential_owner"->{openPage(ScmPage.SETTINGS);sub="security"}
+            "credential_review","login_lock"->if(role=="superadmin"){
+                openPage(ScmPage.STAFF);staffSection=if(target.kind=="login_lock")"super" else "credential_review"
+            }
             "invite"->{selectedInvite=target.eventId;GoldPush.enqueue(ctx,target.eventId)}
             "staff_receipt"->if(isStaffRole(role))target.staff?.let{selectedInvite="";overlayQuick=false;openApplication(it)}
             "chat","support","direct"->{openPage(ScmPage.CHAT);sub=if(target.kind=="support")"support" else "";chatFocus=target}

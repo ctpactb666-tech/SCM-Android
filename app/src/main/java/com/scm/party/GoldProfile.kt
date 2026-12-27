@@ -613,7 +613,7 @@ internal fun ownPaymentState(row:JSONObject):String{
             ScmGoldMedallion(icon,diameter=40)
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
                 Text(if(kind=="receipt"&&n.optInt("slot") in 1..2)scmFormat("Заявка · Сбор №%1\$d",n.optInt("slot")) else scmTr(n.str("title").ifBlank{"SCM Party"}),color=GoldLight,style=MaterialTheme.typography.titleMedium)
-                if(kind=="broadcast"){
+                if(kind=="broadcast"&&!n.str("id").startsWith("broadcast:reset_")){
                     val body=n.str("body")
                     val ctx=LocalContext.current
                     androidx.compose.foundation.text.selection.SelectionContainer{
@@ -630,7 +630,7 @@ internal fun ownPaymentState(row:JSONObject):String{
         if(kind=="invite")GoldInviteDetails(n)
         if(staffTask)ScmButton({openTask(staffApplicationTarget(n))},Modifier.fillMaxWidth()){Text(scmTr("Перейти к проверке"))}
         else {
-            if(openDestination!=null&&kind!="broadcast")ScmOutline(openDestination,Modifier.fillMaxWidth()){Text(scmTr("Открыть"))}
+            if(openDestination!=null&&(kind!="broadcast"||n.str("id").startsWith("broadcast:reset_")))ScmOutline(openDestination,Modifier.fillMaxWidth()){Text(scmTr("Открыть"))}
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
                 if(unread)TextButton(onClick=ack){Text(scmTr("Прочитано"))}
                 if(remove!=null)TextButton(onClick=remove){Text("Удалить")}
