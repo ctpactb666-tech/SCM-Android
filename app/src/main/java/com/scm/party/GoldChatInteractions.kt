@@ -73,7 +73,7 @@ import org.json.JSONObject
                 if(ready&&!crossed)haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 crossed=ready
             })
-    }.pointerInput(onQuickReaction!=null){detectTapGestures(onDoubleTap=if(onQuickReaction!=null){{quick?.invoke();Unit}}else null,onLongPress={haptic.performHapticFeedback(HapticFeedbackType.LongPress);menu()})} else Modifier
+    }.pointerInput(onQuickReaction!=null){detectTapGestures(onTap={menu()},onDoubleTap=if(onQuickReaction!=null){{quick?.invoke();Unit}}else null,onLongPress={haptic.performHapticFeedback(HapticFeedbackType.LongPress);menu()})} else Modifier
     LaunchedEffect(enabled){if(!enabled){drag=0f;dragging=false;crossed=false}}
     Box(modifier.then(gestures).testTag("scm_message_gesture")){
         if(shift>0f)Box(Modifier.align(Alignment.CenterStart).padding(start=4.dp).size(34.dp).graphicsLayer{alpha=(shift/threshold).coerceIn(0f,1f)},contentAlignment=Alignment.Center){
@@ -93,11 +93,10 @@ import org.json.JSONObject
     }
 }
 
-@Composable internal fun GoldMessageMenu(message:JSONObject,own:Boolean,staff:Boolean,pinned:Boolean,busy:Boolean,dismiss:()->Unit,react:(String)->Unit,choose:(String)->Unit,serverNow:Double=System.currentTimeMillis()/1000.0){
+@Composable internal fun GoldMessageMenu(message:JSONObject,own:Boolean,staff:Boolean,pinned:Boolean,busy:Boolean,quick:MutableState<String>,dismiss:()->Unit,react:(String)->Unit,choose:(String)->Unit,serverNow:Double=System.currentTimeMillis()/1000.0){
     val c=MaterialTheme.colorScheme
     val shape=RoundedCornerShape(20.dp)
     val glass=LocalScmStyle.current==ScmStyle.LIQUID_GLASS
-    var expandedReactions by remember(message.optLong("id")){mutableStateOf(false)}
     val motion=LocalScmMotion.current
     val reveal=remember(message.optLong("id")){androidx.compose.animation.core.Animatable(if(motion).85f else 1f)}
     LaunchedEffect(message.optLong("id"),motion){if(motion)reveal.animateTo(1f,androidx.compose.animation.core.tween(180))else reveal.snapTo(1f)}
@@ -114,19 +113,9 @@ import org.json.JSONObject
         Column(Modifier.graphicsLayer{val p=if(motion)reveal.value else 1f;scaleX=p;scaleY=p;alpha=p}.padding(horizontal=16.dp).widthIn(max=340.dp).fillMaxWidth().heightIn(max=(LocalConfiguration.current.screenHeightDp*.84f).dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Surface(modifier=if(glass)Modifier.clip(RoundedCornerShape(24.dp)).then(scmGlassSurface()).border(1.dp,Color.White.copy(alpha=.28f),RoundedCornerShape(24.dp)) else Modifier,shape=RoundedCornerShape(24.dp),color=if(glass)Color.Transparent else c.surface,contentColor=c.onSurface){
                 Column(Modifier.padding(4.dp)){
-                Row(Modifier.fillMaxWidth().background(c.surfaceVariant,RoundedCornerShape(24.dp)),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){
-                    listOf("👍","❤️","😂","🔥","👑","👎").forEach{emoji->
-                        TextButton(onClick={react(emoji)},enabled=!busy,modifier=Modifier.weight(1f).heightIn(min=44.dp),contentPadding=PaddingValues(0.dp)){Text(emoji,fontSize=23.sp,maxLines=1)}
+                    key(message.optLong("id")) {
+                        ScmReactionPicker(!busy, { message.hasMyReaction(it) }, quick, react)
                     }
-                    TextButton(onClick={expandedReactions=!expandedReactions},enabled=!busy,modifier=Modifier.weight(1f).heightIn(min=44.dp),contentPadding=PaddingValues(0.dp)){Text(if(expandedReactions)"⌃" else "⌄",fontSize=22.sp,modifier=Modifier.semantics{contentDescription=if(expandedReactions)"Свернуть реакции" else "Все реакции"})}
-                }
-                androidx.compose.animation.AnimatedVisibility(visible=expandedReactions,enter=if(motion)androidx.compose.animation.expandVertically()+androidx.compose.animation.fadeIn() else androidx.compose.animation.EnterTransition.None,exit=if(motion)androidx.compose.animation.shrinkVertically()+androidx.compose.animation.fadeOut() else androidx.compose.animation.ExitTransition.None){Column{
-                listOf("👏","😁","🤝","🥰","😍","😢","😡","🎉","😎","🤔","💯","🙏").chunked(4).forEach{group->
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
-                        group.forEach{emoji->TextButton(onClick={react(emoji)},enabled=!busy,modifier=Modifier.weight(1f),contentPadding=PaddingValues(0.dp)){Text(emoji,fontSize=23.sp)}}
-                    }
-                }
-                }}
                 }
             }
             Surface(modifier=if(glass)Modifier.clip(shape).then(scmGlassSurface()).border(1.dp,Color.White.copy(alpha=.28f),shape) else Modifier,shape=shape,color=if(glass)Color.Transparent else c.surface,contentColor=c.onSurface){

@@ -9,6 +9,18 @@ import org.json.JSONArray
 import java.util.UUID
 
 class ScmDirectHistoryTest {
+    @Test fun allReactionButtonsToggleAndReplace(){
+        assertEquals(18,ScmReactions.all.size)
+        val row=JSONObject().put("my_reactions",JSONArray().put("🎉"))
+        for(icon in ScmReactions.quick+ScmReactions.extra){
+            assertEquals(icon,ScmReactions.toggle(null,icon))
+            assertNull(ScmReactions.toggle(icon,icon))
+            assertEquals(icon=="🎉",row.hasMyReaction(icon))
+        }
+        assertEquals("🥰",ScmReactions.toggle("👑","🥰"))
+        assertTrue(runCatching{ScmReactions.toggle(null,"unknown")}.isFailure)
+    }
+
     @Test fun onlyRepairMissingDeviceOnce()=runBlocking{
         var proofs=0
         var attempts=0
@@ -150,6 +162,13 @@ class ScmDirectHistoryTest {
                     withTimeout(10000){
                         while(target.load(to.room,current.id)?.let{it.edited&&it.text=="Исправление"&&it.peerReaction=="👍"&&it.reaction=="🔥"}!=true||
                             source.load(from.room,current.id)?.peerReaction!="🔥")delay(50)
+                    }
+                    left.react(b,current.id,"👑")
+                    right.react(a,current.id,"🥰")
+                    left.sync(b);right.sync(a)
+                    withTimeout(10000){
+                        while(target.load(to.room,current.id)?.let{it.peerReaction=="👑"&&it.reaction=="🥰"}!=true||
+                            source.load(from.room,current.id)?.let{it.reaction=="👑"&&it.peerReaction=="🥰"}!=true)delay(50)
                     }
                     right.react(a,current.id,null);right.sync(a)
                     withTimeout(10000){while(source.load(from.room,current.id)?.peerReaction!=null)delay(50)}

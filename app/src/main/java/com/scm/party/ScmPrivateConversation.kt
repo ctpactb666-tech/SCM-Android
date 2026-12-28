@@ -52,6 +52,7 @@ import kotlinx.coroutines.withContext
     val history=remember(context,uid){ScmPrivateHistory(context,uid)}
     val live=remember(token,uid,dialog.room,foreground){ScmDirectDelivery.room(context,uid,token,dialog)}
     val session=live.session
+    val quickReaction=rememberQuickReaction(uid)
     DisposableEffect(live,foreground){
         if(foreground){
             live.focus(true)
@@ -309,14 +310,21 @@ import kotlinx.coroutines.withContext
             TextButton(onClick={directPanel=false}){Text("Закрыть")}
         }
     }
-    fun updateReaction(message:ScmPrivateMessage){
+    fun updateReaction(id:java.util.UUID,choice:String){
+        if(selected.isNotEmpty()||choice !in ScmReactions.all)return
+        val message=messages.firstOrNull{it.id==id}?:return
+        val desired=ScmReactions.toggle(message.reaction,choice)
         val verified=remote
         if(verified==null||!directReady||blocked||!foreground){notice="Реакции пока недоступны";return}
         if(savingText||clearing||importing)return
         savingText=true
         scope.launch{
-            try{withContext(Dispatchers.IO){session.react(verified,message.id,message.reaction)};load(false)}
-            catch(_:IllegalArgumentException){notice="Реакции доступны для сообщений версии 303"}
+            try{
+                withContext(Dispatchers.IO){session.react(verified,id,desired)}
+                live.outgoing()
+                messages=messages.map{if(it.id==id)it.copy(reaction=desired) else it}
+            }
+            catch(_:IllegalArgumentException){notice="Не удалось связать сообщение с устройством собеседника"}
             catch(e:CancellationException){throw e}catch(_:Exception){textError=true}finally{savingText=false}
         }
     }
@@ -482,7 +490,7 @@ import kotlinx.coroutines.withContext
                     }else Modifier.border(stroke,giftContour.copy(alpha=.85f),shape)
                 }else Modifier
                 Surface(modifier=(if(glass)Modifier.clip(shape).then(scmGlassSurface()).background(if(message.sender==uid)Color(0x334CA98A)else Color(0x223C657A)).border(.75.dp,Color.White.copy(alpha=.28f),shape)else Modifier).then(giftBorder),shape=shape,color=if(glass)Color.Transparent else if(message.sender==uid)MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant){
-                    Column(Modifier.widthIn(max=if(message.attachment!=null)420.dp else 300.dp).combinedClickable(onClick={if(selected.isNotEmpty()&&!savingText&&!clearing&&!importing)toggle(message)},onDoubleClick={if(selected.isEmpty()&&!savingText&&!clearing&&!importing)updateReaction(message.copy(reaction=if(message.reaction=="👍")null else "👍"))},onLongClick={if(!savingText&&!clearing&&!importing){if(selected.isEmpty())actionMessage=message else toggle(message)}}).pointerInput(message,savingText,clearing,importing,swipeThreshold){
+                    Column(Modifier.widthIn(max=if(message.attachment!=null)420.dp else 300.dp).combinedClickable(onClick={if(!savingText&&!clearing&&!importing){if(selected.isEmpty())actionMessage=message else toggle(message)}},onDoubleClick={if(selected.isEmpty()&&!savingText&&!clearing&&!importing)updateReaction(message.id,quickReaction.value)},onLongClick={if(!savingText&&!clearing&&!importing){if(selected.isEmpty())actionMessage=message else toggle(message)}}).pointerInput(message,savingText,clearing,importing,swipeThreshold){
                         var distance=0f
                         detectHorizontalDragGestures(onDragStart={distance=0f},onDragEnd={if(kotlin.math.abs(distance)>swipeThreshold&&selected.isEmpty()&&!savingText&&!clearing&&!importing){cancelEdit();reply=message};distance=0f},onDragCancel={distance=0f}){change,amount->distance+=amount;change.consume()}
                     }.padding(horizontal=10.dp,vertical=5.dp)){
@@ -583,7 +591,7 @@ import kotlinx.coroutines.withContext
                         }
                         if(message.reaction!=null||message.peerReaction!=null)Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
                             listOfNotNull(message.reaction,message.peerReaction).groupingBy{it}.eachCount().forEach{(icon,count)->
-                                Text(if(count>1)"$icon $count" else icon,Modifier.background(if(icon==message.reaction)MaterialTheme.colorScheme.primary.copy(.2f)else Color.Black.copy(.1f),CircleShape).clickable{updateReaction(message.copy(reaction=if(icon==message.reaction)null else icon))}.padding(horizontal=7.dp,vertical=2.dp),style=MaterialTheme.typography.bodyMedium)
+                                Text(if(count>1)"$icon $count" else icon,Modifier.background(if(icon==message.reaction)MaterialTheme.colorScheme.primary.copy(.2f)else Color.Black.copy(.1f),CircleShape).clickable{updateReaction(message.id,icon)}.padding(horizontal=7.dp,vertical=2.dp),style=MaterialTheme.typography.bodyMedium)
                             }
                         }
                         if(message.voice!=null||message.attachment!=null||message.reaction!=null||message.peerReaction!=null)Box(Modifier.align(Alignment.End)){timestamp()}
@@ -627,9 +635,9 @@ import kotlinx.coroutines.withContext
             }catch(e:CancellationException){throw e}catch(_:ScmFileTooLarge){tooLarge=true}catch(_:Exception){importError=true}finally{importing=false}
         }
     }
-    actionMessage?.let{m->
+    actionMessage?.let{snapshot->
+        val m=messages.firstOrNull{it.id==snapshot.id}?:snapshot
         val reactionEnabled=foreground&&remote!=null&&directReady&&!blocked&&!savingText&&!clearing&&!importing
-        var expandedReactions by remember(m.id){mutableStateOf(false)}
         val menuMotion=LocalScmMotion.current&&foreground&&androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState().value==androidx.lifecycle.Lifecycle.State.RESUMED
         val menuReveal=remember(m.id){androidx.compose.animation.core.Animatable(if(menuMotion).85f else 1f)}
         LaunchedEffect(m.id,menuMotion){if(menuMotion)menuReveal.animateTo(1f,androidx.compose.animation.core.tween(180))else menuReveal.snapTo(1f)}
@@ -638,17 +646,12 @@ import kotlinx.coroutines.withContext
                 Surface(shape=RoundedCornerShape(24.dp),color=MaterialTheme.colorScheme.surface){
                     Column(Modifier.padding(6.dp)){
 
-            Row(horizontalArrangement=Arrangement.SpaceEvenly,modifier=Modifier.fillMaxWidth()){
-                listOf("👍","❤️","😂","🔥","👑","👎").forEach{emoji->TextButton(enabled=reactionEnabled,modifier=Modifier.weight(1f).heightIn(min=44.dp),contentPadding=PaddingValues(0.dp),colors=ButtonDefaults.textButtonColors(containerColor=if(m.reaction==emoji)MaterialTheme.colorScheme.secondaryContainer else Color.Transparent),onClick={actionMessage=null;updateReaction(m.copy(reaction=if(m.reaction==emoji)null else emoji))}){Text(emoji,color=if(m.reaction==emoji)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)}}
-            }
-            TextButton(onClick={expandedReactions=!expandedReactions},modifier=Modifier.fillMaxWidth()){Text(if(expandedReactions)"Свернуть реакции" else "Ещё реакции ⌄")}
-            androidx.compose.animation.AnimatedVisibility(visible=expandedReactions,enter=if(menuMotion)androidx.compose.animation.expandVertically()+androidx.compose.animation.fadeIn() else androidx.compose.animation.EnterTransition.None,exit=if(menuMotion)androidx.compose.animation.shrinkVertically()+androidx.compose.animation.fadeOut() else androidx.compose.animation.ExitTransition.None){Column{
-            listOf("👏","😁","🤝","🥰","😍","😢","😡","🎉","😎","🤔","💯","🙏").chunked(4).forEach{group->
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
-                    group.forEach{emoji->TextButton(enabled=reactionEnabled,modifier=Modifier.weight(1f).heightIn(min=44.dp),contentPadding=PaddingValues(0.dp),colors=ButtonDefaults.textButtonColors(containerColor=if(m.reaction==emoji)MaterialTheme.colorScheme.secondaryContainer else Color.Transparent),onClick={actionMessage=null;updateReaction(m.copy(reaction=if(m.reaction==emoji)null else emoji))}){Text(emoji)}}
-                }
-            }
-            }}
+                        key(m.id){
+                            ScmReactionPicker(reactionEnabled,{m.reaction==it},quickReaction){emoji->
+                                actionMessage=null
+                                updateReaction(m.id,emoji)
+                            }
+                        }
                     }
                 }
                 Surface(shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.surface){

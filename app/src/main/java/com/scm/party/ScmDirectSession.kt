@@ -179,7 +179,7 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
     // Commands travel over the same authenticated WebRTC channel as media.
     // Keep only the latest operation per field until the peer acknowledges it.
     private val changesLock=Any()
-    private val reactions=setOf("👍","❤️","🔥","😂","👏","")
+    private val reactions=ScmReactions.all + ""
     private fun stage(remote:DirectPeer,id:UUID,op:String,value:String=""){
         check(self.isNotBlank()&&pin()==remote)
         synchronized(changesLock){
@@ -215,10 +215,14 @@ internal class ScmDirectSession(context:Context,private val uid:Long,private val
         history.update(room,id){it.copy(text=value,edited=true)}
     }
     suspend fun react(remote:DirectPeer,id:UUID,reaction:String?)=mutex.withLock{
-        checkNotNull(history.load(room,id))
+        val item=checkNotNull(history.load(room,id))
         require(known(remote,id)&&reaction.orEmpty() in reactions)
-        stage(remote,id,"react",reaction.orEmpty())
-        history.update(room,id){it.copy(reaction=reaction)}
+        val desired=reaction?.takeIf{it.isNotEmpty()}
+        if(item.reaction!=desired){
+            stage(remote,id,"react",desired.orEmpty())
+            history.update(room,id){it.copy(reaction=desired)}
+        }
+        Unit
     }
     suspend fun remove(ids:Set<UUID>,alsoFor:DirectPeer?=null)=mutex.withLock{
         if(alsoFor!=null){
